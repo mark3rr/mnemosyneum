@@ -42,6 +42,8 @@ Zugang zum Server selbst, um Befehle einzugeben.
    ```
    auf dem Server ausführen — läuft eine Ollama-Anfrage, taucht
    `ollama` kurz in der Prozessliste mit Speichernutzung auf.
+   `docker exec ollama ollama ps` zeigt „100% GPU", wenn das Modell
+   vollständig auf der Grafikkarte läuft.
 
 ---
 
@@ -65,6 +67,9 @@ Modell lässt sich in Open WebUI auswählen und tatsächlich befragen.
   Gigabyte groß — bei langsamer Internetverbindung dauert das
   entsprechend. Einfach erneut anstoßen, `ollama pull` setzt fort statt
   neu zu beginnen.
+- **Grafikspeicher (VRAM) wirkt voll, obwohl nichts passiert:** normal.
+  Ollama hält das Modell nach einer Anfrage einige Minuten im
+  Grafikspeicher, damit die nächste Antwort sofort kommt.
 
 ---
 
@@ -109,7 +114,7 @@ Binärdaten außerhalb von Git. Volle Architektur:
 | Feld | Wert |
 |---|---|
 | URL | Kein eigenes Web-UI — über [Open WebUI](open-webui.md) genutzt |
-| Ports | `:11434` (extern, direkt exponiert, kein TLS — siehe Einschränkungen) |
+| Ports | `127.0.0.1:11434` (nur auf dem Server selbst; Editoren über den Proxy, siehe unten) |
 | Compose-Datei | `compose/ki/ollama.yml` |
 | Containername | `ollama` |
 | Image | `ollama/ollama` (Digest-gepinnt) |
@@ -134,15 +139,17 @@ Entfällt, da kein Login-System.
 
 ### API-Keys
 
-Kein API-Key — die Ollama-API ist unauthentifiziert, abgesichert nur
-durch fehlende Erreichbarkeit von außerhalb des LAN.
+Die Ollama-API selbst hat keine Anmeldung; sie ist deshalb nur auf
+`127.0.0.1` erreichbar. Editoren im Heimnetz (z. B. Continue in VS Code)
+nutzen `https://<server>/ollama/` über den Proxy **mit Schlüssel**
+(`MNEMO_OLLAMA_KEY` in `config/mnemo/proxy.env`, siehe
+[Coding-Assistent](coding-assistent.md)).
 
 ### Reverse-Proxy- und TLS-Konfiguration
 
-**Nicht** hinter `mnemo-proxy` — direkt auf `0.0.0.0:11434` exponiert,
-kein TLS. Bewusst dokumentierter, nicht automatisch behobener Zustand,
-siehe `docs/architecture/SYSTEM_ATLAS.md`, Abschnitt „Sicherheitsstatus",
-und `docs/TODO.md`.
+Der Port ist nur lokal (`127.0.0.1:11434`) offen; Container erreichen
+Ollama über das `ai-network`. Von anderen Geräten nur über den Proxy-Pfad
+`/ollama/` mit Schlüssel (HTTPS).
 
 ### Abhängigkeiten
 
@@ -172,8 +179,8 @@ Siehe „Typische Fehler" oben.
 
 ### Bekannte Einschränkungen
 
-Direkt exponiert ohne TLS (s. o.) — akzeptiertes Risiko, kein
-Internet-Exposure des Hosts insgesamt.
+Die API hat keine eigene Benutzerverwaltung; Schutz über lokale Bindung
+und den Proxy-Schlüssel (s. o.).
 
 ---
 

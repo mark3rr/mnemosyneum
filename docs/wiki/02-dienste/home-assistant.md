@@ -321,11 +321,9 @@ Siehe „Typische Fehler" oben.
   `docs/architecture/SPRINT-031-REVISIONSBERICHT.md`.
 - Kein TLS (Host-Netzwerk, nur im LAN erreichbar).
 - Der Mnemosyneum-Sprachagent („Mnemosyneum" als Assist-Konversations-
-  agent, ADR-0043) ist derzeit **nicht als Integration eingerichtet** —
-  der Code liegt unter `custom_components/mnemosyneum_conversation/`,
-  aber es existiert kein Config-Entry. Nachholen: HA → Einstellungen →
-  Geräte & Dienste → Integration hinzufügen → „Mnemosyneum" (siehe
-  `docs/TODO.md`).
+  agent, ADR-0043/0115) ist als Integration eingerichtet
+  (`conversation.mnemosyneum`) und Standard der Assist-Pipeline; siehe
+  [Sprache über Home Assistant](../07-sprache-ueberall/sprache-home-assistant.md).
 
 ---
 

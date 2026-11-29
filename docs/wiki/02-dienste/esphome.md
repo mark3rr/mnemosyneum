@@ -73,8 +73,7 @@ Entfällt, solange nicht umgesetzt.
 
 Der Dienst existiert nicht. **Priorität laut `docs/TODO.md`:**
 Niedrig, geplanter Aufwand: groß (eigener Sprint für Compose-Service,
-erstes Gerät flashen, Dokumentation), avisierter Zeitraum KW36
-(26.08.).
+erstes Gerät flashen, Dokumentation); derzeit kein fester Termin.
 
 ---
 

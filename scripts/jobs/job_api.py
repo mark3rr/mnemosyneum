@@ -47,31 +47,31 @@ from urllib.parse import urlparse, parse_qs
 
 import yaml
 
-import llm_import  # gleiches Verzeichnis (scripts/jobs/), siehe dort
-import backup_manager  # ebenso, ADR-0079
-import publish_manager  # ebenso, ADR-0081
-import system_stats  # ebenso, ADR-0089 (Live-Werte fuers Dashboard)
-import icloud_manager  # ebenso, ADR-0092 (iCloud ohne Mac)
-import health_manager  # ebenso, ADR-0099 (Gesundheitsdaten)
-import wissen_manager  # ebenso, ADR-0102 (Audio/Video/Recherche)
-import wissenskarte_manager  # ebenso, ADR-0122 (semantische Wissenskarte: Auffrischen/Vergessen)
-import push_notify  # ebenso, ADR-0105 (Web Push für die Mnemosyneum-App)
-import nachtschicht_manager  # ebenso, ADR-0107/0108 (Nachtschicht, Testdienst-Übersicht)
-import kamera_manager  # ebenso, ADR-0117 (eigene Kameras im Dashboard ansehen)
-import dreid_manager  # ebenso, ADR-0119 (3D aus Fotos, abgekapselte Aufträge)
-import alarme_manager  # ebenso, ADR-0123 (Alarm-Agent: Preisalarm u. a. per Push)
+import llm_import  # same directory (scripts/jobs/), see there
+import backup_manager  # likewise, ADR-0079
+import publish_manager  # likewise, ADR-0081
+import system_stats  # likewise, ADR-0089 (live values for the dashboard)
+import icloud_manager  # likewise, ADR-0092 (iCloud without a Mac)
+import health_manager  # likewise, ADR-0099 (health data)
+import wissen_manager  # likewise, ADR-0102 (audio/video/research)
+import wissenskarte_manager  # likewise, ADR-0122 (semantic knowledge map: refresh/forget)
+import push_notify  # likewise, ADR-0105 (Web Push for the Mnemosyneum app)
+import nachtschicht_manager  # likewise, ADR-0107/0108 (night shift, test service overview)
+import kamera_manager  # likewise, ADR-0117 (view your own cameras in the dashboard)
+import dreid_manager  # likewise, ADR-0119 (3D from photos, isolated jobs)
+import alarme_manager  # likewise, ADR-0123 (alarm agent: price alarm etc. via push)
 
-# --- Konfiguration: Pfade, Port, Dateien -------------------------------------
+# --- Configuration: paths, port, files ---------------------------------------
 REPO_ROOT = Path("/Mnemosyneum")
 MNEMO = REPO_ROOT / "scripts" / "mnemo"
 JOBS_DIR = REPO_ROOT / "generated" / "mnemo-jobs"
 
-# 2026-10-23 Nachtrag: config/mnemo/deployment.yml externalisiert, was
-# vorher als woertlicher Benutzername im sudo-Aufruf unten stand --
-# zuerst gefunden beim Extrahieren eines generischen Starters aus
-# diesem Projekt (dort haette der Literal-String sofort gebrochen).
-# Faellt laut/sofort auf statt auf einen geratenen Default
-# zurueckzufallen.
+# 2026-10-23 addendum: config/mnemo/deployment.yml externalized what
+# used to be a literal user name in the sudo call below --
+# first found while extracting a generic starter from
+# this project (the literal string would have broken there at once).
+# Fails loudly/immediately instead of falling back to a guessed
+# default.
 _deployment_file = REPO_ROOT / "config" / "mnemo" / "deployment.yml"
 if not _deployment_file.exists():
     sys.exit(f"job_api: {_deployment_file} fehlt.")
@@ -119,19 +119,19 @@ BACKUP_UI_FILE = Path(__file__).resolve().parent / "static" / "backup_ui.html"
 NACHTSCHICHT_UI_FILE = Path(__file__).resolve().parent / "static" / "nachtschicht_ui.html"  # ADR-0107
 KAMERAS_UI_FILE = Path(__file__).resolve().parent / "static" / "kameras_ui.html"  # ADR-0117
 DREID_UI_FILE = Path(__file__).resolve().parent / "static" / "dreid_ui.html"  # ADR-0119
-EXTLLM_UI_FILE = Path(__file__).resolve().parent / "static" / "externes_llm_ui.html"  # externes LLM
+EXTLLM_UI_FILE = Path(__file__).resolve().parent / "static" / "externes_llm_ui.html"  # external LLM
 ALARME_UI_FILE = Path(__file__).resolve().parent / "static" / "alarme_ui.html"  # ADR-0123 (Alarm-Agent)
-# Secret-Konfig des externen LLM (0600, config/mnemo/zugaenge/ ist gitignored).
+# Secret config of the external LLM (0600, config/mnemo/zugaenge/ is gitignored).
 EXTLLM_KONFIG = REPO_ROOT / "config" / "mnemo" / "zugaenge" / "externes-llm.json"
 EXTLLM_ANWENDEN = REPO_ROOT / "scripts" / "ki" / "externes-llm-anwenden.sh"
-# <model-viewer> (Google, Apache-2.0) lokal statt per CDN: Version 4.4.0 von
-# cdnjs einmalig geladen, Prüfsumme (SRI sha512) in der Seite und in
-# static/vendor/model-viewer-4.4.0.min.js.sha512 -- kein Abruf zur Laufzeit.
+# <model-viewer> (Google, Apache-2.0) served locally instead of via CDN: version 4.4.0
+# fetched once from cdnjs, checksum (SRI sha512) in the page and in
+# static/vendor/model-viewer-4.4.0.min.js.sha512 -- no fetch at runtime.
 MODEL_VIEWER_FILE = Path(__file__).resolve().parent / "static" / "vendor" / "model-viewer-4.4.0.min.js"
 HOME_BUTTON_FILE = REPO_ROOT / "services" / "system" / "mnemo-tools" / "shared" / "home-button.html"
 
 
-# --- Helfer: Hintergrund-Threads und HTML-Auslieferung -----------------------
+# --- Helpers: background threads and HTML delivery ---------------------------
 def _safe(fn, *args):
     """Hintergrund-Aufgaben: Fehler protokollieren statt den Thread sterben zu lassen."""
     try:
@@ -149,16 +149,16 @@ def _with_home_button(data: bytes) -> bytes:
     i = data.rfind(b"</body>")
     return data[:i] + snippet + data[i:] if i >= 0 else data + snippet
 
-# --- Konstanten: LLM-Import und Job-Validierung ------------------------------
-# 2026-11-04: LLM-Chat-Import (ChatGPT-/Claude-Datenexport als ZIP, vom
-# Handy hochladbar). Upload landet unter generated/ (gitignored) -- nur
-# die daraus erzeugten Markdown-Quellen gehen wie jede andere externe
-# Quelle nach docs/externe-quellen/llm-import/ und knowledge/sources/.
+# --- Constants: LLM import and job validation --------------------------------
+# 2026-11-04: LLM chat import (ChatGPT/Claude data export as ZIP, uploadable
+# from a phone). The upload lands under generated/ (gitignored) -- only
+# the Markdown sources generated from it go, like any other external
+# source, to docs/externe-quellen/llm-import/ and knowledge/sources/.
 IMPORTS_DIR = REPO_ROOT / "generated" / "llm-imports"
 IMPORT_MD_DIR = EXTERNE_QUELLEN_DIR / "llm-import"
 MAX_UPLOAD_BYTES = 4 * 1024 ** 3
 _imports_lock = threading.Lock()
-_imports: dict[str, dict] = {}  # import_id -> Status (zusaetzlich als state.json gespeichert)
+_imports: dict[str, dict] = {}  # import_id -> status (also saved as state.json)
 
 VALID_KINDS = ("sprint", "task")
 VALID_MODES = ("supervised", "autonomous")
@@ -166,7 +166,7 @@ VALID_MODES = ("supervised", "autonomous")
 ID_LINE_RE = re.compile(r"^ID:\s+(\S+)\s*$", re.MULTILINE)
 
 
-# --- API-Clients, Berechtigungen, Benutzerverwaltung -------------------------
+# --- API clients, permissions, user management -------------------------------
 def _load_clients() -> dict:
     if not CLIENTS_FILE.exists():
         return {}
@@ -244,7 +244,7 @@ def _set_user_enabled(uid: str, enabled: bool) -> None:
     _reload_clients_if_changed()
 
 
-# --- Wissensquellen speichern ------------------------------------------------
+# --- Saving knowledge sources ------------------------------------------------
 def _save_wissen_source(title: str, markdown: str, meta: dict, job: dict) -> str:
     """Ergebnis eines Wissen-Auftrags als Quelle anlegen (wie „Wissen per URL“)."""
     sub = "recherche" if job["kind"] == "crawl" else "medien"
@@ -261,9 +261,9 @@ def _save_wissen_source(title: str, markdown: str, meta: dict, job: dict) -> str
     what = {"crawl": f"Recherche „{job.get('query')}“", "video": "Video", "audio": "Audio/Podcast"}.get(
         meta.get("kind") or job.get("kind"), "Medium")
     tags = list(job.get("tags") or []) + ([f"recherche:{_slugify(job['query'], 'x')}"] if job["kind"] == "crawl" else [])
-    # Wissen-Hub-Inhalte sind öffentliches Material (Video, Podcast, Webseite):
-    # ohne Häkchen „privat“ ausdrücklich öffentlich -- sonst würde ein privates
-    # Thema (z. B. Gesundheit, ADR-0106) sie automatisch verstecken.
+    # Knowledge hub content is public material (video, podcast, web page):
+    # without the "privat" checkbox explicitly public -- otherwise a private
+    # topic (e.g. health, ADR-0106) would hide it automatically.
     if "privat" not in tags and "oeffentlich" not in tags:
         tags.append("oeffentlich")
     source = {
@@ -282,7 +282,7 @@ def _save_wissen_source(title: str, markdown: str, meta: dict, job: dict) -> str
     return slug
 
 
-# Einmalig: Ein-Nutzer-Gesundheitsdaten (vor ADR-0100) dem ersten Verwalter zuordnen.
+# One-off: assign single-user health data (before ADR-0100) to the first administrator.
 try:
     _first_admin = next((cid for cid, c in _CLIENTS.items() if not c.get("scopes")), None)
     if _first_admin and health_manager.migrate_legacy(_first_admin):
@@ -294,7 +294,7 @@ _rate_lock = threading.Lock()
 _rate_windows: dict[str, deque] = defaultdict(deque)
 
 
-# --- Rate-Limit und Anfrage-Protokoll ----------------------------------------
+# --- Rate limit and request log ----------------------------------------------
 def _check_rate_limit(client_id: str) -> bool:
     limit = _CLIENTS.get(client_id, {}).get("rate_limit_per_minute", DEFAULT_RATE_LIMIT_PER_MINUTE)
     now = time.monotonic()
@@ -320,7 +320,7 @@ def _log_request(**fields) -> None:
     sys.stderr.write(f"[job-api] {line}\n")
 
 
-# --- Allgemeine Helfer -------------------------------------------------------
+# --- General helpers ---------------------------------------------------------
 def _b64(s: str) -> str:
     return base64.b64encode(s.encode("utf-8")).decode("ascii")
 
@@ -335,7 +335,7 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
 
-# --- Themen (knowledge/topics/) ----------------------------------------------
+# --- Topics (knowledge/topics/) ----------------------------------------------
 def _list_topics() -> list[dict]:
     topics = []
     if not KNOWLEDGE_TOPICS_DIR.exists():
@@ -360,11 +360,11 @@ def _list_topics_full() -> list[dict]:
             continue
         if d.get("active", True):
             out.append({"id": d.get("id", f.stem), "name": d.get("name", f.stem), "description": d.get("description", ""),
-                        "tags": d.get("tags") or []})  # ADR-0106: [PRIVAT]-Markierung im KI-Prompt
+                        "tags": d.get("tags") or []})  # ADR-0106: [PRIVAT] marker in the AI prompt
     return out
 
 
-PRIVATE_TAG = "privat"  # ADR-0082: Themen/Quellen mit diesem Tag gehoeren nur dem Eigentuemer
+PRIVATE_TAG = "privat"  # ADR-0082: topics/sources with this tag belong to the owner only
 
 
 def _topic_is_private(topic_id: str | None) -> bool:
@@ -398,7 +398,7 @@ def _create_topic(name: str, description: str, category: str = "Domain") -> tupl
     return topic_id, True
 
 
-# --- Dateirechte und Knowledge-Pipeline anstoßen -----------------------------
+# --- File permissions and triggering the knowledge pipeline ------------------
 def _chown_mnemo_agent(path: Path) -> None:
     # The Pipeline Controller's container runs as uid 1000 and cannot
     # write status updates to root-owned files -- same fix as
@@ -418,10 +418,10 @@ def _trigger_pipeline_and_index() -> Path:
     # one path can never silently change the other's behaviour.
     PIPELINE_LOG_DIR.mkdir(parents=True, exist_ok=True)
     log_path = PIPELINE_LOG_DIR / f"knowledge-url-pipeline-{time.strftime('%Y%m%d-%H%M%S')}.log"
-    # ADR-0082: paketweise (max. 20 Quellen pro Controller-Lauf, Index nach
-    # jedem Paket) -- ein einzelner Lauf ueber Hunderte Chats ging real
-    # nach 3 h komplett verloren. Das Skript serialisiert parallele Aufrufe
-    # (flock), z. B. Chat-Import + `mnemo wiki publish` gleichzeitig.
+    # ADR-0082: in batches (max. 20 sources per controller run, index after
+    # each batch) -- a single run over hundreds of chats was really lost
+    # completely after 3 h. The script serializes parallel calls
+    # (flock), e.g. chat import + `mnemo wiki publish` at the same time.
     cmd = f"'{REPO_ROOT}/scripts/knowledge-pipeline-run.sh' > '{log_path}' 2>&1"
     subprocess.run(
         ["systemd-run", f"--unit=knowledge-url-{int(time.time())}", "--collect",
@@ -431,13 +431,13 @@ def _trigger_pipeline_and_index() -> Path:
     return log_path
 
 
-# --- LLM-Import --------------------------------------------------------------
-# Ablauf: Upload (ZIP) -> Analyse + KI-Vorschlaege (Hintergrund) -> Nutzer
-# bestaetigt die Zuordnung im Browser -> Quellen schreiben (Hintergrund)
-# -> eine Pipeline-Runde fuer alles. Jeder Schritt laeuft in einem
-# eigenen Thread, damit ein gesperrtes Handy/abgebrochener Request
-# nichts kaputt macht; der Status liegt zusaetzlich als state.json auf
-# der Platte (ueberlebt einen Dienst-Neustart, siehe _load_import_states).
+# --- LLM import --------------------------------------------------------------
+# Flow: upload (ZIP) -> analysis + AI suggestions (background) -> user
+# confirms the mapping in the browser -> write sources (background)
+# -> one pipeline round for everything. Each step runs in its
+# own thread, so a locked phone/aborted request
+# breaks nothing; the status is also stored as state.json on
+# disk (survives a service restart, see _load_import_states).
 
 def _save_import_state(state: dict) -> None:
     d = IMPORTS_DIR / state["id"]
@@ -467,7 +467,7 @@ def _load_import_states() -> None:
             state["status"] = "failed"
             state["error"] = "Dienst wurde während der Analyse neu gestartet -- bitte erneut hochladen."
         elif state.get("status") == "importing":
-            # Import ist idempotent (doppelte Chats werden erkannt) -- einfach erneut starten.
+            # The import is idempotent (duplicate chats are detected) -- simply start again.
             state["status"] = "interrupted"
         _imports[state["id"]] = state
 
@@ -476,7 +476,7 @@ def _run_import_analysis(import_id: str) -> None:
     session = IMPORTS_DIR / import_id
     try:
         parsed = llm_import.parse_export(session / "upload.zip")
-    except Exception as exc:  # noqa: BLE001 -- jede Fehlerart dem Nutzer zeigen
+    except Exception as exc:  # noqa: BLE001 -- show every kind of error to the user
         _update_import(import_id, status="failed", error=str(exc))
         return
     (session / "parsed.json").write_text(json.dumps(parsed, ensure_ascii=False))
@@ -515,7 +515,7 @@ def _run_import_commit(import_id: str, body: dict) -> None:
         min_messages = max(1, int(body.get("min_messages", 2)))
         mapping = body.get("groups") or {}
 
-        # 1. Themen festlegen (neue anlegen)
+        # 1. Determine topics (create new ones)
         created_topics: list[str] = []
         group_topic: dict[str, str | None] = {}
         group_name: dict[str, str] = {}
@@ -535,7 +535,7 @@ def _run_import_commit(import_id: str, body: dict) -> None:
                   "no_topic": 0, "auto_classified": 0, "auto_fallback": 0, "docs": 0,
                   "topics_created": created_topics}
 
-        # Arbeitsliste: Unterhaltungen + Projektdokumente
+        # Work list: conversations + project documents
         items = []
         for c in parsed["conversations"]:
             items.append(("conv", c.get("project_key") or llm_import.UNGROUPED, c))
@@ -567,8 +567,8 @@ def _run_import_commit(import_id: str, body: dict) -> None:
 
             existing = index.get(f"{provider}:{item_id}")
             if existing:
-                # Erneuter Import: nur den Inhalt aktualisieren (Pruefsumme
-                # aendert sich -> Pipeline versioniert neu), Thema bleibt.
+                # Re-import: only update the content (checksum
+                # changes -> pipeline creates a new version), topic stays.
                 try:
                     md_path = REPO_ROOT / json.loads(existing.read_text())["uri"]
                     if md_path.exists() and md_path.read_text() == content:
@@ -628,7 +628,7 @@ def _run_import_commit(import_id: str, body: dict) -> None:
         _update_import(import_id, status="failed_import", error=f"{type(exc).__name__}: {exc}")
 
 
-# --- HTTP-Handler: Grundfunktionen und Authentifizierung ---------------------
+# --- HTTP handler: basics and authentication ---------------------------------
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
@@ -664,15 +664,15 @@ class Handler(BaseHTTPRequestHandler):
     def _authenticate(self) -> bool:
         _reload_clients_if_changed()
         key = (self.headers.get("X-Mnemo-Api-Key") or "").strip()
-        if not key:   # Apps, die nur „Authorization: Bearer …“ können
+        if not key:   # apps that can only send "Authorization: Bearer …"
             auth = (self.headers.get("Authorization") or "").strip()
             key = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
         if not key and "/health/apple/auto" in self.path and "?" in self.path:
-            # Health Auto Export schickt eigene Header nicht immer mit -> Schlüssel als ?key=… erlaubt
+            # Health Auto Export doesn't always send custom headers -> key allowed as ?key=…
             from urllib.parse import parse_qs
             key = (parse_qs(self.path.split("?", 1)[1]).get("key") or [""])[0].strip()
         m_k = re.search(r"/health/apple/auto/([A-Za-z0-9_-]{20,})", self.path)
-        if not key and m_k:          # Variante: Schlüssel als letzter Pfadteil (falls die App ?… abschneidet)
+        if not key and m_k:          # variant: key as last path segment (in case the app cuts off ?…)
             key = m_k.group(1)
             self.path = self.path.replace("/" + key, "", 1)
         if not key and "/health/apple/auto" in self.path:
@@ -685,7 +685,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _versioned_path(self) -> str | None:
         p = self.path.split("?", 1)[0]
-        while p.endswith(("%20", " ", "/")):   # z. B. versehentliches Leerzeichen am Ende der URL in Apps
+        while p.endswith(("%20", " ", "/")):   # e.g. an accidental trailing space in the URL in apps
             p = p[:-3] if p.endswith("%20") else p[:-1]
         prefix = f"/{API_VERSION}"
         if p == prefix:
@@ -716,7 +716,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._handle_ui()
             if bare == "/wissen":
                 return self._handle_wissen_ui()
-            if bare == "/jobs":  # ADR-0105: Job-Seite unter festem Pfad (App-Ursprung, "/" ist dort das Dashboard)
+            if bare == "/jobs":  # ADR-0105: job page under a fixed path (app origin, "/" is the dashboard there)
                 return self._handle_ui()
             if bare == "/import":
                 return self._serve_html(IMPORT_UI_FILE)
@@ -726,23 +726,23 @@ class Handler(BaseHTTPRequestHandler):
                 return self._serve_html(ICLOUD_UI_FILE)
             if bare == "/gesundheit":
                 return self._serve_html(HEALTH_UI_FILE)
-            if bare == "/nachtschicht":  # ADR-0107: Nachtschicht + Testdienst-Übersicht
+            if bare == "/nachtschicht":  # ADR-0107: night shift + test service overview
                 return self._serve_html(NACHTSCHICHT_UI_FILE)
-            if bare == "/kameras":  # ADR-0117: eigene Kameras ansehen (Seite keylos, Daten mit Schlüssel)
+            if bare == "/kameras":  # ADR-0117: view your own cameras (page keyless, data with key)
                 return self._serve_html(KAMERAS_UI_FILE)
-            if bare == "/3d":  # ADR-0119: 3D aus Fotos (Seite keylos, Aufträge mit Schlüssel)
+            if bare == "/3d":  # ADR-0119: 3D from photos (page keyless, jobs with key)
                 return self._serve_html(DREID_UI_FILE)
-            if bare == "/externes-llm":  # externes LLM einstellen (Seite keylos, Aktionen mit Schlüssel)
+            if bare == "/externes-llm":  # configure external LLM (page keyless, actions with key)
                 return self._serve_html(EXTLLM_UI_FILE)
-            if bare == "/alarme":  # ADR-0123: Alarm-Agent (Seite keylos, Aktionen mit Schlüssel)
+            if bare == "/alarme":  # ADR-0123: alarm agent (page keyless, actions with key)
                 return self._serve_html(ALARME_UI_FILE)
-            if bare == "/vendor/model-viewer.min.js":  # ADR-0119: 3D-Vorschau, lokal eingebunden
+            if bare == "/vendor/model-viewer.min.js":  # ADR-0119: 3D preview, embedded locally
                 return self._serve_static(MODEL_VIEWER_FILE, "text/javascript; charset=utf-8")
             if bare == "/health/strava/callback":
                 return self._handle_strava_callback()
             if bare == "/health":
                 return self._handle_health()
-            if bare == "/theme.css":  # ADR-0090: gemeinsames HUD-Theme der Oberflaechen
+            if bare == "/theme.css":  # ADR-0090: shared HUD theme of the interfaces
                 return self._serve_static(THEME_CSS_FILE, "text/css; charset=utf-8")
             self._error(404, "not_found", f"unknown or unversioned path (expected /{API_VERSION}/...)")
             return
@@ -755,18 +755,18 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/stats" and self.command == "GET":
             return self._json_response(200, system_stats.snapshot(), cache=False)
 
-        # ADR-0117: Kamera-Bild/-Stream per kurzlebigem Ticket in der URL -- ein
-        # <img src=…> kann keinen Schlüssel-Header mitschicken. Das Ticket holt
-        # die Seite vorher mit dem API-Schlüssel (GET /v1/kameras/ticket). Ohne
-        # gültiges Ticket fällt die Anfrage auf die normale Schlüssel-Auth unten.
+        # ADR-0117: camera image/stream via a short-lived ticket in the URL -- an
+        # <img src=…> cannot send a key header. The page fetches the ticket
+        # beforehand with the API key (GET /v1/kameras/ticket). Without a
+        # valid ticket the request falls through to the normal key auth below.
         m_med = re.fullmatch(r"/kameras/(camera\.[a-z0-9_]+)/(bild|stream)", route)
         if m_med and self.command == "GET":
             tk = (parse_qs(urlparse(self.path).query).get("ticket") or [""])[0]
             if kamera_manager.ticket_gueltig(tk):
                 return self._kamera_medien(m_med.group(1), m_med.group(2))
 
-        # ADR-0119: 3D-Modell für <model-viewer>/Download per Ticket (wie oben;
-        # das Ticket ist an den Besitzer gebunden und läuft nach 10 min ab).
+        # ADR-0119: 3D model for <model-viewer>/download via ticket (as above;
+        # the ticket is bound to the owner and expires after 10 min).
         m_3d = re.fullmatch(r"/3d/([0-9a-f]{32})/(modell\.glb|modell\.obj\.zip)", route)
         if m_3d and self.command == "GET":
             berechtigt = dreid_manager.ticket_pruefen(
@@ -787,30 +787,30 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/users" or route.startswith("/users/"):
             return self._handle_users(route)
         m_imp = re.fullmatch(r"/imports/([a-f0-9]{32})(/commit)?", route)
-        # Statusabfragen eines Imports pollt die Seite alle paar Sekunden --
-        # vom (fuer teure Aktionen gedachten) Rate-Limit ausgenommen.
+        # The page polls an import's status every few seconds --
+        # exempt from the rate limit (meant for expensive actions).
         is_import_poll = self.command == "GET" and m_imp and not m_imp.group(2)
-        # Backup-Seite: lesende Abfragen (Uebersicht, Protokoll, Ordner-
-        # Browser) pollt/klickt die Seite haeufig -- ebenfalls ausgenommen.
+        # Backup page: read requests (overview, log, folder
+        # browser) are polled/clicked often -- also exempt.
         is_backup_read = self.command == "GET" and route.startswith("/backup/")
-        # Veroeffentlichen: mehrere Dateien = mehrere Upload-Requests in Folge.
+        # Publishing: several files = several upload requests in a row.
         m_site_up = re.fullmatch(r"/backup/sites/([a-z0-9][a-z0-9-]{0,47})/upload", route)
         is_backup_read = is_backup_read or (self.command == "POST" and m_site_up is not None)
-        # iCloud-Seite pollt ihren Status (ADR-0092).
+        # The iCloud page polls its status (ADR-0092).
         is_backup_read = is_backup_read or (self.command == "GET" and route == "/icloud/status")
-        # Gesundheit (ADR-0099): Lesen und der (große) Upload ohne Rate-Limit.
+        # Health (ADR-0099): reading and the (large) upload without rate limit.
         is_backup_read = is_backup_read or (route.startswith("/health/") and
                                             (self.command == "GET" or route in ("/health/apple/upload", "/health/apple/auto") or route.startswith("/health/apple/auto/")))
-        # Reine Status-Polls (Job-Seite und Wissen-Seite fragen alle 4 s =
-        # 15/Min ab) -- empirisch 2026-11-11: brachen mit 429 mitten im Poll ab.
+        # Pure status polls (job page and knowledge page poll every 4 s =
+        # 15/min) -- observed 2026-11-11: they failed with 429 mid-poll.
         is_status_poll = self.command == "GET" and (
             re.fullmatch(r"/jobs/[a-z0-9][a-z0-9._-]*", route) is not None
             or route == "/knowledge/jobs" or route.startswith("/knowledge/jobs/")
-            or route == "/nachtschicht"  # ADR-0107: Seite pollt den Status alle 5 s
-            or route == "/alarme"  # ADR-0123: Alarme-Seite pollt den Status
-            or route == "/kameras" or route.startswith("/kameras/")  # ADR-0117: Bilder alle paar Sekunden
-            or route == "/3d" or route.startswith("/3d/"))  # ADR-0119: Fortschritt pollen
-        # ADR-0119: 3D-Fotos kommen als viele Einzel-Uploads hintereinander
+            or route == "/nachtschicht"  # ADR-0107: the page polls the status every 5 s
+            or route == "/alarme"  # ADR-0123: the alarms page polls the status
+            or route == "/kameras" or route.startswith("/kameras/")  # ADR-0117: images every few seconds
+            or route == "/3d" or route.startswith("/3d/"))  # ADR-0119: poll progress
+        # ADR-0119: 3D photos arrive as many single uploads in a row
         is_status_poll = is_status_poll or (self.command == "POST" and re.fullmatch(r"/3d/[0-9a-f]{32}/foto", route) is not None)
         if not (is_import_poll or is_backup_read or is_status_poll) and not _check_rate_limit(self.client_id):
             self._error(429, "rate_limited", "too many requests, slow down")
@@ -855,7 +855,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._handle_create_topic()
         if self.command == "POST" and route == "/knowledge/sources":
             return self._handle_add_url_source()
-        # ADR-0122: Wissenskarte (Karte lesen + Auffrischen/Vergessen) -- nur Admin.
+        # ADR-0122: knowledge map (read map + refresh/forget) -- admin only.
         if route == "/knowledge/wissenskarte" or route.startswith("/knowledge/wissenskarte/"):
             return self._handle_wissenskarte(route)
         if route.startswith("/knowledge/"):
@@ -866,7 +866,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._handle_dreid(route)
         self._error(404, "not_found", f"no such endpoint: {self.command} {route}")
 
-    # --- Statische Seiten ----------------------------------------------------
+    # --- Static pages --------------------------------------------------------
     def _handle_ui(self):
         # No auth required to load the page itself (same reasoning as
         # Vaultwarden's own login page being reachable without a session
@@ -879,8 +879,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
-        # Browser (v. a. Safari/iOS) sollen die Oberflaeche nie aus dem Cache
-        # zeigen -- sonst kommen Korrekturen erst Tage spaeter beim Nutzer an.
+        # Browsers (especially Safari/iOS) must never show the UI from cache
+        # -- otherwise fixes reach the user only days later.
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(data)
@@ -896,8 +896,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
-        # Browser (v. a. Safari/iOS) sollen die Oberflaeche nie aus dem Cache
-        # zeigen -- sonst kommen Korrekturen erst Tage spaeter beim Nutzer an.
+        # Browsers (especially Safari/iOS) must never show the UI from cache
+        # -- otherwise fixes reach the user only days later.
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(data)
@@ -926,13 +926,13 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    # --- Kameras (ADR-0117): eigene Kameras ansehen --------------------------
+    # --- Cameras (ADR-0117): view your own cameras ---------------------------
     def _handle_kameras(self, route: str):
-        """GET /kameras -> Liste · /kameras/ticket -> kurzlebiges Ticket für
-        <img>-Abrufe · /kameras/<id>/bild|stream -> Standbild bzw. Live-MJPEG.
-        Nur Lesen; die eigentliche Arbeit macht kamera_manager (HA-Token bleibt
-        auf dem Server). Bild/Stream kommen hier mit Schlüssel-Header an; per
-        Ticket werden sie schon vor der Auth bedient (siehe _dispatch)."""
+        """GET /kameras -> list · /kameras/ticket -> short-lived ticket for
+        <img> requests · /kameras/<id>/bild|stream -> still image or live MJPEG.
+        Read only; the actual work is done by kamera_manager (the HA token stays
+        on the server). Image/stream arrive here with a key header; with a
+        ticket they are served before auth already (see _dispatch)."""
         try:
             if route == "/kameras" and self.command == "GET":
                 return self._json_response(200, {"kameras": kamera_manager.liste()}, cache=False)
@@ -945,18 +945,18 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(502, "kamera_fehler", str(exc))
         self._error(404, "not_found", f"no such endpoint: {self.command} {route}")
 
-    # --- 3D aus Fotos (ADR-0119) ----------------------------------------------
+    # --- 3D from photos (ADR-0119) ---------------------------------------------
     def _handle_dreid(self, route: str):
-        """GET  /3d                 -> Dienstzustand + eigene Aufträge
-        GET  /3d/ticket          -> kurzlebiges Ticket für Vorschau/Download
-        POST /3d                 -> Auftrag anlegen {modus, name}
-        POST /3d/<id>/foto       -> ein Foto als Rohdaten-Body
-        POST /3d/<id>/start      -> zur Berechnung freigeben
-        GET  /3d/<id>            -> Status/Fortschritt
+        """GET  /3d                 -> service state + own jobs
+        GET  /3d/ticket          -> short-lived ticket for preview/download
+        POST /3d                 -> create job {modus, name}
+        POST /3d/<id>/foto       -> one photo as raw body
+        POST /3d/<id>/start      -> release for computation
+        GET  /3d/<id>            -> status/progress
         GET  /3d/<id>/<datei>    -> modell.glb | modell.obj.zip
-        POST /3d/<id>/archiv     -> fertiges Modell ins Archiv (nur Verwalter)
-        POST /3d/<id>/loeschen   -> löschen bzw. laufenden Auftrag abbrechen
-        Die eigentliche Arbeit (Grenzen, Besitz, Dateien) macht dreid_manager."""
+        POST /3d/<id>/archiv     -> finished model to the archive (administrators only)
+        POST /3d/<id>/loeschen   -> delete or cancel a running job
+        The actual work (limits, ownership, files) is done by dreid_manager."""
         cid, admin = self.client_id, _is_admin(self.client_id)
         get, post = self.command == "GET", self.command == "POST"
         try:
@@ -1004,7 +1004,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(groesse))
         self.send_header("Cache-Control", "no-store")
-        # Download-Name ohne Nutzertext (der Name könnte Sonderzeichen enthalten)
+        # Download name without user text (the name could contain special characters)
         self.send_header("Content-Disposition", f'attachment; filename="3d-{auftrag_id[:6]}-{name}"'
                          if "download=1" in self.path else "inline")
         self.end_headers()
@@ -1022,10 +1022,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(502, "kamera_fehler", str(exc))
 
     def _stream_kamera(self, entity_id: str):
-        """Live-MJPEG von Home Assistant an den Browser durchreichen, bis der
-        Client die Verbindung schließt ("Stopp"/Tab zu). Pro Stream ein Thread
-        (ThreadingHTTPServer) -- für den Hausgebrauch genug."""
-        upstream = kamera_manager.stream_oeffnen(entity_id)   # kann KameraFehler werfen (noch kein Header gesendet)
+        """Pass a live MJPEG from Home Assistant through to the browser until the
+        client closes the connection ("Stopp"/tab closed). One thread per stream
+        (ThreadingHTTPServer) -- enough for home use."""
+        upstream = kamera_manager.stream_oeffnen(entity_id)   # may raise KameraFehler (no header sent yet)
         try:
             self.send_response(200)
             self.send_header("Content-Type", upstream.headers.get("Content-Type", "multipart/x-mixed-replace; boundary=ffmpeg"))
@@ -1036,9 +1036,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not chunk:
                     break
                 self.wfile.write(chunk)
-                self.wfile.flush()               # jedes Bild sofort rausschicken, nicht puffern
+                self.wfile.flush()               # send every frame immediately, no buffering
         except (BrokenPipeError, ConnectionResetError, OSError):
-            pass                                 # Client hat beendet -- normal
+            pass                                 # client ended -- normal
         finally:
             try:
                 upstream.close()
@@ -1053,8 +1053,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
-        # Browser (v. a. Safari/iOS) sollen die Oberflaeche nie aus dem Cache
-        # zeigen -- sonst kommen Korrekturen erst Tage spaeter beim Nutzer an.
+        # Browsers (especially Safari/iOS) must never show the UI from cache
+        # -- otherwise fixes reach the user only days later.
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(data)
@@ -1062,12 +1062,12 @@ class Handler(BaseHTTPRequestHandler):
                      path=_mask_path(self.path), status=200, duration_ms=round((time.monotonic() - self._start_time) * 1000, 1),
                      ip=self.client_address[0])
 
-    # --- LLM-Import-Endpunkte (ADR-0078) -------------------------------------
+    # --- LLM import endpoints (ADR-0078) -------------------------------------
     def _handle_import_upload(self):
-        # Rohdaten statt multipart/form-data: die Seite schickt die Datei
-        # direkt als Body (XMLHttpRequest, mit Fortschrittsanzeige) --
-        # so kann der Server sie in Bloecken auf die Platte streamen, ohne
-        # ein evtl. mehrere hundert MB grosses ZIP im Speicher zu halten.
+        # Raw body instead of multipart/form-data: the page sends the file
+        # directly as body (XMLHttpRequest, with progress display) --
+        # so the server can stream it to disk in blocks without
+        # holding a ZIP of possibly several hundred MB in memory.
         try:
             length = int(self.headers.get("Content-Length", 0))
         except ValueError:
@@ -1135,7 +1135,7 @@ class Handler(BaseHTTPRequestHandler):
         threading.Thread(target=_run_import_commit, args=(import_id, body), daemon=True).start()
         self._json_response(202, {"import_id": import_id, "status": "importing"})
 
-    # --- Gesundheit und Benutzer (ADR-0099/ADR-0100) -------------------------
+    # --- Health and users (ADR-0099/ADR-0100) --------------------------------
     def _handle_health_api(self, route: str):
         with health_manager.as_user(self.client_id):
             return self._handle_health_api_user(route)
@@ -1191,7 +1191,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._error(413, "too_large", "Daten größer als 512 MB -- Zeitraum in der App verkleinern")
                 raw = self.rfile.read(length) or b"{}"
                 meta = {k: self.headers.get(k) for k in ("Automation-Name", "Automation-Aggregation", "Automation-Period")}
-                hm.keep_last_push(raw, meta)          # Fehlersuche: letzte Lieferung (privat, 0600)
+                hm.keep_last_push(raw, meta)          # troubleshooting: last delivery (private, 0600)
                 return self._json_response(200, hm.ingest_auto_export(json.loads(raw)))
             body = self._read_json() if post else {}
             if get and route == "/health/summary":
@@ -1217,8 +1217,8 @@ class Handler(BaseHTTPRequestHandler):
         return self._error(404, "not_found", f"unbekannter Gesundheits-Endpunkt {route}")
 
     def _handle_strava_callback(self):
-        """Strava leitet nach der Freigabe hierher zurück (ohne API-Schlüssel,
-        abgesichert über den einmaligen state-Wert)."""
+        """Strava redirects back here after authorization (without API key,
+        secured by the one-time state value)."""
         from urllib.parse import parse_qs
         q = {k: v[0] for k, v in parse_qs(self.path.split("?", 1)[1]).items()} if "?" in self.path else {}
         msg = "verbunden"
@@ -1283,7 +1283,7 @@ class Handler(BaseHTTPRequestHandler):
         except json.JSONDecodeError:
             return self._error(400, "bad_request", "body must be valid JSON")
         get, post = self.command == "GET", self.command == "POST"
-        parts = route.strip("/").split("/")[1:]  # nach "backup"
+        parts = route.strip("/").split("/")[1:]  # after "backup"
         try:
             if get and parts == ["overview"]:
                 return self._json_response(200, {**bm.overview(), "sites": pm.sites_overview()})
@@ -1387,7 +1387,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(504, "timeout", "Zeitüberschreitung bei der Verbindung")
         return self._error(404, "not_found", f"unbekannter Backup-Endpunkt {route}")
 
-    # --- Webspace-Upload (ADR-0081) ------------------------------------------
+    # --- Webspace upload (ADR-0081) ------------------------------------------
     def _handle_site_upload(self, site_id: str):
         try:
             length = int(self.headers.get("Content-Length", 0))
@@ -1401,7 +1401,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(400, "upload_error", str(exc))
         self._json_response(200, res)
 
-    # --- Statusprüfung, Jobs, Themen, Wissen ---------------------------------
+    # --- Status check, jobs, topics, knowledge -------------------------------
     def _handle_health(self):
         ok = MNEMO.exists() and MNEMO.is_file()
         self._json_response(200 if ok else 503, {
@@ -1508,8 +1508,8 @@ class Handler(BaseHTTPRequestHandler):
                 params = {k: body[k] for k in keep if k in body}
                 return self._json_response(202, wm.create(kind, params, self.client_id))
             if self.command == "GET" and route == "/knowledge/jobs":
-                # Zusätzlich der Stand der Nachbearbeitungs-Pipeline (Einbettung),
-                # damit sichtbar ist, ob neues Wissen schon durchsuchbar ist.
+                # Also the state of the post-processing pipeline (embedding),
+                # so it is visible whether new knowledge is searchable yet.
                 return self._json_response(200, {"jobs": wm.list_jobs(), "pipeline": wm.pipeline_status()}, cache=False)
             m = re.fullmatch(r"/knowledge/jobs/([0-9a-f-]+)(/cancel)?", route)
             if m and self.command == "GET" and not m.group(2):
@@ -1525,16 +1525,16 @@ class Handler(BaseHTTPRequestHandler):
         return self._error(404, "not_found", f"no such endpoint: {self.command} {route}")
 
     def _handle_wissenskarte(self, route: str):
-        """Semantische Wissenskarte (ADR-0122): Karte lesen, Objekt auffrischen
-        oder vergessen. Durchweg nur fuer Verwalter -- die Karte enthaelt auch
-        Kurzfassungen privater Objekte, und Vergessen loescht endgueltig."""
+        """Semantic knowledge map (ADR-0122): read the map, refresh or forget
+        an object. Administrators only throughout -- the map also contains
+        summaries of private objects, and forgetting deletes permanently."""
         if not _is_admin(self.client_id):
             return self._error(403, "forbidden", "Die Wissenskarte ist nur für Verwalter-Zugänge")
         wk = wissenskarte_manager
         try:
             if self.command == "GET" and route == "/knowledge/wissenskarte":
-                # Karte kann ~1 MB gross sein; nicht cachen (aendert sich nachts
-                # und nach Vergessen sofort).
+                # The map can be ~1 MB; don't cache (changes at night
+                # and immediately after forgetting).
                 return self._json_response(200, wk.karte(), cache=False)
             body = self._read_json() if self.command == "POST" else {}
             obj_id = str(body.get("wissensobjekt_id", "")).strip()
@@ -1543,8 +1543,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.command == "POST" and route == "/knowledge/wissenskarte/vergessen":
                 return self._json_response(200, wk.vergessen(obj_id))
             if self.command == "POST" and route == "/knowledge/wissenskarte/privat":
-                # ADR-0127: nur echte Wahrheitswerte annehmen -- ein Tippfehler
-                # wie "nein" darf nicht stillschweigend als privat=True gelten.
+                # ADR-0127: accept only real booleans -- a typo
+                # like "nein" must not silently count as privat=True.
                 privat = body.get("privat")
                 if not isinstance(privat, bool):
                     return self._error(400, "bad_request", "privat muss true oder false sein")
@@ -1576,10 +1576,10 @@ class Handler(BaseHTTPRequestHandler):
         if topic_id not in known_topic_ids:
             return self._error(400, "bad_request", f"unbekanntes topic_id '{topic_id}' -- zuerst per POST /v1/topics anlegen")
 
-        # Server-seitig als SERVICE_USER abrufen, nicht als root (dieser
-        # Dienst laeuft als root) -- unnoetig, beliebige externe
-        # HTTP-Inhalte mit root-Rechten zu verarbeiten, selbst wenn
-        # trafilatura selbst nur liest/parst, nichts ausfuehrt.
+        # Fetch server-side as SERVICE_USER, not as root (this
+        # service runs as root) -- no need to process arbitrary external
+        # HTTP content with root privileges, even though
+        # trafilatura only reads/parses and executes nothing.
         try:
             result = subprocess.run(
                 ["sudo", "-u", SERVICE_USER, "trafilatura", "--URL", url, "--markdown", "--with-metadata"],
@@ -1662,7 +1662,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(500, "internal_error", f"could not read job status: {exc}")
         self._json_response(200, status)
 
-    # --- Web Push (ADR-0105) und HTTP-Methoden -------------------------------
+    # --- Web Push (ADR-0105) and HTTP methods -------------------------------
     def _handle_push(self, route: str):
         """Web Push (ADR-0105): Geräte-Abos der Mnemosyneum-App verwalten -- nur Verwalter."""
         if not _is_admin(self.client_id):
@@ -1685,7 +1685,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(400, "invalid_request", str(exc))
         return self._error(404, "not_found", f"unbekannter Push-Endpunkt {route}")
 
-    # --- Nachtschicht und Testdienst (ADR-0107/0108) ---------------------------
+    # --- Night shift and test service (ADR-0107/0108) --------------------------
     def _handle_nachtschicht(self, route: str):
         get, post = self.command == "GET", self.command == "POST"
         try:
@@ -1708,21 +1708,21 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(400, "nachtschicht", str(exc))
         return self._error(404, "not_found", f"unbekannter Nachtschicht-Endpunkt {route}")
 
-    # --- Externes LLM (OpenAI-kompatibel, optional) ---------------------------
+    # --- External LLM (OpenAI-compatible, optional) ---------------------------
     def _handle_externes_llm(self, route: str):
-        """Einstellungen des optionalen externen LLM lesen/speichern/testen.
-        Der API-Key wird NIE im Klartext zurueckgegeben -- nur ein maskierter
-        Hinweis. Speichern/Testen nur fuer Administratoren. Lokal/Ollama bleibt
-        Standard; wirkt fuer die Ask-API sofort (sie liest die Konfig je
-        Anfrage), fuer Open WebUI nach dem Anwenden-Skript."""
+        """Read/save/test the settings of the optional external LLM.
+        The API key is NEVER returned in plain text -- only a masked
+        hint. Save/test for administrators only. Local/Ollama stays the
+        default; takes effect for the Ask API immediately (it reads the config per
+        request), for Open WebUI after the apply script."""
         def _lade() -> dict:
             try:
                 return json.loads(EXTLLM_KONFIG.read_text())
             except Exception:
                 return {}
 
-        # GET: maskierte Konfig (ohne Klartext-Key) -- keine Admin-Pflicht noetig,
-        # da nichts Geheimes ausgeliefert wird.
+        # GET: masked config (no plain-text key) -- no admin requirement needed,
+        # since nothing secret is delivered.
         if self.command == "GET" and route == "/externes-llm":
             k = _lade()
             key = (k.get("api_key") or "")
@@ -1738,7 +1738,7 @@ class Handler(BaseHTTPRequestHandler):
                                 else ("••••" if key else "")),
             }, cache=False)
 
-        # Alles Weitere veraendert Secrets -> nur Administratoren.
+        # Everything else changes secrets -> administrators only.
         if not _is_admin(self.client_id):
             return self._error(403, "forbidden", "nur Administratoren duerfen das externe LLM einstellen")
 
@@ -1751,7 +1751,7 @@ class Handler(BaseHTTPRequestHandler):
             nf = body.get("nutzen_fuer") or {}
             k["nutzen_fuer"] = {"ask_api": bool(nf.get("ask_api", True)),
                                 "open_webui": bool(nf.get("open_webui", True))}
-            # Key nur ueberschreiben, wenn ein neuer mitkommt -- sonst behalten.
+            # Only overwrite the key if a new one is sent -- otherwise keep it.
             neuer = (body.get("api_key") or "").strip()
             if neuer:
                 k["api_key"] = neuer
@@ -1762,8 +1762,8 @@ class Handler(BaseHTTPRequestHandler):
             os.chmod(tmp, 0o600)
             tmp.replace(EXTLLM_KONFIG)
             os.chmod(EXTLLM_KONFIG, 0o600)
-            # Open WebUI braucht einen Neustart mit neuer Env -> Anwenden-Skript
-            # im Hintergrund (best effort; die Ask-API wirkt ohnehin sofort).
+            # Open WebUI needs a restart with new env -> apply script
+            # in the background (best effort; the Ask API takes effect immediately anyway).
             webui_angestossen = False
             if EXTLLM_ANWENDEN.exists():
                 try:
@@ -1779,11 +1779,11 @@ class Handler(BaseHTTPRequestHandler):
             k = _lade()
             base = (body.get("base_url") or k.get("base_url") or "").strip()
             modell = (body.get("modell") or k.get("modell") or "").strip()
-            # Zum Testen darf ein neuer, noch nicht gespeicherter Key mitkommen.
+            # For testing, a new, not yet saved key may be sent.
             key = (body.get("api_key") or k.get("api_key") or "").strip()
             if not (base and modell and key):
                 return self._error(400, "bad_request", "Base-URL, Modell und API-Key noetig")
-            # stdlib-HTTP (kein requests in diesem Dienst); Key nie in die Antwort.
+            # stdlib HTTP (no requests in this service); never put the key in the response.
             import urllib.request
             import urllib.error
             daten = json.dumps({"model": modell, "max_tokens": 1,
@@ -1802,14 +1802,14 @@ class Handler(BaseHTTPRequestHandler):
 
         return self._error(404, "not_found", f"unbekannter Externes-LLM-Endpunkt {route}")
 
-    # --- Alarm-Agent (ADR-0123) ----------------------------------------------
+    # --- Alarm agent (ADR-0123) ----------------------------------------------
     def _handle_alarme(self, route: str):
-        """Waechter des Alarm-Agenten verwalten -- ausschliesslich Verwalter.
+        """Manage the alarm agent's watchers -- administrators only.
 
-        Lesen und Schreiben hinter der Admin-Pflicht (wie Web Push), weil hier
-        Benachrichtigungen an alle App-Abos ausgeloest werden. Die eigentliche
-        Logik (Validierung gegen die Whitelist, Preis lesen, Freitext deuten)
-        liegt im alarme_manager; dieser Handler ist nur die HTTP-Schicht.
+        Reading and writing behind the admin requirement (like Web Push), because
+        this triggers notifications to all app subscriptions. The actual
+        logic (whitelist validation, reading prices, interpreting free text)
+        lives in alarme_manager; this handler is only the HTTP layer.
         """
         if not _is_admin(self.client_id):
             return self._error(403, "forbidden", "Alarme sind nur für Verwalter-Zugänge")
@@ -1818,20 +1818,20 @@ class Handler(BaseHTTPRequestHandler):
             if get and route == "/alarme":
                 return self._json_response(200, alarme_manager.status(), cache=False)
             if post and route == "/alarme":
-                # Komplette, validierte Waechter-Liste speichern (Formular).
+                # Save the complete, validated watcher list (form).
                 body = self._read_json()
                 return self._json_response(200, alarme_manager.waechter_speichern(
                     body.get("waechter") or []), cache=False)
             if post and route == "/alarme/deuten":
-                # Freitext "Wenn ..., dann ..." -> EIN strukturierter Waechter.
-                # Es wird NICHTS gespeichert; die Seite zeigt die Deutung und der
-                # Nutzer bestaetigt sie erst (gegen stillen Fehlalarm).
+                # Free text "Wenn ..., dann ..." -> ONE structured watcher.
+                # NOTHING is saved; the page shows the interpretation and the
+                # user confirms it first (against silent false alarms).
                 return self._json_response(200, alarme_manager.freitext_deuten(
                     self._read_json().get("text", "")), cache=False)
             if post and route == "/alarme/preis-test":
-                # Realtest: fuer die Eingaben live den gelesenen Preis zeigen.
-                # Ueber die Waechter-Validierung, damit nur erlaubte Quellen/URLs
-                # abgerufen werden.
+                # Real test: show the price read live for the inputs.
+                # Through watcher validation, so only allowed sources/URLs
+                # are fetched.
                 body = self._read_json()
                 w = alarme_manager.validiere_waechter({
                     "typ": "preis", "titel": body.get("titel") or "Test",
@@ -1839,8 +1839,8 @@ class Handler(BaseHTTPRequestHandler):
                     "parameter": body.get("parameter") or body})
                 return self._json_response(200, alarme_manager.preis_ermitteln(w["parameter"]), cache=False)
             if post and route == "/alarme/pruefen":
-                # "Jetzt pruefen": laeuft im Hintergrund (Netzabrufe dauern),
-                # die Seite pollt danach den Status.
+                # "Jetzt pruefen": runs in the background (network fetches take time),
+                # the page polls the status afterwards.
                 threading.Thread(target=_safe, args=(alarme_manager.pruefe_alle, True),
                                  name="alarme-manuell", daemon=True).start()
                 return self._json_response(200, {"gestartet": True}, cache=False)

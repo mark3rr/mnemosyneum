@@ -1,39 +1,39 @@
 #!/usr/bin/env python3
-"""Music Assistant mit Navidrome und Home Assistant verbinden (ADR-0116).
+"""Connect Music Assistant with Navidrome and Home Assistant (ADR-0116).
 
-Richtet den Dienst aus compose/smarthome/musik.yml ein -- lokal, ohne Cloud:
+Sets up the service from compose/smarthome/musik.yml -- locally, without cloud:
 
-  1. Ersteinrichtung von Music Assistant: Administrator mit Zufallspasswort,
-     Zugang in config/mnemo/zugaenge/music-assistant.json (0600, nie in
-     Git/Paket). Solange sie fehlt, könnte jedes Gerät im Heimnetz den
-     Administrator anlegen -- deshalb gleich nach dem ersten Start ausführen.
-  2. Zusatzdienste abschalten, die Künstler-/Albumnamen an fremde Server
-     schicken (Apple, TheAudioDB, fanart.tv, Last.fm, Wikipedia); die freien
-     Open-Data-Dienste (MusicBrainz, Cover Art Archive, LRCLIB) bleiben.
-  3. Navidrome als Musikquelle (Subsonic-Schnittstelle) mit einem eigenen,
-     nicht-administrativen Navidrome-Benutzer.
-  4. Integration "Music Assistant" in Home Assistant (Lautsprecher werden
-     dort Media Player).
+  1. Initial setup of Music Assistant: administrator with a random password,
+     credentials in config/mnemo/zugaenge/music-assistant.json (0600, never in
+     Git/package). As long as it's missing, any device in the home network could
+     create the administrator -- so run it right after the first start.
+  2. Switch off add-on services that send artist/album names to foreign servers
+     (Apple, TheAudioDB, fanart.tv, Last.fm, Wikipedia); the free
+     open data services (MusicBrainz, Cover Art Archive, LRCLIB) stay.
+  3. Navidrome as music source (Subsonic interface) with its own,
+     non-administrative Navidrome user.
+  4. Integration "Music Assistant" in Home Assistant (speakers become
+     media players there).
 
-Idempotent: Vorhandenes bleibt, nur Fehlendes wird angelegt.
+Idempotent: existing things stay, only missing ones are created.
 
-Aufruf:
-  python3 scripts/musik-einrichten.py                          # Schritte 1-2
+Usage:
+  python3 scripts/musik-einrichten.py                          # steps 1-2
   python3 scripts/musik-einrichten.py --navidrome-benutzer music-assistant \\
-          --navidrome-passwort-datei <datei>                   # + Schritt 3
-  python3 scripts/musik-einrichten.py --ha-token-datei <datei> # + Schritt 4
-  Weitere Optionen: --ma-url, --navidrome-url, --ha-url, --probelauf
+          --navidrome-passwort-datei <datei>                   # + step 3
+  python3 scripts/musik-einrichten.py --ha-token-datei <datei> # + step 4
+  More options: --ma-url, --navidrome-url, --ha-url, --probelauf
 
-Voraussetzungen: Music Assistant läuft
+Requirements: Music Assistant is running
 (docker compose -p smarthome -f compose/smarthome/musik.yml up -d),
-Python-Paket "websockets" (im Installer enthalten). Für Schritt 3 den
-Navidrome-Benutzer vorher in Navidrome anlegen (Benutzer -> +, kein Admin).
-Für Schritt 4 ein langlebiger Home-Assistant-Token (Profil -> Sicherheit).
+Python package "websockets" (included in the installer). For step 3 create the
+Navidrome user in Navidrome first (Benutzer -> +, no admin).
+For step 4 a long-lived Home Assistant token (Profil -> Sicherheit).
 
-Fallstrick (getestet 15.11.2026): Home Assistant meldet sich mit einem
-langlebigen Music-Assistant-Token an, und der läuft nach EINEM Jahr ab.
-Danach zeigt Home Assistant "Neu authentifizieren" -- dann dieses Skript
-mit --ha-token-datei erneut ausführen oder die Meldung in HA bestätigen.
+Pitfall (tested 2026-11-15): Home Assistant logs in with a
+long-lived Music Assistant token, and it expires after ONE year.
+Then Home Assistant shows "Neu authentifizieren" -- run this script again
+with --ha-token-datei or confirm the message in HA.
 """
 from __future__ import annotations
 
@@ -54,12 +54,12 @@ import websockets
 REPO = Path(__file__).resolve().parent.parent
 ZUGANG = REPO / "config" / "mnemo" / "zugaenge" / "music-assistant.json"
 
-# Zusatzdienste, die Metadaten bei Dritten abfragen (Ziel: weg von Cloud-Diensten).
-# smart_fades lädt zudem ein KI-Modell aus dem Netz und scheiterte beim ersten Start.
+# Add-on services that query metadata from third parties (goal: away from cloud services).
+# smart_fades also downloads an AI model from the net and failed on the first start.
 CLOUD_DIENSTE = ("itunes_artwork", "theaudiodb", "fanarttv", "lastfm_recommendations", "wikipedia", "smart_fades")
 
 
-# --- HTTP-Helfer -----------------------------------------------------------------------------
+# --- HTTP helpers ----------------------------------------------------------------------------
 def http_json(methode: str, url: str, daten: dict | None = None, token: str | None = None) -> dict:
     kopf = {"Content-Type": "application/json"}
     if token:
@@ -69,7 +69,7 @@ def http_json(methode: str, url: str, daten: dict | None = None, token: str | No
     try:
         with urllib.request.urlopen(anfrage, timeout=30) as antwort:
             return json.load(antwort)
-    except urllib.error.HTTPError as fehler:      # MA meldet Fehler als JSON mit Statuscode
+    except urllib.error.HTTPError as fehler:      # MA reports errors as JSON with a status code
         try:
             return json.load(fehler)
         except ValueError:
@@ -90,8 +90,8 @@ def zugang_speichern(pfad: Path, daten: dict) -> None:
 
 
 def warten_bis_bereit(ma_url: str, sekunden: int = 120) -> None:
-    """Direkt nach "docker compose up" braucht Music Assistant ~30 s bis zur
-    ersten Antwort (Installer ruft dieses Skript unmittelbar danach auf)."""
+    """Right after "docker compose up" Music Assistant needs ~30 s until the
+    first response (the installer calls this script immediately afterwards)."""
     for _ in range(sekunden // 5):
         try:
             if http_json("GET", f"{ma_url}/info").get("status") == "running":
@@ -102,11 +102,11 @@ def warten_bis_bereit(ma_url: str, sekunden: int = 120) -> None:
     raise SystemExit(f"  FEHLER: Music Assistant antwortet nicht unter {ma_url}")
 
 
-# --- Schritt 1: Ersteinrichtung und Anmeldung ------------------------------------------------
+# --- Step 1: initial setup and login ---------------------------------------------------------
 def anmelden(ma_url: str, zugang_pfad: Path, probelauf: bool) -> str | None:
-    """Liefert ein frisches Sitzungs-Token; legt beim ersten Mal den Administrator an.
-    Bewusst jedes Mal neu anmelden statt ein Token zu speichern: Sitzungs-Tokens
-    verfallen nach 30 Tagen ohne Nutzung."""
+    """Returns a fresh session token; creates the administrator the first time.
+    Deliberately log in anew every time instead of storing a token: session tokens
+    expire after 30 days without use."""
     warten_bis_bereit(ma_url)
     zugang = json.loads(zugang_pfad.read_text()) if zugang_pfad.exists() else None
     if zugang is None:
@@ -134,7 +134,7 @@ def anmelden(ma_url: str, zugang_pfad: Path, probelauf: bool) -> str | None:
     return antwort["token"]
 
 
-# --- Websocket-Sitzung ------------------------------------------------------------------------
+# --- Websocket session ------------------------------------------------------------------------
 class MusicAssistant:
     """Befehle an die Websocket-API (dieselbe, die die Weboberfläche nutzt)."""
 
@@ -145,7 +145,7 @@ class MusicAssistant:
         self.nummer += 1
         nummer = str(self.nummer)
         await self.ws.send(json.dumps({"command": befehl, "message_id": nummer, "args": argumente}))
-        while True:                                  # Ereignisse anderer Abos überspringen
+        while True:                                  # skip events of other subscriptions
             antwort = json.loads(await self.ws.recv())
             if antwort.get("message_id") == nummer and not antwort.get("partial"):
                 if "error_code" in antwort:
@@ -156,7 +156,7 @@ class MusicAssistant:
 async def schritte(a, token: str) -> None:
     ws_url = a.ma_url.replace("http", "ws", 1) + "/ws"
     async with websockets.connect(ws_url, max_size=2 ** 24) as ws:
-        await ws.recv()                                              # Server-Info
+        await ws.recv()                                              # server info
         ma = MusicAssistant(ws)
         await ma("auth", token=token)
         if not http_json("GET", f"{a.ma_url}/info").get("onboard_done"):
@@ -167,7 +167,7 @@ async def schritte(a, token: str) -> None:
             await navidrome_anbinden(ma, a)
 
 
-# --- Schritt 2: Cloud-Zusatzdienste abschalten ----------------------------------------------
+# --- Step 2: switch off cloud add-on services ------------------------------------------------
 async def cloud_dienste_aus(ma: MusicAssistant, probelauf: bool) -> None:
     for anbieter in await ma("config/providers"):
         if anbieter["domain"] in CLOUD_DIENSTE and anbieter["enabled"]:
@@ -179,7 +179,7 @@ async def cloud_dienste_aus(ma: MusicAssistant, probelauf: bool) -> None:
             print(f"  ✓ abgeschaltet (fragt Dritte): {anbieter['domain']}")
 
 
-# --- Schritt 3: Navidrome als Musikquelle ----------------------------------------------------
+# --- Step 3: Navidrome as music source -------------------------------------------------------
 async def navidrome_anbinden(ma: MusicAssistant, a) -> None:
     if any(p["domain"] == "opensubsonic" for p in await ma("config/providers")):
         print("  · vorhanden: Musikquelle Navidrome (Subsonic)")
@@ -190,22 +190,22 @@ async def navidrome_anbinden(ma: MusicAssistant, a) -> None:
     passwort = Path(a.navidrome_passwort_datei).read_text().strip()
     adresse, _, port = a.navidrome_url.rpartition(":")
     schritt = await ma("config/providers/setup", provider_domain="opensubsonic")
-    # Felder siehe providers/opensubsonic/setup_flow.py im Image: Adresse und
-    # Port getrennt; Token-Anmeldung (Salt) statt Klartext ("legacy" aus)
+    # Fields see providers/opensubsonic/setup_flow.py in the image: address and
+    # port separate; token login (salt) instead of plain text ("legacy" off)
     schritt = await ma("config/flows/submit", flow_id=schritt["flow_id"], values={
         "baseURL": adresse, "port": int(port), "username": a.navidrome_benutzer,
         "password": passwort, "enable_legacy_auth": False})
     if schritt.get("errors"):
         raise SystemExit(f"  FEHLER Navidrome: {schritt['errors']} -- Benutzer/Passwort in Navidrome prüfen")
-    # Navidrome kennt keine Podcasts: die Abfrage endet mit "501 Not Implemented"
-    # bei jedem Einlesen (gesehen 15.11.2026) -- daher gleich abschalten
+    # Navidrome knows no podcasts: the query ends with "501 Not Implemented"
+    # on every scan (seen 2026-11-15) -- so switch it off right away
     quelle = next(p for p in await ma("config/providers") if p["domain"] == "opensubsonic")
     await ma("config/providers/save", provider_domain="opensubsonic", instance_id=quelle["instance_id"],
              values={"enable_podcasts": False})
     print(f"  ✓ Musikquelle Navidrome angelegt (Benutzer '{a.navidrome_benutzer}'), Bibliothek wird eingelesen")
 
 
-# --- Schritt 4: Integration in Home Assistant -------------------------------------------------
+# --- Step 4: integration in Home Assistant ----------------------------------------------------
 def home_assistant_verbinden(a, ma_token: str) -> None:
     ha_token = Path(a.ha_token_datei).read_text().strip()
     eintraege = http_json("GET", f"{a.ha_url}/api/config/config_entries/entry", token=ha_token)
@@ -219,10 +219,10 @@ def home_assistant_verbinden(a, ma_token: str) -> None:
     ablauf = http_json("POST", basis, {"handler": "music_assistant"}, ha_token)
     fid = ablauf["flow_id"]
     http_json("POST", f"{basis}/{fid}", {"url": a.ma_url}, ha_token)
-    # Der Anmeldeschritt ist ein Browser-Ablauf (Weiterleitung zur MA-Anmeldung,
-    # zurück kommt ein Sitzungs-Token als "code"). Hier wird dieser Rückweg
-    # direkt mit unserem Sitzungs-Token bedient; HA tauscht es selbst gegen ein
-    # langlebiges Token. Abschluss erst mit dem GET (so macht es die Oberfläche).
+    # The login step is a browser flow (redirect to the MA login,
+    # a session token comes back as "code"). Here this return path is
+    # served directly with our session token; HA exchanges it itself for a
+    # long-lived token. Completed only with the GET (that's how the UI does it).
     http_json("POST", f"{basis}/{fid}", {"code": ma_token}, ha_token)
     ergebnis = http_json("GET", f"{basis}/{fid}", token=ha_token)
     if ergebnis.get("type") != "create_entry":
@@ -230,7 +230,7 @@ def home_assistant_verbinden(a, ma_token: str) -> None:
     print("  ✓ Integration Music Assistant in Home Assistant angelegt")
 
 
-# --- Ablauf -----------------------------------------------------------------------------------
+# --- Flow -------------------------------------------------------------------------------------
 def main() -> int:
     ap = argparse.ArgumentParser(description="Music Assistant mit Navidrome und Home Assistant verbinden (ADR-0116)")
     ap.add_argument("--ma-url", default="http://127.0.0.1:8095")
@@ -247,7 +247,7 @@ def main() -> int:
         ap.error("--navidrome-benutzer braucht --navidrome-passwort-datei")
     print("Music Assistant (ADR-0116):")
     token = anmelden(a.ma_url, a.zugang_datei.resolve(), a.probelauf)
-    if token is None:                       # Probelauf ohne Ersteinrichtung: hier ist Schluss
+    if token is None:                       # trial run without initial setup: this is where it ends
         return 0
     asyncio.run(schritte(a, token))
     if a.ha_token_datei:

@@ -1,35 +1,35 @@
 # =============================================================================
-# Mnemosyneum -- 3D aus Fotos (ADR-0119)
+# Mnemosyneum -- 3D from photos (ADR-0119)
 # -----------------------------------------------------------------------------
-# Datei   : compose/ki/3d-aus-fotos.yml
-# Start   : scripts/3d-aus-fotos/einrichten.sh  (legt Benutzer/Ordner an, baut
-#           die Images, lädt die Modelle, startet die Dienste; idempotent)
-#           von Hand: docker compose -p ki -f compose/ki/3d-aus-fotos.yml up -d --build
-# Seite   : Dashboard-Kachel "3D aus Fotos" -> /3d (Job-API, scripts/jobs/dreid_manager.py)
+# File    : compose/ki/3d-aus-fotos.yml
+# Start   : scripts/3d-aus-fotos/einrichten.sh  (creates user/folders, builds
+#           the images, downloads the models, starts the services; idempotent)
+#           by hand: docker compose -p ki -f compose/ki/3d-aus-fotos.yml up -d --build
+# Page    : dashboard tile "3D aus Fotos" -> /3d (Job API, scripts/jobs/dreid_manager.py)
 #
-# Zwei Arbeitsdienste, je einer pro Verfahren:
-#   3d-schnell  TripoSR: 1 Foto -> Netz in Sekunden (GPU mit Deckel, sonst CPU)
-#   3d-genau    COLMAP + OpenMVS: 20-50 Fotos rundherum -> Netz mit echter
-#               Fototextur in Minuten (nur Prozessor)
-# und ein Einmal-Dienst:
-#   3d-modelle  lädt die Modellgewichte (Profil "einrichten", einziger MIT Netz)
+# Two worker services, one per method:
+#   3d-schnell  TripoSR: 1 photo -> mesh in seconds (GPU with cap, otherwise CPU)
+#   3d-genau    COLMAP + OpenMVS: 20-50 photos all around -> mesh with real
+#               photo texture in minutes (CPU only)
+# and a one-off service:
+#   3d-modelle  downloads the model weights (profile "einrichten", the only one WITH network)
 #
-# Abschottung, weil hochgeladene Fotos Fremddaten sind (AGENTS.md):
-#   - network_mode: none   -- kein Netz: nichts kann den Container verlassen,
-#                             kein offener Port. Aufträge kommen als Dateien.
-#   - eigener unprivilegierter Benutzer 64030 (= Systembenutzer mnemo-3d)
-#   - Dateisystem schreibgeschützt, nur der Auftragsordner ist beschreibbar,
-#     Modelle und Programmcode nur lesbar, alle Linux-Fähigkeiten entzogen
-#   - Arbeitsbereich ${MNEMO_3D_DIR:-/var/lib/mnemo-3d} liegt AUSSERHALB des
-#     Repos und aller Backup-Jobs (Nachweis: scripts/3d-aus-fotos/isolation-check.py)
+# Isolation, because uploaded photos are third-party data (AGENTS.md):
+#   - network_mode: none   -- no network: nothing can leave the container,
+#                             no open port. Jobs arrive as files.
+#   - own unprivileged user 64030 (= system user mnemo-3d)
+#   - file system read-only, only the job folder is writable,
+#     models and program code read-only, all Linux capabilities dropped
+#   - workspace ${MNEMO_3D_DIR:-/var/lib/mnemo-3d} lies OUTSIDE the
+#     repo and all backup jobs (proof: scripts/3d-aus-fotos/isolation-check.py)
 #
-# Rücksicht auf den Rest des Systems: CPU- und Speichergrenzen, niedrige
-# Priorität (nice 15 im Arbeitsprozess), GPU nur mit genug freiem Speicher
-# und Deckel -- die Grafikkarte gehört zuerst dem Chat-Modell (Ollama).
-# Gewichte und Arbeitsdaten liegen nicht in Git und nicht im Paket.
+# Consideration for the rest of the system: CPU and memory limits, low
+# priority (nice 15 in the worker process), GPU only with enough free memory
+# and a cap -- the GPU belongs to the chat model (Ollama) first.
+# Weights and work data are not in Git and not in the package.
 # =============================================================================
 
-# Gemeinsame Härtung beider Arbeitsdienste
+# Shared hardening of both worker services
 x-haertung: &haertung
   user: "64030:64030"
   read_only: true
@@ -38,19 +38,19 @@ x-haertung: &haertung
   network_mode: none
   restart: unless-stopped
   init: true
-  # /tmp im Arbeitsspeicher: Zwischendateien von Bibliotheken (numba u. a.)
+  # /tmp in RAM: temporary files of libraries (numba etc.)
   tmpfs: ["/tmp:size=2g,mode=1777"]
-  # Keine Speicherabbilder (core dumps) bei Abstürzen: sie enthielten
-  # Bildinhalte und landeten im Auftragsordner
+  # No core dumps on crashes: they would contain
+  # image content and land in the job folder
   ulimits:
     core: 0
 
 x-umgebung: &umgebung
   TZ: Europe/Berlin
   HOME: /tmp
-  DREID_FRIST_TAGE: "7"        # Ergebnisse werden nach 7 Tagen gelöscht, Fotos sofort nach der Berechnung
+  DREID_FRIST_TAGE: "7"        # results are deleted after 7 days, photos right after computing
   DREID_NICE: "15"
-  DREID_THREADS: "6"           # Hälfte der 12 Kerne -- Rest bleibt für Chat, Sprache, Medien
+  DREID_THREADS: "6"           # half of the 12 cores -- the rest stays for chat, voice, media
 
 services:
   3d-schnell:
@@ -63,9 +63,9 @@ services:
     environment:
       <<: *umgebung
       DREID_MODUS: schnell
-      DREID_GPU: auto               # "aus" = immer Prozessor
-      DREID_GPU_MIN_FREI_MB: "3500" # weniger frei (Chat-Modell geladen) -> Prozessor
-      DREID_GPU_DECKEL_MB: "4500"   # höchstens so viel Grafikspeicher belegen
+      DREID_GPU: auto               # "aus" = always CPU
+      DREID_GPU_MIN_FREI_MB: "3500" # less free (chat model loaded) -> CPU
+      DREID_GPU_DECKEL_MB: "4500"   # occupy at most this much GPU memory
       NVIDIA_VISIBLE_DEVICES: all
       NVIDIA_DRIVER_CAPABILITIES: compute,utility
     volumes:
@@ -93,7 +93,7 @@ services:
     environment:
       <<: *umgebung
       DREID_MODUS: genau
-      DREID_GENAU_MAX_SEITE: "2000"   # Fotos auf 2000 px: genug Details, Rechenzeit bleibt im Rahmen
+      DREID_GENAU_MAX_SEITE: "2000"   # photos at 2000 px: enough detail, computing time stays reasonable
     volumes:
       - ../../services/ki/3d-aus-fotos/worker:/app:ro
       - ${MNEMO_3D_DIR:-/var/lib/mnemo-3d}/auftraege:/arbeit
@@ -103,8 +103,8 @@ services:
           cpus: "6"
           memory: 10g
 
-  # Einmalig: Modellgewichte laden. Sieht KEINE Aufträge (nur /modelle) --
-  # deshalb darf er ins Netz. Startet nur mit --profile einrichten.
+  # One-off: download model weights. Sees NO jobs (only /modelle) --
+  # so it may go online. Starts only with --profile einrichten.
   3d-modelle:
     image: mnemosyneum/3d-schnell:triposr-107cefd
     container_name: mnemo-3d-modelle

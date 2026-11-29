@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
 # =============================================================================
-# Mnemosyneum -- Wake-Word-Aufnahmeseite (eigene Weckwörter einsprechen)
+# Mnemosyneum -- wake word recording page (record your own wake words)
 # -----------------------------------------------------------------------------
-# Datei : generated/wakeword/recorder.py
-# Zweck : Eine kleine Webseite fuers Heimnetz, auf der jede*r ein Weckwort per
-#         Handy/Browser einspricht. Jeder Clip wird als 16-kHz-Mono-WAV abgelegt
-#         unter samples_real/<wort>/<person>/, damit das Wake-Word-Modell mit
-#         ECHTEN Stimmen + echtem Raum robuster wird -- und damit spaeter jede*r
-#         sein EIGENES Weckwort trainieren kann (freies Wortfeld).
-#         Zweiter Modus "Negativ-Beispiel": normales Reden/Alltagsgeraeusche
-#         (NICHT das Weckwort) landen unter samples_real_negativ/<person>/ und
-#         fliessen als Negativ-Daten ins Training -- das senkt Fehlausloeser
-#         ("springt zu oft an"), weil das Modell genau diese Haus-Geraeusche
-#         ignorieren lernt.
-# Lauf  : eigenstaendig auf 0.0.0.0:5071, der Caddy-Proxy liefert es unter
-#         https://<server>:1443/nemo-sammeln/ aus (HTTPS noetig fuers Mikrofon).
-# Start : nohup python3 recorder.py > recorder.log 2>&1 &   (nur Stdlib + ffmpeg)
-# Hinweis: Nur Heimnetz/VPN. Kein Passwortschutz (bewusst). Es landet nur Audio
-#         im Trainingsordner, nichts Heikles.
+# File   : generated/wakeword/recorder.py
+# Purpose: a small web page for the home network where anyone records a wake word via
+#         phone/browser. Each clip is stored as 16 kHz mono WAV
+#         under samples_real/<wort>/<person>/, so the wake word model becomes more
+#         robust with REAL voices + real rooms -- and so later anyone
+#         can train their OWN wake word (free word field).
+#         Second mode "Negativ-Beispiel": normal talk/everyday noises
+#         (NOT the wake word) land under samples_real_negativ/<person>/ and
+#         go into training as negative data -- this reduces false triggers
+#         ("springt zu oft an"), because the model learns to ignore exactly these
+#         household noises.
+# Runs   : standalone on 0.0.0.0:5071, the Caddy proxy serves it under
+#         https://<server>:1443/nemo-sammeln/ (HTTPS needed for the microphone).
+# Start  : nohup python3 recorder.py > recorder.log 2>&1 &   (stdlib + ffmpeg only)
+# Note   : home network/VPN only. No password protection (deliberate). Only audio
+#         lands in the training folder, nothing sensitive.
 # =============================================================================
 import json, os, re, subprocess, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -25,11 +25,11 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 BASE = Path("/Mnemosyneum/generated/wakeword")
-ZIEL = BASE / "samples_real"          # samples_real/<wort>/<person>/*.wav  (Positive)
-# Negativ-Beispiele: normales Reden/Alltagsgeraeusche, die NICHT das Weckwort
-# sind. Sie senken Fehlausloeser ("springt zu oft an"), weil das Modell lernt,
-# genau DIESE Haus-/Stimm-Geraeusche zu ignorieren. Bewusst OHNE Wort-Ordner
-# (ein Negativ gehoert zu keinem bestimmten Weckwort): samples_real_negativ/<person>/
+ZIEL = BASE / "samples_real"          # samples_real/<wort>/<person>/*.wav  (positives)
+# Negative examples: normal talk/everyday noises that are NOT the wake word.
+# They reduce false triggers ("springt zu oft an"), because the model learns
+# to ignore exactly THESE household/voice noises. Deliberately WITHOUT a word folder
+# (a negative belongs to no particular wake word): samples_real_negativ/<person>/
 ZIEL_NEG = BASE / "samples_real_negativ"
 TMP = BASE / "recorder_tmp"
 ZIEL.mkdir(exist_ok=True); ZIEL_NEG.mkdir(exist_ok=True); TMP.mkdir(exist_ok=True)
@@ -57,7 +57,7 @@ def _gesamt(wort: str) -> int:
     return sum(_count(p) for p in w.glob("*")) if w.exists() else 0
 
 
-# --- Negativ-Beispiele (ohne Wort-Ordner) ------------------------------------
+# --- Negative examples (without word folder) ---------------------------------
 def _ziel_neg_dir(person: str) -> Path:
     d = ZIEL_NEG / _slug(person, "familie")
     d.mkdir(parents=True, exist_ok=True)
@@ -68,7 +68,7 @@ def _gesamt_neg() -> int:
     return sum(_count(p) for p in ZIEL_NEG.glob("*")) if ZIEL_NEG.exists() else 0
 
 
-# --- Die Seite (selbst enthalten, kommentiert) -------------------------------
+# --- The page (self-contained, commented) ------------------------------------
 SEITE = """<!doctype html>
 <html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -203,9 +203,9 @@ SEITE = """<!doctype html>
 </body></html>"""
 
 
-# Zurueck-/Start-Knopf wie auf den anderen Mnemosyneum-Seiten (geteiltes
-# Snippet). Auf dem App-Ursprung (:1443) blendet es sich aus und laedt die
-# Tab-Leiste, sonst zeigt es den schwebenden "Start"-Knopf.
+# Back/start button as on the other Mnemosyneum pages (shared
+# snippet). On the app origin (:1443) it hides itself and loads the
+# tab bar, otherwise it shows the floating "Start" button.
 try:
     _home = Path("/Mnemosyneum/services/system/mnemo-tools/shared/home-button.html").read_text()
     SEITE = SEITE.replace("</body>", _home + "\n</body>")
@@ -253,7 +253,7 @@ class Handler(BaseHTTPRequestHandler):
         stamp = time.strftime("%Y%m%d-%H%M%S") + f"-{int(time.time()*1000) % 1000:03d}"
         tmp = TMP / f"{stamp}.bin"; tmp.write_bytes(roh)
         ziel = d / f"{stamp}.wav"
-        # ffmpeg -> 16 kHz Mono WAV, genau das microWakeWord-Trainingsformat.
+        # ffmpeg -> 16 kHz mono WAV, exactly the microWakeWord training format.
         r = subprocess.run(["ffmpeg", "-y", "-i", str(tmp), "-ac", "1", "-ar", "16000",
                             "-sample_fmt", "s16", str(ziel)], capture_output=True)
         tmp.unlink(missing_ok=True)

@@ -1,19 +1,19 @@
-"""Gesundheitsdaten: Apple Health (Export-ZIP) + Strava (ADR-0099).
+"""Health data: Apple Health (export ZIP) + Strava (ADR-0099).
 
-Alles privat: Die Datenbank liegt im Private-Pool
-(Private/Gesundheit/mnemosyneum-health/health.db), nicht im Git-Repository;
-Strava-Zugangsdaten in config/mnemo/health/strava.json (0600, gitignored).
+Everything private: the database lives in the private pool
+(Private/Gesundheit/mnemosyneum-health/health.db), not in the Git repository;
+Strava credentials in config/mnemo/health/strava.json (0600, gitignored).
 
-- **Apple Health:** Die Health-App exportiert alles als ZIP mit einer großen
-  export.xml. Die wird gestreamt gelesen (iterparse, kein Entpacken, auch
-  mehrere GB) und zu Tageswerten verdichtet: Schritte, Distanz, aktive
-  Energie (je Tag das Maximum über die Quellen, weil iPhone und Watch
-  doppelt zählen), Ruhepuls, Herzfrequenz (Ø/min/max), HRV, VO2max,
-  Gewicht, Schlaf; dazu alle Trainings. Wiederholter Import ersetzt die
-  Werte (idempotent).
-- **Strava:** eigene API-Anwendung des Nutzers (Client-ID/Secret), OAuth mit
-  Weiterleitung zurück auf die Seite /gesundheit, danach stündlicher Abgleich
-  der Aktivitäten (Timer mnemosyneum-health-sync) und auf Knopfdruck.
+- **Apple Health:** the Health app exports everything as a ZIP with a large
+  export.xml. It is read as a stream (iterparse, no unpacking, even
+  several GB) and condensed into daily values: steps, distance, active
+  energy (per day the maximum across sources, because iPhone and Watch
+  count twice), resting heart rate, heart rate (avg/min/max), HRV, VO2max,
+  weight, sleep; plus all workouts. A repeated import replaces the
+  values (idempotent).
+- **Strava:** the user's own API application (client ID/secret), OAuth with
+  redirect back to the page /gesundheit, then hourly sync
+  of activities (timer mnemosyneum-health-sync) and on demand.
 """
 from __future__ import annotations
 
@@ -38,18 +38,18 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-# --- Konfiguration: Ablageorte -----------------------------------------------
+# --- Configuration: storage locations ----------------------------------------
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = Path("/srv/mnemo/private/Gesundheit/mnemosyneum-health")
-if not DATA_DIR.parent.parent.exists():  # Referenz-Server ohne /srv/mnemo (ADR-0097)
+if not DATA_DIR.parent.parent.exists():  # reference server without /srv/mnemo (ADR-0097)
     DATA_DIR = Path("/srv/dev-disk-by-uuid-df7d1c6a-7302-4a90-b594-e33f89206066/Private/Gesundheit/mnemosyneum-health")
 CONFIG_ROOT = REPO_ROOT / "config" / "mnemo" / "health"
 
-# --- Mehrere Nutzer (ADR-0100) -----------------------------------------------
-# Je Job-API-Client eigene Daten und eigene Strava-Verbindung.
-#   Daten:  <DATA_DIR>/users/<nutzer>/{health.db, import-state.json, uploads/}
+# --- Multiple users (ADR-0100) -----------------------------------------------
+# Own data and own Strava connection per Job API client.
+#   Data:   <DATA_DIR>/users/<nutzer>/{health.db, import-state.json, uploads/}
 #   Strava: config/mnemo/health/users/<nutzer>/strava.json
-# Der aktuelle Nutzer steckt in einer ContextVar (pro Anfrage/Thread gesetzt über as_user()).
+# The current user is kept in a ContextVar (set per request/thread via as_user()).
 _USER = contextvars.ContextVar("health_user", default="")
 _UID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,47}$")
 
@@ -118,12 +118,12 @@ def migrate_legacy(uid: str) -> bool:
                 moved = True
     return moved
 
-# --- Konstanten: Strava-Endpunkte und Apple-Health-Typen ---------------------
+# --- Constants: Strava endpoints and Apple Health types ----------------------
 STRAVA_AUTH = "https://www.strava.com/oauth/authorize"
 STRAVA_TOKEN = "https://www.strava.com/oauth/token"
 STRAVA_API = "https://www.strava.com/api/v3"
 
-# Apple-Health-Typen -> (Kennzahl, Verdichtung)
+# Apple Health types -> (metric, aggregation)
 SUM_TYPES = {
     "HKQuantityTypeIdentifierStepCount": "steps",
     "HKQuantityTypeIdentifierDistanceWalkingRunning": "distance_km",
@@ -131,7 +131,7 @@ SUM_TYPES = {
     "HKQuantityTypeIdentifierFlightsClimbed": "flights",
     "HKQuantityTypeIdentifierAppleExerciseTime": "exercise_min",
     "HKQuantityTypeIdentifierBasalEnergyBurned": "basal_kcal",
-    # Ernährung -- z. B. aus Yazio, MyFitnessPal, Lifesum (schreiben in Apple Health), ADR-0100
+    # Nutrition -- e.g. from Yazio, MyFitnessPal, Lifesum (they write to Apple Health), ADR-0100
     "HKQuantityTypeIdentifierDietaryEnergyConsumed": "intake_kcal",
     "HKQuantityTypeIdentifierDietaryProtein": "protein_g",
     "HKQuantityTypeIdentifierDietaryCarbohydrates": "carbs_g",
@@ -155,7 +155,7 @@ LAST_TYPES = {
 }
 HR_TYPE = "HKQuantityTypeIdentifierHeartRate"
 SLEEP_TYPE = "HKCategoryTypeIdentifierSleepAnalysis"
-ASLEEP_VALUES = ("Asleep",)  # AsleepCore/Deep/REM/Unspecified, ältere iOS: Asleep
+ASLEEP_VALUES = ("Asleep",)  # AsleepCore/Deep/REM/Unspecified, older iOS: Asleep
 
 _lock = threading.Lock()
 
@@ -164,7 +164,7 @@ class HealthError(Exception):
     pass
 
 
-# --- Datenbank ---------------------------------------------------------------
+# --- Database ----------------------------------------------------------------
 def _db() -> sqlite3.Connection:
     d = _user_dir()
     d.mkdir(parents=True, exist_ok=True)
@@ -181,7 +181,7 @@ def _db() -> sqlite3.Connection:
     """)
     cols = {r[1] for r in con.execute("PRAGMA table_info(workouts)")}
     for col, typ in (("hr_hist", "TEXT"), ("suffer", "REAL"), ("detail", "INTEGER DEFAULT 0"), ("end_ts", "TEXT")):
-        if col not in cols:   # Trainingsanalyse (Pulszonen, Belastung) -- ADR-0099 Nachtrag
+        if col not in cols:   # training analysis (heart rate zones, load) -- ADR-0099 addendum
             con.execute(f"ALTER TABLE workouts ADD COLUMN {col} {typ}")
     return con
 
@@ -202,7 +202,7 @@ def _save_state(st: dict) -> None:
 
 # --- Apple Health ------------------------------------------------------------
 def _day(ts: str) -> str:
-    return ts[:10]  # "2026-11-07 08:12:00 +0100" -> lokales Datum
+    return ts[:10]  # "2026-11-07 08:12:00 +0100" -> local date
 
 
 def _parse_ts(ts: str) -> datetime:
@@ -220,15 +220,15 @@ def _find_export_xml(zf: zipfile.ZipFile) -> str:
 def import_apple_zip(zip_path: Path) -> dict:
     """Liest den Export gestreamt und schreibt Tageswerte + Trainings."""
     st = {"status": "importing", "started": time.time(), "records": 0, "file": zip_path.name,
-          **{k: v for k, v in _state().items() if k.startswith("auto_")}}   # Auto-Export-Status behalten
+          **{k: v for k, v in _state().items() if k.startswith("auto_")}}   # keep auto-export status
     _save_state(st)
     sums = defaultdict(float)              # (date, metric, source) -> sum
     avgs = defaultdict(lambda: [0.0, 0])    # (date, metric) -> [sum, n]
     last = {}                               # (date, metric) -> (ts, value)
     hr = defaultdict(lambda: [0.0, 0, 999.0, 0.0])  # date -> sum, n, min, max
-    sleep = defaultdict(float)              # date (Aufwachtag) -> Minuten
+    sleep = defaultdict(float)              # date (wake-up day) -> minutes
     workouts = []
-    hr_samples = array("q")                 # (epoch << 8) | bpm -- für Pulszonen je Training
+    hr_samples = array("q")                 # (epoch << 8) | bpm -- for heart rate zones per workout
     n = 0
     try:
         with zipfile.ZipFile(zip_path) as zf, zf.open(_find_export_xml(zf)) as fh:
@@ -310,7 +310,7 @@ def import_apple_zip(zip_path: Path) -> dict:
     rows = []
     best = defaultdict(float)
     for (d, m, _src), v in sums.items():
-        best[(d, m)] = max(best[(d, m)], v)   # Doppelzählung iPhone+Watch vermeiden
+        best[(d, m)] = max(best[(d, m)], v)   # avoid double counting iPhone+Watch
     rows += [(d, m, round(v, 2), "apple") for (d, m), v in best.items()]
     rows += [(d, m, round(s / c, 2), "apple") for (d, m), (s, c) in avgs.items() if c]
     rows += [(d, m, round(v, 2), "apple") for (d, m), (_ts, v) in last.items()]
@@ -333,7 +333,7 @@ def import_apple_zip(zip_path: Path) -> dict:
               first_day=min((r[0] for r in rows), default=None), last_day=max((r[0] for r in rows), default=None))
     _save_state(st)
     try:
-        zip_path.unlink()  # Rohdatei nicht dauerhaft liegen lassen (enthält alles)
+        zip_path.unlink()  # don't leave the raw file lying around (contains everything)
     except OSError:
         pass
     return st
@@ -403,10 +403,10 @@ def _attach_hr_hist(workouts: list, samples: array) -> list:
     return out
 
 
-# --- Apple Health automatisch (ADR-0101) -------------------------------------
-# App „Health Auto Export“ (iOS) schickt per REST-Automation JSON (Tageswerte aggregiert + Trainings).
-# Format: {"data": {"metrics": [{"name", "units", "data": [{"date", "qty" | "Avg"/"Min"/"Max" | Schlaf-Felder}]}],
-#                   "workouts": [...]}} -- defensiv gelesen, unbekannte Kennzahlen werden ignoriert.
+# --- Apple Health automatically (ADR-0101) -----------------------------------
+# The app "Health Auto Export" (iOS) sends JSON via REST automation (aggregated daily values + workouts).
+# Format: {"data": {"metrics": [{"name", "units", "data": [{"date", "qty" | "Avg"/"Min"/"Max" | sleep fields}]}],
+#                   "workouts": [...]}} -- read defensively, unknown metrics are ignored.
 HAE_SUM = {"step_count": "steps", "walking_running_distance": "distance_km", "active_energy": "active_kcal",
            "basal_energy_burned": "basal_kcal", "flights_climbed": "flights", "apple_exercise_time": "exercise_min",
            "dietary_energy": "intake_kcal", "protein": "protein_g", "carbohydrates": "carbs_g", "total_fat": "fat_g",
@@ -453,9 +453,9 @@ def keep_last_push(raw: bytes, meta: dict) -> None:
 
 def ingest_auto_export(payload: dict) -> dict:
     data = payload.get("data", payload) if isinstance(payload, dict) else {}
-    # Innerhalb einer Lieferung je Tag verdichten -- egal ob die App Tageswerte oder Einzelwerte schickt.
+    # Condense per day within one delivery -- whether the app sends daily or single values.
     sums, avgs, lasts = defaultdict(float), defaultdict(list), {}
-    hr = defaultdict(lambda: [999.0, 0.0, 0.0, 0])   # min, max, summe, n
+    hr = defaultdict(lambda: [999.0, 0.0, 0.0, 0])   # min, max, sum, n
     n_metrics = 0
     for m in data.get("metrics") or []:
         name, units = str(m.get("name", "")), str(m.get("units", ""))
@@ -498,7 +498,7 @@ def ingest_auto_export(payload: dict) -> dict:
                 if h is None:
                     h = sum(_num(p.get(k)) or 0 for k in ("core", "deep", "rem")) or None
                 if h:
-                    d2 = str(p.get("sleepEnd") or p.get("date") or "")[:10] or d   # Tag des Aufwachens
+                    d2 = str(p.get("sleepEnd") or p.get("date") or "")[:10] or d   # day of waking up
                     sums[(d2, "sleep_h")] += h
             else:
                 continue
@@ -545,7 +545,7 @@ def ingest_auto_export(payload: dict) -> dict:
         with con:
             con.executemany("INSERT OR REPLACE INTO daily VALUES (?,?,?,?)", rows)
             for w in workouts:
-                if w[-1] is not None:   # gleiches Training aus einem früheren Export (anderer Sportname) ersetzen
+                if w[-1] is not None:   # replace the same workout from an earlier export (different sport name)
                     lo = (w[-1] - timedelta(minutes=2)).strftime("%Y-%m-%d %H:%M:%S")
                     hi = (w[-1] + timedelta(minutes=2)).strftime("%Y-%m-%d %H:%M:%S")
                     con.execute("DELETE FROM workouts WHERE source='apple' AND substr(start,1,19) BETWEEN ? AND ?", (lo, hi))
@@ -592,7 +592,7 @@ def start_apple_import(path: Path) -> dict:
             import_apple_zip(path)
         except HealthError:
             pass
-    ctx = contextvars.copy_context()   # Nutzer an den Hintergrund-Thread weitergeben
+    ctx = contextvars.copy_context()   # pass the user on to the background thread
     threading.Thread(target=ctx.run, args=(run,), daemon=True).start()
     return {"started": True}
 
@@ -623,7 +623,7 @@ def strava_set_app(client_id: str, client_secret: str) -> dict:
         raise HealthError("Client-Secret hat 40 Zeichen (0-9, a-f)")
     cfg = _strava_cfg()
     if cfg.get("client_id") != client_id:
-        cfg = {}  # neue App -> alte Tokens gelten nicht mehr
+        cfg = {}  # new app -> old tokens are no longer valid
     cfg.update(client_id=client_id, client_secret=client_secret)
     _save_strava(cfg)
     return strava_status()
@@ -786,7 +786,7 @@ def strava_sync(full: bool = False) -> dict:
                     end = (datetime.strptime(start, "%Y-%m-%d %H:%M:%S") + timedelta(seconds=a.get("elapsed_time") or 0)).strftime("%Y-%m-%d %H:%M:%S")
                 except ValueError:
                     end = None
-                # Strava-Konvention: kcal ≈ kJ Arbeit (Wirkungsgrad ~24 %, 1 kcal = 4,184 kJ)
+                # Strava convention: kcal ≈ kJ of work (efficiency ~24 %, 1 kcal = 4.184 kJ)
                 rows.append((f"strava-{a['id']}", "strava", a.get("sport_type") or a.get("type"), a.get("name"),
                              start, a.get("moving_time"), a.get("distance"), a.get("total_elevation_gain"),
                              a.get("kilojoules"), a.get("average_heartrate"), a.get("max_heartrate"),
@@ -828,8 +828,8 @@ def _strava_zones(token: str) -> list | None:
 
 
 def strava_backfill(token: str | None = None) -> dict:
-    """Pulsverläufe (Zonen) und Kalorien je Aktivität nachladen -- neueste zuerst, bis kurz vor das Ratenlimit.
-    detail-Bits: 1 = Pulsverlauf erledigt, 2 = Kalorien erledigt."""
+    """Fetch heart rate curves (zones) and calories per activity -- newest first, until shortly before the rate limit.
+    detail bits: 1 = heart rate curve done, 2 = calories done."""
     token = token or _strava_token()
     done = 0
     try:
@@ -896,10 +896,10 @@ def strava_status() -> dict:
             "details_pending": cfg.get("details_pending")}
 
 
-# --- Übersicht ---------------------------------------------------------------
+# --- Overview ----------------------------------------------------------------
 def summary(days: int = 90, end: str | None = None) -> dict:
-    """Zeitraum = `days` Tage bis einschließlich `end` (Standard: heute). Bis 31 Tage wird je Tag
-    gruppiert, darüber je Kalenderwoche."""
+    """Period = `days` days up to and including `end` (default: today). Up to 31 days grouped
+    per day, beyond that per calendar week."""
     days = max(1, min(int(days), 3650))
     try:
         end_d = datetime.strptime(end, "%Y-%m-%d").date() if end else datetime.now().date()
@@ -914,7 +914,7 @@ def summary(days: int = 90, end: str | None = None) -> dict:
     if not _db_file().exists():
         return out
     con = _db()
-    # Für Kurz-Zeiträume (Tag/Woche) Tageswerte der 30 Tage davor mitliefern -> Vergleich „üblich“
+    # For short periods (day/week) also deliver the daily values of the 30 days before -> "usual" comparison
     ctx_since = min(since, (end_d - timedelta(days=30)).isoformat())
     for d, m, v in con.execute("SELECT date, metric, value FROM daily WHERE date >= ? AND date <= ? ORDER BY date",
                                (ctx_since, until)):
@@ -961,7 +961,7 @@ def _nutrition(daily: dict, latest: dict) -> dict:
     prot, carbs, fat, water = m("protein_g"), m("carbs_g"), m("fat_g"), m("water_l")
     days = []
     for d in sorted(intake):
-        if intake[d] < 300:      # Tag kaum erfasst -> nicht mitzählen
+        if intake[d] < 300:      # day barely recorded -> don't count
             continue
         burn = (active.get(d) or 0) + (basal.get(d) or 0) if basal.get(d) else None
         days.append({"date": d, "intake": round(intake[d]), "active": round(active.get(d) or 0),
@@ -985,7 +985,7 @@ def _nutrition(daily: dict, latest: dict) -> dict:
             "macro_pct": {k: round(v / tot * 100) for k, v in kc.items()}}
 
 
-# --- Training: Herzfrequenzzonen, Belastung, Erholung ------------------------
+# --- Training: heart rate zones, load, recovery ------------------------------
 ZONE_NAMES = ("Erholung", "Grundlage", "Tempo", "Schwelle", "Anaerob")
 
 
@@ -997,8 +997,8 @@ def _ts(s: str):
 
 
 def _merge_duplicates(rows: list) -> list:
-    """Gleiches Training aus Apple Health und Strava (Start < 10 min auseinander): Strava-Eintrag behalten,
-    fehlende Werte (kcal, Puls, Pulsverlauf) aus Apple ergänzen, Apple-Eintrag ausblenden."""
+    """Same workout from Apple Health and Strava (start < 10 min apart): keep the Strava entry,
+    fill missing values (kcal, heart rate, HR curve) from Apple, hide the Apple entry."""
     strava = [(t, r) for r in rows if r["source"] == "strava" and (t := _ts(r["start"]))]
     strava.sort(key=lambda x: x[0])
     keys = [t for t, _ in strava]
@@ -1054,8 +1054,8 @@ def _zone_secs(hist: dict, zones: list) -> list:
 
 
 def _load(r: dict, zones: list) -> tuple:
-    """Trainingsbelastung nach Edwards-TRIMP: Minuten je Zone × Zonennummer (1–5).
-    Ohne Pulsverlauf: Minuten × Zone des Durchschnittspulses; ohne Puls: Minuten × 1 (geschätzt)."""
+    """Training load per Edwards TRIMP: minutes per zone × zone number (1–5).
+    Without HR curve: minutes × zone of the average HR; without HR: minutes × 1 (estimated)."""
     mins = (r.get("duration_s") or 0) / 60
     if r.get("zone_s"):
         return round(sum(sec / 60 * (i + 1) for i, sec in enumerate(r["zone_s"])), 1), False
@@ -1100,24 +1100,24 @@ def _training(rows: list, allrows: list, zones: list, zsrc: str, since: str, end
         sp = sports[g]
         sp["count"] += 1; sp["hours"] += (r["duration_s"] or 0) / 3600; sp["km"] += (r["distance_m"] or 0) / 1000
         sp["kcal"] += r["energy_kcal"] or 0; sp["elev"] += r["elevation_m"] or 0
-        # Aerobe Effizienz: Tempo (m/min) je Herzschlag -- steigt, wenn die Grundlage besser wird
+        # Aerobic efficiency: pace (m/min) per heartbeat -- rises as the base improves
         if g in ("Gehen", "Laufen", "Rad") and r.get("avg_hr") and r.get("distance_m") and (r["duration_s"] or 0) >= 1200:
             if "Virtual" not in (r["sport"] or ""):
                 eff.append([r["start"][:10], g, round(r["distance_m"] / (r["duration_s"] / 60) / r["avg_hr"], 3)])
-    # Fitness (CTL, 42 Tage), Ermüdung (ATL, 7 Tage), Form (TSB = CTL - ATL) -- exponentiell geglättet
+    # Fitness (CTL, 42 days), fatigue (ATL, 7 days), form (TSB = CTL - ATL) -- exponentially smoothed
     daily = defaultdict(float)
     for r in allrows:
         daily[r["start"][:10]] += r["load"]
     load = []
     ctl = atl = 0.0
-    show_from = min(since, (end_d - timedelta(days=41)).isoformat())   # Kurven immer mit >= 6 Wochen Kontext
+    show_from = min(since, (end_d - timedelta(days=41)).isoformat())   # curves always with >= 6 weeks of context
     if allrows:
         d = datetime.strptime(min(daily), "%Y-%m-%d").date()
         while d <= end_d:
             ds = d.isoformat()
             ctl += (daily.get(ds, 0) - ctl) / 42
             atl += (daily.get(ds, 0) - atl) / 7
-            tsb = ctl - atl            # Stand am Abend dieses Tages = Ausgangslage für den nächsten Tag
+            tsb = ctl - atl            # state in the evening of this day = starting point for the next day
             if ds >= show_from:
                 load.append([ds, round(ctl, 1), round(atl, 1), round(tsb, 1)])
             d += timedelta(days=1)
@@ -1136,18 +1136,18 @@ def _training(rows: list, allrows: list, zones: list, zsrc: str, since: str, end
 
 
 def _recovery(ctl: float, atl: float, daily: dict, allrows: list, end_d, daily_m: dict, daily_ctx: dict) -> dict:
-    """Verständliche Einordnung von Fitness/Ermüdung/Form mit konkreter Empfehlung.
+    """Understandable assessment of fitness/fatigue/form with a concrete recommendation.
 
-    Werte gelten nach dem letzten Tag des Zeitraums (also „für morgen“). Schwellen relativ zur Fitness,
-    damit sie für Einsteiger und Vielsportler gleichermaßen passen:
-      Form > +5 %      frisch        Form -10 … +5 %  ausgewogen
-      Form -30 … -10 % produktiv     Form < -30 %     stark ermüdet"""
+    Values apply after the last day of the period (i.e. "for tomorrow"). Thresholds relative to fitness,
+    so they fit beginners and frequent athletes alike:
+      form > +5 %      fresh         form -10 … +5 %  balanced
+      form -30 … -10 % productive    form < -30 %     very fatigued"""
     tsb = ctl - atl
     rel = tsb / ctl * 100 if ctl > 1 else 0.0
     last7 = [(end_d - timedelta(days=i)).isoformat() for i in range(7)]
     sum7 = sum(daily.get(d, 0) for d in last7)
     top = sorted((r for r in allrows if r["start"][:10] in last7), key=lambda r: -r["load"])[:3]
-    # Wie viele Ruhetage, bis die Form wieder im Bereich „ausgewogen“ (> -10 %) bzw. „produktiv“ (> -30 %) ist?
+    # How many rest days until form is back in the "balanced" (> -10 %) or "productive" (> -30 %) range?
     def days_until(threshold):
         c, a = ctl, atl
         for n in range(0, 30):
@@ -1222,9 +1222,9 @@ def _sport_group(s: str) -> str:
     return "Sonstiges"
 
 
-if __name__ == "__main__":  # Timer: python3 health_manager.py sync-strava
+if __name__ == "__main__":  # timer: python3 health_manager.py sync-strava
     if len(sys.argv) > 1 and sys.argv[1] == "sync-strava":
-        for _u in users():            # alle Nutzer nacheinander (ADR-0100)
+        for _u in users():            # all users one after another (ADR-0100)
             with as_user(_u):
                 if strava_status()["connected"]:
                     try:

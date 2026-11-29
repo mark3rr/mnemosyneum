@@ -6,25 +6,25 @@
 <title>3D aus Fotos · Mnemosyneum</title>
 <!--
   =============================================================================
-  3D aus Fotos -- aus Fotos eines Gegenstands ein 3D-Modell erzeugen (ADR-0119)
+  3D aus Fotos -- create a 3D model from photos of an object (ADR-0119)
   =============================================================================
-  Ausgeliefert von der Job API (scripts/jobs/job_api.py) unter /3d, auch auf
-  dem App-Ursprung (Caddy leitet /3d und /vendor/* weiter). Aufbau wie die
-  anderen Seiten (Kameras, Nachtschicht): seiteneigenes <style>, danach
+  Served by the Job API (scripts/jobs/job_api.py) under /3d, also on
+  the app origin (Caddy forwards /3d and /vendor/*). Structure like the
+  other pages (cameras, night shift): page-specific <style>, then
   /theme.css.
 
-  Ablauf: Verfahren wählen -> Fotos ablegen -> "Hochladen und starten".
-  Die Seite legt einen Auftrag an (POST /v1/3d), verkleinert jedes Foto noch
-  im Browser auf 2000 px (siehe verkleinern(): schont Handy und Verbindung,
-  der Server rechnet ohnehin nur mit 2000 px), lädt sie einzeln hoch
-  (POST /v1/3d/<id>/foto, Rohdaten), gibt den Auftrag frei (…/start) und fragt
-  danach den Fortschritt ab. Gerechnet wird lokal in abgeschotteten
-  Containern ohne Netz -- nichts geht in eine Cloud.
+  Flow: choose a method -> drop photos -> "Hochladen und starten".
+  The page creates a job (POST /v1/3d), scales every photo down to 2000 px
+  in the browser already (see verkleinern(): spares phone and connection,
+  the server only computes with 2000 px anyway), uploads them one by one
+  (POST /v1/3d/<id>/foto, raw data), releases the job (…/start) and then
+  polls the progress. Computing happens locally in isolated
+  containers without network -- nothing goes to a cloud.
 
-  Vorschau mit <model-viewer> (Google, Apache-2.0), LOKAL eingebunden
-  (/vendor/model-viewer.min.js, Prüfsumme unten im integrity-Attribut).
-  <model-viewer src=…> und Download-Links können keinen Schlüssel-Header
-  senden -> kurzlebiges Ticket (GET /v1/3d/ticket), wie bei den Kameras.
+  Preview with <model-viewer> (Google, Apache-2.0), embedded LOCALLY
+  (/vendor/model-viewer.min.js, checksum below in the integrity attribute).
+  <model-viewer src=…> and download links cannot send a key header
+  -> short-lived ticket (GET /v1/3d/ticket), as with the cameras.
   =============================================================================
 -->
 <style>
@@ -45,7 +45,7 @@
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; } .row input { flex: 1; }
   .warn { background: var(--warn-bg); border: 1px solid var(--warn-border); border-radius: 10px; padding: 10px 12px; font-size: .85rem; margin-top: 10px; line-height: 1.45; }
   .hint { font-size: .8rem; color: var(--muted); line-height: 1.5; margin-top: 8px; }
-  /* Umschalter Schnell/Genau */
+  /* Switch Schnell/Genau */
   .umschalter { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
   .umschalter label { margin: 0; cursor: pointer; border: 1px solid var(--border); border-radius: 12px; padding: 12px; color: var(--fg); background: var(--bg); }
   .umschalter input { display: none; }
@@ -53,12 +53,12 @@
   .umschalter label:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
   .umschalter b { display: block; font-size: .95rem; margin-bottom: 4px; }
   .umschalter small { color: var(--muted); font-size: .78rem; line-height: 1.4; display: block; }
-  /* Ablagefläche */
+  /* Drop area */
   .ablage { border: 2px dashed var(--border); border-radius: 12px; padding: 22px 12px; text-align: center; color: var(--muted); font-size: .9rem; cursor: pointer; }
   .ablage.drueber { border-color: var(--accent); color: var(--fg); }
   .vorschaubilder { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
   .vorschaubilder img { width: 54px; height: 54px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border); }
-  /* Aufträge */
+  /* Jobs */
   .auftrag { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
   .auftrag .kopf { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
   .auftrag .kopf b { font-size: .98rem; flex: 1 1 auto; }
@@ -70,8 +70,8 @@
   model-viewer { width: 100%; height: 340px; background: radial-gradient(#1a2440, #02040a); border-radius: 10px; margin-top: 10px; --poster-color: transparent; }
   .aktionen { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 </style>
-<link rel="stylesheet" href="/theme.css"><!-- HUD-Theme, ADR-0090 -->
-<!-- 3D-Vorschau: lokal, Version 4.4.0, Prüfsumme wie von cdnjs veröffentlicht -->
+<link rel="stylesheet" href="/theme.css"><!-- HUD theme, ADR-0090 -->
+<!-- 3D preview: local, version 4.4.0, checksum as published by cdnjs -->
 <script type="module" src="/vendor/model-viewer.min.js"
         integrity="sha512-sqFFZexm5fGN74m4exdj9LnS8kwJf+MQDSIUOF2GLXaWRcKFg0t0OEjojfuSgzQ10wqLXRgnFiJk9C77r60UMg=="></script>
 </head>
@@ -81,7 +81,7 @@
     Ergebnis als <b>.glb</b> (Vorschau, die meisten 3D-Programme) und <b>.obj</b> (als ZIP mit Textur).
     Fotos werden nach der Berechnung sofort gelöscht, Ergebnisse nach <span id="frist">7</span> Tagen. Nur im Heimnetz oder über VPN.</p>
 
-  <!-- API-Schlüssel (gleicher Speicher wie die anderen Seiten) -->
+  <!-- API key (same storage as the other pages) -->
   <div class="card">
     <label for="apiKey">API-Schlüssel</label>
     <div class="row"><input type="password" id="apiKey" autocomplete="off" placeholder="X-Mnemo-Api-Key"><button type="button" class="secondary" id="saveKey">Merken</button></div>
@@ -89,7 +89,7 @@
     <div class="hint" id="dienstzeile">Derselbe Schlüssel wie für Aufträge, Backup und Wissen.</div>
   </div>
 
-  <!-- Neuer Auftrag -->
+  <!-- New job -->
   <div class="card">
     <h2>Neues Modell</h2>
     <div class="umschalter">
@@ -121,24 +121,24 @@
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
 
-  // --- Zustand -----------------------------------------------------------------
+  // --- State -------------------------------------------------------------------
   var keyInput = $("apiKey");
   keyInput.value = lsGet("mnemoJobApiKey") || "";
   var grenzen = { max_foto_mb: 25, max_fotos: { schnell: 4, genau: 80 }, min_fotos: { schnell: 1, genau: 8 } };
-  var auswahl = [];          // gewählte File-Objekte
-  var ticket = null;         // für <model-viewer>/Downloads (10 min gültig)
+  var auswahl = [];          // selected File objects
+  var ticket = null;         // for <model-viewer>/downloads (valid for 10 min)
   var istAdmin = false;
-  var offeneVorschau = {};   // id -> true, wenn die 3D-Vorschau aufgeklappt ist
+  var offeneVorschau = {};   // id -> true if the 3D preview is expanded
   var pollTimer = null;
 
   function key() { return keyInput.value.trim(); }
   function modus() { return document.querySelector('input[name=modus]:checked').value; }
   function meldung(text) { var m = $("meldung"); m.hidden = !text; m.textContent = text || ""; }
 
-  // Aufruf mit Schlüssel-Header; body = Objekt (JSON) oder Blob (Rohdaten-Upload)
+  // Call with key header; body = object (JSON) or Blob (raw upload)
   function api(path, methode, body, signal) {
     var opt = { method: methode || "GET", headers: { "X-Mnemo-Api-Key": key() }, cache: "no-store" };
-    if (signal) opt.signal = signal;   // zum Abbrechen hängender Anfragen (Upload)
+    if (signal) opt.signal = signal;   // to abort hanging requests (upload)
     if (body instanceof Blob) { opt.body = body; opt.headers["Content-Type"] = "application/octet-stream"; }
     else if (body) { opt.body = JSON.stringify(body); opt.headers["Content-Type"] = "application/json"; }
     return fetch("/v1" + path, opt).then(function (r) {
@@ -146,20 +146,20 @@
     });
   }
 
-  // --- Fotos im Browser verkleinern, bevor sie hochgeladen werden --------------
-  // Warum: Handys schießen 12--48-MP-Fotos (mehrere MB je Bild). Der Server
-  // rechnet ohnehin nur mit höchstens 2000 px -- die Originale in voller
-  // Auflösung hochzuladen heizt das Handy auf, dauert lange und reißt eher die
-  // Verbindung ab (genau der Fehler mit den 19 Olivenöl-Fotos). Wir skalieren
-  // deshalb schon hier auf 2000 px und geben JPEG aus. createImageBitmap mit
-  // imageOrientation:"from-image" wendet dabei die EXIF-Drehung an; die
-  // Metadaten fallen beim Neukodieren weg -- der Server erkennt das JPEG an den
-  // Magic Bytes und dreht nichts doppelt. Klappt etwas nicht (alter Browser,
-  // ungewöhnliches Format), wird das Original genommen und der Server
-  // dreht/verkleinert selbst. Pro Foto erst beim Hochladen aufgerufen, damit nie
-  // viele große Bilder gleichzeitig im Speicher liegen.
-  var ZIEL_PX = 2000;                 // längste Seite nach dem Verkleinern
-  var SCHON_KLEIN = 1.2 * 1048576;    // darunter nicht neu kodieren -- lohnt nicht
+  // --- Scale photos down in the browser before uploading them ------------------
+  // Why: phones take 12--48 MP photos (several MB per image). The server
+  // only computes with at most 2000 px anyway -- uploading the originals in full
+  // resolution heats up the phone, takes long and is more likely to break the
+  // connection (exactly the error with the 19 olive oil photos). So we scale
+  // down to 2000 px here already and output JPEG. createImageBitmap with
+  // imageOrientation:"from-image" applies the EXIF rotation; the
+  // metadata is dropped when re-encoding -- the server recognizes the JPEG by its
+  // magic bytes and doesn't rotate twice. If something doesn't work (old browser,
+  // unusual format), the original is taken and the server
+  // rotates/scales itself. Called per photo only at upload time, so there are never
+  // many large images in memory at the same time.
+  var ZIEL_PX = 2000;                 // longest side after scaling down
+  var SCHON_KLEIN = 1.2 * 1048576;    // below this don't re-encode -- not worth it
   function verkleinern(datei) {
     if (datei.size <= SCHON_KLEIN || !window.createImageBitmap) return Promise.resolve(datei);
     var echt = createImageBitmap(datei, { imageOrientation: "from-image" }).then(function (bild) {
@@ -167,20 +167,20 @@
       var b = Math.round(bild.width * faktor), h = Math.round(bild.height * faktor);
       var cv = document.createElement("canvas"); cv.width = b; cv.height = h;
       cv.getContext("2d").drawImage(bild, 0, 0, b, h);
-      if (bild.close) bild.close();   // ImageBitmap-Speicher sofort freigeben
+      if (bild.close) bild.close();   // free ImageBitmap memory immediately
       return new Promise(function (loesen) {
-        // Nur nehmen, wenn wirklich kleiner -- sonst das Original behalten.
+        // Only take it if really smaller -- otherwise keep the original.
         cv.toBlob(function (blob) { loesen(blob && blob.size < datei.size ? blob : datei); }, "image/jpeg", 0.85);
       });
-    }).catch(function () { return datei; });   // im Zweifel Original hochladen
-    // Manche Browser lassen createImageBitmap/toBlob bei ungewöhnlichen Bildern
-    // hängen (Promise wird nie erfüllt). Notbremse: nach 15 s das Original
-    // nehmen, damit der Upload nie an dieser Stelle festklemmt.
+    }).catch(function () { return datei; });   // when in doubt upload the original
+    // Some browsers let createImageBitmap/toBlob hang on unusual images
+    // (the promise is never fulfilled). Emergency brake: after 15 s take the
+    // original, so the upload never gets stuck at this point.
     var notbremse = new Promise(function (loesen) { setTimeout(function () { loesen(datei); }, 15000); });
     return Promise.race([echt, notbremse]);
   }
 
-  // --- Auswahl der Fotos -------------------------------------------------------
+  // --- Photo selection ---------------------------------------------------------
   function hinweisAktualisieren() {
     var m = modus(), min = grenzen.min_fotos[m], max = grenzen.max_fotos[m];
     $("ablagehinweis").textContent = m === "schnell"
@@ -211,20 +211,20 @@
   document.querySelectorAll("input[name=modus]").forEach(function (r) { r.onchange = hinweisAktualisieren; });
   $("leeren").onclick = function () { auswahl = []; $("vorschaubilder").innerHTML = ""; hinweisAktualisieren(); };
 
-  // --- Hochladen: Auftrag anlegen, Fotos einzeln, freigeben -----------------------
+  // --- Upload: create job, photos one by one, release ----------------------------
   $("los").onclick = function () {
     var knopf = this, m = modus(), fotos = auswahl.slice(0, grenzen.max_fotos[m]);
     knopf.disabled = true; meldung("");
     api("/3d", "POST", { modus: m, name: $("name").value }).then(function (a) {
       var i = 0;
-      // Ein Foto hochladen, bei kurzem Aussetzer bis zu 3-mal wiederholen --
-      // sonst reißt ein einzelner Netz-Hänger den ganzen Lauf ab.
+      // Upload one photo, retry up to 3 times on a short hiccup --
+      // otherwise a single network hang breaks the whole run.
       function ladeFoto(datei, versuche) {
-        // Erst im Browser verkleinern (verkleinern() wirft nie), dann hochladen.
+        // Scale down in the browser first (verkleinern() never throws), then upload.
         return verkleinern(datei).then(function (blob) {
-          // Je Versuch mit Zeitlimit: hängt die Verbindung, ohne zu scheitern,
-          // bricht der Abbruch sie ab -> wirft -> Wiederholung greift. Ohne das
-          // bliebe der Upload ewig auf "hochladen" stehen.
+          // Each attempt with a time limit: if the connection hangs without failing,
+          // the abort cuts it off -> throws -> the retry applies. Without this
+          // the upload would stay at "hochladen" forever.
           var ctl = new AbortController();
           var t = setTimeout(function () { ctl.abort(); }, 45000);
           return api("/3d/" + a.id + "/foto", "POST", blob, ctl.signal)
@@ -235,7 +235,7 @@
           throw e;
         });
       }
-      function naechstes() {   // nacheinander: schont Verbindung und Server
+      function naechstes() {   // one after another: spares connection and server
         if (i >= fotos.length) return api("/3d/" + a.id + "/start", "POST");
         $("hochladezeile").textContent = "Lade Foto " + (i + 1) + " von " + fotos.length + " …";
         return ladeFoto(fotos[i++], 3).then(naechstes);
@@ -248,7 +248,7 @@
     }).catch(function (e) { meldung("Fehler: " + e.message); hinweisAktualisieren(); });
   };
 
-  // --- Liste der Aufträge ------------------------------------------------------
+  // --- Job list ----------------------------------------------------------------
   var STATUS_TEXT = { hochladen: "wird hochgeladen", wartend: "wartet", laeuft: "läuft", fertig: "fertig", fehler: "Fehler", abgebrochen: "abgebrochen" };
   function dateiUrl(a, name, download) {
     return "/v1/3d/" + a.id + "/" + name + "?ticket=" + encodeURIComponent(ticket || "") + (download ? "&download=1" : "");
@@ -295,7 +295,7 @@
     });
   }
 
-  // --- Laden und Abfragen ------------------------------------------------------
+  // --- Loading and polling -----------------------------------------------------
   function dienstText(d) {
     function teil(name, x) { return name + ": " + (x.laeuft ? "bereit" + (x.modelle_da === false ? " (Modell fehlt)" : "") : "läuft nicht"); }
     if (!d.eingerichtet) return "3D aus Fotos ist auf diesem Server noch nicht eingerichtet (scripts/3d-aus-fotos/einrichten.sh).";
@@ -307,17 +307,17 @@
       var d = r[0]; ticket = r[1].ticket; istAdmin = !!d.admin;
       grenzen = d.dienst.grenzen || grenzen; $("frist").textContent = grenzen.frist_tage || 7;
       $("dienstzeile").textContent = dienstText(d.dienst);
-      // Abgefragt wird nur, solange etwas läuft -- offene Vorschauen werden
-      // also nicht alle 3 s neu geladen, sobald alles fertig ist
+      // Polling only happens while something is running -- so open previews
+      // aren't reloaded every 3 s once everything is finished
       var aktiv = d.auftraege.some(function (a) { return ["hochladen", "wartend", "laeuft"].indexOf(a.status) >= 0; });
       zeichnen(d.auftraege);
       hinweisAktualisieren();
       clearTimeout(pollTimer);
-      pollTimer = aktiv ? setTimeout(laden, 3000) : null;   // nur abfragen, solange etwas läuft
+      pollTimer = aktiv ? setTimeout(laden, 3000) : null;   // only poll while something is running
     }).catch(function (e) { meldung(/401|unauthor|invalid/i.test(e.message) ? "API-Schlüssel ist falsch oder fehlt." : ("Fehler: " + e.message)); });
   }
   $("saveKey").onclick = function () { lsSet("mnemoJobApiKey", key()); meldung(""); laden(); };
-  setInterval(function () { if (key() && !pollTimer) laden(); }, 300000);   // Ticket (10 min) rechtzeitig erneuern
+  setInterval(function () { if (key() && !pollTimer) laden(); }, 300000);   // renew the ticket (10 min) in time
 
   hinweisAktualisieren();
   laden();

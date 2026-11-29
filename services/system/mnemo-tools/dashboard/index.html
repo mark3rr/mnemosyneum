@@ -6,22 +6,22 @@
 <meta name="theme-color" content="#060912">
 <meta name="apple-mobile-web-app-title" content="Mnemosyneum">
 <title>Mnemosyneum</title>
-<!-- Favicons (2026-11-10): aus favicon.svg erzeugt mit scripts/make-favicon.sh -->
+<!-- Favicons (2026-11-10): generated from favicon.svg with scripts/make-favicon.sh -->
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<!-- Mnemosyneum-App (ADR-0105): installierbar per "Zum Home-Bildschirm";
-     Manifest + Service Worker (sw.js, Offline-Hinweis, Web Push), Tab-Leiste
-     unten aus app-nav.js (am Ende von <body>). -->
+<!-- Mnemosyneum app (ADR-0105): installable via "Zum Home-Bildschirm";
+     manifest + service worker (sw.js, offline notice, Web Push), tab bar
+     at the bottom from app-nav.js (at the end of <body>). -->
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <!--
-  Dashboard (ADR-0076-Nachtrag, Redesign + Live-Telemetrie ADR-0089).
-  Statisch und ohne externe Abhängigkeiten (funktioniert auch im VPN
-  ohne Internet). Live-Werte: GET /api/stats (Caddy -> Job API
-  /v1/stats, scripts/jobs/system_stats.py), alle 2 s.
+  Dashboard (ADR-0076 addendum, redesign + live telemetry ADR-0089).
+  Static and without external dependencies (also works in the VPN
+  without Internet). Live values: GET /api/stats (Caddy -> Job API
+  /v1/stats, scripts/jobs/system_stats.py), every 2 s.
 -->
 <style>
   :root {
@@ -137,8 +137,8 @@
 
   /* --- service cards --------------------------------------------------- */
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
-  /* Breite Bildschirme (Mac/PC): breitere Kacheln, keine Silbentrennung --
-     vorher 6 schmale Spalten mit zerhackten Wörtern ("Navidrom-e"). */
+  /* Wide screens (Mac/PC): wider tiles, no hyphenation --
+     previously 6 narrow columns with chopped words ("Navidrom-e"). */
   @media (min-width: 900px) {
     .grid { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
     a.card .name, a.card .desc { hyphens: manual; overflow-wrap: normal; }
@@ -255,12 +255,12 @@
   <footer>MNEMOSYNEUM · LOKAL · DOKUMENTIERT · PORTABEL</footer>
 </div>
 
-<!-- Gemeinsame Icon-Quelle (gleiches SVG-Design in Dashboard, Steuern & Flyer) -->
+<!-- Shared icon source (same SVG design in dashboard, Steuern & flyer) -->
 <script src="mnemo-icons.js"></script>
 <script>
-// Konfiguration bei jedem Öffnen frisch laden (Sprint 036): als Web-App auf
-// dem iOS-Home-Bildschirm gibt es kein Neuladen, und Safari hielt eine alte
-// dashboard-config.js fest -- neue Kacheln (z. B. iCloud) fehlten.
+// Load the configuration fresh on every open (sprint 036): as a web app on
+// the iOS home screen there is no reload, and Safari held on to an old
+// dashboard-config.js -- new tiles (e.g. iCloud) were missing.
 function mnemoMain() {
   "use strict";
   var cfg = window.DASHBOARD_CONFIG || { title: "Mnemosyneum", services: [] };
@@ -268,42 +268,42 @@ function mnemoMain() {
   var $ = function (id) { return document.getElementById(id); };
   var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  // ---------------------------------------------------------------- Dienste
-  // Erkennt, ob die Seite über .local (WLAN/mDNS), .fritz.box (VPN) oder
-  // eine Portadresse (mnemosyneum.fritz.box:1443 bzw. IP) aufgerufen
-  // wurde, und verlinkt alle Karten konsistent über denselben Weg
-  // (siehe docs/wiki/04-betrieb/vpn-zugriff.md, ADR-0080).
+  // ---------------------------------------------------------------- Services
+  // Detects whether the page was opened via .local (WiFi/mDNS), .fritz.box (VPN) or
+  // a port address (mnemosyneum.fritz.box:1443 or IP), and links
+  // all cards consistently via the same path
+  // (see docs/wiki/04-betrieb/vpn-zugriff.md, ADR-0080).
   var host = window.location.hostname;
   var viaPort = /^mnemosyneum\.fritz\.box$/i.test(host) || /^\d+\.\d+\.\d+\.\d+$/.test(host);
   var viaVpn = !viaPort && /\.fritz\.box$/i.test(host);
   $("mode-indicator").textContent = viaPort ? "· über Portadressen" : viaVpn ? "· über VPN" : "· im WLAN";
 
 
-  // Linien-Symbole statt Emojis (gleichmäßig, funktionieren auch ohne
-  // Emoji-Schrift). Zuordnung über den Dienstnamen; unbekannte Dienste
-  // behalten das Emoji aus dashboard-config.js.
-  // Icons kommen aus der gemeinsamen Datei mnemo-icons.js (gleiches SVG-Design
-  // in Dashboard, Steuern & Flyer); neue Symbole nur dort pflegen.
+  // Line icons instead of emojis (uniform, also work without an
+  // emoji font). Mapping via the service name; unknown services
+  // keep the emoji from dashboard-config.js.
+  // Icons come from the shared file mnemo-icons.js (same SVG design
+  // in dashboard, Steuern & flyer); maintain new icons only there.
   var iconFor = window.mnemoIconFor || function () { return null; };
 
   var grid = $("grid");
   var services = cfg.services || [];
   if (services.length === 0) $("empty").hidden = false;
   services.forEach(function (svc, i) {
-    // ADR-0105: eigene Seiten (Job API) laufen über denselben Ursprung wie
-    // das Dashboard ("app": Pfad) -- so bleiben sie in der installierten App.
-    // "{host}" in url = der Name, unter dem das Dashboard gerade aufgerufen
-    // wurde (mnemo-start.local, mnemosyneum.fritz.box, IP …) -- für Dienste
-    // auf dem Server selbst ohne Proxy-Route (Home Assistant, OMV), damit die
-    // Kachel in WLAN und VPN gleichermaßen trifft.
+    // ADR-0105: our own pages (Job API) run via the same origin as
+    // the dashboard ("app": path) -- so they stay in the installed app.
+    // "{host}" in url = the name under which the dashboard is currently opened
+    // (mnemo-start.local, mnemosyneum.fritz.box, IP …) -- for services
+    // on the server itself without a proxy route (Home Assistant, OMV), so the
+    // tile works in WiFi and VPN alike.
     var url = svc.url ? svc.url.replace("{host}", host) : svc.app ? svc.app : (viaPort && svc.port) ? svc.port.replace("mnemosyneum.fritz.box", host)
       : (viaVpn && svc.vpn) ? svc.vpn : (svc.local || svc.vpn);
     if (!url) return;
     var a = document.createElement("a");
     a.className = "card"; a.href = url; a.style.animationDelay = (i * 40) + "ms";
-    // Eigene Seiten (Job API, Wiki) haben einen Start-Knopf zurück zum
-    // Dashboard; fremde Apps (Open WebUI, Immich, …) können das nicht --
-    // die öffnen in einem eigenen Fenster, iOS zeigt dort "Fertig"/X.
+    // Our own pages (Job API, wiki) have a start button back to the
+    // dashboard; foreign apps (Open WebUI, Immich, …) can't do that --
+    // they open in a window of their own, iOS shows "Fertig"/X there.
     if (!svc.app && !/mnemo-(knowledge|jobs|wiki)\.|:(9443|8443)\//.test(url)) { a.target = "_blank"; a.rel = "noopener"; }
     var icon = document.createElement("span"); icon.className = "icon"; icon.innerHTML = iconFor(svc.name) || svc.icon || "&#128279;";
     var txt = document.createElement("span");
@@ -313,7 +313,7 @@ function mnemoMain() {
     grid.appendChild(a);
   });
 
-  // eduroam-artiges Muster (VPN steht, größere Seiten hängen) -- nur über VPN.
+  // eduroam-like pattern (VPN is up, larger pages hang) -- only via VPN.
   if (viaVpn) {
     var probeSvc = services.find(function (s) { return !!s.vpn; });
     if (probeSvc) {
@@ -327,7 +327,7 @@ function mnemoMain() {
     }
   }
 
-  // ---------------------------------------------------------------- Uhr + Tipp-Effekt
+  // ---------------------------------------------------------------- Clock + typing effect
   function pad(n) { return (n < 10 ? "0" : "") + n; }
   function tick() { var d = new Date(); $("clock").textContent = pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds()); }
   tick(); setInterval(tick, 1000);
@@ -339,7 +339,7 @@ function mnemoMain() {
     (function step() { el.textContent = text.slice(0, ++i); if (i < text.length) setTimeout(step, 22); })();
   }
 
-  // ---------------------------------------------------------------- Ringe
+  // ---------------------------------------------------------------- Rings
   var R = 46, C = 2 * Math.PI * R;
   var rings = {};
   Array.prototype.forEach.call(document.querySelectorAll(".gauge"), function (g) {
@@ -360,14 +360,14 @@ function mnemoMain() {
     r.num.innerHTML = Math.round(p) + "<small>%</small>";
   }
 
-  // ---------------------------------------------------------------- Formatierung
+  // ---------------------------------------------------------------- Formatting
   function gb(b) { return (b / 1073741824).toFixed(b >= 1e12 ? 0 : 1) + " GB"; }
   function tb(b) { return b >= 1e12 ? (b / 1e12).toFixed(2) + " TB" : gb(b); }
   function rate(b) { return b >= 1048576 ? (b / 1048576).toFixed(1) + " MB/s" : (b / 1024).toFixed(0) + " KB/s"; }
   function dur(s) { var d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return (d ? d + "d " : "") + h + "h " + pad(m) + "m"; }
   function tempC(t, warn) { if (t == null) return "–"; return '<span style="color:' + (t >= warn ? "var(--warn)" : "inherit") + '">' + Math.round(t) + "°C</span>"; }
 
-  // ---------------------------------------------------------------- Kerne
+  // ---------------------------------------------------------------- Cores
   var coresEl = $("cores"), coreBars = [];
   function ensureCores(n) {
     if (coreBars.length === n) return;
@@ -376,7 +376,7 @@ function mnemoMain() {
     for (var i = 0; i < n; i++) { var c = document.createElement("div"); c.className = "core"; var s = document.createElement("span"); c.appendChild(s); coresEl.appendChild(c); coreBars.push(s); }
   }
 
-  // ---------------------------------------------------------------- Verlauf (Canvas)
+  // ---------------------------------------------------------------- History (canvas)
   var canvas = $("spark"), ctx = canvas.getContext("2d"), hist = null;
   function drawSpark() {
     var dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
@@ -400,7 +400,7 @@ function mnemoMain() {
   }
   window.addEventListener("resize", drawSpark);
 
-  // ---------------------------------------------------------------- Abruf
+  // ---------------------------------------------------------------- Fetching
   var typedOnce = false, fails = 0;
   function render(s) {
     if (s.warming_up) return;
@@ -442,7 +442,7 @@ function mnemoMain() {
         (bad ? "Anmeldung nötig" : ic.photos_phase === "syncing" ? "lädt" : "ok") + '</b>' +
         (ic.reauth_due_days != null ? '<span class="tag">neu anmelden in ~' + ic.reauth_due_days + ' T</span>' : "") + "</span>");
     }
-    // Nachtschicht (ADR-0107): läuft/pausiert/wartet -- Klick öffnet die Seite /nachtschicht
+    // Night shift (ADR-0107): running/paused/waiting -- click opens the page /nachtschicht
     if (s.nachtschicht) {
       var esc = function (t) { return String(t).replace(/[&<>"]/g, function (ch) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]; }); };
       var ns = s.nachtschicht, nsText = { laeuft: "läuft", pausiert: "pausiert", wartet: "wartet", fertig: "fertig", aus: "aus" }[ns.status] || ns.status;
@@ -481,9 +481,9 @@ function mnemoMain() {
 (function () {
   var sc = document.createElement("script");
   sc.src = "dashboard-config.js?t=" + Date.now();
-  // Danach optional dashboard-custom.js: eigene Kacheln dieser Installation
-  // (Geräte im Heimnetz wie Pi-hole, OctoPrint, Router ...). Fehlt die Datei,
-  // startet das Dashboard einfach ohne sie.
+  // Then optionally dashboard-custom.js: your own tiles of this installation
+  // (devices in the home network like Pi-hole, OctoPrint, router ...). If the file is missing,
+  // the dashboard simply starts without it.
   sc.onload = sc.onerror = function () {
     var cu = document.createElement("script");
     cu.src = "dashboard-custom.js?t=" + Date.now();

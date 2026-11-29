@@ -33,15 +33,15 @@ from typing import Optional
 
 import requests
 
-# Optionales externes Antwort-Modell (lokal bleibt Standard, Fallback in
-# answer()/answer_stream()). Import defensiv: je nachdem, ob dieses Modul als
-# Teil des rag-Pakets oder mit rag/ direkt auf sys.path geladen wird.
+# Optional external answer model (local stays the default, fallback in
+# answer()/answer_stream()). Defensive import: depending on whether this module is
+# loaded as part of the rag package or with rag/ directly on sys.path.
 try:
     from rag import externes_llm
-except Exception:  # noqa: BLE001 -- rag/ liegt direkt auf dem Pfad
+except Exception:  # noqa: BLE001 -- rag/ is directly on the path
     import externes_llm  # type: ignore
 
-# --- Konfiguration: Pfade, Dienste, Modelle ----------------------------------
+# --- Configuration: paths, services, models ----------------------------------
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 KNOWLEDGE_DIR = REPO_ROOT / "knowledge"
 SOURCES_DIR = KNOWLEDGE_DIR / "sources"
@@ -56,7 +56,7 @@ QDRANT_URL = "http://qdrant:6333" if Path("/.dockerenv").exists() else "http://l
 # the Ryzen 5 5600G, bulk indexing at ~13 chunks/s.
 EMBEDDING_MODEL = "bge-m3"
 VECTOR_SIZE = 1024
-EMBED_OPTIONS = {"num_gpu": 0, "num_thread": 4}  # ADR-0091: 4 von 12 Threads -- leiser, GPU ist ohnehin der Engpass
+EMBED_OPTIONS = {"num_gpu": 0, "num_thread": 4}  # ADR-0091: 4 of 12 threads -- quieter, the GPU is the bottleneck anyway
 EMBED_BATCH = 32
 UPSERT_BATCH = 256  # ADR-0089
 
@@ -65,22 +65,22 @@ SAMMLUNGEN = [
     "cycling", "it", "homeautomation", "general",
 ]
 
-# --- Privat-Filter (ADR-0106) ------------------------------------------------
-# ADR-0106: Privat-Merker durchsetzen. Ein Wissensobjekt ist privat, wenn
-# es den Tag "privat" traegt oder zu einem Thema mit diesem Tag gehoert
-# (ADR-0082) -- ausser es traegt ausdruecklich den Tag "oeffentlich"
-# (z. B. allgemeine Fachrecherche in einem privaten Thema). Ergebnis
-# landet als Payload-Feld "privat" (bool) in jedem Qdrant-Punkt;
-# search() schliesst private Punkte aus, solange der Aufrufer nicht
-# ausdruecklich include_private=True setzt (nur fuer den Eigentuemer).
+# --- Private filter (ADR-0106) -----------------------------------------------
+# ADR-0106: enforce the private marker. A knowledge object is private if
+# it carries the tag "privat" or belongs to a topic with that tag
+# (ADR-0082) -- unless it explicitly carries the tag "oeffentlich"
+# (e.g. general research in a private topic). The result
+# is stored as payload field "privat" (bool) in every Qdrant point;
+# search() excludes private points unless the caller
+# explicitly sets include_private=True (only for the owner).
 PRIVATE_TAG = "privat"
 PUBLIC_TAG = "oeffentlich"
 TOPICS_DIR = KNOWLEDGE_DIR / "topics"
 
 
 def private_topic_ids() -> set[str]:
-    """Themen mit Tag "privat". Leer, wenn knowledge/ nicht lesbar ist
-    (z. B. im openwebui-Container, der nur sucht, nie indexiert)."""
+    """Topics with tag "privat". Empty if knowledge/ is not readable
+    (e.g. in the openwebui container, which only searches, never indexes)."""
     ids = set()
     for f in TOPICS_DIR.glob("*.json") if TOPICS_DIR.is_dir() else []:
         try:
@@ -105,8 +105,8 @@ def is_private(obj: dict, private_topics: Optional[set] = None) -> bool:
 
 
 def _hit_is_private(payload: dict) -> bool:
-    # Zweite Verteidigungslinie nach dem Qdrant-Filter: auch Punkte, die
-    # (noch) kein "privat"-Feld haben, aber den Tag tragen, fallen raus.
+    # Second line of defense after the Qdrant filter: points that
+    # have no "privat" field (yet) but carry the tag are dropped too.
     return bool(payload.get("privat")) or PRIVATE_TAG in (payload.get("tags") or [])
 
 
@@ -116,7 +116,7 @@ PRIVATE_FILTER = {"must_not": [
 ]}
 
 
-# --- Quelldokumente auflösen und in Chunks zerlegen --------------------------
+# --- Resolve source documents and split them into chunks ---------------------
 def _docs_root() -> Path:
     # Inside the openwebui container docs/ is mounted at /docs (read-only,
     # compose/ki/ollama.yml); on the host (mnemo CLI) it's the repo's own
@@ -141,7 +141,7 @@ def chunk_text(text: str) -> list[str]:
     return [p.strip() for p in paragraphs if p.strip()]
 
 
-# --- Suchtreffer und Qdrant-Collections --------------------------------------
+# --- Search hits and Qdrant collections --------------------------------------
 @dataclass
 class Hit:
     knowledge_object_id: str
@@ -195,7 +195,7 @@ def ensure_payload_indexes(sammlungen: Optional[list[str]] = None) -> None:
                 pass
 
 
-# --- Embeddings über Ollama --------------------------------------------------
+# --- Embeddings via Ollama ---------------------------------------------------
 # all-minilm's own context window is small (~256 tokens); the paragraph
 # chunker (chunk_text, mirroring the Pipeline Controller) has no upper
 # size bound, so a long paragraph can exceed it -- found via a real 400
@@ -252,7 +252,7 @@ def embed(texts: list[str]) -> list[list[float]]:
     return out
 
 
-# --- Wissensobjekte indizieren -----------------------------------------------
+# --- Indexing knowledge objects ----------------------------------------------
 def _point_id(chunk_id: str) -> str:
     # Qdrant point IDs must be an unsigned int or a UUID -- derive a
     # stable UUID from the chunk id so re-indexing the same chunk
@@ -271,8 +271,8 @@ def discover_knowledge_objects(sammlung: Optional[str] = None):
 
 
 def _set_meta_payload(obj: dict, sammlung: str, privat: bool) -> bool:
-    """ADR-0106: nur Metadaten (inkl. "privat") der vorhandenen Punkte
-    eines Objekts setzen, ohne neu einzubetten. True bei Erfolg."""
+    """ADR-0106: only set the metadata (incl. "privat") of an object's existing
+    points, without re-embedding. True on success."""
     ids = [_point_id(c["id"]) for c in obj.get("chunks", [])]
     if not ids:
         return False
@@ -311,14 +311,14 @@ def index_knowledge_object(path: Path, force: bool = False, private_topics: Opti
 
     resolved = resolve_uri(source_uri) if source_uri else None
     if not resolved or not resolved.exists():
-        _set_meta_payload(obj, sammlung, privat)  # ADR-0106: alte Punkte trotzdem richtig markieren
+        _set_meta_payload(obj, sammlung, privat)  # ADR-0106: still mark old points correctly
         return {"id": obj["id"], "status": "failed_source_unreadable", "uri": source_uri}
 
     raw = resolved.read_bytes()
     actual_checksum = hashlib.sha256(raw).hexdigest()
     if expected_checksum and actual_checksum != expected_checksum:
-        # ADR-0106: Inhalt bleibt bis zur Neukuratierung stehen, aber
-        # Privat-Status/Tags der vorhandenen Punkte muessen trotzdem stimmen.
+        # ADR-0106: the content stays until re-curation, but the
+        # private status/tags of the existing points must still be right.
         _set_meta_payload(obj, sammlung, privat)
         return {"id": obj["id"], "status": "skipped_source_changed"}
 
@@ -367,12 +367,12 @@ def index_knowledge_object(path: Path, force: bool = False, private_topics: Opti
         ):
             return {"id": obj["id"], "status": "skipped_unchanged"}
         if same_vectors:
-            # ADR-0106: nur Metadaten geaendert (Tags/Thema/Privat/Summary) --
-            # Payload setzen statt alle Chunks neu einzubetten (ein langer
-            # Chat braucht sonst bis zu 45 min CPU, ADR-0089).
+            # ADR-0106: only metadata changed (tags/topic/private/summary) --
+            # set the payload instead of re-embedding all chunks (a long
+            # chat otherwise needs up to 45 min of CPU, ADR-0089).
             if _set_meta_payload(obj, sammlung, privat):
                 return {"id": obj["id"], "status": "payload_updated", "chunks": 0, "sammlung": sammlung}
-            # sonst Fallback: unten komplett neu indexieren
+            # otherwise fallback: fully re-index below
 
     # A network/Ollama failure here previously propagated uncaught out of
     # index_knowledge_object(), aborting index_all()'s entire loop over
@@ -401,11 +401,11 @@ def index_knowledge_object(path: Path, force: bool = False, private_topics: Opti
                 "chunk_text": chunk_body,
                 "source_uri": source_uri,
                 "topics": obj.get("topics", []),
-                # ADR-0082: Tags (u. a. "privat") mitschreiben, damit Suchen spaeter filtern koennen.
+                # ADR-0082: store tags (e.g. "privat") so searches can filter later.
                 "tags": obj.get("tags", []),
-                "privat": privat,  # ADR-0106: Grundlage des Privat-Filters in search()
+                "privat": privat,  # ADR-0106: basis of the private filter in search()
                 "importance": obj.get("importance"),
-                "source_checksum": actual_checksum,  # ADR-0084: Grundlage fuers Ueberspringen
+                "source_checksum": actual_checksum,  # ADR-0084: basis for skipping
             },
         })
 
@@ -460,14 +460,14 @@ def remove_superseded_points(sammlung: Optional[str] = None) -> list[dict]:
 def index_all(sammlung: Optional[str] = None, force: bool = False) -> list[dict]:
     ensure_collections()
     results = []
-    private_topics = private_topic_ids()  # einmal pro Lauf statt pro Objekt
+    private_topics = private_topic_ids()  # once per run instead of per object
     for path in discover_knowledge_objects(sammlung):
         results.append(index_knowledge_object(path, force=force, private_topics=private_topics))
     results.extend(remove_superseded_points(sammlung))
     return results
 
 
-# --- Suche: Relevanzschwelle -------------------------------------------------
+# --- Search: relevance threshold ---------------------------------------------
 # Cosine similarity below this means "no signal at all" -- a coarse
 # first-pass filter only, not a precision mechanism by itself. Real
 # testing (Sprint 011, Aufgabe 6) found relevant queries scoring
@@ -492,15 +492,15 @@ def index_all(sammlung: Optional[str] = None, force: bool = False) -> list[dict]
 # anhand des Kontexts nicht beantwortet werden" rather than guessing.
 # This threshold therefore only needs to catch true near-zero-signal
 # cases (pure gibberish), not carry precision on its own.
-MIN_RELEVANCE_SCORE = 0.50  # ADR-0098: kalibriert für bge-m3 (all-minilm: 0.35)
+MIN_RELEVANCE_SCORE = 0.50  # ADR-0098: calibrated for bge-m3 (all-minilm: 0.35)
 
 
-# --- Namens-/Autorentreffer (Ergänzung zur reinen Bedeutungssuche) -----------
-# Die Vektorsuche versteht Bedeutung, aber keine Eigennamen: "Was sagt Dr. Muster
-# zu Thema X?" findet das Video vom Kanal "DoktorMuster" nicht, weil der Name nur im
-# Dateikopf steht, nie im Transkript. Darum: Autor/Kanal/Seite aus den Köpfen der
-# gespeicherten Quellen lesen und bei Namensgleichheit diese Quelle gezielt
-# durchsuchen und vorne einreihen.
+# --- Name/author hits (complement to pure semantic search) -------------------
+# Vector search understands meaning, but not proper names: "Was sagt Dr. Muster
+# zu Thema X?" doesn't find the video from the channel "DoktorMuster", because the name
+# is only in the file header, never in the transcript. Hence: read author/channel/site from
+# the headers of stored sources and, on a name match, search that source
+# specifically and put it first.
 _AUTHOR_FIELDS = re.compile(r"^(?:- Von:|author:|sitename:|uploader:|- Autor:)\s*(.+?)\s*$", re.MULTILINE)
 _NAME_STOP = {"doktor", "doctor", "prof", "professor", "foundation", "wikimedia", "inc",
               "gmbh", "verlag", "redaktion", "team", "official", "channel", "kanal", "media"}
@@ -555,7 +555,7 @@ def _author_matches(query: str, limit: int = 3) -> list[str]:
     return [uri for uri, names in _author_index().items() if q & names][:limit]
 
 
-# --- Stichwort-Verstärkung und Quellen-Streuung ------------------------------
+# --- Keyword boost and source diversity --------------------------------------
 _QUERY_STOP = set("""
 was wer wie wo wann warum wieso weshalb welche welcher welches kannst kann koennen können
 konntest du dir mir mich ich wir ihr sie er es uns euch der die das den dem des ein eine einen
@@ -566,8 +566,8 @@ mnemosyneum wissensbasis wissensdatenbank datenbank meinem meiner meine mein dei
 """.split())
 
 
-# Herkunftsart als Suchwörter: "Thema X aus YouTube" / "Podcast über ..." soll die
-# eingelesenen Medien finden, auch wenn das Wort selbst nicht im Transkript steht.
+# Origin type as search words: "Thema X aus YouTube" / "Podcast über ..." should find
+# the ingested media, even if the word itself isn't in the transcript.
 _KIND_WORDS = {
     "medien": "video videos youtube podcast podcasts audio medien film vortrag",
     "recherche": "recherche webseite internet artikel",
@@ -581,11 +581,11 @@ def _query_terms(query: str) -> set[str]:
 
 
 def _keyword_boost(query: str, hits: list[Hit], weight: float = 0.12) -> None:
-    """Einfache Stichwort-Ergänzung zur Bedeutungssuche (Hybrid light): Treffer,
-    deren Titel/Text die inhaltstragenden Wörter der Frage wirklich enthalten,
-    rücken vor; Treffer ohne jedes dieser Wörter fallen leicht zurück. Hilft bei
-    knappen/kleingeschriebenen Fragen ("was kannst du thema erzählen"), bei denen
-    die Vektorsuche allein auch fachfremde Chats nach vorn spülte."""
+    """Simple keyword complement to semantic search (hybrid light): hits
+    whose title/text really contain the question's content words
+    move up; hits without any of these words drop back slightly. Helps with
+    terse/lower-case questions ("was kannst du thema erzählen"), where
+    vector search alone also flushed unrelated chats to the top."""
     terms = _query_terms(query)
     if not terms:
         return
@@ -608,33 +608,33 @@ def _source_kind(uri: str) -> str:
 
 
 def _diversify(hits: list[Hit], top_k: int, per_source: int = 2, margin: float = 0.12) -> list[Hit]:
-    """Vielfalt statt Wiederholung: höchstens `per_source` Abschnitte je Quelle, und
-    jede Herkunftsart (Video/Podcast, Recherche, eigene Chats, ...) bekommt einen
-    Platz, wenn ihr bester Treffer nah genug am Spitzenwert liegt. Vorher belegte
-    eine einzige lange Webseite bei allgemeinen Fragen fast alle Plätze und z. B.
-    ein gerade eingelesenes Video (Platz 27) kam nie in den Kontext."""
+    """Diversity instead of repetition: at most `per_source` sections per source, and
+    every origin type (video/podcast, research, own chats, ...) gets a
+    slot if its best hit is close enough to the top score. Before, a single
+    long web page took almost all slots for general questions and e.g.
+    a freshly ingested video (rank 27) never made it into the context."""
     if not hits:
         return hits
     count: dict[str, int] = {}
     pool = []
-    for h in hits:                                  # hits ist absteigend sortiert
+    for h in hits:                                  # hits is sorted descending
         if count.get(h.source_uri, 0) < per_source:
             count[h.source_uri] = count.get(h.source_uri, 0) + 1
             pool.append(h)
     best = pool[0].score
     chosen, kinds = [], set()
-    for h in pool:                                  # bester Treffer je Herkunftsart
+    for h in pool:                                  # best hit per origin type
         k = _source_kind(h.source_uri)
         if k not in kinds and h.score >= best - margin and len(chosen) < top_k:
             kinds.add(k)
             chosen.append(h)
     taken_sources = {h.source_uri for h in chosen}
-    for h in pool:                                  # erst neue Quellen auffüllen
+    for h in pool:                                  # fill in new sources first
         if len(chosen) >= top_k:
             break
         if h not in chosen and h.source_uri not in taken_sources:
             chosen.append(h); taken_sources.add(h.source_uri)
-    for h in pool:                                  # dann zweite Abschnitte
+    for h in pool:                                  # then second sections
         if len(chosen) >= top_k:
             break
         if h not in chosen:
@@ -643,7 +643,7 @@ def _diversify(hits: list[Hit], top_k: int, per_source: int = 2, margin: float =
     return chosen
 
 
-# --- Suche: Hauptfunktion ----------------------------------------------------
+# --- Search: main function ---------------------------------------------------
 def search(query: str, sammlung: Optional[str] = None, top_k: int = 5, min_score: float = MIN_RELEVANCE_SCORE,
            include_private: bool = False) -> list[Hit]:
     """Embeds `query` and searches either one Sammlung's collection or
@@ -654,10 +654,10 @@ def search(query: str, sammlung: Optional[str] = None, top_k: int = 5, min_score
     Knowledge Base actually has a relevant answer, so returning it
     unfiltered would misrepresent "no match" as "found something".
 
-    ADR-0106: private Wissensobjekte (Payload "privat"/Tag "privat")
-    sind standardmaessig ausgeschlossen -- schon in Qdrant, damit top_k
-    nicht mit unsichtbaren Treffern verbraucht wird. include_private=True
-    nur fuer Aufrufer, die den Eigentuemer sicher identifiziert haben."""
+    ADR-0106: private knowledge objects (payload "privat"/tag "privat")
+    are excluded by default -- already in Qdrant, so top_k
+    is not used up by invisible hits. include_private=True
+    only for callers that have securely identified the owner."""
     vectors = embed([query])
     if not vectors:
         return []
@@ -722,8 +722,8 @@ def search(query: str, sammlung: Optional[str] = None, top_k: int = 5, min_score
     hits.sort(key=lambda h: h.score, reverse=True)
     hits = _diversify(hits, top_k)
 
-    # Namenstreffer (Autor/Kanal) gezielt in der jeweiligen Quelle suchen und
-    # vorne einreihen -- je Quelle die 2 passendsten Abschnitte.
+    # Search name hits (author/channel) specifically in that source and
+    # put them first -- the 2 best-matching sections per source.
     named: list[Hit] = []
     for uri in _author_matches(query):
         flt = {"must": [{"key": "source_uri", "match": {"value": uri}}]}
@@ -750,7 +750,7 @@ def search(query: str, sammlung: Optional[str] = None, top_k: int = 5, min_score
             if named and named[-1].source_uri == uri:
                 break
     if named:
-        # Ausdrücklich nach diesem Autor gefragt: dessen Abschnitte gehören nach oben.
+        # Explicitly asked about this author: their sections belong at the top.
         top = hits[0].score if hits else min_score
         for h in named:
             h.score = max(h.score, top)
@@ -759,7 +759,7 @@ def search(query: str, sammlung: Optional[str] = None, top_k: int = 5, min_score
     return hits[:top_k]
 
 
-# --- Kontext für das Modell aufbauen -----------------------------------------
+# --- Building the context for the model --------------------------------------
 def _all_chunks_for_source(source_uri: str) -> list[str]:
     resolved = resolve_uri(source_uri)
     if not resolved or not resolved.exists():
@@ -903,7 +903,7 @@ def format_context(hits: list[Hit]) -> str:
     return "\n".join(parts)
 
 
-# --- Rauschfilter und Quellenangaben -----------------------------------------
+# --- Noise filter and source references --------------------------------------
 def _is_noise_chunk(text: str) -> bool:
     """Structural fragments without content: separators, bare
     Frage/Antwort headings and the YAML frontmatter of imported chats."""
@@ -918,10 +918,10 @@ _origin_cache: dict[str, tuple[float, Optional[str]]] = {}
 
 
 def origin_url(source_uri: str) -> Optional[str]:
-    """Original-Link einer Quelle (Video, Podcast, Webseite), aus dem Kopf der
-    gespeicherten Markdown-Datei: "- Quelle: <url>" (Wissen-Hub, ADR-0102) oder
-    Frontmatter "url: <url>" (Wissen per URL). None, wenn es keinen gibt (z. B.
-    importierte Chats, eigene Notizen)."""
+    """Original link of a source (video, podcast, web page), from the header of the
+    stored Markdown file: "- Quelle: <url>" (knowledge hub, ADR-0102) or
+    front matter "url: <url>" (knowledge via URL). None if there is none (e.g.
+    imported chats, own notes)."""
     path = resolve_uri(source_uri) if source_uri else None
     if not path:
         return None
@@ -941,8 +941,8 @@ def origin_url(source_uri: str) -> Optional[str]:
 
 
 def format_sources_footer(hits: list[Hit]) -> str:
-    """Quellenblock unter einer Antwort: Original-Link (anklickbar), wo vorhanden,
-    plus die gespeicherte Kopie im Mnemosyneum."""
+    """Source block below an answer: original link (clickable) where available,
+    plus the stored copy in the Mnemosyneum."""
     if not hits:
         return ""
     seen, lines = set(), []
@@ -958,7 +958,7 @@ def format_sources_footer(hits: list[Hit]) -> str:
     return "\n\n---\n**Quellen:**\n" + "\n".join(lines)
 
 
-# --- Antwort erzeugen (Ollama-Chat) ------------------------------------------
+# --- Generating the answer (Ollama chat) -------------------------------------
 ANSWER_MODEL = "qwen3:8b"
 
 NO_MATCH_ANSWER = (
@@ -984,10 +984,10 @@ _LANGUAGE_RULE = (
 )
 
 
-# ADR-0115: Kurzantworten für Sprachgeräte (Alexa-Brücke, Assist/Satelliten).
-# EINE Stelle für die Tempo-Stellschrauben, damit nicht jeder Sprachweg eigene
-# Werte pflegt: weniger Wissen im Prompt (Einlesen kostet auf der GTX 1660 den
-# Großteil der Zeit, ADR-0114), höchstens drei Sätze, Modell bleibt geladen.
+# ADR-0115: short answers for voice devices (Alexa bridge, Assist/satellites).
+# ONE place for the speed knobs, so not every voice path maintains its own
+# values: less knowledge in the prompt (reading it costs most of the time on the
+# GTX 1660, ADR-0114), at most three sentences, model stays loaded.
 KURZ = {"top_k": 3, "max_context_chars": 2500, "max_tokens": 130, "keep_alive": "15m"}
 _KURZ_REGEL = " Antworte in höchstens drei Sätzen."
 
@@ -1044,14 +1044,14 @@ def answer(question: str, top_k: int = 5, spoken: bool = False, sammlung: Option
     the actual grounding/prompt logic never differs between blocking
     and streaming callers.
 
-    ADR-0114 (Alexa): optionale Tempo-Stellschrauben für Sprachassistenten
-    mit hartem Zeitlimit (Alexa wartet ~8 s) -- `max_context_chars` kürzt
-    das mitgegebene Wissen (weniger Prompt = schnellere erste Antwort),
-    `max_tokens` begrenzt die Antwortlänge, `model`/`keep_alive` erlauben
-    ein schnelleres bzw. warm gehaltenes Modell. Ohne Angabe gilt alles wie
-    bisher -- die übrigen Aufrufer ändern sich nicht.
+    ADR-0114 (Alexa): optional speed knobs for voice assistants
+    with a hard time limit (Alexa waits ~8 s) -- `max_context_chars` trims
+    the knowledge passed along (less prompt = faster first answer),
+    `max_tokens` limits the answer length, `model`/`keep_alive` allow
+    a faster or warm-kept model. Without them everything works as
+    before -- the other callers don't change.
     """
-    if kurz:   # ADR-0115: gemeinsame Einstellung für Sprachgeräte (siehe KURZ)
+    if kurz:   # ADR-0115: shared setting for voice devices (see KURZ)
         top_k = min(top_k, KURZ["top_k"])
         max_context_chars = max_context_chars or KURZ["max_context_chars"]
         max_tokens = max_tokens or KURZ["max_tokens"]
@@ -1068,8 +1068,8 @@ def answer(question: str, top_k: int = 5, spoken: bool = False, sammlung: Option
     if max_tokens:
         options["num_predict"] = max_tokens
 
-    # Optional: externes Modell (nur wenn eingeschaltet + freigegeben). Bei
-    # jedem Fehler lokal weiter -- die bestehende Funktion bleibt garantiert.
+    # Optional: external model (only if switched on + enabled). On
+    # any error continue locally -- the existing function is guaranteed to stay.
     if externes_llm.aktiv_fuer("ask_api"):
         try:
             return {"answer": externes_llm.chat(system_prompt, question, max_tokens=max_tokens), "hits": hits}
@@ -1113,7 +1113,7 @@ def answer_stream(question: str, top_k: int = 5, spoken: bool = False, sammlung:
       {"type": "chunk", "text": "..."}                    -- one token/fragment of the answer, may repeat
       {"type": "done", "answer": "...", "hits": [Hit,...]} -- final event, always last, full answer + sources
     """
-    # ADR-0115: Kurzantwort für Sprachgeräte -- dieselben Werte wie answer(kurz=True)
+    # ADR-0115: short answer for voice devices -- same values as answer(kurz=True)
     if kurz:
         top_k = min(top_k, KURZ["top_k"])
     hits = search(question, sammlung=sammlung, top_k=top_k, include_private=include_private)  # ADR-0106
@@ -1128,15 +1128,15 @@ def answer_stream(question: str, top_k: int = 5, spoken: bool = False, sammlung:
     system_prompt = _system_prompt(context, spoken, kurz)
     options = {"num_ctx": ANSWER_NUM_CTX, **({"num_predict": KURZ["max_tokens"]} if kurz else {})}
 
-    # Optional: externes Modell streamen. Der Verbindungsaufbau laeuft beim
-    # ersten next() -- faellt er (Netz/Key/HTTP) VOR dem ersten Token aus, wird
-    # auf das lokale Ollama zurueckgefallen; die lokale Funktion bleibt intakt.
+    # Optional: stream the external model. The connection is established on
+    # the first next() -- if it fails (network/key/HTTP) BEFORE the first token,
+    # fall back to local Ollama; the local function stays intact.
     if externes_llm.aktiv_fuer("ask_api"):
         _gen = externes_llm.chat_stream(system_prompt, question,
                                         max_tokens=(KURZ["max_tokens"] if kurz else None))
         try:
-            _first = next(_gen, None)   # loest hier die externe Anfrage aus
-        except Exception as exc:        # noqa: BLE001 -- Fehler vor dem ersten Token -> lokal
+            _first = next(_gen, None)   # triggers the external request here
+        except Exception as exc:        # noqa: BLE001 -- error before the first token -> local
             logging.warning("Externes LLM nicht erreichbar, nutze lokal: %s", exc)
             _gen = None
         if _gen is not None:

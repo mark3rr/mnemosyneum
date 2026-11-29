@@ -1,38 +1,38 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Mnemosyneum -- Einrichtung des Projektions-venv der Wissenskarte (ADR-0122)
+# Mnemosyneum -- set up the projection venv of the knowledge map (ADR-0122)
 # -----------------------------------------------------------------------------
-# Datei : services/ki/wissenskarte/setup.sh (Paket-Vorlage)
-#         Wird vom Installer (Phase python) aufgerufen; legt das venv an.
-# Warum : Die 2D-Projektion (scripts/rag/wissenskarte_projektion.py) moechte
-#         UMAP (scikit-learn/umap-learn) fuer die schoenste lokale Struktur.
-#         Diese Pakete lassen sich im System-Python nicht halten (Debian 12,
-#         PEP 668: pip ist extern verwaltet) -- ohne sie faellt die Projektion
-#         auf den numpy-PCA-Zweig zurueck. Ein eigenes venv entkoppelt die
-#         schweren Pakete sauber vom System.
-# Wo    : generated/wissenskarte/venv -- REPRODUZIERBAR und daher bewusst NICHT
-#         im Paket/Git (generated/ ist gitignored). Dieses Skript stellt es her.
-# Lauf  : einmalig; danach nutzt die Nachtschicht-Aufgabe
-#         (scripts/nachtschicht/aufgaben/wissenskarte.py) ./venv/bin/python per
-#         Subprozess, um die Projektion mit UMAP zu rechnen.
-# Keine privaten Daten: hier entsteht nur ein venv, keine Nutzer-/Gastdaten.
+# File  : services/ki/wissenskarte/setup.sh (package template)
+#         Called by the installer (phase python); creates the venv.
+# Why   : the 2D projection (scripts/rag/wissenskarte_projektion.py) wants
+#         UMAP (scikit-learn/umap-learn) for the nicest local structure.
+#         These packages can't be kept in the system Python (Debian 12,
+#         PEP 668: pip is externally managed) -- without them the projection falls
+#         back to the numpy PCA branch. A venv of its own decouples the
+#         heavy packages cleanly from the system.
+# Where : generated/wissenskarte/venv -- REPRODUCIBLE and therefore deliberately NOT
+#         in the package/Git (generated/ is gitignored). This script creates it.
+# Runs  : once; afterwards the night shift task
+#         (scripts/nachtschicht/aufgaben/wissenskarte.py) uses ./venv/bin/python via
+#         subprocess to compute the projection with UMAP.
+# No private data: only a venv is created here, no user/guest data.
 # =============================================================================
 set -e
 
-# --- Abschnitt: Zielordner unter generated/ (gitignored) ---------------------
+# --- Section: target folder under generated/ (gitignored) --------------------
 ZIEL=/Mnemosyneum/generated/wissenskarte
 mkdir -p "$ZIEL"
 cd "$ZIEL"
 
-# --- Abschnitt: venv anlegen -------------------------------------------------
+# --- Section: create the venv ------------------------------------------------
 echo "[$(date +%H:%M)] venv anlegen ($ZIEL/venv)"
 python3 -m venv venv
 ./venv/bin/pip install -q --upgrade pip wheel
 
-# --- Abschnitt: Projektions-Pakete ------------------------------------------
-# umap-learn bringt scikit-learn/scipy/numba/numpy als Abhaengigkeiten mit;
-# scikit-learn ist zusaetzlich fuer den t-SNE-Zwischenfallback gut. requests
-# brauchen die Projektion und rag.core, um die Vektoren aus Qdrant zu lesen.
+# --- Section: projection packages --------------------------------------------
+# umap-learn brings scikit-learn/scipy/numba/numpy as dependencies;
+# scikit-learn is also good for the intermediate t-SNE fallback. The
+# projection and rag.core need requests to read the vectors from Qdrant.
 echo "[$(date +%H:%M)] umap-learn, scikit-learn, numpy, requests installieren"
 ./venv/bin/pip install -q umap-learn scikit-learn numpy requests
 

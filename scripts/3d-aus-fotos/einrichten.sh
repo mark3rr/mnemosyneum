@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Mnemosyneum -- 3D aus Fotos einrichten (ADR-0119)
+# Mnemosyneum -- set up 3D from photos (ADR-0119)
 # -----------------------------------------------------------------------------
-# Datei   : scripts/3d-aus-fotos/einrichten.sh
-# Aufruf  : sudo scripts/3d-aus-fotos/einrichten.sh            # alles (idempotent)
-#           sudo scripts/3d-aus-fotos/einrichten.sh --ohne-bau # Images nicht neu bauen
-# Aufrufer: Installer, Phase "stacks" (scripts/install/mnemosyneum-install.sh)
-# Abhängig: Docker mit Compose; NVIDIA-Container-Toolkit nur für GPU-Betrieb
+# File    : scripts/3d-aus-fotos/einrichten.sh
+# Usage   : sudo scripts/3d-aus-fotos/einrichten.sh            # everything (idempotent)
+#           sudo scripts/3d-aus-fotos/einrichten.sh --ohne-bau # don't rebuild the images
+# Caller  : installer, phase "stacks" (scripts/install/mnemosyneum-install.sh)
+# Requires: Docker with Compose; NVIDIA container toolkit only for GPU operation
 #
-# Schritte (jeder wird übersprungen, wenn schon erledigt):
-#   1. Systembenutzer mnemo-3d (UID/GID 64030, keine Anmeldung, kein Home) --
-#      dieselbe feste Nummer steht als "user:" in compose/ki/3d-aus-fotos.yml
-#   2. Arbeitsbereich ${MNEMO_3D_DIR:-/var/lib/mnemo-3d}: auftraege/ (0700,
-#      nur mnemo-3d) und modelle/ -- AUSSERHALB des Repos und aller Backups
-#   3. Images bauen (Basis-Images per Digest gepinnt; dauert beim ersten Mal
-#      lange: OpenMVS wird kompiliert, PyTorch ist mehrere GB groß)
-#   4. Modellgewichte laden (Einmal-Dienst 3d-modelle, ca. 1,9 GB) -- die
-#      Gewichte gehören nie ins Installationspaket
-#   5. Arbeitsdienste starten (ohne Netzwerk)
-#   6. Trivy-Kurzbericht der beiden Images (ADR-0112), falls trivy installiert
+# Steps (each is skipped if already done):
+#   1. system user mnemo-3d (UID/GID 64030, no login, no home) --
+#      the same fixed number is "user:" in compose/ki/3d-aus-fotos.yml
+#   2. workspace ${MNEMO_3D_DIR:-/var/lib/mnemo-3d}: auftraege/ (0700,
+#      mnemo-3d only) and modelle/ -- OUTSIDE the repo and all backups
+#   3. build the images (base images pinned by digest; takes long the first
+#      time: OpenMVS is compiled, PyTorch is several GB)
+#   4. download the model weights (one-off service 3d-modelle, about 1.9 GB) -- the
+#      weights never belong in the installation package
+#   5. start the worker services (without network)
+#   6. short Trivy report of both images (ADR-0112), if trivy is installed
 # =============================================================================
 set -euo pipefail
 
@@ -36,7 +36,7 @@ fehler() { echo "  ✗ $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || fehler "bitte mit sudo ausführen"
 cd "$REPO"
 
-# Ohne NVIDIA-GPU die CPU-Ergänzung anhängen (wie der Installer, ADR-0110)
+# Without an NVIDIA GPU append the CPU overlay (like the installer, ADR-0110)
 DATEIEN=(-f "$COMPOSE_DATEI")
 if ! { command -v nvidia-smi >/dev/null && nvidia-smi -L >/dev/null 2>&1 \
        && docker info 2>/dev/null | grep -q 'Runtimes:.*nvidia'; }; then
@@ -45,7 +45,7 @@ if ! { command -v nvidia-smi >/dev/null && nvidia-smi -L >/dev/null 2>&1 \
 fi
 dc() { docker compose -p ki "${DATEIEN[@]}" "$@"; }
 
-# --- 1. Benutzer -------------------------------------------------------------
+# --- 1. User -----------------------------------------------------------------
 if ! getent passwd mnemo-3d >/dev/null; then
   if getent passwd "$DIENST_ID" >/dev/null || getent group "$DIENST_ID" >/dev/null; then
     fehler "UID/GID $DIENST_ID ist schon vergeben -- in compose/ki/3d-aus-fotos.yml und hier anpassen"
@@ -59,7 +59,7 @@ else
   ok "Systembenutzer mnemo-3d vorhanden"
 fi
 
-# --- 2. Arbeitsbereich -------------------------------------------------------
+# --- 2. Workspace ------------------------------------------------------------
 install -d -m 0755 -o root -g root "$BASIS"
 install -d -m 0700 -o "$DIENST_ID" -g "$DIENST_ID" "$BASIS/auftraege"
 install -d -m 0755 -o "$DIENST_ID" -g "$DIENST_ID" "$BASIS/modelle"
@@ -74,7 +74,7 @@ else
   ok "Images vorhanden (--ohne-bau)"
 fi
 
-# --- 4. Modelle --------------------------------------------------------------
+# --- 4. Models ---------------------------------------------------------------
 if [ -f "$BASIS/modelle/triposr/model.ckpt" ] && [ -f "$BASIS/modelle/u2net/u2net.onnx" ]; then
   ok "Modellgewichte vorhanden"
 else
@@ -83,11 +83,11 @@ else
   ok "Modellgewichte geladen"
 fi
 
-# --- 5. Dienste --------------------------------------------------------------
+# --- 5. Services -------------------------------------------------------------
 dc up -d 3d-schnell 3d-genau
 ok "Dienste mnemo-3d-schnell und mnemo-3d-genau laufen (ohne Netzwerk)"
 
-# --- 6. Trivy (nur Bericht) --------------------------------------------------
+# --- 6. Trivy (report only) --------------------------------------------------
 if command -v trivy >/dev/null; then
   for img in mnemosyneum/3d-schnell:triposr-107cefd mnemosyneum/3d-genau:openmvs-2.3.0; do
     zahlen=$(trivy image --quiet --scanners vuln --severity CRITICAL,HIGH --format json "$img" 2>/dev/null \

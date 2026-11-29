@@ -172,8 +172,9 @@ einen bestimmten Sprint verursacht.
 
 ### Bekannte Einschränkungen
 
-Direkt exponiert ohne TLS (s. o.). `Knowledge-Pipeline-Controller`-
-Trigger-Warnung (s. o.).
+`Knowledge-Pipeline-Controller`-Trigger-Warnung (s. o.). Der frühere
+direkte Klartext-Zugang auf Port 5678 ist geschlossen (nur noch
+127.0.0.1, Zugriff über den Proxy mit TLS).
 
 ---
 

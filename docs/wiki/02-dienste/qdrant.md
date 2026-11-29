@@ -126,8 +126,8 @@ Entfällt, da kein Login-System.
 
 ### API-Keys
 
-Kein API-Key konfiguriert — abgesichert nur durch fehlende
-Erreichbarkeit von außerhalb des LAN.
+Kein API-Key konfiguriert — abgesichert dadurch, dass Qdrant nur auf
+`127.0.0.1` erreichbar ist (siehe unten).
 
 ### Reverse-Proxy- und TLS-Konfiguration
 
@@ -165,7 +165,8 @@ Wissensquelle überhaupt verarbeitet wurde, siehe
 
 ### Bekannte Einschränkungen
 
-Direkt exponiert ohne TLS (s. o.) — akzeptiertes Risiko.
+Keine eigene Anmeldung; Schutz allein über die lokale Bindung an
+`127.0.0.1` (s. o.).
 
 ---
 

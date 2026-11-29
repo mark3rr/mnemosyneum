@@ -234,8 +234,14 @@ Das Projekt soll viele Nutzer erreichen, die Self-Hosting-Szene liest
    und veraltete Übersetzungen (Exit 1).
 3. **README, INSTALL, Projektseite:** `README.md` (Englisch) und
    `README.de.md` (Deutsch) gemeinsam pflegen.
-4. **Oberfläche und Code-Kommentare** bleiben vorerst Deutsch (eigene
-   Entscheidung nötig, bevor das umgestellt wird).
+4. **Code und Kommentare nur auf Englisch** (Entscheidung 2026-11-29,
+   ADR-0134): Kommentare, Docstrings, Kopfkommentare und Hilfetexte im Code
+   (`--help`, Usage) sind englisch; neuer Code bekommt englische Namen.
+   Bestehende Namen, Konfigurationsfelder, API-Pfade und Dateinamen bleiben
+   (Kompatibilität mit vorhandenen Installationen und Daten). Bestehende
+   deutsche Kommentare werden schrittweise übersetzt; wer eine Datei
+   anfasst, übersetzt mindestens die berührten Stellen. Die **Oberfläche**
+   (Texte für Nutzer) bleibt vorerst Deutsch, bis sie umschaltbar wird.
 
 # Fremde Daten strikt abkapseln (Gesamtregel seit 2026-11-12)
 

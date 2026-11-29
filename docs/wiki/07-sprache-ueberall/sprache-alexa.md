@@ -87,13 +87,13 @@ alles andere an die Wissensbasis:
 | „Schalte das Licht im Wohnzimmer ein“ | Home Assistant schaltet | Erkennung ja, über Alexa noch nicht bestätigt |
 | „Kannst du die Heizung im Badezimmer einschalten?“ / „… auf 22 Grad stellen“ | Home Assistant (Heizmodus, Sollwert) | Erkennung ja, über Alexa noch nicht bestätigt |
 | „Schalte die Heizung im Badezimmer für 10 Minuten auf Lüften“ | Home Assistant (lüftet, danach Zustand wie vorher) | Erkennung und Ablauf ja, über Alexa noch nicht bestätigt |
+| „Was ist das Mnemosyneum?“ / „Wer ist …?“ | Wissensbasis | ja |
 
 **Lüften über Alexa:** Der Satz muss mit einem Wort beginnen, das das
 Alexa-Sprachmodell kennt (siehe oben) – „schalte …“ geht, „lüfte das
 Badezimmer …“ nicht: Alexa kennt „lüfte“ nicht als Satzanfang und meldet
 dann „Das habe ich nicht verstanden“. In der Home-Assistant-App gehen
 beide Formen.
-| „Was ist das Mnemosyneum?“ / „Wer ist …?“ | Wissensbasis | ja |
 
 **Hausfrage** heißt: ein Befehlswort (schalte, mach, stelle, dimme, setze,
 aktiviere, deaktiviere), ein Raumname aus Home Assistant oder ein

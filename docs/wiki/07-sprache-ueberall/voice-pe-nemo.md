@@ -186,9 +186,11 @@ HA-Szenen/Skripte als Knöpfe), **Status**. Quellprojekte als Download unter
 `/extra-projekte/mnemo-watch/` (watchOS) und `/extra-projekte/mnemo-ios/` (iOS),
 Bau auf dem Mac mit Xcode. HA ist nur per HTTP im Heimnetz erreichbar → in der
 App eine ATS-Ausnahme setzen. Siehe die jeweilige `LIESMICH.txt` im ZIP.
+Mit einem kostenlosen Apple-Entwicklerkonto gebaute Apps müssen alle 7 Tage
+neu signiert werden (sonst verschwinden sie vom Gerät).
 
 ## Weiterführende Artikel
 
 - [Sprache über Home Assistant](sprache-home-assistant.md) – die Mnemosyneum-Pipeline
 - [Ollama](../02-dienste/ollama.md) – das lokale Modell der Pipeline
-- [Die Sprachausgabe-Stimme wechseln](sprache-home-assistant.md) – Piper
+- [Die Sprachausgabe-Stimme wechseln](../04-betrieb/tts-stimme-wechseln.md) – Piper

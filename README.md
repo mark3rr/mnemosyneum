@@ -57,16 +57,16 @@ existing data or passwords. Add or remove building blocks later with
 
 Step-by-step guide (English): [docs/en/wiki/00-einstieg/installation.md](docs/en/wiki/00-einstieg/installation.md)
 
-> **Note on language:** the user interface, wiki and code comments are
-> currently in German. This README and the installation guide are available in
-> English.
+> **Languages:** the whole user wiki is available in English
+> ([docs/en/wiki/](docs/en/wiki/README.md)) and German. The user interface and
+> code comments are currently in German.
 
 ---
 
 ## Documentation
 
-- **User wiki (German):** [docs/wiki/README.md](docs/wiki/README.md) – usage,
-  operation, how-tos (also published as a MediaWiki on your server)
+- **User wiki:** [English](docs/en/wiki/README.md) · [German](docs/wiki/README.md) –
+  usage, operation, how-tos (also published as a MediaWiki on your server)
 - **For developers and AI assistants:** [AGENTS.md](AGENTS.md),
   [developer-kit/](developer-kit/)
 

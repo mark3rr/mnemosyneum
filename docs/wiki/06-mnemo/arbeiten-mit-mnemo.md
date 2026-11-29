@@ -67,7 +67,8 @@ WebUI, die Ask-API, der Sprachdienst und die Home-Assistant-Anbindung
 gerade erreichbar sind. `mnemo update` holt neue Programmänderungen
 (`git pull`) und startet die dafür nötigen Hintergrunddienste neu —
 bricht aber ab, statt etwas zu überschreiben, wenn noch eigene,
-nicht gesicherte Änderungen vorhanden sind.
+nicht gesicherte Änderungen vorhanden sind. `mnemo bausteine` zeigt und
+ändert die installierten Bausteine.
 
 ---
 

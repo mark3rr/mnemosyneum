@@ -2,9 +2,10 @@
 
 Der **Alarm-Agent** beobachtet im Hintergrund Bedingungen und schickt dir eine
 **Push-Benachrichtigung**, sobald eine davon zutrifft. Er ist bewusst allgemein
-gebaut, damit später leicht neue Alarmtypen dazukommen. Der erste und derzeit
-einzige Typ ist **Preis** – zum Beispiel: „Sag mir Bescheid, wenn eine bestimmte
-Grafikkarte unter meinen Wunschpreis fällt.“
+gebaut, damit später leicht neue Alarmtypen dazukommen. Typen sind unter
+anderem **Preis** – zum Beispiel: „Sag mir Bescheid, wenn eine bestimmte
+Grafikkarte unter meinen Wunschpreis fällt.“ – sowie Dienst- und
+Auslastungsprüfungen (siehe „Alarmtypen“).
 
 ---
 
@@ -69,7 +70,7 @@ strukturierten Wächter.
 Wichtig für die Sicherheit:
 
 - Das Modell darf **nur** auf die unterstützten Wächter-Typen und -Felder
-  abbilden (derzeit `preis`). Das Ergebnis wird anschließend **serverseitig hart
+  abbilden. Das Ergebnis wird anschließend **serverseitig hart
   geprüft** – ein Freitext kann also nie zu einem beliebigen Aufruf, einer
   beliebigen URL oder einem anderen Alarmtyp werden.
 - Vor dem Speichern zeigt die Seite die **Deutung** an („Verstanden als: Typ

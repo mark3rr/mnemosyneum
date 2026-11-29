@@ -60,8 +60,8 @@ Schritt für Schritt erklärt:
 
 ## Dokumentation
 
-- **Benutzer-Wiki:** [docs/wiki/README.md](docs/wiki/README.md) – Bedienung,
-  Betrieb, Anleitungen (auch als MediaWiki auf dem Server)
+- **Benutzer-Wiki:** [Deutsch](docs/wiki/README.md) · [Englisch](docs/en/wiki/README.md) –
+  Bedienung, Betrieb, Anleitungen (auch als MediaWiki auf dem Server)
 - **Für Entwickler und KI-Assistenten:** [AGENTS.md](AGENTS.md),
   [developer-kit/](developer-kit/)
 

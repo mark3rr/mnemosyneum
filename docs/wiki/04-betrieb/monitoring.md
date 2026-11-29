@@ -91,10 +91,12 @@ Siehe „Wie der Systemzustand heute geprüft wird" oben.
 
 ### Bekannte Einschränkungen
 
-Kein zentrales Dashboard — Systemzustand muss aktuell dienstweise
-einzeln geprüft werden (s. o.). Kein Alerting bei Ausfällen; Probleme
-werden erst bemerkt, wenn jemand aktiv prüft oder einen Dienst
-tatsächlich nutzt.
+Kein Langzeit-Monitoring (Verläufe über Tage/Wochen) — das Dashboard
+zeigt nur die letzten Minuten. Meldungen gibt es nur für einzelne Fälle:
+Push-Mitteilungen bei fehlgeschlagenen Aufträgen und Backups (siehe
+[Mnemosyneum-App](../00-einstieg/mnemosyneum-app.md)) und selbst
+definierte [Alarme](alarme.md). Ein ausgefallener Dienst ohne solche
+Regel fällt erst auf, wenn jemand prüft oder ihn nutzt.
 
 ---
 

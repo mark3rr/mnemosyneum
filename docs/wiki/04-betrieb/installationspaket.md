@@ -94,27 +94,9 @@ fallen beim Paketbau weg.
 **Sicherheitsnetz:** Vor dem Packen prüft ein Datenschutz-Scan das fertige
 Paket (Namen, E-Mail-Adressen, Heimnetz-Adressen, Schlüsselmuster). Bei
 einem Treffer wird **kein** Paket erzeugt. Fachlich nötige Ausnahmen stehen
-in `scripts/install/release-scan-allow.txt`.
-
-## Erfolgskontrolle
-
-- Ausgabe endet mit `OK: … Datenschutz-Scan ohne Treffer`.
-- Der Flyer zeigt Dateiname, Größe und Prüfsumme an.
-
-## Typische Fehler
-
-- **„Datenschutz-Scan: n Treffer – KEIN Paket gebaut“:** eine neue Datei
-  enthält persönliche Angaben. Stelle im Code/Text neutral formulieren oder,
-  wenn fachlich nötig, die exakte Zeichenkette in
-  `release-scan-allow.txt` aufnehmen.
-- **Download-Knopf ausgegraut:** noch nicht mit `--publish` gebaut.
-
-fallen beim Paketbau weg.
-
-**Sicherheitsnetz:** Vor dem Packen prüft ein Datenschutz-Scan das fertige
-Paket (Namen, E-Mail-Adressen, Heimnetz-Adressen, Schlüsselmuster). Bei
-einem Treffer wird **kein** Paket erzeugt. Fachlich nötige Ausnahmen stehen
-in `scripts/install/release-scan-allow.txt`.
+in `scripts/install/release-scan-allow.txt`; die bewusst veröffentlichten
+Spenden- und Repo-Adressen aus `veroeffentlichung.json` lässt der Scan
+automatisch zu.
 
 ## Erfolgskontrolle
 
@@ -133,5 +115,5 @@ in `scripts/install/release-scan-allow.txt`.
 ## Hinweis zur Weitergabe nach außen
 
 Dashboard und Wiki sind nur im Heimnetz bzw. über VPN erreichbar. Für
-Personen außerhalb: das Paket per Datei weitergeben oder über die
-Veröffentlichen-Funktion auf einem eigenen Webspace bereitstellen.
+Personen außerhalb: das öffentliche GitHub-Repository nennen (falls
+eingerichtet, siehe oben) oder das Paket per Datei weitergeben.

@@ -166,8 +166,17 @@ Lautsprecher, die das Aktivierungswort selbst erkennen und sich in Home
 Assistant als Assist-Gerät anmelden – z. B. „Home Assistant Voice“
 (Preview Edition), ESP32-S3-BOX-3 oder FutureProofHomes Satellite1. Sie
 nutzen automatisch die Standard-Pipeline „Mnemosyneum“. Mitgelieferte
-Aktivierungswörter: „Okay Nabu“, „Hey Jarvis“, „Hey Mycroft“.
-*Noch nicht mit eigener Hardware getestet.*
+Aktivierungswörter: „Okay Nabu“, „Hey Jarvis“, „Hey Mycroft“. Mit der
+Home Assistant Voice PE und dem selbst trainierten Wort „Nemo“ getestet:
+[Voice PE mit Wake-Word „Nemo“](voice-pe-nemo.md).
+
+**Lampen per Sprache gut erreichbar machen:** Assist findet eine Lampe
+über ihren Namen, einen Alias oder den Raum. Gib jeder Lampe einen
+sprechbaren Namen bzw. Alias (Einstellungen → Entitäten → Lampe →
+Sprachassistenten → Aliase, z. B. „Stehlampe eins“) und ordne sie einem
+Bereich zu; gruppierte Raum-Lampen der Hue-Bridge besser nicht für Assist
+freigeben, sonst gibt es doppelte Treffer. Dann klappen „Schalte die
+Stehlampe eins aus“ und „Schalte das Licht im Wohnzimmer aus“.
 
 ---
 

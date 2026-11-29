@@ -402,6 +402,13 @@ Portadressen: Passwort-Manager speichern Zugangsdaten je Hostname+Port
 -- dort ggf. einmal zusätzlich speichern. Dauerhafte Lösung (Pi-hole-DNS
 im VPN erzwingen, z. B. per WireGuard) steht in `docs/TODO.md`.
 
+**Hinweis:** Die FRITZ!Box muss den Namen des Servers selbst richtig
+auflösen. Hatte der Server einmal eine zweite IP-Adresse (Alias) auf
+seiner Netzwerkkarte, kann die FRITZ!Box den Namen verlieren
+(`mnemosyneum.fritz.box` → „gibt es nicht", App und Web-App offline;
+passiert am 29.11.2026). `networkctl renew <schnittstelle>` auf dem
+Server meldet den Namen per DHCP neu an.
+
 ## Volles Tunneling erzwingen (für restriktive Netze wie eduroam)
 
 Das Standardprofil oben verbindet sich automatisch **erst, wenn** iOS

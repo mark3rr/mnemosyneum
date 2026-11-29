@@ -25,8 +25,13 @@ Zertifizierungsstelle vertrauen — wähle deine Plattform:
 - [Zertifikat auf iPhone/iPad installieren](zertifikat-iphone-ipad.md)
 - [Zertifikat auf macOS installieren](zertifikat-macos.md)
 - [Zertifikat auf Windows installieren](zertifikat-windows.md)
+- **Firefox** (jedes System) nutzt eine eigene Liste: Einstellungen →
+  Datenschutz & Sicherheit → Zertifikate anzeigen → Zertifizierungsstellen
+  → Importieren, Haken „Websites identifizieren".
+- **Chrome/Edge unter Linux:** `chrome://settings/certificates` →
+  Zertifizierungsstellen → Importieren.
 
-Alle drei Anleitungen setzen bei null an — kein Vorwissen nötig.
+Alle Anleitungen setzen bei null an — kein Vorwissen nötig.
 
 ---
 
@@ -51,26 +56,15 @@ Dienste identisch.
 
 Um zu prüfen, dass du wirklich das Zertifikat **deines eigenen**
 Mnemosyneum-Servers installierst (nicht das eines fremden Geräts im
-selben Netz), vergleiche diesen Fingerabdruck mit dem, was dein
-Betriebssystem beim Installieren anzeigt:
+selben Netz), vergleiche den Fingerabdruck mit dem, was dein
+Betriebssystem beim Installieren anzeigt. **Jede Installation hat ihre
+eigene Zertifizierungsstelle** -- den Wert liest du auf dem Server aus:
 
 ```
-SHA256: 1A:CB:0A:B5:3C:BD:49:BA:21:CB:2F:C4:32:AD:6E:BB:73:90:C6:7B:60:F3:D9:75:9B:D1:FD:B3:92:31:17:5F
+docker exec mnemo-proxy sh -c 'apk add -q openssl >/dev/null 2>&1; \
+  openssl x509 -noout -fingerprint -sha256 -in /data/caddy/pki/authorities/local/root.crt'
 ```
 
-| Feld | Wert |
-|---|---|
-| Aussteller/Antragsteller (CN) | `Caddy Local Authority - 2026 ECC Root` |
-| Gültig ab | 16.07.2026 |
-| Gültig bis | 24.05.2036 |
-
-**Stand:** 20.07.2026, real ausgelesen (`openssl x509 -noout
--fingerprint -sha256`). Dieses Root-Zertifikat wechselt selten (siehe
-`docs/architecture/TLS_ARCHITECTURE.md`, Abschnitt 10) — sollte sich
-der hier dokumentierte Wert einmal von dem auf deinem Gerät angezeigten
-unterscheiden, prüfe zuerst, ob diese Wiki-Seite seit dem letzten
-Zertifikatswechsel aktualisiert wurde (`docs/DECISIONS.md` für den
-zugehörigen ADR-Eintrag), bevor du von einem Problem ausgehst.
 
 **Vorsicht bei der eigenen Nachprüfung:** Ein einfacher Datei-Hash
 (z. B. `sha256sum root.crt` oder Windows' `certutil -hashfile`) auf
@@ -92,6 +86,7 @@ unten), egal ob per Name oder per IP:Port aufgerufen.
 | Adresse | Neuer Name (seit Sprint 025) | Dienst |
 |---|---|---|
 | `https://<Server-IP>/` | `https://mnemo-chat.local/` | Open WebUI |
+| `https://<Server-IP>:1443/` | `https://mnemo-start.local/` | Dashboard |
 | `https://<Server-IP>:2443/` | `https://mnemo-fotos.local/` | Immich (Fotos) |
 | `https://<Server-IP>:4443/` | `https://mnemo-musik.local/` | Navidrome (Musik) |
 | `https://<Server-IP>:5443/` | `https://mnemo-ask.local/` | Ask API (technisch, Apple Watch/Alexa) |
@@ -99,6 +94,15 @@ unten), egal ob per Name oder per IP:Port aufgerufen.
 | `https://<Server-IP>:7443/` | `https://mnemo-video.local/` | Jellyfin (Videos) |
 | `http://<Server-IP>:8090/` (kein TLS) | `https://mnemo-wiki.local/` | MediaWiki |
 | `https://<Server-IP>:3443/` (alter Klartext-Port 5678 seit ADR-0110 geschlossen) | `https://mnemo-n8n.local/` | n8n |
+
+**Aufruf per IP-Adresse:** Browser schicken bei IP-Adressen keinen
+Servernamen (SNI) mit. Das Mnemosyneum nennt dem Proxy deshalb die
+Server-IP (`MNEMO_HOST_IP` in `config/mnemo/proxy.env`, globale Option
+`default_sni` im Caddyfile, ADR-0128), damit `https://<Server-IP>:1443/`
+ein passendes Zertifikat bekommt. Ohne das stellte der Proxy ein
+Zertifikat für seine interne Docker-Adresse aus, dem kein Gerät vertrauen
+konnte. Pakete vor dem 29.11.2026: `sudo scripts/install/mnemosyneum-install.sh
+--phase secrets` und den Proxy neu erstellen.
 
 ---
 

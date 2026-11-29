@@ -1,5 +1,7 @@
 # Mnemosyneum – Benutzer-Wiki
 
+🇬🇧 [English](../en/wiki/README.md) · 🇩🇪 **Deutsch** — jeder Artikel gibt es auf Deutsch und Englisch.
+
 Willkommen. Dieses Wiki erklärt, **wie** du das Mnemosyneum benutzt,
 pflegst und erweiterst — ohne dass du Quellcode lesen oder programmieren
 können musst.

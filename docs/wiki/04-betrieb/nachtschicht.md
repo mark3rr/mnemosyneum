@@ -49,6 +49,7 @@ Die Aufgaben im Überblick:
 | Wochenbericht | sonntags: Neues im Wissen, Gesundheitstrends (falls vorhanden), Systemzustand – als Mitteilung aufs Handy und als Datei (privat, nicht im Wiki) |
 | RAG-Prüfung | stellt einen festen Fragenkatalog an die Suche und verfolgt die Trefferquote über die Zeit |
 | Transkriptions-Eingang | eigene Aufnahmen aus dem Ordner `Archive/documents/Transkription-Eingang` werden transkribiert und als (private) Wissensquelle angelegt; das Original wandert nach `erledigt/` |
+| Wissenskarte | baut die Daten für die [Wissenskarte](../03-wissenssystem/wissenskarte.md) neu auf |
 
 
 ---

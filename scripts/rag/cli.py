@@ -13,8 +13,8 @@ Usage:
   cli.py search <query> [--sammlung S] [--top-k N] [--privat] [--job-dir DIR]
   cli.py ask <question> [--sammlung S] [--top-k N] [--privat] [--job-dir DIR]
 
---privat bezieht private Wissensobjekte ein (ADR-0106) -- nur fuer den
-Eigentuemer; ohne den Schalter bleiben sie wie ueberall ausgeblendet.
+--privat includes private knowledge objects (ADR-0106) -- only for the
+owner; without the switch they stay hidden as everywhere else.
   cli.py index [--sammlung S] [--force] [--job-dir DIR]
 """
 from __future__ import annotations
@@ -82,10 +82,10 @@ def cmd_ask(args) -> int:
                 print(event["text"], end="", flush=True)
             elif event["type"] == "done":
                 answer_text, hits = event["answer"], event["hits"]
-                # Ohne Treffer kommt kein einziger "chunk", nur der feste
-                # Hinweistext im "done"-Ereignis -- der muss trotzdem
-                # erscheinen, sonst sieht man nur "Quellen: Keine." (gefunden
-                # beim VM-Probelauf mit leerer Wissensbasis, ADR-0110).
+                # Without hits not a single "chunk" arrives, only the fixed
+                # notice text in the "done" event -- it must still
+                # appear, otherwise you only see "Quellen: Keine." (found
+                # during the VM trial run with an empty knowledge base, ADR-0110).
                 if not hits:
                     print(answer_text, end="")
         print()

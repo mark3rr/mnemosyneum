@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Prueft, ob der Privat-Merker wirklich durchgesetzt ist (ADR-0106).
+"""Checks whether the private marker is really enforced (ADR-0106).
 
-  1. Regel: core.is_private() fuer die festgelegten Faelle.
-  2. Dateien: jedes Wissensobjekt liegt in der Sammlung seines Themas;
-     jedes private Objekt traegt den Tag "privat" (nach privat-sync.py).
-  3. Qdrant: jeder Punkt hat das Feld "privat"; der Wert stimmt mit der
-     Regel ueberein (Stichprobe je Objekt); keine Gesundheits-Punkte in "it".
-  4. Suche: fuer Testfragen liefert core.search() ohne Freigabe nie einen
-     privaten Treffer, mit include_private=True schon.
-  5. Open-WebUI-Filter: Eigentuemer bekommt privaten Kontext, ein anderes
-     Konto/kein Konto nicht.
-  6. Wiki-Publisher: Artikel mit <!-- privat --> wird nicht veroeffentlicht.
+  1. Rule: core.is_private() for the defined cases.
+  2. Files: every knowledge object lies in its topic's collection;
+     every private object carries the tag "privat" (after privat-sync.py).
+  3. Qdrant: every point has the field "privat"; the value matches the
+     rule (sample per object); no health points in "it".
+  4. Search: for test questions core.search() never returns a private hit
+     without permission, but does with include_private=True.
+  5. Open WebUI filter: the owner gets private context, another
+     account/no account doesn't.
+  6. Wiki publisher: an article with <!-- privat --> is not published.
 
 Usage: scripts/privat-check.py [--skip-search]   (Exit 1 bei Fehlern)
 """

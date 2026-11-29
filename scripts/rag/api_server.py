@@ -66,10 +66,10 @@ _KEY_TO_CLIENT_ID = {c["key"]: client_id for client_id, c in _CLIENTS.items() if
 
 
 def _client_may_see_private(client_id: str | None) -> bool:
-    """ADR-0106: private Wissensobjekte nur fuer Clients, die in
-    config/mnemo/api-clients.json ausdruecklich "include_private": true
-    tragen (Geraet gehoert allein dem Eigentuemer). Standard: nein --
-    Home Assistant/Alexa beantworten Fragen fuer jeden im Haushalt."""
+    """ADR-0106: private knowledge objects only for clients that explicitly carry
+    "include_private": true in config/mnemo/api-clients.json
+    (the device belongs to the owner alone). Default: no --
+    Home Assistant/Alexa answer questions for everyone in the household."""
     return bool(client_id) and _CLIENTS.get(client_id, {}).get("include_private") is True
 
 
@@ -230,9 +230,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         top_k = int(payload.get("top_k", 5))
         spoken = bool(payload.get("spoken", False))
-        kurz = bool(payload.get("kurz", False))   # ADR-0115: Kurzantwort für Sprachgeräte
-        # Eigener Sprachbefehl ("Drucke den Einkaufszettel")? Dann das hinterlegte
-        # Kommando starten und nur dessen Antwort liefern -- kein Wissensabruf.
+        kurz = bool(payload.get("kurz", False))   # ADR-0115: short answer for voice devices
+        # Custom voice command ("Drucke den Einkaufszettel")? Then start the stored
+        # command and only return its answer -- no knowledge lookup.
         eigene_antwort = sprachbefehle.antwort_fuer(question)
         if eigene_antwort is not None:
             self._json_response(200, {"answer": eigene_antwort, "sources": [], "request_id": self.request_id})
@@ -264,7 +264,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         top_k = int(payload.get("top_k", 5))
         spoken = bool(payload.get("spoken", False))
-        kurz = bool(payload.get("kurz", False))   # ADR-0115: Kurzantwort für Sprachgeräte
+        kurz = bool(payload.get("kurz", False))   # ADR-0115: short answer for voice devices
 
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
@@ -274,8 +274,8 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
         final_hits = []
-        # Eigener Sprachbefehl? Als ein Textstück + Abschluss senden -- dieselbe
-        # Ereignisfolge wie eine normale Antwort, nur ohne Quellen.
+        # Custom voice command? Send as one text piece + completion -- the same
+        # event sequence as a normal answer, just without sources.
         eigene_antwort = sprachbefehle.antwort_fuer(question)
         if eigene_antwort is not None:
             ereignisse = iter([{"type": "chunk", "text": eigene_antwort},

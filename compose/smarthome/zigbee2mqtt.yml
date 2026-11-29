@@ -1,9 +1,9 @@
-# Zigbee2MQTT -- Brücke zwischen dem Zigbee-USB-Stick und MQTT (Mosquitto).
+# Zigbee2MQTT -- bridge between the Zigbee USB stick and MQTT (Mosquitto).
 # Start: docker compose -p smarthome -f compose/smarthome/zigbee2mqtt.yml up -d
-# Abhängigkeiten: Mosquitto (compose/smarthome/mosquitto.yml) und der
-# Zigbee-Koordinator als USB-Gerät. Der Gerätepfad unter /dev/serial/by-id/
-# ist referenzsystem-spezifisch (stabil über Neustarts, anders als ttyUSBx)
-# und muss auf anderer Hardware angepasst werden.
+# Dependencies: Mosquitto (compose/smarthome/mosquitto.yml) and the
+# Zigbee coordinator as a USB device. The device path under /dev/serial/by-id/
+# is specific to the reference system (stable across restarts, unlike ttyUSBx)
+# and must be adapted on other hardware.
 services:
   zigbee2mqtt:
     # Pinned Sprint 031 (Revisionssprint): was `:latest`. Now the exact
@@ -13,7 +13,7 @@ services:
     # image, no behavior change; re-pin deliberately when a Zigbee2MQTT
     # update is actually wanted -- and read the Z2M changelog first,
     # 2.x has had breaking configuration.yaml changes between minors.
-    # Sicherheitsupdate 2026-11-14 (ADR-0112): vorab mit Trivy geprüft, Tag + Digest
+    # Security update 2026-11-14 (ADR-0112): checked with Trivy beforehand, tag + digest
     image: koenkk/zigbee2mqtt:2.14.3@sha256:fb4a6b0f6868ad1cd6a9996479802b2420e599c3463b62bbff8c8cd9a908f43a
     container_name: zigbee2mqtt
     restart: unless-stopped

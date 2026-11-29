@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Mnemosyneum -- Einrichtung des Host-Transkript-Dienstes
+# Mnemosyneum -- set up the host transcript service
 # -----------------------------------------------------------------------------
-# Datei : services/ki/transkript/einrichten.sh
-# Zweck : Legt den eigenen, unprivilegierten Benutzer mnemo-transkript und
-#         dessen Arbeitsbereich /var/lib/mnemo-transkript an und stellt sicher,
-#         dass das Whisper-Modell "small" im HF-Cache dieses Benutzers liegt.
-#         MUSS vor mnemo-transkript.service laufen, sonst scheitert die Unit
-#         an "User=" bzw. am fehlenden Modell (die Unit laeuft offline).
-# Aufruf: vom Installer (scripts/install/mnemosyneum-install.sh, Abschnitt
-#         services) vor der systemd-Unit-Schleife. Idempotent.
-# Abh.  : Python-Paket faster-whisper (installiert der Installer ohnehin),
-#         Internet NUR beim ersten Mal, falls das Modell noch nirgends im
-#         HF-Cache liegt (dann wird es einmalig von Hugging Face geladen).
-# ADR   : globale Regel "Fremde Daten strikt abkapseln" -- eigener Benutzer.
+# File  : services/ki/transkript/einrichten.sh
+# Purpose: creates the dedicated unprivileged user mnemo-transkript and
+#         its workspace /var/lib/mnemo-transkript and makes sure
+#         the Whisper model "small" is in this user's HF cache.
+#         MUST run before mnemo-transkript.service, otherwise the unit fails
+#         at "User=" or the missing model (the unit runs offline).
+# Called: by the installer (scripts/install/mnemosyneum-install.sh, section
+#         services) before the systemd unit loop. Idempotent.
+# Deps  : Python package faster-whisper (the installer installs it anyway),
+#         Internet ONLY the first time, if the model isn't in any
+#         HF cache yet (then it is downloaded once from Hugging Face).
+# ADR   : global rule "isolate third-party data strictly" -- own user.
 # =============================================================================
 set -euo pipefail
 
@@ -45,7 +45,7 @@ if [ ! -d "$ZIEL" ]; then
   done
   chown -R "$BENUTZER:$BENUTZER" "$HF"
 fi
-# Falls immer noch nicht da: als Dienstbenutzer einmalig laden (Internet).
+# If still not there: download once as the service user (Internet).
 if [ ! -d "$ZIEL" ]; then
   sudo -u "$BENUTZER" env "HF_HOME=$HF" python3 -I -c \
     "from faster_whisper import WhisperModel; WhisperModel('$MODELL', device='cpu', compute_type='int8')" \

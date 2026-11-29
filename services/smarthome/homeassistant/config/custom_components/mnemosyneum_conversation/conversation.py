@@ -2,11 +2,11 @@
 reads back its answer through Assist's own TTS. See __init__.py's
 module docstring for the overall bridge architecture.
 
-ADR-0115 (lokale Sprachsteuerung statt Alexa): Hausfragen ("Wie warm ist
-es im Badezimmer?", "Schalte das Licht ein") gehen zuerst an den
-eingebauten Assist-Agenten von Home Assistant, alles andere an die
-Mnemosyneum-Wissensbasis -- Entscheidung in weiche.py. So reicht EINE
-Assist-Pipeline "Mnemosyneum" für Zuhause und Wissen.
+ADR-0115 (local voice control instead of Alexa): house questions ("Wie warm ist
+es im Badezimmer?", "Schalte das Licht ein") first go to Home Assistant's
+built-in Assist agent, everything else to the
+Mnemosyneum knowledge base -- decided in weiche.py. So ONE
+Assist pipeline "Mnemosyneum" suffices for home and knowledge.
 
 Sprint 013 (ADR-0045, Prioritaet 2): streams the answer into Home
 Assistant's own chat log via async_add_delta_content_stream(), the
@@ -39,7 +39,7 @@ from .const import API_KEY_FILE, ASK_API_STREAM_URL, DOMAIN
 from .weiche import fuer_assist, ist_hausfrage, ist_wetterfrage
 from .wetter import wetter_antwort
 
-# Der eingebaute Agent von Home Assistant (Geräte, Räume, Zustände)
+# Home Assistant's built-in agent (devices, rooms, states)
 EINGEBAUTER_AGENT = "conversation.home_assistant"
 
 _LOGGER = logging.getLogger(__name__)
@@ -110,8 +110,8 @@ class MnemosyneumConversationAgent(ConversationEntity):
     async def _async_handle_message(
         self, user_input: conversation.ConversationInput, chat_log
     ) -> conversation.ConversationResult:
-        # Wetterfrage? Selbst aus der HA-Wetter-Entität beantworten -- der
-        # eingebaute Agent kann keine Vorhersage, das LLM würde raten
+        # Weather question? Answer it ourselves from the HA weather entity -- the
+        # built-in agent can't forecast, the LLM would guess
         # (ADR-0115, wetter.py).
         if ist_wetterfrage(user_input.text):
             antwort = await wetter_antwort(self.hass)
@@ -119,9 +119,9 @@ class MnemosyneumConversationAgent(ConversationEntity):
                 conversation.AssistantContent(agent_id=user_input.agent_id, content=antwort))
             return conversation.async_get_result_from_chat_log(user_input, chat_log)
 
-        # Hausfrage? Dann antwortet der eingebaute Agent -- auch mit "nicht
-        # gefunden", statt dass die Wissensbasis alte Werte aus Dokumenten
-        # vorliest (ADR-0114/0115).
+        # House question? Then the built-in agent answers -- even with "not
+        # found", instead of the knowledge base reading out old values from
+        # documents (ADR-0114/0115).
         bereiche = [bereich.name.lower() for bereich in ar.async_get(self.hass).async_list_areas()]
         if ist_hausfrage(user_input.text, bereiche):
             ergebnis = await conversation.async_converse(

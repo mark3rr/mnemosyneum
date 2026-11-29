@@ -37,14 +37,14 @@
 # journalctl -p err reflect real problems. Approaching-expiry warnings
 # are logged clearly but do not fail the unit on their own (avoids
 # false "failed" flapping for normal, expected renewal timing).
-# Bewusst ohne -e: eine fehlgeschlagene Einzelprüfung wird gezählt (fail)
-# und der Lauf geht weiter, damit der Bericht alle Probleme auf einmal zeigt.
+# Deliberately without -e: a failed single check is counted (fail)
+# and the run continues, so the report shows all problems at once.
 set -uo pipefail
 
 # --- Konfiguration: Zertifikatsablage, Adressen, Schwellen -------------------
 PROXY_DATA="/Mnemosyneum/services/system/proxy/data/caddy/pki/authorities/local"
-# Eigene IPv4 des Hosts (Schnittstelle der Standardroute) statt fest
-# eingetragener Adresse -- funktioniert so auch auf neuen Installationen.
+# The host's own IPv4 (interface of the default route) instead of a hard-coded
+# address -- this way it also works on new installations.
 HOST="${MNEMO_HOST_IP:-$(ip -4 route get 1.1.1.1 2>/dev/null | grep -oP 'src \K[\d.]+')}"
 PORTS=(443 2443 4443 5443 6443 7443)
 
@@ -71,7 +71,7 @@ LEAF_FAIL_SECONDS=$((1 * 3600))
 problems=0
 warnings=0
 
-# --- Ausgabe und Prüffunktionen ----------------------------------------------
+# --- Output and check functions ----------------------------------------------
 log()  { echo "[tls-check] $*"; }
 warn() { echo "[tls-check] WARN: $*" >&2; warnings=$((warnings + 1)); }
 fail() { echo "[tls-check] FAIL: $*" >&2; problems=$((problems + 1)); }

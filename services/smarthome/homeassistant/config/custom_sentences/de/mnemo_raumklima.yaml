@@ -1,13 +1,13 @@
 # =============================================================================
-# Raumklima per Sprache: "Wie warm ist es im Badezimmer?" (ADR-0114)
+# Room climate by voice: "Wie warm ist es im Badezimmer?" (ADR-0114)
 # =============================================================================
-# Warum: Der eingebaute Sprachassistent (Assist) beantwortet Temperaturfragen
-# nur mit Thermostaten ("kein Thermostat gefunden"), nicht mit Raumsensoren
-# wie den Zigbee-Temperatur-/Feuchtesensoren. Diese Sätze leiten solche Fragen
-# an das Intent MnemoRaumKlima (intent_script.yaml), das die Sensoren des
-# genannten Bereichs ausliest. Eigene Sätze haben Vorrang vor den eingebauten.
-# Genutzt von Assist, Alexa-Brücke (alexa/bruecke) und allen Sprachwegen.
-# {area}: eingebaute Liste aller Bereiche aus Home Assistant.
+# Why: the built-in voice assistant (Assist) answers temperature questions
+# only with thermostats ("kein Thermostat gefunden"), not with room sensors
+# like the Zigbee temperature/humidity sensors. These sentences route such questions
+# to the intent MnemoRaumKlima (intent_script.yaml), which reads the sensors of the
+# named area. Custom sentences take precedence over the built-in ones.
+# Used by Assist, the Alexa bridge (alexa/bruecke) and all voice paths.
+# {area}: built-in list of all areas from Home Assistant.
 # =============================================================================
 language: "de"
 intents:

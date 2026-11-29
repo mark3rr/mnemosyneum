@@ -1,15 +1,15 @@
-"""Nachtschicht -- Laufzustand und Verlauf (ADR-0107).
+"""Night shift -- run state and history (ADR-0107).
 
-Datei: generated/nachtschicht/state.json (nicht versioniert). Schreibt nur der
-Runner (genau einer gleichzeitig, flock); Job API und system_stats lesen.
-Enthält keine Inhalte -- nur Status, Zeiten, kurze Meldungen und Zähler.
+File: generated/nachtschicht/state.json (not versioned). Only the
+runner writes (exactly one at a time, flock); Job API and system_stats read.
+Contains no content -- only status, times, short messages and counters.
 
   status        laeuft | pausiert | wartet | fertig | aus
-  grund         warum pausiert/wartet (für Dashboard-Chip und Seite)
-  aufgabe       gerade laufende Aufgabe (id)
-  aufgaben.<id> nacht, fertig, verbraucht_s, letzte[] (max. 10 Läufe)
-  eigene_modelle  Ollama-Modelle, die die Nachtschicht selbst geladen hat
-                  (Name -> Zeitstempel) -- Grundlage, um Nutzer-Modelle zu erkennen
+  grund         why paused/waiting (for dashboard chip and page)
+  aufgabe       task currently running (id)
+  aufgaben.<id> nacht, fertig, verbraucht_s, letzte[] (max. 10 runs)
+  eigene_modelle  Ollama models the night shift loaded itself
+                  (name -> timestamp) -- basis for detecting user models
 """
 from __future__ import annotations
 

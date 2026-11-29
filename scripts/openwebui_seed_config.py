@@ -104,8 +104,8 @@ CONFIG_SEEDS: dict[str, object] = {
 # num_ctx 8192 (ADR-0086): Ollama's default (4096) truncated RAG context
 # from long imported chats; 8192 is the most that fits the GTX 1660 fully
 # with OLLAMA_FLASH_ATTENTION + q8_0 KV cache (compose/ki/ollama.yml).
-# Filter-"Valves" (ADR-0098): Relevanzschwelle passend zum Embedding-Modell
-# bge-m3 (0.35 war für all-minilm kalibriert); top_k unverändert 5.
+# Filter "valves" (ADR-0098): relevance threshold matching the embedding model
+# bge-m3 (0.35 was calibrated for all-minilm); top_k unchanged at 5.
 FILTER_VALVE_SEEDS: dict[str, object] = {"top_k": 5, "min_score": 0.50}
 # ADR-0106: nur diese Open-WebUI-Konten (E-Mail) bekommen private
 # Wissensobjekte in den RAG-Kontext; Quelle: config/mnemo/privacy.json.
@@ -119,15 +119,15 @@ except (OSError, json.JSONDecodeError):
 MODEL_PARAM_SEEDS: dict[str, dict] = {
     "qwen3:8b": {"think": False, "function_calling": "legacy", "num_ctx": 8192},
     "llama3:latest": {"function_calling": "legacy", "num_ctx": 8192},
-    # 2026-11-12: lokaler Coding-Assistent (passt mit 8192 Kontext komplett
-    # in die 6 GB der GTX 1660); Basis für "Mnemo-Coder" unten.
+    # 2026-11-12: local coding assistant (fits completely into the GTX 1660's
+    # 6 GB with 8192 context); base for "Mnemo-Coder" below.
     "qwen2.5-coder:7b": {"function_calling": "legacy", "num_ctx": 8192},
 }
 
-# Eigene Modelle (Open WebUI "Workspace -> Modelle"): ein Basismodell plus
-# Systemanweisung und Parameter, im Chat oben auswählbar. Wird nur angelegt,
-# wenn es noch fehlt -- Änderungen in der Oberfläche bleiben erhalten (mit
-# --force überschreiben). Besitzer = erstes Admin-Konto.
+# Custom models (Open WebUI "Workspace -> Modelle"): a base model plus
+# system prompt and parameters, selectable at the top of the chat. Only created
+# if still missing -- changes in the UI are kept (overwrite with
+# --force). Owner = first admin account.
 CUSTOM_MODEL_SEEDS: dict[str, dict] = {
     "mnemo-coder": {
         "base": "qwen2.5-coder:7b",

@@ -7,6 +7,12 @@ Schritt nachvollziehbar dokumentiert.
 
 > *Mnemosyne* ist in der griechischen Mythologie die Göttin der Erinnerung.
 
+**Vibe-coded mit Claude:** Mnemosyneum entsteht im Vibe-Coding mit
+[Claude Code](https://claude.com/claude-code) von Anthropic. Code,
+Dokumentation und Tests schreibt größtenteils die KI; Richtung, Entscheidungen
+und der Test im eigenen täglichen Betrieb kommen vom Menschen. Jede Änderung
+ist mit Begründung in `docs/DECISIONS.md` festgehalten.
+
 ---
 
 ## Was drin ist

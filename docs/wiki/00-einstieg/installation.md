@@ -1,5 +1,7 @@
 # Mnemosyneum installieren
 
+🇬🇧 [English](../../en/installation.md) · 🇩🇪 **Deutsch**
+
 Wie du das Mnemosyneum auf einem eigenen Rechner einrichtest -- mit dem
 Installer, der die Arbeit in überschaubaren Schritten erledigt.
 

@@ -1,24 +1,25 @@
-# Mnemosyneum installieren
+# Install Mnemosyneum · Mnemosyneum installieren
 
-Voraussetzung: frischer Debian-12-Server (optional OpenMediaVault 7),
-mindestens 16 GB RAM, Internetzugang; NVIDIA-GPU empfohlen.
+🇬🇧 Requirements: fresh Debian 12/13 server (optionally OpenMediaVault),
+16 GB RAM recommended, internet access; NVIDIA GPU recommended.
+Full guide: docs/en/installation.md
+
+🇩🇪 Voraussetzung: frischer Debian-12/13-Server (optional OpenMediaVault),
+16 GB RAM empfohlen, Internetzugang; NVIDIA-GPU empfohlen.
+Ausführlich: docs/wiki/00-einstieg/installation.md
 
 ```bash
-tar xzf mnemosyneum-*.tar.gz && sudo mv mnemosyneum-*/ /Mnemosyneum
+sudo apt install -y git
+sudo git clone https://github.com/Mark3rr/mnemosyneum /Mnemosyneum   # or/oder: unpack the archive to /Mnemosyneum
 cd /Mnemosyneum
 sudo scripts/install/mnemosyneum-install.sh --check
 sudo scripts/install/mnemosyneum-install.sh --all --dry-run \
-     --archive /srv/<platte1>/Archive --private /srv/<platte2>/Private --public /srv/<platte2>/Public
+     --archive /srv/<disk1>/Archive --private /srv/<disk2>/Private --public /srv/<disk2>/Public
 sudo scripts/install/mnemosyneum-install.sh --all \
-     --archive /srv/<platte1>/Archive --private /srv/<platte2>/Private --public /srv/<platte2>/Public
+     --archive /srv/<disk1>/Archive --private /srv/<disk2>/Private --public /srv/<disk2>/Public
 ```
 
-Das Paket enthält keine persönlichen Daten: keine Wissensobjekte, keine
-importierten Chats, keine Zugangsdaten. Geheimnisse (.env, API-Schlüssel)
-erzeugt die Phase `secrets` neu. Eigene Dashboard-Kacheln:
-`services/system/mnemo-tools/dashboard/dashboard-custom.js`
-(Anleitung im Wiki „Eigene Dashboard-Kacheln“).
-
-VPN für unterwegs: Generator für iPhone/Mac-Profile unter
-`https://<server-ip>/vpn-profil/` (IPSec, „immer außer im Heim-WLAN“),
-Anleitung für WireGuard und iOS-Automationen auf derselben Seite.
+🇬🇧 The package contains no personal data (no knowledge objects, chats or
+credentials); the `secrets` phase generates new ones.
+🇩🇪 Das Paket enthält keine persönlichen Daten (keine Wissensobjekte, Chats
+oder Zugangsdaten); die Phase `secrets` erzeugt Geheimnisse neu.

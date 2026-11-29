@@ -1,89 +1,92 @@
 # Mnemosyneum
 
-**Eine lokale, dokumentierte und portable Wissens- und Heimserver-Plattform.**
-Fotos, Musik, Videos, Passwörter, Smart Home und eine eigene KI mit
-Wissensdatenbank – alles auf eigener Hardware, ohne Cloud-Zwang, jeder
-Schritt nachvollziehbar dokumentiert.
+🇬🇧 **English** · 🇩🇪 [Deutsch](README.de.md)
 
-> *Mnemosyne* ist in der griechischen Mythologie die Göttin der Erinnerung.
+**A local, documented and portable home server platform for knowledge, media and smart home.**
+Photos, music, movies, passwords, smart home and your own AI with a personal
+knowledge base – all on your own hardware, no cloud required, every step
+documented.
 
-**Vibe-coded mit Claude:** Mnemosyneum entsteht im Vibe-Coding mit
-[Claude Code](https://claude.com/claude-code) von Anthropic. Code,
-Dokumentation und Tests schreibt größtenteils die KI; Richtung, Entscheidungen
-und der Test im eigenen täglichen Betrieb kommen vom Menschen. Jede Änderung
-ist mit Begründung in `docs/DECISIONS.md` festgehalten.
+> In Greek mythology, *Mnemosyne* is the goddess of memory.
+
+**Vibe-coded with Claude:** Mnemosyneum is built by vibe coding with
+[Claude Code](https://claude.com/claude-code) by Anthropic. The AI writes most
+of the code, documentation and tests; direction, decisions and daily real-world
+testing come from a human. Every change is documented together with its
+reasoning.
 
 ---
 
-## Was drin ist
+## What's inside
 
-| Bereich | Dienste |
+| Area | Services |
 |---|---|
-| KI & Wissen | Ollama (lokale Sprachmodelle, z. B. qwen3:8b), Open WebUI, Qdrant, n8n-Wissenspipeline, eigene Suche (RAG) mit mehrsprachigem Embedding |
-| Medien | Immich (Fotos/Videos), Navidrome (Musik), Jellyfin (Videos) |
-| Sicherheit | Vaultwarden (Passwörter), lokale TLS-Zertifizierungsstelle (Caddy) |
-| Smart Home | Home Assistant, Zigbee2MQTT, Mosquitto |
-| Dokumentation | MediaWiki, automatisch aus `docs/wiki/` veröffentlicht |
-| Werkzeuge im Browser | Dashboard mit Live-Auslastung, Chat-Import (ChatGPT/Claude), Backup-Manager, „Wissen per URL", iCloud-Sync |
+| AI & knowledge | Ollama (local language models, e.g. qwen3:8b), Open WebUI, Qdrant, n8n knowledge pipeline, your own search (RAG) with multilingual embeddings |
+| Media | Immich (photos/videos), Navidrome (music), Jellyfin (movies) |
+| Security | Vaultwarden (passwords), local TLS certificate authority (Caddy) |
+| Smart home | Home Assistant, Zigbee2MQTT, Mosquitto, Matter, local voice control |
+| Documentation | MediaWiki, published automatically from `docs/wiki/` |
+| Browser tools | Dashboard with live system load (also as a phone app), chat import (ChatGPT/Claude), backup manager, "add knowledge by URL", iCloud sync |
 
 ---
 
 ## Installation
 
-Voraussetzungen: ein x86-64-Rechner mit **Debian 12**, 16 GB RAM
-empfohlen, Datenplatten für Fotos/Medien; eine NVIDIA-Grafikkarte ist
-optional (ohne läuft die KI auf dem Prozessor, langsamer).
-OpenMediaVault für die Plattenverwaltung ist empfohlen, aber nicht nötig.
+Requirements: an x86-64 machine running **Debian 12 or 13**, 16 GB RAM
+recommended, disks for photos/media; an NVIDIA GPU is optional (without one the
+AI runs on the CPU, more slowly). OpenMediaVault for disk management is
+recommended but not required.
 
 ```bash
+sudo apt install -y git
 sudo git clone https://github.com/Mark3rr/mnemosyneum /Mnemosyneum
 cd /Mnemosyneum
-sudo scripts/install/mnemosyneum-install.sh --check          # prüft nur
-sudo scripts/install/mnemosyneum-install.sh --all --dry-run  # zeigt, was passieren würde
+sudo scripts/install/mnemosyneum-install.sh --check          # checks only
+sudo scripts/install/mnemosyneum-install.sh --all --dry-run  # shows what would happen
 sudo scripts/install/mnemosyneum-install.sh --all \
-     --archive /srv/<platte1>/Archive \
-     --private /srv/<platte2>/Private \
-     --public  /srv/<platte2>/Public
+     --archive /srv/<disk1>/Archive \
+     --private /srv/<disk2>/Private \
+     --public  /srv/<disk2>/Public
 ```
 
-Der Installer arbeitet in Phasen (Pakete, Docker, GPU, Speicher,
-Geheimnisse, Wiki, Dienste, KI-Modelle, Prüfung), lässt sich jederzeit
-erneut ausführen und überschreibt nie vorhandene Daten oder Passwörter.
-Schritt für Schritt erklärt:
-[docs/wiki/00-einstieg/installation.md](docs/wiki/00-einstieg/installation.md).
+The installer works in phases (packages, Docker, GPU, storage, secrets, wiki,
+services, AI models, verification). It asks which building blocks you want
+(e.g. skip media or 3D), can be re-run at any time and never overwrites
+existing data or passwords. Add or remove building blocks later with
+`mnemo bausteine`.
+
+Step-by-step guide (English): [docs/en/installation.md](docs/en/installation.md)
+
+> **Note on language:** the user interface, wiki and code comments are
+> currently in German. This README and the installation guide are available in
+> English.
 
 ---
 
-## Dokumentation
+## Documentation
 
-- **Benutzer-Wiki:** [docs/wiki/README.md](docs/wiki/README.md) – Bedienung,
-  Betrieb, Anleitungen (auch als MediaWiki auf dem Server)
-- **Systemstand:** [docs/SYSTEM.md](docs/SYSTEM.md),
-  [docs/architecture/SYSTEM_ATLAS.md](docs/architecture/SYSTEM_ATLAS.md)
-- **Entscheidungen:** [docs/DECISIONS.md](docs/DECISIONS.md) (ADRs)
-- **Offene Punkte:** [docs/TODO.md](docs/TODO.md), [docs/ROADMAP.md](docs/ROADMAP.md)
-- **Für Entwickler und KI-Assistenten:** [AGENTS.md](AGENTS.md),
+- **User wiki (German):** [docs/wiki/README.md](docs/wiki/README.md) – usage,
+  operation, how-tos (also published as a MediaWiki on your server)
+- **For developers and AI assistants:** [AGENTS.md](AGENTS.md),
   [developer-kit/](developer-kit/)
-- **Notfall – leerer Server zu laufendem System:**
-  [docs/architecture/DISASTER-RECOVERY.md](docs/architecture/DISASTER-RECOVERY.md)
 
 ---
 
-## Grundsätze
+## Principles
 
-Lokal zuerst · Open Source bevorzugt · Dokumentation ist Teil der
-Implementierung · jede Änderung ein nachvollziehbarer, geprüfter Stand
-(„Known Good State") – siehe
-[docs/architecture/Mnemosyneum-Charta.md](docs/architecture/Mnemosyneum-Charta.md).
+Local first · open source preferred · documentation is part of the
+implementation · every change is a traceable, tested state ("known good state").
 
-Die Referenz-Hardware (`inventory/`) ist ein Beispiel, keine
-Voraussetzung.
+## License
+
+[AGPL-3.0](LICENSE) – free to use, modify and share; if you distribute it or
+offer it as a service, you must publish your changes.
 
 ---
 
-## Unterstützen
+## Support
 
-Mnemosyneum ist kostenlos und quelloffen (AGPL-3.0). Wenn es dir nützt, freue ich mich über eine Spende:
+Mnemosyneum is free and open source (AGPL-3.0). If it is useful to you, I'd be happy about a donation:
 
 - **GitHub Sponsors:** https://github.com/sponsors/Mark3rr
 - **PayPal:** https://paypal.me/MarkusHerr462

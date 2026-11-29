@@ -1,0 +1,130 @@
+# Mnemosyneum – user wiki
+
+🇬🇧 **English** · 🇩🇪 [Deutsch](../../wiki/README.md)
+
+Welcome. This wiki explains **how** to use, maintain and extend Mnemosyneum –
+without having to read source code or know how to program.
+
+It is written for:
+
+- technically interested users without Linux, Docker or programming experience
+- the owner, months or years from now, when details have been forgotten
+- future administrators of the system
+
+**Not** covered here: reasons behind architecture decisions, source code
+details, internal developer procedures. Those are in the
+[developer kit](../../../developer-kit/). This wiki describes the **how**, the
+developer kit the **why**.
+
+> The German wiki is the reference. Every article is available in both
+> languages; use the switch at the top of each page.
+
+---
+
+## Where do I start?
+
+If you open this wiki for the first time, read
+[First steps](00-einstieg/erste-schritte.md).
+
+---
+
+## Chapters
+
+### 00 – Getting started
+
+- [First steps](00-einstieg/erste-schritte.md) – where to begin, whatever you want to do
+- [Installing Mnemosyneum](00-einstieg/installation.md) – the installer, step by step
+- [What is Mnemosyneum?](00-einstieg/was-ist-mnemosyneum.md) – the idea in simple words
+- [Project overview](00-einstieg/projektuebersicht.md) – which parts exist and how they fit together
+- [Mnemosyneum app on the iPhone](00-einstieg/mnemosyneum-app.md) – install, tab bar, notifications for jobs and backup errors
+
+### 02 – Services
+
+- [Home Assistant](02-dienste/home-assistant.md) – home automation
+- [Viewing cameras](02-dienste/kameras.md) – your own cameras as snapshots on the dashboard
+- [3D from photos](02-dienste/3d-aus-fotos.md) – create a 3D model from photos of an object, locally without cloud
+- [MQTT/Mosquitto](02-dienste/mqtt.md) – message broker
+- [Zigbee2MQTT](02-dienste/zigbee2mqtt.md) – Zigbee radio bridge
+- [Matter](02-dienste/matter.md) – Matter devices (e.g. bulbs) in Home Assistant without cloud
+- [Smart bulbs](02-dienste/smarte-leuchtmittel.md) – which bulbs work locally in HA and which don't
+- [ESPHome](02-dienste/esphome.md) – planned, not implemented yet
+- [Open WebUI](02-dienste/open-webui.md) – chat interface for the AI
+- [Ollama](02-dienste/ollama.md) – the AI models themselves
+- [External LLM](02-dienste/externes-llm.md) – optionally an external OpenAI-compatible model via API key (local stays the default)
+- [Coding assistant (local)](02-dienste/coding-assistent.md) – Mnemo-Coder in the chat and in VS Code
+- [n8n](02-dienste/n8n.md) – background automation
+- [Qdrant](02-dienste/qdrant.md) – the knowledge database
+- [Immich](02-dienste/immich.md) – your photo and video library
+- [Navidrome](02-dienste/navidrome.md) – your music streaming server
+- [Music Assistant](02-dienste/music-assistant.md) – music from Navidrome on all speakers, controllable in Home Assistant
+- [Vaultwarden](02-dienste/vaultwarden.md) – your password manager
+- [Jellyfin](02-dienste/jellyfin.md) – your video media server
+
+### 03 – Knowledge system
+
+- [Adding knowledge sources](03-wissenssystem/wissensquellen-hinzufuegen.md) – bring new documents into the system
+- [Adding topics](03-wissenssystem/themen-hinzufuegen.md) – sort knowledge by topic
+- [Curators](03-wissenssystem/curatoren.md) – who processes knowledge and what a curator does
+- [Knowledge objects](03-wissenssystem/wissensobjekte.md) – the finished result of processing
+- [Knowledge map](03-wissenssystem/wissenskarte.md) – all knowledge as a list; refresh, forget, private yes/no
+
+### 04 – Operation
+
+- [Backups](04-betrieb/backups.md) – what is backed up and what (not yet)
+- [Fetching iCloud photos and iCloud Drive](04-betrieb/icloud-sync.md) – automatically, without a Mac
+- [Restore](04-betrieb/wiederherstellung.md) – what to do when something breaks
+- [Updates](04-betrieb/updates.md) – keeping the system up to date
+- [Sharing the installation package](04-betrieb/installationspaket.md) – clean package without personal data, GitHub
+- [Custom dashboard tiles](04-betrieb/eigene-dashboard-kacheln.md) – devices on your home network on the dashboard
+- [Dashboard: controls & container overview](04-betrieb/dashboard-steuern-container.md) – big control buttons + which containers run
+- [TLS/certificates](04-betrieb/tls-zertifikate.md) – encryption, certificates, download link, fingerprint, common errors
+- [Certificate on iPhone/iPad](04-betrieb/zertifikat-iphone-ipad.md)
+- [Certificate on macOS](04-betrieb/zertifikat-macos.md)
+- [Certificate on Windows](04-betrieb/zertifikat-windows.md)
+- [Accessing Mnemosyneum from away (VPN)](04-betrieb/vpn-zugriff.md) – WireGuard via the router, automatic connection
+- [VPN always on and iOS automations](04-betrieb/vpn-always-on.md) – profile generator, WireGuard, shortcuts
+- [Monitoring](04-betrieb/monitoring.md) – current state
+- [Changing the speech output voice](04-betrieb/tts-stimme-wechseln.md) – which Piper voice is active and how to change it
+- [TTS engines compared: Piper vs. Chatterbox Multilingual](04-betrieb/tts-engines-evaluierung.md) – test report
+- [Night shift: using the server's idle time](04-betrieb/nachtschicht.md) – enrich knowledge, weekly report, transcribe recordings
+- [Alarms: watch conditions and notify via push](04-betrieb/alarme.md) – generic alarm agent, price alerts
+
+### 06 – Working with mnemo
+
+- [Working with mnemo](06-mnemo/arbeiten-mit-mnemo.md) – daily workflow overview
+- [Creating a sprint](06-mnemo/sprint-erstellen.md) – commission a larger piece of work
+- [Creating a task](06-mnemo/task-erstellen.md) – commission a small, narrowly defined change
+- [Monitoring status](06-mnemo/status-ueberwachen.md) – see how far a job has got
+- [Reading logs](06-mnemo/logs-lesen.md) – follow exactly what a job is doing
+- [Reading reports](06-mnemo/reports-lesen.md) – read the summary after completion
+- [Asking the knowledge base](06-mnemo/frage-stellen.md) – get a written answer with sources
+- [Searching knowledge](06-mnemo/wissen-durchsuchen.md) – read the raw matches yourself
+- [Having a chat](06-mnemo/chat-fuehren.md) – a longer conversation with the knowledge base
+- [Voice dialogue](06-mnemo/sprachdialog.md) – ask by voice, get a spoken answer
+
+### 07 – Voice everywhere
+
+- [Voice in Open WebUI](07-sprache-ueberall/sprache-open-webui.md) – ask via microphone, have answers read aloud
+- [Voice on iPhone and iPad](07-sprache-ueberall/sprache-iphone.md) – Safari voice control including certificate setup
+- [Voice on the Apple Watch](07-sprache-ueberall/sprache-apple-watch.md) – a dedicated shortcut for the watch
+- [Voice via Home Assistant](07-sprache-ueberall/sprache-home-assistant.md) – local without cloud: Whisper, Piper, home/knowledge router
+- [Voice PE with the wake word "Nemo"](07-sprache-ueberall/voice-pe-nemo.md) – Home Assistant voice satellite with a self-trained wake word
+- [Voice via Alexa](07-sprache-ueberall/sprache-alexa.md) – talk to the knowledge base with all Echo devices
+- [Alexa and Home Assistant](07-sprache-ueberall/alexa-home-assistant.md) – control lamps in both (Matterbridge)
+- [Voice in the terminal](07-sprache-ueberall/sprache-terminal.md) – how it fits next to the other ways
+
+---
+
+## How this wiki is structured
+
+Every article follows the same scheme: goal, requirements, step-by-step guide,
+verification, common problems, undo, further reading.
+
+---
+
+## This wiki is itself part of the knowledge system
+
+The wiki lives under `docs/wiki/` – content there can be registered as a
+knowledge source and processed automatically by a curator. So the wiki not only
+explains the system, it can become part of the knowledge the system has about
+itself.

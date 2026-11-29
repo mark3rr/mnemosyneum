@@ -70,10 +70,11 @@ Assistant) im Browser öffnen.
   `hostname -I` zeigt sie an.
 - **"Die Seite lädt nicht."** Der Server ist entweder aus, oder die
   Dienste sind gestoppt. Siehe [Systemübersicht](../01-systemueberblick/systemuebersicht.md).
-- **"Ich bin von unterwegs, nicht im Heimnetz."** Aktuell ist das
-  Mnemosyneum absichtlich nur im Heimnetzwerk erreichbar (siehe
-  [Was ist das Mnemosyneum?](was-ist-mnemosyneum.md), Grundsatz "Local
-  First") — es gibt keinen Fernzugriff von außen.
+- **"Ich bin von unterwegs, nicht im Heimnetz."** Das Mnemosyneum ist
+  absichtlich nicht offen im Internet (Grundsatz "Local First", siehe
+  [Was ist das Mnemosyneum?](was-ist-mnemosyneum.md)). Von unterwegs geht
+  es über eine VPN-Verbindung nach Hause, siehe
+  [VPN-Zugriff](../04-betrieb/vpn-zugriff.md).
 
 ---
 

@@ -1,14 +1,14 @@
 # =============================================================================
-# Heizung per Sprache: an, aus, auf Temperatur (ADR-0115-Nachtrag, 15.11.2026)
+# Heating by voice: on, off, to a temperature (ADR-0115 addendum, 2026-11-15)
 # =============================================================================
-# Warum: Assist erkennt "Schalte die Heizung im Badezimmer ein" zwar als
-# "einschalten", ordnet das Wort "Heizung" aber keinem Gerät zu -- es passiert
-# nichts. "Stelle die Heizung auf 22 Grad" setzt nur den Sollwert; steht die
-# Heizung im Modus "nur Lüfter", heizt sie trotzdem nicht. Diese Sätze leiten
-# an eigene Intents (intent_script.yaml), die alle Heizungen (climate.*) des
-# genannten Bereichs bedienen und dabei den Modus setzen (heizen bzw. nur
-# lüften). Die Zeitroutinen in automations.yaml bleiben davon unberührt.
-# Eigene Sätze haben Vorrang vor den eingebauten. {area}: Bereiche aus HA.
+# Why: Assist recognizes "Schalte die Heizung im Badezimmer ein" as
+# "turn on", but doesn't map the word "Heizung" to any device -- nothing
+# happens. "Stelle die Heizung auf 22 Grad" only sets the set point; if the
+# heater is in "fan only" mode, it still doesn't heat. These sentences lead
+# to custom intents (intent_script.yaml) that operate all heaters (climate.*) of the
+# named area and set the mode while doing so (heat or fan
+# only). The time routines in automations.yaml are not affected.
+# Custom sentences take precedence over the built-in ones. {area}: areas from HA.
 # =============================================================================
 language: "de"
 intents:
@@ -30,8 +30,8 @@ intents:
           - "[kannst du] [bitte] (stell|stelle|setz|setze|mach|mache) (die heizung|das heizgerät|den heizkörper|die heizungen) (im|in der|in dem|in) {area} auf {temperatur} [grad]"
           - "[kannst du] [bitte] (die heizung|das heizgerät|den heizkörper|die heizungen) (im|in der|in dem|in) {area} auf {temperatur} [grad] (stellen|setzen)"
           - "(heizung|heizgerät|heizkörper) (im|in der|in dem|in) {area} auf {temperatur} [grad]"
-  # Nur lüften (Modus "fan_only"): ausdrücklich gewünscht, darf von "Heizung
-  # an" nicht verdrängt werden -- deshalb eigene Sätze mit "Lüfter/Lüften"
+  # Fan only (mode "fan_only"): explicitly requested, must not be displaced by
+  # "Heizung an" -- hence separate sentences with "Lüfter/Lüften"
   MnemoHeizungLueften:
     data:
       - sentences:
@@ -44,9 +44,9 @@ intents:
       - sentences:
           - "[kannst du] [bitte] (schalte|mach|mache) den lüfter [der heizung] (im|in der|in dem|in) {area} aus"
           - "[kannst du] [bitte] den lüfter [der heizung] (im|in der|in dem|in) {area} (ausschalten|ausmachen)"
-  # Lüften auf Zeit: Skript script.mnemo_lueften_zeitweise (packages/mnemo_lueften.yaml).
-  # Je Zeitangabe dieselben vier Satzmuster; "eine (halbe) Stunde" hat keine Zahl,
-  # dort steht die Dauer fest unter "slots".
+  # Timed airing: script script.mnemo_lueften_zeitweise (packages/mnemo_lueften.yaml).
+  # The same four sentence patterns per time unit; "eine (halbe) Stunde" has no number,
+  # there the duration is fixed under "slots".
   MnemoLueftenZeit:
     data:
       - sentences:
@@ -94,7 +94,7 @@ intents:
         slots:
           minuten: 60
 lists:
-  # Zahlwörter ("zweiundzwanzig") wandelt Home Assistant selbst in Zahlen um
+  # Home Assistant converts number words ("zweiundzwanzig") into numbers itself
   temperatur:
     range:
       from: 5

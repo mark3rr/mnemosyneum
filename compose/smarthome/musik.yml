@@ -1,31 +1,31 @@
 # =============================================================================
-# Mnemosyneum -- Music Assistant (Musiksteuerung für Home Assistant)
+# Mnemosyneum -- Music Assistant (music control for Home Assistant)
 # -----------------------------------------------------------------------------
-# Datei   : compose/smarthome/musik.yml
+# File    : compose/smarthome/musik.yml
 # Start   : docker compose -p smarthome -f compose/smarthome/musik.yml up -d
-# Bezug   : ADR-0116 (Musik im Haus: Music Assistant + Navidrome, ohne Cloud)
+# Related : ADR-0116 (music in the house: Music Assistant + Navidrome, without cloud)
 #
-# Music Assistant verbindet Musikquellen (hier: Navidrome über die
-# Subsonic-Schnittstelle, optional Spotify) mit Lautsprechern im Heimnetz
-# und meldet diese als Media Player an Home Assistant (Integration
-# "Music Assistant"). Navidrome bleibt die Bibliothek; Music Assistant
-# liest nur mit einem eigenen Lesebenutzer.
+# Music Assistant connects music sources (here: Navidrome via the
+# Subsonic interface, optionally Spotify) with speakers in the home network
+# and registers them as media players with Home Assistant (integration
+# "Music Assistant"). Navidrome stays the library; Music Assistant
+# only reads with its own read-only user.
 #
-# Warum Host-Netzwerk: Music Assistant findet Lautsprecher per mDNS/SSDP
-# (DLNA, AirPlay, Chromecast, ESPHome-Satelliten) und diese holen den
-# Audiostrom selbst vom Server ab (Port 8097) -- beides geht aus einem
-# Docker-Bridge-Netz nicht zuverlässig. So hält es auch Home Assistant
-# (compose/smarthome/homeassistant.yml). Navidrome ist damit direkt über
-# 127.0.0.1:4533 erreichbar.
+# Why host network: Music Assistant finds speakers via mDNS/SSDP
+# (DLNA, AirPlay, Chromecast, ESPHome satellites) and they fetch the
+# audio stream from the server themselves (port 8097) -- neither works reliably
+# from a Docker bridge network. Home Assistant does it the same way
+# (compose/smarthome/homeassistant.yml). Navidrome is thus directly reachable via
+# 127.0.0.1:4533.
 #
-# Ports (vom Container selbst geöffnet, Host-Netz):
-#   8095  Weboberfläche und API (Home Assistant verbindet sich hierher)
-#   8097  Audiostrom für die Lautsprecher
+# Ports (opened by the container itself, host network):
+#   8095  web UI and API (Home Assistant connects here)
+#   8097  audio stream for the speakers
 # =============================================================================
 services:
   music-assistant:
-    # Stabile Version mit Digest (wie alle Images im Repo). Vor einem
-    # Wechsel Release-Notes lesen und mit Trivy prüfen (ADR-0112).
+    # Stable version with digest (like all images in the repo). Before
+    # switching, read the release notes and check with Trivy (ADR-0112).
     image: ghcr.io/music-assistant/server:2.10.12@sha256:7eb272e2e13da9a5d61dcbc4e1fcfc734776222b23f2825a9b5690d4427cfafb
     container_name: music-assistant
     restart: unless-stopped
@@ -34,13 +34,13 @@ services:
       TZ: Europe/Berlin
       LOG_LEVEL: info
     volumes:
-      # Einstellungen, Bibliotheks-Datenbank, Cover-Zwischenspeicher.
-      # Laufzeitdaten -> nicht in Git und nicht im Installationspaket.
+      # Settings, library database, cover cache.
+      # Runtime data -> not in Git and not in the installation package.
       - ../../services/smarthome/music-assistant:/data
     healthcheck:
-      # /info antwortet ohne Anmeldung, sobald der Server läuft. Das Image
-      # bringt kein curl mit, nur wget (wie Navidrome) -- curl gab dauerhaft
-      # "unhealthy" trotz laufendem Dienst (15.11.2026).
+      # /info answers without login as soon as the server runs. The image
+      # ships without curl, only wget (like Navidrome) -- curl gave a permanent
+      # "unhealthy" despite the running service (2026-11-15).
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8095/info || exit 1"]
       interval: 30s
       timeout: 5s

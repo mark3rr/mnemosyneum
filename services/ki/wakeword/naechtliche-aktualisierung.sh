@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Mnemosyneum -- naechtliche Wake-Word-Aktualisierung ("Nemo")
+# Mnemosyneum -- nightly wake word update ("Nemo")
 # -----------------------------------------------------------------------------
-# Datei : services/ki/wakeword/naechtliche-aktualisierung.sh
-#         (Paket-Vorlage; wird nach /Mnemosyneum/generated/wakeword/ ausgerollt)
-# Zweck : Nachts pruefen, ob NEUE echte Aufnahmen vorliegen (Aufnahmeseite).
-#         Wenn ja: Modell neu trainieren (synthetisch + ALLE echten Stimmen,
-#         GPU mit CPU-Fallback), Firmware bauen und per OTA auf die Voice PE.
-#         Die getunte Erkennungsschwelle (nemo.json) bleibt erhalten -- nur das
-#         Modell (.tflite) wird ersetzt.
-# Lauf  : per systemd-Timer (mnemosyneum-wakeword-update.timer), taeglich nachts.
-# Marker: .letzte-aktualisierung speichert die Gesamtzahl echter Aufnahmen
-#         (Positive + Negative) beim letzten erfolgreichen Lauf -- nur bei MEHR
-#         wird neu trainiert. So loest auch neues NEGATIV-Material (gegen
-#         Fehlausloeser) ein Neutraining aus, nicht nur neue Weckwort-Aufnahmen.
-# Privat: Die OTA-Ziel-IP der Voice PE steht NICHT hier (LAN-Adresse gehoert
-#         nicht ins Paket/Git), sondern in der nicht paketierten Zugangsdatei
-#         config/mnemo/zugaenge/voice-pe-nemo.json (Feld "geraet_ip").
+# File  : services/ki/wakeword/naechtliche-aktualisierung.sh
+#         (package template; rolled out to /Mnemosyneum/generated/wakeword/)
+# Purpose: check at night whether NEW real recordings exist (recording page).
+#         If so: retrain the model (synthetic + ALL real voices,
+#         GPU with CPU fallback), build the firmware and flash it via OTA to the Voice PE.
+#         The tuned detection threshold (nemo.json) is kept -- only the
+#         model (.tflite) is replaced.
+# Runs  : via systemd timer (mnemosyneum-wakeword-update.timer), nightly.
+# Marker: .letzte-aktualisierung stores the total number of real recordings
+#         (positives + negatives) at the last successful run -- only with MORE
+#         is the model retrained. So new NEGATIVE material (against
+#         false triggers) also triggers retraining, not just new wake word recordings.
+# Private: the Voice PE's OTA target IP is NOT here (a LAN address doesn't
+#         belong in the package/Git), but in the unpackaged credentials file
+#         config/mnemo/zugaenge/voice-pe-nemo.json (field "geraet_ip").
 # =============================================================================
 set -u
 cd /Mnemosyneum/generated/wakeword || exit 1
@@ -27,18 +27,18 @@ MARKER=".letzte-aktualisierung"
 ZUGANG="/Mnemosyneum/config/mnemo/zugaenge/voice-pe-nemo.json"
 LOG() { echo "[$(date '+%F %T')] $*"; }
 
-# --- 0. OTA-Ziel (Geraete-IP) aus der nicht paketierten Zugangsdatei lesen ----
-# Die LAN-IP ist privat und darf nicht ins Git/Paket; sie wird zur Laufzeit aus
-# config/mnemo/zugaenge/voice-pe-nemo.json (Feld "geraet_ip") geholt.
+# --- 0. Read the OTA target (device IP) from the unpackaged credentials file ----
+# The LAN IP is private and must not go into Git/the package; it is read at runtime from
+# config/mnemo/zugaenge/voice-pe-nemo.json (field "geraet_ip").
 GERAET_IP=$(python3 -c "import json,sys;print(json.load(open('$ZUGANG')).get('geraet_ip',''))" 2>/dev/null)
 if [ -z "$GERAET_IP" ]; then
   LOG "FEHLER: OTA-Ziel fehlt. Bitte in $ZUGANG das Feld \"geraet_ip\" (IP der Voice PE) setzen."
   exit 1
 fi
 
-# --- 1. Neue Aufnahmen? ------------------------------------------------------
-# Positive (Weckwort) und Negative (gegen Fehlausloeser) zaehlen; der Marker
-# vergleicht die Summe, damit auch neues Negativ-Material ein Training ausloest.
+# --- 1. New recordings? ------------------------------------------------------
+# Count positives (wake word) and negatives (against false triggers); the marker
+# compares the sum, so new negative material also triggers training.
 POS=$(find samples_real/nemo -name '*.wav' 2>/dev/null | wc -l)
 NEG=$(find samples_real_negativ -name '*.wav' 2>/dev/null | wc -l)
 ANZAHL=$((POS + NEG))
@@ -47,12 +47,12 @@ LOG "echte Aufnahmen: $POS Positiv + $NEG Negativ = $ANZAHL (zuletzt trainiert m
 if [ "$POS" -lt 20 ]; then LOG "unter 20 Weckwort-Aufnahmen -- nichts zu tun."; exit 0; fi
 if [ "$ANZAHL" -le "$VORHER" ]; then LOG "keine neuen Aufnahmen -- nichts zu tun."; exit 0; fi
 
-# schon ein Lauf aktiv? dann abbrechen (der naechste Timer greift wieder)
+# a run already active? then abort (the next timer run will try again)
 if pgrep -f "train_wakeword.py" >/dev/null 2>&1; then LOG "Training laeuft bereits -- Abbruch."; exit 0; fi
 
-# --- 2. Neu trainieren (synthetisch behalten, echte+Modell neu) --------------
-# Echte Samples + deren Features + Modell loeschen erzwingt frische Einbindung
-# ALLER aktuellen Aufnahmen; die teure synthetische Basis bleibt bestehen.
+# --- 2. Retrain (keep synthetic, real+model anew) ---------------------------
+# Deleting real samples + their features + model forces fresh inclusion
+# of ALL current recordings; the expensive synthetic base stays.
 LOG "Training startet (kombiniert, GPU mit CPU-Fallback) ..."
 rm -rf samples_nemo_echt_echt features_nemo_echt_echt \
        samples_nemo_echt_negativ features_nemo_echt_negativ \
@@ -61,9 +61,9 @@ rm -rf samples_nemo_echt_echt features_nemo_echt_echt \
 ./venv/bin/python train_wakeword.py nemo_echt nemo Nemo nemo
 if [ ! -f ergebnis/nemo_echt.tflite ]; then LOG "FEHLER: kein Modell erzeugt -- Abbruch."; exit 1; fi
 
-# --- 3. Aufs Geraet bringen (Schwelle beibehalten) ---------------------------
+# --- 3. Flash to the device (keep the threshold) -----------------------------
 cp ergebnis/nemo_echt.tflite "$VPE/model/nemo.tflite"
-# Modell-Server fuer den Firmware-Build sicherstellen
+# Make sure the model server for the firmware build is running
 curl -s -m2 http://127.0.0.1:8099/nemo.json -o /dev/null 2>/dev/null \
   || ( cd "$VPE/model" && setsid python3 -m http.server 8099 --bind 127.0.0.1 >/dev/null 2>&1 </dev/null & sleep 1 )
 LOG "Firmware bauen ..."

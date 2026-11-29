@@ -18,7 +18,7 @@ Es gibt zwei Verfahren:
 | | **Schnell (KI)** | **Genau (Photogrammetrie)** |
 |---|---|---|
 | Fotos | 1 (das erste wird genutzt) | 20–50 rundherum (mindestens 8) |
-| Dauer | STAND_SCHNELL | STAND_GENAU |
+| Dauer | kurz | deutlich länger, je nach Fotoanzahl (beide nicht systematisch gemessen; die Seite zeigt die Dauer je Modell) |
 | Form | Rückseite wird von der KI **geraten** | echte Form aus allen Blickwinkeln |
 | Farbe | grobe Farben je Punkt, keine Fototextur | echte Fototextur |
 | Gut für | schnellen Eindruck, Spielerei | Nachbau, Dokumentation, Weiterbearbeitung |

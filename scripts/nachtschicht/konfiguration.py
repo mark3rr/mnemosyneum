@@ -1,17 +1,17 @@
-"""Nachtschicht -- Konfiguration laden, prüfen, speichern (ADR-0107).
+"""Night shift -- load, validate, save the configuration (ADR-0107).
 
-Datei: config/mnemo/nachtschicht.json (nicht versioniert: wird über die Seite
-/nachtschicht geändert und gehört zur eigenen Instanz). Vorlage im Repo:
-config/mnemo/nachtschicht.example.json. Fehlt die Datei, gelten die
-Standardwerte unten -- die Nachtschicht läuft also auch ohne Einrichtung.
+File: config/mnemo/nachtschicht.json (not versioned: changed via the page
+/nachtschicht and belongs to your own instance). Template in the repo:
+config/mnemo/nachtschicht.example.json. If the file is missing, the
+defaults below apply -- so the night shift also runs without setup.
 
-Aufbau:
-  aktiv            Hauptschalter
-  fenster          {"start": "01:00", "ende": "06:00"} -- darf über Mitternacht gehen
-  pausen           Pausenbedingungen (siehe bedingungen.py)
-  aufgaben         Liste in Ausführungsreihenfolge; je Aufgabe:
-                   id, aktiv, wochentage (ISO 1=Mo..7=So), budget_minuten
-                   + aufgabenspezifische Felder (Standardwerte im Aufgabenmodul)
+Structure:
+  aktiv            main switch
+  fenster          {"start": "01:00", "ende": "06:00"} -- may cross midnight
+  pausen           pause conditions (see bedingungen.py)
+  aufgaben         list in execution order; per task:
+                   id, aktiv, wochentage (ISO 1=Mon..7=Sun), budget_minuten
+                   + task-specific fields (defaults in the task module)
 """
 from __future__ import annotations
 
@@ -29,15 +29,15 @@ STANDARD = {
     "aktiv": True,
     "fenster": {"start": "01:00", "ende": "06:00"},
     "pausen": {
-        # 1-Minuten-Last je CPU-Kern, ab der eine Aufgabe gar nicht erst startet
+        # 1-minute load per CPU core above which a task doesn't even start
         "max_last_pro_kern": 0.6,
-        # Open WebUI: Nutzer in den letzten N Minuten aktiv -> warten bzw. abbrechen
+        # Open WebUI: user active in the last N minutes -> wait or abort
         "nutzer_inaktiv_minuten": 20,
-        "agent_jobs_blockieren": True,     # laufende Sprints/Tasks (mnemo-job-*)
-        "wissen_jobs_blockieren": True,    # Wissens-Pipeline, Wissen-Hub-Aufträge
-        "fremde_modelle_blockieren": True, # vom Nutzer geladenes Ollama-Modell
+        "agent_jobs_blockieren": True,     # running sprints/tasks (mnemo-job-*)
+        "wissen_jobs_blockieren": True,    # knowledge pipeline, knowledge hub jobs
+        "fremde_modelle_blockieren": True, # Ollama model loaded by the user
     },
-    "aufgaben": [],                        # wird aus der Registry mit Standardwerten gefüllt
+    "aufgaben": [],                        # filled from the registry with defaults
 }
 
 
@@ -52,8 +52,8 @@ def _aufgaben_standard() -> list[dict]:
 
 
 def laden() -> dict:
-    """Konfiguration mit Standardwerten ergänzt; unbekannte Aufgaben fallen weg,
-    neue (z. B. nach einem Update) werden hinten angehängt."""
+    """Configuration completed with defaults; unknown tasks are dropped,
+    new ones (e.g. after an update) are appended at the end."""
     cfg = copy.deepcopy(STANDARD)
     gespeichert = {}
     if DATEI.exists():

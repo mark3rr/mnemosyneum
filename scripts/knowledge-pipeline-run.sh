@@ -1,35 +1,35 @@
 #!/usr/bin/env bash
-# Wissenspipeline in Paketen laufen lassen (ADR-0082).
+# Run the knowledge pipeline in batches (ADR-0082).
 #
-# Der Pipeline Controller verarbeitet pro Lauf hoechstens MAX_BATCH Quellen
-# (siehe Filter-Knoten). Dieses Skript ruft ihn so lange auf, bis keine
-# Quelle mehr ansteht oder ein Lauf keinen Fortschritt mehr bringt (dann
-# laeuft etwas grundsaetzlich schief). Gescheiterte Quellen stehen mit
-# last_error in knowledge/sources/ und werden beim naechsten Aufruf erneut
-# versucht. Nach jedem Paket wird der Qdrant-Index
-# nachgezogen, damit Ergebnisse schon waehrend eines langen Laufs
-# durchsuchbar sind.
+# The Pipeline Controller processes at most MAX_BATCH sources per run
+# (see filter node). This script calls it until no
+# source is pending any more or a run makes no more progress (then
+# something is fundamentally wrong). Failed sources are marked with
+# last_error in knowledge/sources/ and are retried on the next call.
+# After every batch the Qdrant index is
+# updated, so results are searchable already during a long
+# run.
 #
-# Usage: scripts/knowledge-pipeline-run.sh [max_runs]   (Standard 500)
+# Usage: scripts/knowledge-pipeline-run.sh [max_runs]   (default 500)
 set -u
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 MAX_RUNS="${1:-500}"
 
-# Nur eine Pipeline gleichzeitig (Chat-Import, "Wissen per URL" und
-# `mnemo wiki publish` stossen sie unabhaengig voneinander an). Ein zweiter
-# Aufruf wartet und arbeitet danach ab, was dann noch offen ist.
+# Only one pipeline at a time (chat import, "Wissen per URL" and
+# `mnemo wiki publish` trigger it independently of each other). A second
+# call waits and afterwards processes whatever is still open then.
 exec 9>/run/lock/mnemo-knowledge-pipeline.lock
 if ! flock -n 9; then
   echo "[pipeline-run] $(date -Is) andere Pipeline läuft -- warte ..."
   flock 9
 fi
-# Neue Dateien unter knowledge/ gehoeren oft root; der Controller-Container
-# laeuft als uid 1000 und muss Status zurueckschreiben (siehe scripts/mnemo).
+# New files under knowledge/ often belong to root; the controller container
+# runs as uid 1000 and must write status back (see scripts/mnemo).
 chown -R 1000:1000 "$REPO_ROOT/knowledge" 2>/dev/null || true
 
 pending() {
-  # Gleiche Regel wie Phase 1-3 des Controllers: aktiv, Inhalt unter docs/
-  # vorhanden, Pruefsumme weicht von last_known_checksum ab.
+  # Same rule as phases 1-3 of the controller: active, content under docs/
+  # present, checksum differs from last_known_checksum.
   python3 - "$REPO_ROOT" <<'EOF'
 import hashlib, json, sys
 from pathlib import Path
@@ -50,18 +50,18 @@ print(n, fresh)
 EOF
 }
 
-# Fortschritt = Zahl der offenen Quellen OHNE last_error ("frisch"). Eine
-# gescheiterte Quelle bekommt last_error und zaehlt nicht mehr als frisch;
-# sie wird beim naechsten Aufruf des Skripts erneut versucht (sortiert hinten).
+# Progress = number of open sources WITHOUT last_error ("fresh"). A
+# failed source gets last_error and no longer counts as fresh;
+# it is retried on the script's next call (sorted to the back).
 read -r total before < <(pending)
 echo "[pipeline-run] $(date -Is) start: $total offen, davon $before frisch"
 for ((run = 1; run <= MAX_RUNS; run++)); do
   [ "$before" -eq 0 ] && break
-  # --add-host: Der YouTube-Curator ruft den Host-Transkript-Dienst
-  # (mnemo-transkript.service) unter host.docker.internal:5072 auf. Dieser
-  # Einmal-Container ist nicht der Compose-n8n, darum muss der Hostname hier
-  # explizit gesetzt werden (das extra_hosts der Compose-Datei greift nur fuer
-  # den dauerhaften n8n-Container, nicht fuer `docker run`). Sprint 040.
+  # --add-host: the YouTube curator calls the host transcript service
+  # (mnemo-transkript.service) at host.docker.internal:5072. This
+  # one-off container is not the compose n8n, so the host name must be
+  # set explicitly here (the compose file's extra_hosts only applies to
+  # the permanent n8n container, not to `docker run`). Sprint 040.
   docker run --rm --network ai-network \
     --add-host host.docker.internal:host-gateway \
     -v "$REPO_ROOT/services/ki/n8n/data:/home/node/.n8n" \
@@ -72,9 +72,9 @@ for ((run = 1; run <= MAX_RUNS; run++)); do
     n8nio/n8n:latest execute --id=knowledgePipelineController --rawOutput 2>&1 \
     | grep -E '^\[Pipeline\] \[(filter|7-|8-|14-)|Execution was NOT successful|Error' || true
   echo "--- Qdrant-Indexierung (Lauf $run) ---"
-  # ADR-0106: Privat-Tag aus privaten Themen in neue Quellen/Objekte
-  # uebertragen, dann ALLE Sammlungen indexieren (Gesundheit liegt seit
-  # ADR-0106 in "health", nicht mehr in "it").
+  # ADR-0106: carry the private tag from private topics over to new sources/objects,
+  # then index ALL collections (health has lived in "health" since
+  # ADR-0106, no longer in "it").
   python3 "$REPO_ROOT/scripts/privat-sync.py" | tail -1
   python3 "$REPO_ROOT/scripts/rag/cli.py" index 2>/dev/null | grep -vc '^$' | sed 's/^/Index-Zeilen: /'
   read -r total after < <(pending)

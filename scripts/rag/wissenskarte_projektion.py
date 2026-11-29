@@ -1,32 +1,32 @@
 #!/usr/bin/env python3
 # =============================================================================
-# Mnemosyneum -- Projektion der semantischen Wissenskarte (ADR-0122)
+# Mnemosyneum -- projection of the semantic knowledge map (ADR-0122)
 # -----------------------------------------------------------------------------
-# Was:   Liest die Embeddings (samt Payload) aller Qdrant-Sammlungen, bildet je
-#        Wissensobjekt einen mittleren Vektor (Mittel ueber seine Chunk-Punkte),
-#        reduziert diese Objekt-Vektoren auf 2D und schreibt eine kompakte
-#        Karte nach generated/wissenskarte.json. Die Dashboard-Seite
-#        (wissenskarte.html) laedt NUR dieses fertige JSON -- hier wird gerechnet,
-#        die Seite rechnet nichts live.
+# What:  reads the embeddings (with payload) of all Qdrant collections, forms
+#        one mean vector per knowledge object (average over its chunk points),
+#        reduces these object vectors to 2D and writes a compact
+#        map to generated/wissenskarte.json. The dashboard page
+#        (wissenskarte.html) loads ONLY this finished JSON -- computing happens here,
+#        the page computes nothing live.
 #
-# Wo/Wie laeuft es:
-#        Leichtgewichtig und nachts: eingehaengt als Nachtschicht-Aufgabe
-#        (scripts/nachtschicht/aufgaben/wissenskarte.py, ADR-0107) ODER per
-#        systemd-Timer. Manuell:  python3 scripts/rag/wissenskarte_projektion.py
-#        Abbruch zu jeder Zeit ist ungefaehrlich: geschrieben wird erst am Ende,
-#        atomar (tmp + replace); ein Teil-Lauf hinterlaesst keine halbe Datei.
+# Where/how it runs:
+#        Lightweight and at night: hooked in as a night shift task
+#        (scripts/nachtschicht/aufgaben/wissenskarte.py, ADR-0107) OR via a
+#        systemd timer. Manually:  python3 scripts/rag/wissenskarte_projektion.py
+#        Aborting at any time is harmless: writing only happens at the end,
+#        atomically (tmp + replace); a partial run leaves no half file.
 #
-# Abhaengigkeiten:
-#        - numpy (immer vorhanden) -> PCA-Fallback ohne weitere Pakete
-#        - optional umap-learn bzw. scikit-learn fuer schoenere Projektionen
-#        - rag.core: QDRANT_URL, SAMMLUNGEN, is_private (eine Quelle der Wahrheit)
+# Dependencies:
+#        - numpy (always present) -> PCA fallback without further packages
+#        - optionally umap-learn or scikit-learn for nicer projections
+#        - rag.core: QDRANT_URL, SAMMLUNGEN, is_private (single source of truth)
 #
-# Entscheidung: ADR-0122 (semantische Wissenskarte als Dashboard-Kachel).
-# Laufzeitdaten: generated/wissenskarte.json ist gitignored -- NICHT ins Paket.
+# Decision: ADR-0122 (semantic knowledge map as a dashboard tile).
+# Runtime data: generated/wissenskarte.json is gitignored -- NOT in the package.
 # =============================================================================
 from __future__ import annotations
 
-# --- Abschnitt: Importe und Pfade --------------------------------------------
+# --- Section: imports and paths ----------------------------------------------
 import json
 import sys
 import time
@@ -35,11 +35,11 @@ from pathlib import Path
 import numpy as np
 import requests
 
-# rag.core liefert QDRANT_URL/SAMMLUNGEN/Privat-Regel. Je nachdem, ob dieses
-# Skript als Teil des rag-Pakets oder mit rag/ direkt auf dem Pfad laeuft.
+# rag.core provides QDRANT_URL/SAMMLUNGEN/the private rule. Depending on whether this
+# script runs as part of the rag package or with rag/ directly on the path.
 try:
     from rag import core
-except Exception:  # noqa: BLE001 -- rag/ liegt direkt neben dieser Datei
+except Exception:  # noqa: BLE001 -- rag/ lies directly next to this file
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
     from rag import core
 
@@ -48,24 +48,24 @@ KNOWLEDGE_DIR = REPO_ROOT / "knowledge"
 SOURCES_DIR = KNOWLEDGE_DIR / "sources"
 AUSGABE = REPO_ROOT / "generated" / "wissenskarte.json"
 
-# Wie viele Punkte pro Scroll-Seite aus Qdrant geholt werden. 1000 haelt die
-# einzelne Antwort klein genug (ca. 8 MB JSON bei 1024-dim-Vektoren) und kommt
-# bei ~120k Punkten mit gut 120 Anfragen aus.
+# How many points are fetched from Qdrant per scroll page. 1000 keeps the
+# single response small enough (about 8 MB JSON with 1024-dim vectors) and gets by
+# with a good 120 requests for ~120k points.
 SCROLL_SEITE = 1000
-# Kurzfassung fuers Hover/Panel -- die Seite soll klein bleiben, nicht die
-# komplette Zusammenfassung tragen.
+# Short summary for hover/panel -- the page should stay small, not
+# carry the complete summary.
 KURZ_MAX = 180
 SCHEMA_VERSION = 1
 
 
-# --- Abschnitt: aktive Wissensobjekte und Quellen einlesen -------------------
+# --- Section: read active knowledge objects and sources ----------------------
 def _aktive_objekte() -> dict:
-    """id -> Metadaten je AKTIVEM Wissensobjekt (status == "active").
+    """id -> metadata per ACTIVE knowledge object (status == "active").
 
-    Nur Objekte, deren Datei existiert und aktiv ist, kommen auf die Karte --
-    so verschwinden abgeloeste ("superseded") oder geloeschte Objekte, auch
-    wenn ihre Qdrant-Punkte noch kurz nachhaengen (sie werden erst von
-    core.remove_superseded_points() entfernt)."""
+    Only objects whose file exists and is active get onto the map --
+    so superseded or deleted objects disappear, even
+    if their Qdrant points still linger briefly (they are only removed by
+    core.remove_superseded_points())."""
     objekte: dict[str, dict] = {}
     for sammlung in core.SAMMLUNGEN:
         d = KNOWLEDGE_DIR / sammlung
@@ -90,10 +90,10 @@ def _aktive_objekte() -> dict:
 
 
 def _quellen_nach_objekt() -> dict:
-    """last_wissensobjekt_id -> {source_id, quelle_url}. Die Quelle ist ueber
-    ihr Feld last_wissensobjekt_id eindeutig mit dem Objekt verknuepft
-    (1:1, real geprueft). Fehlt eine Quelle, bleibt das Objekt trotzdem auf
-    der Karte -- nur Auffrischen ist dann nicht moeglich."""
+    """last_wissensobjekt_id -> {source_id, quelle_url}. The source is uniquely
+    linked to the object via its field last_wissensobjekt_id
+    (1:1, checked in practice). If a source is missing, the object still stays on
+    the map -- only refreshing is then not possible."""
     ergebnis: dict[str, dict] = {}
     if not SOURCES_DIR.is_dir():
         return ergebnis
@@ -117,17 +117,17 @@ def _kurz(text: str) -> str:
     return text if len(text) <= KURZ_MAX else text[: KURZ_MAX - 1].rstrip() + "…"
 
 
-# --- Abschnitt: Vektoren je Objekt aus Qdrant mitteln ------------------------
+# --- Section: average vectors per object from Qdrant -------------------------
 def _vektoren_sammeln(objekte: dict) -> tuple[list[str], np.ndarray, dict]:
-    """Streamt alle Punkte aller Sammlungen und bildet je Wissensobjekt den
-    Mittelwert seiner Chunk-Vektoren (ein Punkt pro Objekt auf der Karte).
+    """Streams all points of all collections and forms the mean of its chunk
+    vectors per knowledge object (one point per object on the map).
 
-    Speicher bleibt klein: pro Objekt nur eine laufende Vektorsumme + Zaehler
-    (~2000 Objekte x 1024 floats), nicht alle ~120k Chunk-Vektoren auf einmal.
+    Memory stays small: per object only a running vector sum + counter
+    (~2000 objects x 1024 floats), not all ~120k chunk vectors at once.
     """
     summe: dict[str, np.ndarray] = {}
     zahl: dict[str, int] = {}
-    punkt_id: dict[str, str] = {}  # ein repraesentativer Qdrant-Punkt je Objekt
+    punkt_id: dict[str, str] = {}  # one representative Qdrant point per object
     for sammlung in core.SAMMLUNGEN:
         naechste = None
         while True:
@@ -150,7 +150,7 @@ def _vektoren_sammeln(objekte: dict) -> tuple[list[str], np.ndarray, dict]:
             ergebnis = r.json().get("result", {})
             for p in ergebnis.get("points", []):
                 oid = (p.get("payload") or {}).get("knowledge_object_id")
-                if oid not in objekte:       # abgeloeste/unbekannte Objekte ueberspringen
+                if oid not in objekte:       # skip superseded/unknown objects
                     continue
                 vec = p.get("vector")
                 if not vec:
@@ -174,22 +174,22 @@ def _vektoren_sammeln(objekte: dict) -> tuple[list[str], np.ndarray, dict]:
     return ids, matrix, punkt_id
 
 
-# --- Abschnitt: Dimensionsreduktion auf 2D -----------------------------------
+# --- Section: dimensionality reduction to 2D ---------------------------------
 def _auf_2d(matrix: np.ndarray) -> tuple[np.ndarray, str]:
-    """Reduziert die Objekt-Vektoren auf 2D. Bevorzugt UMAP (beste lokale
-    Struktur), dann t-SNE (scikit-learn), zuletzt PCA ueber numpy -- Letzteres
-    braucht keine Zusatzpakete und ist damit immer verfuegbar. Rueckgabe:
-    (koordinaten Nx2, name des verwendeten Verfahrens)."""
+    """Reduces the object vectors to 2D. Prefers UMAP (best local
+    structure), then t-SNE (scikit-learn), finally PCA via numpy -- the latter
+    needs no extra packages and is therefore always available. Returns:
+    (coordinates Nx2, name of the method used)."""
     n = matrix.shape[0]
     if n < 3:
-        # Zu wenige Punkte fuer eine sinnvolle Projektion -- einfach auffaechern.
+        # Too few points for a meaningful projection -- just fan them out.
         return np.column_stack([np.arange(n), np.zeros(n)]).astype(float), "trivial"
 
     try:
         import umap  # type: ignore
         reducer = umap.UMAP(n_components=2, metric="cosine", random_state=42)
         return reducer.fit_transform(matrix), "umap"
-    except Exception:  # noqa: BLE001 -- nicht installiert oder Laufzeitfehler -> naechster Fallback
+    except Exception:  # noqa: BLE001 -- not installed or runtime error -> next fallback
         pass
 
     try:
@@ -201,16 +201,16 @@ def _auf_2d(matrix: np.ndarray) -> tuple[np.ndarray, str]:
     except Exception:  # noqa: BLE001
         pass
 
-    # PCA ueber die Singulaerwertzerlegung der zentrierten Daten (numpy-only).
+    # PCA via the singular value decomposition of the centered data (numpy only).
     zentriert = matrix - matrix.mean(axis=0, keepdims=True)
     _u, _s, vt = np.linalg.svd(zentriert, full_matrices=False)
     return zentriert @ vt[:2].T, "pca"
 
 
 def _normieren(koord: np.ndarray) -> np.ndarray:
-    """Beide Achsen unabhaengig auf [0, 1] skalieren -- die Seite rechnet die
-    Koordinaten dann einfach auf die Canvas-Groesse hoch, unabhaengig vom
-    Verfahren."""
+    """Scale both axes independently to [0, 1] -- the page then simply scales the
+    coordinates up to the canvas size, independent of the
+    method."""
     out = koord.astype(float).copy()
     for achse in range(out.shape[1]):
         spalte = out[:, achse]
@@ -219,7 +219,7 @@ def _normieren(koord: np.ndarray) -> np.ndarray:
     return out
 
 
-# --- Abschnitt: Karte zusammensetzen und schreiben ---------------------------
+# --- Section: assemble and write the map -------------------------------------
 def projektion_bauen() -> dict:
     objekte = _aktive_objekte()
     quellen = _quellen_nach_objekt()
@@ -265,7 +265,7 @@ def schreiben(karte: dict) -> Path:
     AUSGABE.parent.mkdir(parents=True, exist_ok=True)
     tmp = AUSGABE.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(karte, ensure_ascii=False, separators=(",", ":")))
-    tmp.replace(AUSGABE)            # atomar -- die Seite sieht nie eine halbe Datei
+    tmp.replace(AUSGABE)            # atomic -- the page never sees half a file
     return AUSGABE
 
 

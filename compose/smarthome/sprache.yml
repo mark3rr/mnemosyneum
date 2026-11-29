@@ -1,43 +1,43 @@
 # =============================================================================
-# Lokale Sprachdienste für Home Assistant Assist (ADR-0115)
+# Local voice services for Home Assistant Assist (ADR-0115)
 # =============================================================================
 # Start: docker compose -p smarthome -f compose/smarthome/sprache.yml up -d
 #
-# Warum: Weg von Cloud-Sprachassistenten (Alexa). Spracherkennung und
-# Sprachausgabe laufen komplett auf dem Server; Home Assistant spricht mit
-# beiden über das Wyoming-Protokoll (Integration "Wyoming").
+# Why: away from cloud voice assistants (Alexa). Speech recognition and
+# speech output run entirely on the server; Home Assistant talks to
+# both via the Wyoming protocol (integration "Wyoming").
 #
-#   wyoming-whisper  Sprache -> Text (faster-whisper). Auf dem PROZESSOR:
-#                    die Grafikkarte (6 GB) ist mit dem Chat-Modell belegt.
-#                    Modell "medium-int8": zuverlässig auch mit Raumhall,
-#                    kurze Befehle ~4 s (small war schneller, aber unzuverlässig).
-#   wyoming-piper    Text -> Sprache, dieselbe Stimme wie überall im System
-#                    (de_DE-thorsten-medium aus services/voice/piper-voices) --
-#                    schnell (~0,2 s je Satz), Stimme der Assist-Pipeline.
-#   wyoming-omnivoice  zweite Sprachausgabe (optional, Profil "omnivoice"):
-#                    Stimmen aus einer Beschreibung ("weiblich, jung") oder aus
-#                    einer kurzen Aufnahme geklont. Klingt natürlicher, braucht
-#                    auf dem Prozessor aber ~18 s je Satz -- daher nicht für
-#                    Antworten, sondern für Ansagen ohne Zeitdruck. Modell 3,7 GB.
+#   wyoming-whisper  speech -> text (faster-whisper). On the CPU:
+#                    the GPU (6 GB) is occupied by the chat model.
+#                    Model "medium-int8": reliable even with room echo,
+#                    short commands ~4 s (small was faster, but unreliable).
+#   wyoming-piper    text -> speech, the same voice as everywhere in the system
+#                    (de_DE-thorsten-medium from services/voice/piper-voices) --
+#                    fast (~0.2 s per sentence), voice of the Assist pipeline.
+#   wyoming-omnivoice  second speech output (optional, profile "omnivoice"):
+#                    voices from a description ("weiblich, jung") or cloned from
+#                    a short recording. Sounds more natural, but needs
+#                    ~18 s per sentence on the CPU -- so not for
+#                    answers, but for announcements without time pressure. Model 3.7 GB.
 #                    Start: docker compose -p smarthome -f compose/smarthome/sprache.yml --profile omnivoice up -d
 #
-# Ports nur auf 127.0.0.1: Home Assistant läuft im Host-Netz und erreicht sie
-# dort; aus dem Heimnetz sind sie nicht erreichbar. Satelliten (ESPHome,
-# Home Assistant Voice) sprechen mit Home Assistant, nicht mit diesen Diensten.
-# Modelle/Daten: services/smarthome/sprache/ (nicht in Git, siehe .gitignore).
+# Ports only on 127.0.0.1: Home Assistant runs in the host network and reaches them
+# there; they are not reachable from the home network. Satellites (ESPHome,
+# Home Assistant Voice) talk to Home Assistant, not to these services.
+# Models/data: services/smarthome/sprache/ (not in Git, see .gitignore).
 # =============================================================================
 services:
   wyoming-whisper:
     image: rhasspy/wyoming-whisper:3.8.1@sha256:ba6fcb6056ebe237d15a325381763a80af2fc8fcedaa04f6a714a7375eb20d80
     container_name: wyoming-whisper
     restart: unless-stopped
-    # Modell "medium-int8" statt "small-int8" (15.11.2026): mit echter Raumsprache
-    # (Hall, Abstand) machte small aus "im Badezimmer" "und Badezimmer" oder
-    # "Beiziehnaut" und gab einmal sogar die Hörhilfe statt des Gesagten aus;
-    # medium traf im gestörten Test fast alles -- kostet ~4 statt ~1,4 s.
-    # --vad-filter: Stille vor/nach dem Satz wird nicht mit ausgewertet.
-    # --initial-prompt: Hörhilfe für Wörter, die Whisper sonst falsch versteht
-    # ("Mnemosyneum" wurde zu "in dem Museum"), dazu Räume und Hauswörter.
+    # Model "medium-int8" instead of "small-int8" (2026-11-15): with real room speech
+    # (echo, distance) small turned "im Badezimmer" into "und Badezimmer" or
+    # "Beiziehnaut" and once even output the hearing aid prompt instead of what was said;
+    # medium got almost everything right in the noisy test -- costs ~4 instead of ~1.4 s.
+    # --vad-filter: silence before/after the sentence is not evaluated.
+    # --initial-prompt: hearing aid for words Whisper otherwise misunderstands
+    # ("Mnemosyneum" became "in dem Museum"), plus rooms and household words.
     command: >-
       --model medium-int8 --language de --beam-size 1 --device cpu --data-dir /data --uri tcp://0.0.0.0:10300
       --vad-filter
@@ -53,8 +53,8 @@ services:
     image: rhasspy/wyoming-piper:2.5.3@sha256:0f4598a8f8a984275f67c066d7cd96d26ef2601947d0372b8f32c82ae18fb7cd
     container_name: wyoming-piper
     restart: unless-stopped
-    # Vorhandene Stimmen schreibgeschützt einbinden; was Piper selbst lädt,
-    # landet im eigenen Datenordner
+    # Mount existing voices read-only; what Piper downloads itself
+    # lands in its own data folder
     command: --voice de_DE-thorsten-medium --data-dir /stimmen --data-dir /data --download-dir /data --uri tcp://0.0.0.0:10200
     ports:
       - "127.0.0.1:10200:10200"
@@ -68,13 +68,13 @@ services:
     image: rhasspy/wyoming-piper:2.5.3-omnivoice@sha256:c738c44e36ed811bd3859a08d5b822201375ce65660061355bb11c520c0ca8a5
     container_name: wyoming-omnivoice
     restart: unless-stopped
-    profiles: ["omnivoice"]          # nur auf Wunsch: großes Modell, langsam auf dem Prozessor
-    # Stimmen liegen als Ordner unter stimmen/de_DE/<name>/ -- instruct.txt
-    # (Beschreibung) oder ref.wav + ref.txt (Klon). Die Modelldatei muss unter
-    # <data-dir>/omnivoice/ liegen (anders als im README angegeben); beim ersten
-    # Start lädt der Dienst sie in den HuggingFace-Zwischenspeicher, dessen
-    # Verknüpfungen onnxruntime ablehnt ("External data path escapes model
-    # directory") -- einrichten siehe Wiki "Sprache über Home Assistant".
+    profiles: ["omnivoice"]          # only on request: large model, slow on the CPU
+    # Voices live as folders under stimmen/de_DE/<name>/ -- instruct.txt
+    # (description) or ref.wav + ref.txt (clone). The model file must be under
+    # <data-dir>/omnivoice/ (unlike stated in the README); on the first
+    # start the service downloads it into the HuggingFace cache, whose
+    # symlinks onnxruntime rejects ("External data path escapes model
+    # directory") -- for setup see wiki "Sprache über Home Assistant".
     command: >-
       --backend omnivoice --uri tcp://0.0.0.0:10200 --data-dir /data --download-dir /data
       --omnivoice-ref-dir /data/stimmen --omnivoice-steps 16

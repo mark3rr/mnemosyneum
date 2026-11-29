@@ -1,19 +1,19 @@
 # =============================================================================
-# Antworten auf eigene Sprach-Intents (eingebunden in configuration.yaml)
+# Responses to custom voice intents (included in configuration.yaml)
 # =============================================================================
-# MnemoRaumKlima (ADR-0114): Temperatur bzw. Luftfeuchtigkeit eines Bereichs aus
-# seinen Sensoren -- Sätze in custom_sentences/de/mnemo_raumklima.yaml.
-#   - Sensoren des Bereichs = direkt zugeordnete Entitäten + Entitäten der
-#     Geräte im Bereich (Zigbee-Sensoren hängen meist am Gerät, nicht direkt)
-#   - nur passende device_class (temperature/humidity), nur Zahlenwerte
-#     (unknown/unavailable fallen weg)
-#   - mehrere Sensoren: Mittelwert (z. B. Wechselrichter mit vielen Fühlern)
-#   - kein Sensor bzw. Sensor offline: ehrliche Antwort statt Schätzung
+# MnemoRaumKlima (ADR-0114): temperature or humidity of an area from
+# its sensors -- sentences in custom_sentences/de/mnemo_raumklima.yaml.
+#   - sensors of the area = directly assigned entities + entities of the
+#     devices in the area (Zigbee sensors usually hang on the device, not directly)
+#   - only matching device_class (temperature/humidity), only numeric values
+#     (unknown/unavailable are dropped)
+#   - several sensors: mean value (e.g. an inverter with many probes)
+#   - no sensor or sensor offline: honest answer instead of an estimate
 # =============================================================================
 MnemoRaumKlima:
   speech:
-    # Schleife statt map('states'): der Filter lieferte "unknown", die Funktion
-    # states(...) den echten Wert (HA 2026.11, beim Test am 14.11.2026 bemerkt)
+    # Loop instead of map('states'): the filter returned "unknown", the function
+    # states(...) the real value (HA 2026.11, noticed during the test on 2026-11-14)
     text: >-
       {%- set alle = (area_entities(area) + (area_devices(area) | map('device_entities') | sum(start=[])))
                      | unique | select('match', 'sensor\\.') | list -%}
@@ -35,10 +35,10 @@ MnemoRaumKlima:
         Die Luftfeuchtigkeit im Bereich {{ area }} liegt bei {{ (n.summe / n.anzahl) | round(0) | int }} Prozent.
       {%- endif -%}
 
-# --- Heizung (ADR-0115-Nachtrag): Sätze in custom_sentences/de/mnemo_heizung.yaml
-# Ziel sind alle Heizungen (climate.*) des Bereichs -- direkt zugeordnet oder
-# über ihr Gerät. Ohne Heizung im Bereich: keine Aktion, ehrliche Antwort.
-# Die Auswahl steht einmal (YAML-Anker im ersten Intent) und gilt für alle drei.
+# --- Heating (ADR-0115 addendum): sentences in custom_sentences/de/mnemo_heizung.yaml
+# The target is all heaters (climate.*) of the area -- directly assigned or
+# via their device. Without a heater in the area: no action, honest answer.
+# The selection is written once (YAML anchor in the first intent) and applies to all three.
 
 MnemoHeizungEin:
   action:
@@ -51,8 +51,8 @@ MnemoHeizungEin:
         - action: climate.set_hvac_mode
           target: {entity_id: "{{ heizungen }}"}
           data: {hvac_mode: heat}
-    # Ergebnis an den Antworttext zurückgeben -- der sieht die Variablen der
-    # Aktion sonst nicht (dort heißt es dann action_response)
+    # Pass the result back to the response text -- otherwise it doesn't see the
+    # action's variables (there it is called action_response)
     - variables:
         ergebnis: "{{ {'anzahl': heizungen | length} }}"
     - stop: "fertig"
@@ -70,8 +70,8 @@ MnemoHeizungAus:
         - action: climate.set_hvac_mode
           target: {entity_id: "{{ heizungen }}"}
           data: {hvac_mode: "off"}
-    # Ergebnis an den Antworttext zurückgeben -- der sieht die Variablen der
-    # Aktion sonst nicht (dort heißt es dann action_response)
+    # Pass the result back to the response text -- otherwise it doesn't see the
+    # action's variables (there it is called action_response)
     - variables:
         ergebnis: "{{ {'anzahl': heizungen | length} }}"
     - stop: "fertig"
@@ -89,12 +89,12 @@ MnemoHeizungTemperatur:
         - action: climate.set_hvac_mode
           target: {entity_id: "{{ heizungen }}"}
           data: {hvac_mode: heat}
-        # erst heizen, dann Sollwert -- im Modus "nur Lüfter" bewirkt der Sollwert nichts
+        # heat first, then set point -- in "fan only" mode the set point has no effect
         - action: climate.set_temperature
           target: {entity_id: "{{ heizungen }}"}
           data: {temperature: "{{ temperatur }}"}
-    # Ergebnis an den Antworttext zurückgeben -- der sieht die Variablen der
-    # Aktion sonst nicht (dort heißt es dann action_response)
+    # Pass the result back to the response text -- otherwise it doesn't see the
+    # action's variables (there it is called action_response)
     - variables:
         ergebnis: "{{ {'anzahl': heizungen | length} }}"
     - stop: "fertig"
@@ -138,11 +138,11 @@ MnemoLuefterAus:
       {%- if action_response.anzahl == 0 -%}Im Bereich {{ area }} habe ich keine Heizung gefunden.
       {%- else -%}Lüfter im Bereich {{ area }} ist aus.{%- endif -%}
 
-# --- Lüften auf Zeit: Dauer berechnen, Skript im Hintergrund starten -----------
-# Dauer: "minuten" (auch fest gesetzt für "eine halbe Stunde") oder "stunden".
-# Zahlwörter ("eine Stunde", "zehn Minuten") liefert Home Assistant als Text,
-# nicht als Zahl -- |int machte daraus 0 Minuten (getestet 15.11.2026). Daher
-# die kleine Tabelle; Ziffern ("30 Minuten") gehen direkt durch.
+# --- Timed airing: compute the duration, start the script in the background ---
+# Duration: "minuten" (also set fixed for "eine halbe Stunde") or "stunden".
+# Number words ("eine Stunde", "zehn Minuten") come from Home Assistant as text,
+# not as a number -- |int turned them into 0 minutes (tested 2026-11-15). Hence
+# the small table; digits ("30 Minuten") pass straight through.
 MnemoLueftenZeit:
   action:
     - variables: *heizungen_im_bereich

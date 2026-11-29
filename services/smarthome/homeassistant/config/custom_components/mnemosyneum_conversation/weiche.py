@@ -1,55 +1,55 @@
-"""Weiche: Hausfrage an Home Assistant, Wissensfrage an Mnemosyneum (ADR-0115).
+"""Switch: house question to Home Assistant, knowledge question to Mnemosyneum (ADR-0115).
 
-Warum eine eigene Weiche: Der eingebaute Assist-Agent ist selbst keine
-brauchbare Entscheidungshilfe -- er beantwortet Wissensfragen falsch ("Wer
-ist Albert Einstein?" -> "Keins") und meldet für Haus- und Wissensfragen
-denselben Fehler (getestet 14.11.2026, ADR-0114). Auch "lokale Befehle
-bevorzugen" der Assist-Pipeline hilft deshalb nicht. Die Entscheidung fällt
-hier, an eindeutigen Merkmalen:
+Why a separate switch: the built-in Assist agent itself is no
+usable decision aid -- it answers knowledge questions wrongly ("Wer
+ist Albert Einstein?" -> "Keins") and reports the same error for house and knowledge
+questions (tested 2026-11-14, ADR-0114). So the Assist pipeline's "prefer local
+commands" doesn't help either. The decision is made
+here, based on unambiguous features:
 
-  - ein Befehlswort am Anfang (schalte, mach, stelle …),
-  - ein Raumname aus Home Assistant (live aus der Bereichsliste),
-  - ein Gerätewort (Licht, Temperatur, warm, Steckdose …).
+  - a command word at the start (schalte, mach, stelle …),
+  - a room name from Home Assistant (live from the area list),
+  - a device word (Licht, Temperatur, warm, Steckdose …).
 
-Dieselben Regeln nutzt übergangsweise die Alexa-Brücke
-(alexa/bruecke/alexa_bruecke.py); fällt sie weg (Abschied von Amazon),
-bleibt dieses Modul die einzige Umsetzung.
+The Alexa bridge uses the same rules for the time being
+(alexa/bruecke/alexa_bruecke.py); if it goes away (farewell to Amazon),
+this module remains the only implementation.
 """
 from __future__ import annotations
 
 import re
 
-# Befehlswörter am Satzanfang: eindeutig ein Befehl ans Haus
+# Command words at the start of a sentence: unambiguously a command to the house
 BEFEHLSWOERTER = ("schalte", "mach", "mache", "stelle", "dimme", "setze", "aktiviere", "deaktiviere")
 
-# Wortanfänge, an denen eine Hausfrage erkannt wird ("lichter" passt zu "licht")
+# Word beginnings that identify a house question ("lichter" matches "licht")
 HAUSWOERTER = (
     "licht", "lampe", "leuchte", "temperatur", "warm", "kalt", "grad", "heiz", "thermostat",
     "feucht", "luftfeucht", "steckdose", "schalter", "rollladen", "rollo", "jalousie", "fenster",
     "tür", "garage", "sensor", "ventilator", "lüft", "klima", "strom", "verbrauch", "fernseher",
 )
 
-# Wetter ist ein Sonderfall: der eingebaute Assist-Intent kennt nur die eine
-# starre Frage "Wie ist das Wetter?" (nur Momentanwert) und deutet "Wetter
-# heute/morgen" fälschlich als Raumnamen. Vorhersagen kann er gar nicht.
-# Deshalb beantwortet die Integration Wetter SELBST aus der HA-Wetter-Entität
-# (wetter.py) -- robust für jede Formulierung, nie geraten (ADR-0115,
-# 22.11.2026). "sonnig" statt Stamm "sonn", damit "Sonntag" nicht greift.
+# Weather is a special case: the built-in Assist intent only knows the one
+# rigid question "Wie ist das Wetter?" (current value only) and wrongly interprets
+# "Wetter heute/morgen" as room names. It can't do forecasts at all.
+# So the integration answers weather ITSELF from the HA weather entity
+# (wetter.py) -- robust for any phrasing, never guessed (ADR-0115,
+# 2026-11-22). "sonnig" instead of the stem "sonn", so "Sonntag" doesn't match.
 WETTERWOERTER = (
     "wetter", "regen", "regn", "schnee", "schneit", "sonne", "sonnig", "bewölkt",
     "bewoelkt", "wolk", "nebel", "neblig", "vorhersage", "frost", "frier", "hagel",
     "sturm", "stürm", "glätte", "glatt", "regenschirm", "schirm",
 )
 
-# Höflichkeits-Füllwörter vorn ("frage nach der Temperatur …"): Assist versteht
-# den Satz ohne sie; mit ihnen hielt er den Rest für einen Raumnamen.
+# Polite filler words at the front ("frage nach der Temperatur …"): Assist understands
+# the sentence without them; with them it took the rest for a room name.
 _FUELLWOERTER = re.compile(r"^(?:(?:frage|frag|sag mir|ich möchte wissen|bitte)\s+)+", re.IGNORECASE)
 
 
 def ist_wetterfrage(text: str) -> bool:
-    """Geht es ums Wetter? Dann antwortet die Integration selbst (wetter.py),
-    nicht der eingebaute Agent (der kann keine Vorhersage) und nicht die
-    Wissensbasis (die würde raten)."""
+    """Is it about the weather? Then the integration answers itself (wetter.py),
+    not the built-in agent (it can't forecast) and not the
+    knowledge base (it would guess)."""
     woerter = re.findall(r"\w+", fuer_assist(text).lower())
     return any(wort.startswith(WETTERWOERTER) for wort in woerter)
 

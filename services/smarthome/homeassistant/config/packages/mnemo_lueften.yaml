@@ -1,29 +1,29 @@
 # =============================================================================
-# Zeitweise lüften per Sprache (ADR-0115-Nachtrag, 15.11.2026)
+# Timed airing by voice (ADR-0115 addendum, 2026-11-15)
 # =============================================================================
-# "Lüfte das Badezimmer für 30 Minuten": die Heizungen des Bereichs gehen für
-# die genannte Zeit in den Modus "nur Lüfter" (fan_only) und danach zurück in
-# genau den Zustand von vorher (Modus und Sollwert).
+# "Lüfte das Badezimmer für 30 Minuten": the area's heaters switch to
+# "fan only" mode (fan_only) for the given time and then back to
+# exactly the previous state (mode and set point).
 #
-# Ablauf: Intent MnemoLueftenZeit (intent_script.yaml, Sätze in
-# custom_sentences/de/mnemo_heizung.yaml) startet dieses Skript per
-# script.turn_on -- die Sprachantwort kommt sofort, das Warten läuft hier.
+# Flow: intent MnemoLueftenZeit (intent_script.yaml, sentences in
+# custom_sentences/de/mnemo_heizung.yaml) starts this script via
+# script.turn_on -- the voice answer comes immediately, the waiting happens here.
 #
-# Vorzustand (drei Fälle):
-#   1. Es läuft schon ein Zeitbefehl (Momentaufnahme existiert): sie bleibt --
-#      mode: restart ersetzt nur die Wartezeit, am Ende kommt der Ursprung zurück.
-#   2. Die Heizung lüftet bereits dauerhaft: keine Momentaufnahme; nach Ablauf
-#      AUS -- "für 30 Minuten lüften" heißt danach nicht mehr lüften.
-#   3. Sonst: Momentaufnahme (Modus + Sollwert), am Ende wiederherstellen.
-# Nach dem Wiederherstellen wird die Momentaufnahme gelöscht, damit nie ein
-# veralteter Zustand zurückgespielt wird.
+# Previous state (three cases):
+#   1. A timed command is already running (snapshot exists): it stays --
+#      mode: restart only replaces the waiting time, at the end the original comes back.
+#   2. The heater is already airing permanently: no snapshot; after expiry
+#      OFF -- "air for 30 minutes" means no more airing afterwards.
+#   3. Otherwise: snapshot (mode + set point), restore at the end.
+# After restoring, the snapshot is deleted, so an outdated state
+# is never played back.
 #
-# Grenzen (bewusst einfach gehalten):
-#   - Ein Neustart von Home Assistant während der Wartezeit bricht das Skript
-#     ab; die Heizung bleibt dann im Lüftermodus.
-#   - Wer währenddessen von Hand umstellt, wird am Ende überschrieben.
-#   - Ein Zeitbefehl für einen zweiten Raum ersetzt den ersten (mode: restart).
-# Eingebunden über "homeassistant: packages:" in configuration.yaml.
+# Limits (deliberately kept simple):
+#   - A Home Assistant restart during the waiting time aborts the script;
+#     the heater then stays in fan mode.
+#   - Manual changes in the meantime are overwritten at the end.
+#   - A timed command for a second room replaces the first (mode: restart).
+# Included via "homeassistant: packages:" in configuration.yaml.
 # =============================================================================
 script:
   mnemo_lueften_zeitweise:
@@ -36,15 +36,15 @@ script:
       minuten:
         description: "Dauer in Minuten"
     sequence:
-      # Existenz der Momentaufnahme NICHT über states() prüfen: eine frisch
-      # angelegte, nie aktivierte Szene hat den Zustand "unknown" -- genau so
-      # wurde am 15.11.2026 nach 10 Minuten Lüften ausgeschaltet statt
-      # wiederhergestellt. Deshalb: steht die Szene in der Liste aller Szenen?
+      # Do NOT check the snapshot's existence via states(): a freshly
+      # created, never activated scene has the state "unknown" -- exactly this way
+      # on 2026-11-15 the heater was switched off after 10 minutes of airing instead of
+      # restored. Hence: is the scene in the list of all scenes?
       - variables:
           momentaufnahme: "scene.mnemo_vor_lueften"
           laeuft_schon: "{{ momentaufnahme in states.scene | map(attribute='entity_id') | list }}"
           lueftet_dauerhaft: "{{ heizungen | select('is_state', 'fan_only') | list | length == heizungen | length }}"
-      # Fall 3: Zustand sichern (nicht, wenn schon ein Zeitbefehl läuft oder dauerhaft gelüftet wird)
+      # Case 3: save the state (not if a timed command is already running or airing is permanent)
       - if: "{{ not laeuft_schon and not lueftet_dauerhaft }}"
         then:
           - action: scene.create
@@ -58,7 +58,7 @@ script:
           hvac_mode: fan_only
       - delay:
           minutes: "{{ minuten | int }}"
-      # Ende: Ursprung wiederherstellen (Fall 1/3) oder ausschalten (Fall 2)
+      # End: restore the original (case 1/3) or switch off (case 2)
       - if: "{{ momentaufnahme in states.scene | map(attribute='entity_id') | list }}"
         then:
           - action: scene.turn_on

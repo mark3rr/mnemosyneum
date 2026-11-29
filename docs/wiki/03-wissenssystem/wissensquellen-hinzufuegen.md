@@ -17,15 +17,11 @@ verarbeitet.
 
 - Zugang zum Server, um Dateien anzulegen.
 - Ein Text im Markdown-Format (eine einfache Textdatei mit der Endung
-  `.md`) — aktuell ist das die einzige Art von Dokument, die tatsächlich
-  automatisch verarbeitet wird. Ein eigener Quellentyp `"website"` ist im
-  System bereits vorgesehen (`knowledge/curators/website-curator.json`),
-  aber noch nicht umgesetzt (`active: false`) -- siehe
-  [Curatoren](curatoren.md), Abschnitt "Typische Fehler". Für Wikipedia-
-  Artikel und die meisten normalen Webseiten gibt es trotzdem einen
-  einfachen Umweg, siehe „Externe Quellen (Wikipedia, Webseiten)" weiter
-  unten -- einmalig als Markdown-Datei speichern, danach ganz normal wie
-  jede andere Quelle hier registrieren.
+  `.md`) für den Weg in diesem Abschnitt. Webseiten (`source_type:
+  "website"`) und YouTube-Videos (`"youtube"`) verarbeitet das System
+  ebenfalls direkt (siehe [Curatoren](curatoren.md)); am bequemsten
+  fügst du sie über die Weboberfläche hinzu, siehe „Externe Quellen"
+  weiter unten.
 - Mindestens ein passendes Thema muss bereits existieren (siehe
   [Themen hinzufügen](themen-hinzufuegen.md)) — falls nicht, zuerst dort
   weiterlesen.
@@ -68,7 +64,7 @@ verarbeitet.
    Die Felder mit `last_` am Anfang und `version` trägst du **nicht**
    selbst ein/aus — die pflegt das System automatisch beim ersten Lauf.
    Wichtig sind für dich: `id`, `name`, `description`, `source_type`
-   (immer `"markdown"`, siehe Voraussetzungen), `uri` (der Pfad aus Schritt
+   (hier `"markdown"`), `uri` (der Pfad aus Schritt
    1), `active` (`true`), `topics` (mindestens ein existierendes Thema,
    siehe [Themen hinzufügen](themen-hinzufuegen.md)) und `owner`.
    **Hinweis:** `"haushalt"` in diesem Beispiel ist frei erfunden — trage
@@ -171,10 +167,8 @@ Die Seite hat vier Reiter:
 
 ### Variante B: von Hand (Hintergrund, oder falls die Weboberfläche nicht erreichbar ist)
 
-Der native Quellentyp `"website"` existiert in der Architektur, ist aber
-noch nicht umgesetzt (siehe Voraussetzungen oben). Variante A automatisiert
-genau das Folgende -- hier der manuelle Weg dahinter, falls du ihn von
-Hand nachvollziehen oder anpassen willst: den Artikel
+Variante A automatisiert genau das Folgende -- hier der manuelle Weg
+dahinter, falls du ihn von Hand nachvollziehen oder anpassen willst: den Artikel
 einmalig als saubere Markdown-Datei speichern, dann ganz normal über
 Schritt 1-4 oben registrieren -- läuft danach durch denselben,
 tatsächlich funktionierenden Markdown-Weg.

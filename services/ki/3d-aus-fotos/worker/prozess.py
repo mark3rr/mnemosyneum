@@ -1,15 +1,15 @@
 # =============================================================================
-# Mnemosyneum -- 3D aus Fotos: Teilprogramme abbrechbar ausführen (ADR-0119)
+# Mnemosyneum -- 3D from photos: run sub-programs abortably (ADR-0119)
 # -----------------------------------------------------------------------------
-# Datei   : services/ki/3d-aus-fotos/worker/prozess.py
-# Aufruf  : von schnell.py (TripoSR-Kindprozess) und genau.py (COLMAP, OpenMVS)
+# File    : services/ki/3d-aus-fotos/worker/prozess.py
+# Called by: schnell.py (TripoSR child process) and genau.py (COLMAP, OpenMVS)
 #
-# Warum ein eigener Helfer: Jeder Rechenschritt läuft als eigener Prozess.
-# So lässt er sich auf Wunsch des Nutzers sofort beenden (Datei
-# "abbrechen"), er gibt seinen Speicher -- auch den der Grafikkarte -- beim
-# Ende vollständig zurück, und seine Ausgabe wird zeilenweise gelesen, um
-# den Fortschritt zu melden. Die vollständige Ausgabe landet nur in der
-# Datei arbeit/protokoll.txt im Auftragsordner und verschwindet mit ihm.
+# Why a helper of its own: every computation step runs as its own process.
+# So it can be ended immediately at the user's request (file
+# "abbrechen"), it returns its memory -- including GPU memory -- completely
+# when it ends, and its output is read line by line to
+# report progress. The complete output only lands in the
+# file arbeit/protokoll.txt in the job folder and disappears with it.
 # =============================================================================
 from __future__ import annotations
 
@@ -30,14 +30,14 @@ class SchrittFehler(Exception):
 def ausfuehren(befehl: list[str], auftrag, *, cwd: Path, zeile=None,
                zeitlimit_s: int = 3600, umgebung: dict | None = None,
                erfolg_wenn=None) -> None:
-    """Befehl ausführen; jede Ausgabezeile an zeile(text) geben. Bricht ab,
-    wenn der Nutzer abbricht oder das Zeitlimit überschritten ist.
+    """Run a command; pass every output line to zeile(text). Aborts
+    when the user aborts or the time limit is exceeded.
 
-    erfolg_wenn: optionale Funktion ohne Argumente. Endet der Befehl mit einem
-    Fehlercode, aber erfolg_wenn() liefert True, gilt der Schritt trotzdem als
-    erfolgreich. Nötig für OpenMVS TextureMesh: es texturiert und schreibt die
-    Ausgabe fertig, stürzt dann aber beim Aufräumen mit Signal 11 ab (bekannter
-    Bug, getestet 18.11.2026) -- ist die PLY da, ist das Ergebnis gültig."""
+    erfolg_wenn: optional function without arguments. If the command ends with an
+    error code but erfolg_wenn() returns True, the step still counts as
+    successful. Needed for OpenMVS TextureMesh: it textures and finishes writing the
+    output, but then crashes with signal 11 while cleaning up (known
+    bug, tested 2026-11-18) -- if the PLY is there, the result is valid."""
     protokoll = cwd / "protokoll.txt"
     env = {**os.environ, **(umgebung or {})}
     with protokoll.open("a") as log:
@@ -63,11 +63,11 @@ def ausfuehren(befehl: list[str], auftrag, *, cwd: Path, zeile=None,
                             zeile(text.rstrip())
                 elif proc.poll() is not None:
                     break
-                auftrag.pruefe_abbruch()        # wirft Abgebrochen
+                auftrag.pruefe_abbruch()        # raises Abgebrochen
                 if time.time() > ende:
                     raise SchrittFehler(f"Zeitlimit überschritten ({zeitlimit_s // 60} min).")
         except BaseException:
-            # ganze Prozessgruppe beenden (OpenMVS/COLMAP starten Threads/Kinder)
+            # end the whole process group (OpenMVS/COLMAP start threads/children)
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
             except ProcessLookupError:

@@ -1,27 +1,27 @@
-"""LLM-Chat-Importer fuer die Wissensdatenbank (Ergaenzung zu job_api.py).
+"""LLM chat importer for the knowledge base (complement to job_api.py).
 
-Liest den Daten-Export eines LLM-as-a-Service-Anbieters (ZIP), normalisiert
-die Unterhaltungen in ein gemeinsames Format und schreibt jede Unterhaltung
-als Markdown-Wissensquelle -- exakt derselbe Weg wie "Wissen per URL"
-(docs/externe-quellen/ + knowledge/sources/), nur mit vielen Quellen auf
-einmal. Die eigentliche Kuratierung (Zusammenfassung, Chunks, Index) macht
-danach wie immer die Knowledge Pipeline.
+Reads the data export of an LLM-as-a-service provider (ZIP), normalizes
+the conversations into a common format and writes each conversation
+as a Markdown knowledge source -- exactly the same path as "Wissen per URL"
+(docs/externe-quellen/ + knowledge/sources/), just with many sources at
+once. The actual curation (summary, chunks, index) is then done
+by the knowledge pipeline as always.
 
-Unterstuetzte Exporte (automatisch erkannt):
+Supported exports (detected automatically):
 
-- OpenAI / ChatGPT: conversations.json (oder conversations-NNN.json),
-  Baumstruktur unter "mapping". Projekte erkennt man an einer
-  gizmo_id/conversation_template_id mit Praefix "g-p-"; der Export
-  enthaelt deren *Namen* nicht -- die werden in der Vorschau vergeben
-  (die KI schlaegt einen Namen anhand der Chat-Titel vor).
-- Anthropic / Claude: conversations.json ("chat_messages") und
-  projects.json (Projekte inkl. Name, Beschreibung, Projektdokumente).
+- OpenAI / ChatGPT: conversations.json (or conversations-NNN.json),
+  tree structure under "mapping". Projects are recognized by a
+  gizmo_id/conversation_template_id with prefix "g-p-"; the export
+  doesn't contain their *names* -- they are assigned in the preview
+  (the AI suggests a name based on the chat titles).
+- Anthropic / Claude: conversations.json ("chat_messages") and
+  projects.json (projects incl. name, description, project documents).
 
-Neue Anbieter = eine weitere _parse_<anbieter>()-Funktion + Eintrag in
-_detect(); der Rest (Vorschau, Zuordnung, Schreiben) ist anbieterneutral.
+New providers = another _parse_<provider>() function + entry in
+_detect(); the rest (preview, mapping, writing) is provider-neutral.
 
-Die ZIP-Datei wird nie auf die Platte entpackt -- es werden nur die
-benoetigten JSON-Dateien direkt aus dem Archiv gelesen.
+The ZIP file is never unpacked to disk -- only the
+needed JSON files are read directly from the archive.
 """
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ OLLAMA_URL = "http://localhost:11434"
 SUGGEST_MODEL = "qwen3:8b"
 
 
-# --- Hilfen ------------------------------------------------------------------
+# --- Helpers -----------------------------------------------------------------
 def slugify(text: str, fallback: str) -> str:
     text = unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode("ascii")
     text = re.sub(r"[^a-zA-Z0-9]+", "-", text).strip("-").lower()
@@ -92,8 +92,8 @@ def _openai_text(message: dict) -> str:
     if ctype == "code":
         txt = content.get("text") or ""
         return f"```\n{txt}\n```" if txt.strip() else ""
-    # thoughts, reasoning_recap, execution_output, tether_* usw.: interne
-    # Zwischenschritte, kein Gespraechsinhalt -- bewusst weggelassen.
+    # thoughts, reasoning_recap, execution_output, tether_* etc.: internal
+    # intermediate steps, no conversation content -- deliberately left out.
     return ""
 
 
@@ -101,9 +101,9 @@ def _parse_openai(raw: list[dict]) -> tuple[list[dict], dict]:
     conversations, projects = [], {}
     for c in raw:
         mapping = c.get("mapping") or {}
-        # Den tatsaechlich angezeigten Gespraechsverlauf rekonstruieren:
-        # vom current_node ueber "parent" zur Wurzel (verworfene Antwort-
-        # Varianten/Zweige werden so automatisch ausgelassen).
+        # Reconstruct the actually displayed conversation:
+        # from current_node via "parent" to the root (discarded answer
+        # variants/branches are thus left out automatically).
         node_id = c.get("current_node")
         chain = []
         seen = set()
@@ -111,7 +111,7 @@ def _parse_openai(raw: list[dict]) -> tuple[list[dict], dict]:
             seen.add(node_id)
             chain.append(mapping[node_id])
             node_id = mapping[node_id].get("parent")
-        if not chain:  # Fallback: alle Knoten nach Zeit
+        if not chain:  # fallback: all nodes by time
             chain = sorted(mapping.values(), key=lambda n: ((n.get("message") or {}).get("create_time") or 0), reverse=True)
         messages = []
         for node in reversed(chain):
@@ -195,7 +195,7 @@ def _parse_claude(raw: list[dict], raw_projects: list[dict]) -> tuple[list[dict]
     return conversations, projects
 
 
-# --- Erkennung ---------------------------------------------------------------
+# --- Detection ---------------------------------------------------------------
 def parse_export(zip_path: Path) -> dict:
     """ZIP lesen -> {"provider", "conversations", "projects"}. Wirft ValueError."""
     try:
@@ -240,7 +240,7 @@ def summarize_groups(parsed: dict, min_messages: int = 2) -> list[dict]:
     return [g for g in groups.values() if g["conversations"] or g["doc_count"] or g["short"]]
 
 
-# --- KI-Vorschlaege ----------------------------------------------------------
+# --- AI suggestions ----------------------------------------------------------
 def _ollama_json(prompt: str, schema: dict, timeout: int = 180) -> dict | None:
     body = json.dumps({
         "model": SUGGEST_MODEL, "stream": False, "think": False, "format": schema,
@@ -251,25 +251,25 @@ def _ollama_json(prompt: str, schema: dict, timeout: int = 180) -> dict | None:
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(json.loads(r.read())["message"]["content"])
-    except Exception:  # noqa: BLE001 -- Vorschlag ist optional, nie fatal
+    except Exception:  # noqa: BLE001 -- the suggestion is optional, never fatal
         return None
 
 
 def _topic_list_text(topics: list[dict]) -> str:
-    # ADR-0106: private Themen sichtbar markieren, damit das Modell sie bei
-    # persoenlichen Inhalten bevorzugt (statt z. B. "technology" fuer
-    # einen Chat ueber eine eigene Diagnose).
+    # ADR-0106: mark private topics visibly, so the model prefers them for
+    # personal content (instead of e.g. "technology" for
+    # a chat about a personal diagnosis).
     return "\n".join(
         f"- {t['id']}: {t['name']}{' [PRIVAT]' if 'privat' in (t.get('tags') or []) else ''}"
         f" -- {t.get('description', '')[:160]}" for t in topics)
 
 
-# ADR-0106: Gesundheitsthemen landeten per KI-Zuordnung in IT/Sport/Alltag
-# (Stichprobe: neun persoenliche Gesundheits-Chats unter "technology",
-# "Alltag" und "Ausdauersport"). Regel fuer den Prompt + ein
-# Schluesselwort-Netz, das im Zweifel zum privaten Gesundheitsthema
-# zieht -- eine Fehlzuordnung dorthin ist harmlos (nur privat), eine
-# Fehlzuordnung von dort weg gibt persoenliche Inhalte frei.
+# ADR-0106: health topics ended up in IT/sport/everyday via AI mapping
+# (sample: nine personal health chats under "technology",
+# "Alltag" and "Ausdauersport"). A rule for the prompt + a
+# keyword net that pulls towards the private health topic when in doubt
+# -- a wrong mapping there is harmless (only private), a
+# wrong mapping away from there exposes personal content.
 PRIVACY_RULE = (
     "Persönliche Gesundheit -- Körper, Psyche, Diagnosen (z. B. ADHS), Befunde, Arztbesuche, "
     "Medikamente, Hormone, Substanzen/Drogen, Krankheit -- gehört IMMER zum mit [PRIVAT] "
@@ -286,8 +286,8 @@ HEALTH_PATTERN = re.compile(
 
 
 def health_override(text: str, topics: list[dict]) -> str | None:
-    """Gesundheitsthema-id, wenn `text` eindeutig Gesundheitsbegriffe enthaelt
-    und das Thema existiert und privat ist -- sonst None."""
+    """Health topic id if `text` clearly contains health terms
+    and the topic exists and is private -- otherwise None."""
     t = next((t for t in topics if t["id"] == HEALTH_TOPIC_ID), None)
     if t and "privat" in (t.get("tags") or []) and HEALTH_PATTERN.search(text or ""):
         return HEALTH_TOPIC_ID
@@ -352,13 +352,13 @@ def classify_conversation(conv: dict, topics: list[dict]) -> str | None:
     res = _ollama_json(prompt, schema, timeout=120)
     tid = (res or {}).get("topic_id")
     tid = tid if tid in ids else None
-    # ADR-0106: Schluesselwort-Netz -- Titel/erste Frage mit eindeutigen
-    # Gesundheitsbegriffen nie in ein oeffentliches Thema.
+    # ADR-0106: keyword net -- title/first question with unambiguous
+    # health terms never into a public topic.
     override = health_override(f"{conv['title']}\n{first_user}", topics)
     return override or tid
 
 
-# --- Schreiben ---------------------------------------------------------------
+# --- Writing -----------------------------------------------------------------
 def conversation_markdown(conv: dict, provider: str, project_name: str | None) -> str:
     label = PROVIDER_LABELS.get(provider, provider)
     date = (conv.get("created") or "")[:10]
@@ -408,8 +408,8 @@ def build_source(source_id: str, name: str, description: str, uri: str, topic_id
     return {
         "id": source_id, "name": name[:200], "description": description, "source_type": "markdown",
         "uri": uri, "active": True, "topics": [topic_id], "tags": tags, "priority": "low",
-        # Importierte Chats aendern sich nicht von selbst -- Aktualisierung
-        # nur durch einen erneuten Import (dann greift die Pruefsumme).
+        # Imported chats don't change by themselves -- updates
+        # only via a new import (then the checksum applies).
         "update_interval": None, "schedule": None, "last_successful_run": None, "last_error": None,
         "last_wissensobjekt_id": None, "version": 1, "last_known_checksum": None, "owner": "admin",
         "config": {"encoding": "utf-8", "llm_import": llm_import},

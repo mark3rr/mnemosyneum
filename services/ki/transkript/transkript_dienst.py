@@ -1,33 +1,33 @@
 #!/usr/bin/env python3
 # =============================================================================
-# Mnemosyneum -- Host-Transkript-Dienst (YouTube/Medien -> Text via Whisper)
+# Mnemosyneum -- host transcript service (YouTube/media -> text via Whisper)
 # -----------------------------------------------------------------------------
-# Datei : services/ki/transkript/transkript_dienst.py
-# Zweck : Kleiner HTTP-Dienst, der zu einer Medien-URL (vor allem YouTube) ein
-#         Transkript liefert. Audio wird per yt-dlp geholt und lokal mit
-#         faster-whisper transkribiert. Der YouTube-Curator der Wissens-
-#         Pipeline (n8n, workflows/Knowledge-Curator-YouTube-V1.json) ruft
-#         diesen Dienst, weil der n8n-Container weder yt-dlp/ffmpeg noch
-#         Whisper hat. Muster wie scripts/jobs/job_api.py / der Wakeword-
-#         recorder (eigenstaendiger Host-Dienst hinter einem festen Port).
-# Lauf  : systemd-Unit mnemo-transkript.service, Benutzer mnemo-transkript
-#         (eigener, unprivilegierter Benutzer -- Fremddaten-Kapselung), auf
-#         0.0.0.0:5072. n8n erreicht ihn ueber host.docker.internal:5072
-#         (extra_hosts in compose/ki/ollama.yml, Sprint 040).
-# Abh.  : yt-dlp, ffmpeg (im PATH), Python-Paket faster-whisper; Whisper-Modell
-#         "small" im HF-Cache (HF_HOME). Siehe docs/wiki/03-wissenssystem/
-#         curatoren.md und docs/wiki/04-betrieb/ (YouTube-Transkript-Dienst).
-# ADR   : ADR-0020/0021 (neutraler Controller, austauschbare Curatoren),
-#         globale Regel "Fremde Daten strikt abkapseln".
+# File  : services/ki/transkript/transkript_dienst.py
+# Purpose: small HTTP service that returns a transcript for a media URL (mainly
+#         YouTube). Audio is fetched via yt-dlp and transcribed locally with
+#         faster-whisper. The YouTube curator of the knowledge
+#         pipeline (n8n, workflows/Knowledge-Curator-YouTube-V1.json) calls
+#         this service, because the n8n container has neither yt-dlp/ffmpeg nor
+#         Whisper. Pattern like scripts/jobs/job_api.py / the wake word
+#         recorder (standalone host service behind a fixed port).
+# Runs  : systemd unit mnemo-transkript.service, user mnemo-transkript
+#         (own unprivileged user -- third-party data isolation), on
+#         0.0.0.0:5072. n8n reaches it via host.docker.internal:5072
+#         (extra_hosts in compose/ki/ollama.yml, sprint 040).
+# Deps  : yt-dlp, ffmpeg (in PATH), Python package faster-whisper; Whisper model
+#         "small" in the HF cache (HF_HOME). See docs/wiki/03-wissenssystem/
+#         curatoren.md and docs/wiki/04-betrieb/ (YouTube transcript service).
+# ADR   : ADR-0020/0021 (neutral controller, interchangeable curators),
+#         global rule "isolate third-party data strictly".
 #
-# Fremddaten-Kapselung (zentrale Entscheidung dieser Datei):
-#   * Das heruntergeladene Audio ist Drittinhalt. Es liegt nur voruebergehend
-#     in einem eigenen Arbeitsverzeichnis und wird SOFORT nach dem
-#     Transkribieren geloescht (finally-Block) -- nichts Rohes bleibt liegen,
-#     landet in Logs, Git oder Paket. Geloggt werden nur URL-Host und Laenge,
-#     nie Audio oder Volltext.
-#   * Der Dienst laeuft unter eigenem, unprivilegiertem Benutzer in einer
-#     gehaerteten Unit (NoNewPrivileges, ProtectSystem, PrivateTmp, ...).
+# Third-party data isolation (central decision of this file):
+#   * The downloaded audio is third-party content. It only lives temporarily
+#     in its own work directory and is deleted IMMEDIATELY after
+#     transcribing (finally block) -- nothing raw stays behind,
+#     ends up in logs, Git or the package. Only URL host and length are logged,
+#     never audio or full text.
+#   * The service runs under its own unprivileged user in a
+#     hardened unit (NoNewPrivileges, ProtectSystem, PrivateTmp, ...).
 # =============================================================================
 
 import json
@@ -41,16 +41,16 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
-# --- Abschnitt 1: Konfiguration ---------------------------------------------
-HOST = "0.0.0.0"            # von Containern via host.docker.internal erreichbar
+# --- Section 1: configuration ------------------------------------------------
+HOST = "0.0.0.0"            # reachable from containers via host.docker.internal
 PORT = 5072
-MODELL_STD = os.environ.get("TRANSKRIPT_MODELL", "small")   # wie WHISPER_MODEL
-MAX_DAUER_S = int(os.environ.get("TRANSKRIPT_MAX_DAUER_S", "5400"))  # 90 min Deckel
+MODELL_STD = os.environ.get("TRANSKRIPT_MODELL", "small")   # like WHISPER_MODEL
+MAX_DAUER_S = int(os.environ.get("TRANSKRIPT_MAX_DAUER_S", "5400"))  # 90 min cap
 YTDLP = shutil.which("yt-dlp")
 FFMPEG = shutil.which("ffmpeg")
 
-# faster-whisper-Modell wird einmalig beim ersten Bedarf geladen und behalten
-# (Laden kostet Sekunden; pro Anfrage neu laden waere Verschwendung).
+# The faster-whisper model is loaded once on first need and kept
+# (loading costs seconds; reloading per request would be wasteful).
 _MODELL_CACHE: dict = {}
 
 
@@ -59,10 +59,10 @@ def _log(*teile) -> None:
     print("[transkript]", *teile, file=sys.stderr, flush=True)
 
 
-# --- Abschnitt 2: URL-Pruefung ----------------------------------------------
-# Nur http(s). Kein localhost/private Zieladresse -- der Dienst laedt sonst auf
-# Zuruf beliebige interne Ressourcen (SSRF). Fuer den Hausgebrauch reicht die
-# Scheme- und Host-Pruefung; die eigentliche Medien-Erkennung macht yt-dlp.
+# --- Section 2: URL check ----------------------------------------------------
+# Only http(s). No localhost/private target address -- otherwise the service loads
+# arbitrary internal resources on request (SSRF). For home use the
+# scheme and host check suffices; yt-dlp does the actual media detection.
 _PRIVAT = re.compile(
     r"^(localhost|127\.|0\.0\.0\.0|10\.|192\.168\.|169\.254\.|"
     r"172\.(1[6-9]|2\d|3[01])\.|\[::1\]|host\.docker\.internal)", re.I)
@@ -82,10 +82,10 @@ def url_ok(url: str) -> tuple[bool, str]:
     return True, ""
 
 
-# --- Abschnitt 3: Audio holen + transkribieren ------------------------------
+# --- Section 3: fetch audio + transcribe -------------------------------------
 def _audio_laden(url: str, arbeit: str) -> str:
-    """Laedt die beste Audiospur nach <arbeit>/audio.* und gibt den Pfad zurueck.
-    Kein Playlist-Download, kein Cache -- jedes Audio ist Wegwerf-Fremddaten."""
+    """Downloads the best audio track to <arbeit>/audio.* and returns the path.
+    No playlist download, no cache -- every audio is throwaway third-party data."""
     vorlage = os.path.join(arbeit, "audio.%(ext)s")
     cmd = [YTDLP, "-f", "bestaudio/best", "--no-playlist", "--no-cache-dir",
            "--no-progress", "--quiet", "--max-filesize", "300M",
@@ -101,7 +101,7 @@ def _audio_laden(url: str, arbeit: str) -> str:
 def _modell(name: str):
     """Laedt das faster-whisper-Modell (CPU, int8) einmalig und merkt es sich."""
     if name not in _MODELL_CACHE:
-        from faster_whisper import WhisperModel          # erst hier importieren
+        from faster_whisper import WhisperModel          # import only here
         kerne = max(2, (os.cpu_count() or 4) // 2)
         _MODELL_CACHE[name] = WhisperModel(
             name, device="cpu", compute_type="int8", cpu_threads=kerne)
@@ -115,8 +115,8 @@ def _absaetze(stuecke: list[str]) -> str:
 
 
 def transkribieren(url: str, modell: str) -> dict:
-    """Vollablauf: Audio holen -> Whisper -> Audio loeschen -> Transkript.
-    Das Arbeitsverzeichnis (inkl. Roh-Audio) wird IMMER wieder entfernt."""
+    """Full flow: fetch audio -> Whisper -> delete audio -> transcript.
+    The work directory (incl. raw audio) is ALWAYS removed."""
     arbeit = tempfile.mkdtemp(prefix="transkript_")
     try:
         audio = _audio_laden(url, arbeit)
@@ -135,13 +135,13 @@ def transkribieren(url: str, modell: str) -> dict:
             "methode": f"Whisper {modell} ({info.language})",
         }
     finally:
-        # Fremddaten-Kapselung: Roh-Audio sofort weg, komme was wolle.
+        # Third-party data isolation: raw audio gone immediately, come what may.
         shutil.rmtree(arbeit, ignore_errors=True)
 
 
-# --- Abschnitt 4: HTTP-Schnittstelle ----------------------------------------
+# --- Section 4: HTTP interface -----------------------------------------------
 class Handler(BaseHTTPRequestHandler):
-    # Zugriffslog des http.server unterdruecken; wir loggen selbst knapp.
+    # Suppress http.server's access log; we log briefly ourselves.
     def log_message(self, *_a):  # noqa: D401
         pass
 
@@ -187,14 +187,14 @@ class Handler(BaseHTTPRequestHandler):
             msg = (e.stderr or b"").decode("utf-8", "replace")[:200]
             self._json(502, {"fehler": "Audio-Download fehlgeschlagen", "detail": msg})
             return
-        except Exception as e:  # noqa: BLE001 -- sauber als 500 zurueckgeben
+        except Exception as e:  # noqa: BLE001 -- return cleanly as 500
             self._json(500, {"fehler": f"Transkription fehlgeschlagen: {e}"})
             return
         _log("fertig", host, f"{erg['zeichen']} Zeichen", f"{time.time()-t0:.0f}s")
         self._json(200, erg)
 
 
-# --- Abschnitt 5: Start ------------------------------------------------------
+# --- Section 5: start --------------------------------------------------------
 def main() -> None:
     if not YTDLP or not FFMPEG:
         _log("WARNUNG: yt-dlp oder ffmpeg fehlt -- Anfragen scheitern mit 503")

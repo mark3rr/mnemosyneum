@@ -1,19 +1,19 @@
 # =============================================================================
-# Mnemosyneum -- Optionales externes, OpenAI-kompatibles Antwort-Modell
+# Mnemosyneum -- optional external, OpenAI-compatible answer model
 # -----------------------------------------------------------------------------
-# Datei : scripts/rag/externes_llm.py
-# Zweck : Erlaubt, die Antworten der Ask-API (Wissens-Chat UND Nemo) statt vom
-#         lokalen Ollama von einem externen /v1/chat/completions-Dienst
-#         erzeugen zu lassen (OpenAI, OpenRouter, Mistral, Groq, Together,
-#         lokale Proxys ...). Generisch: ein Base-URL-Feld + API-Key + Modell.
-# Grundsatz: LOKAL (Ollama) bleibt Standard. Nur wenn die Konfig aktiv ist UND
-#         den Bereich freigibt, wird extern gefragt; scheitert das, faellt der
-#         Aufrufer (core.py) sauber auf lokal zurueck.
-# Sicherheit: Der API-Key ist geheim -- liegt 0600 in config/mnemo/zugaenge/
-#         externes-llm.json (nicht im Git/Paket), wird nie geloggt und nie an
-#         den Browser zurueckgegeben (Maskierung uebernimmt die job_api).
-# Aufrufer: scripts/rag/core.py (answer / answer_stream). Bearbeitet wird die
-#         Konfig ueber die Dashboard-Kachel 'Externes LLM' (job_api).
+# File  : scripts/rag/externes_llm.py
+# Purpose: allows the Ask API's answers (knowledge chat AND Nemo) to be produced by an
+#         external /v1/chat/completions service instead of the
+#         local Ollama (OpenAI, OpenRouter, Mistral, Groq, Together,
+#         local proxies ...). Generic: a base URL field + API key + model.
+# Principle: LOCAL (Ollama) stays the default. Only if the config is active AND
+#         enables the area, the external model is asked; if that fails, the
+#         caller (core.py) falls back cleanly to local.
+# Security: the API key is secret -- stored 0600 in config/mnemo/zugaenge/
+#         externes-llm.json (not in Git/package), never logged and never returned to
+#         the browser (job_api does the masking).
+# Callers: scripts/rag/core.py (answer / answer_stream). The config is edited
+#         via the dashboard tile 'Externes LLM' (job_api).
 # =============================================================================
 from __future__ import annotations
 
@@ -23,11 +23,11 @@ from typing import Iterator, Optional
 
 import requests
 
-# Secret-Konfig: config/mnemo/zugaenge/ ist komplett gitignored (siehe
-# .gitignore) -- der Key verlaesst das System also nie ueber Git/Paket.
+# Secret config: config/mnemo/zugaenge/ is completely gitignored (see
+# .gitignore) -- so the key never leaves the system via Git/package.
 KONFIG = Path(__file__).resolve().parents[2] / "config" / "mnemo" / "zugaenge" / "externes-llm.json"
 
-# Standardwerte, falls die Datei fehlt/kaputt ist -> Verhalten = lokal.
+# Defaults in case the file is missing/broken -> behavior = local.
 _STD = {
     "aktiv": False, "base_url": "", "api_key": "", "modell": "",
     "nutzen_fuer": {"ask_api": True, "open_webui": True},
@@ -54,15 +54,15 @@ def lade() -> dict:
 
 
 def aktiv_fuer(bereich: str) -> bool:
-    """True, wenn fuer diesen Bereich ('ask_api'/'open_webui') ein externes
-    Modell vollstaendig konfiguriert und eingeschaltet ist."""
+    """True if an external model is fully configured and switched on
+    for this area ('ask_api'/'open_webui')."""
     k = lade()
     return bool(k["aktiv"] and k["base_url"] and k["api_key"] and k["modell"]
                and k["nutzen_fuer"].get(bereich))
 
 
 def _url(base: str) -> str:
-    # Base-URL enthaelt per Konvention schon das /v1 (wie bei OpenAI).
+    # By convention the base URL already contains the /v1 (as with OpenAI).
     return base.rstrip("/") + "/chat/completions"
 
 
@@ -74,8 +74,8 @@ def _nachrichten(system_prompt: str, frage: str) -> list[dict]:
 
 
 def chat(system_prompt: str, frage: str, max_tokens: Optional[int] = None) -> str:
-    """Blockierende Antwort vom externen Modell. Wirft bei Fehler (der Aufrufer
-    faengt und faellt auf lokal zurueck)."""
+    """Blocking answer from the external model. Raises on error (the caller
+    catches it and falls back to local)."""
     k = lade()
     body: dict = {"model": k["modell"], "messages": _nachrichten(system_prompt, frage), "stream": False}
     if max_tokens:
@@ -90,9 +90,9 @@ def chat(system_prompt: str, frage: str, max_tokens: Optional[int] = None) -> st
 
 
 def chat_stream(system_prompt: str, frage: str, max_tokens: Optional[int] = None) -> Iterator[str]:
-    """Token-Strom vom externen Modell (OpenAI-SSE). Der eigentliche Verbindungs-
-    aufbau samt raise_for_status laeuft beim ersten next() -- so kann der
-    Aufrufer einen Fehler VOR dem ersten Token erkennen und lokal weitermachen."""
+    """Token stream from the external model (OpenAI SSE). The actual connection
+    setup including raise_for_status happens on the first next() -- so the
+    caller can detect an error BEFORE the first token and continue locally."""
     k = lade()
     body: dict = {"model": k["modell"], "messages": _nachrichten(system_prompt, frage), "stream": True}
     if max_tokens:

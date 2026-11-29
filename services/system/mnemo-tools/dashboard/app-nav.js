@@ -1,31 +1,31 @@
-// Mnemosyneum-App: einheitliche Tab-Leiste unten (ADR-0105, mobil zuerst).
+// Mnemosyneum app: uniform tab bar at the bottom (ADR-0105, mobile first).
 //
-// Wird geladen vom Dashboard (index.html) und -- über den Start-Knopf-
-// Schnipsel services/system/mnemo-tools/shared/home-button.html -- von den
-// Seiten der Job API, sobald diese über den App-Ursprung laufen
+// Loaded by the dashboard (index.html) and -- via the start button
+// snippet services/system/mnemo-tools/shared/home-button.html -- by the
+// Job API's pages as soon as they run via the app origin
 // (mnemo-start.local / mnemo-start.fritz.box / mnemosyneum.fritz.box:1443;
-// Caddy leitet dort /wissen, /gesundheit, /jobs, /backup, … und /v1/* an
-// die Job API weiter, siehe services/system/proxy/Caddyfile, "(dashboard)").
-// Eigene Seiten sind damit gleicher Ursprung = bleiben in der installierten
-// App; Chat, Wiki und Home Assistant sind eigene Anwendungen und öffnen
-// extern (iOS zeigt dort "Fertig" zum Zurückkehren).
+// Caddy forwards /wissen, /gesundheit, /jobs, /backup, … and /v1/* there to
+// the Job API, see services/system/proxy/Caddyfile, "(dashboard)").
+// Our own pages are thus the same origin = stay in the installed
+// app; chat, wiki and Home Assistant are separate applications and open
+// externally (iOS shows "Fertig" there to return).
 (function () {
   "use strict";
   if (window.__mnemoAppNav) return;
   window.__mnemoAppNav = true;
 
-  /* --- Zieladressen je Zugangsweg (WLAN .local, VPN .fritz.box, Portadresse) --- */
+  /* --- Target addresses per access path (WiFi .local, VPN .fritz.box, port address) --- */
   var host = location.hostname;
   var viaPort = /^mnemosyneum\.fritz\.box$/i.test(host) || /^\d+\.\d+\.\d+\.\d+$/.test(host);
   var viaVpn = !viaPort && /\.fritz\.box$/i.test(host);
   function ext(local, vpn, port) { return viaPort ? port.replace("mnemosyneum.fritz.box", host) : viaVpn ? vpn : local; }
   var CHAT = ext("https://mnemo-chat.local/", "https://mnemo-chat.fritz.box/", "https://mnemosyneum.fritz.box/");
   var WIKI = ext("https://mnemo-wiki.local/", "https://mnemo-wiki.fritz.box/", "https://mnemosyneum.fritz.box:8443/");
-  // Home Assistant läuft bewusst ohne Proxy/TLS direkt auf :8123 (SYSTEM_ATLAS);
-  // den Namen mnemosyneum.fritz.box kennt die FRITZ!Box in jedem Zugangsweg.
+  // Home Assistant deliberately runs without proxy/TLS directly on :8123 (SYSTEM_ATLAS);
+  // the FRITZ!Box knows the name mnemosyneum.fritz.box on every access path.
   var HA = "http://" + (viaPort ? host : "mnemosyneum.fritz.box") + ":8123/";
 
-  /* --- Symbole (Inline-SVG, keine externen Dateien) --- */
+  /* --- Icons (inline SVG, no external files) --- */
   var I = {
     home: '<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
     chat: '<path d="M4 5h16v10H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
@@ -42,8 +42,8 @@
   };
   function svg(k) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + I[k] + "</svg>"; }
 
-  /* --- Tab-Leiste und Menü "Mehr" --- */
-  // Haupt-Tabs (max. 6 passen auch auf ein schmales iPhone); der Rest in "Mehr".
+  /* --- Tab bar and "Mehr" menu --- */
+  // Main tabs (max. 6 also fit on a narrow iPhone); the rest goes into "Mehr".
   var TABS = [
     { id: "start", label: "Start", icon: "home", href: "/", match: /^\/(index\.html)?$/ },
     { id: "chat", label: "Chat", icon: "chat", href: CHAT, external: true },
@@ -62,8 +62,8 @@
   var path = location.pathname.replace(/\/+$/, "") || "/";
   var moreActive = MORE.some(function (m) { return m.match && m.match.test(path); });
 
-  /* --- Darstellung (CSS) und Aufbau der Leiste --- */
-  // Safe-Area unten (Home-Indikator) nur mit viewport-fit=cover messbar.
+  /* --- Presentation (CSS) and building the bar --- */
+  // Bottom safe area (home indicator) only measurable with viewport-fit=cover.
   var vp = document.querySelector('meta[name="viewport"]');
   if (vp && !/viewport-fit/.test(vp.content)) vp.content += ", viewport-fit=cover";
 
@@ -75,7 +75,7 @@
     "background:rgba(8,12,24,.86);border-top:1px solid rgba(120,160,255,.22);backdrop-filter:blur(16px) saturate(1.4);-webkit-backdrop-filter:blur(16px) saturate(1.4);",
     "font:500 10px/1.1 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}",
     "#mnemo-tabbar::before{content:'';position:absolute;left:12%;right:12%;top:-1px;height:1px;background:linear-gradient(90deg,transparent,rgba(72,224,255,.6),rgba(155,123,255,.6),transparent)}",
-    // !important: das HUD-Theme der Job-API-Seiten (theme.css) gestaltet jedes <button>.
+    // !important: the HUD theme of the Job API pages (theme.css) styles every <button>.
     "#mnemo-tabbar a,#mnemo-tabbar button{flex:1 1 0;min-width:0;width:auto!important;min-height:0!important;margin:0!important;display:flex;flex-direction:column;align-items:center;gap:3px;",
     "padding:4px 0!important;border:0!important;background:none!important;box-shadow:none!important;text-transform:none!important;letter-spacing:-.01em!important;",
     "color:#7d8bb0!important;text-decoration:none!important;font:inherit!important;cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:10px}",
@@ -137,9 +137,9 @@
     document.body.appendChild(bg); document.body.appendChild(sheet); document.body.appendChild(bar);
   }
 
-  /* --- App-Installation: Manifest, Icons, Service Worker --- */
-  // Manifest/Icons auch auf den eingebetteten Job-API-Seiten anmelden, damit
-  // "Zum Home-Bildschirm" von jeder App-Seite aus dieselbe App installiert.
+  /* --- App installation: manifest, icons, service worker --- */
+  // Register manifest/icons also on the embedded Job API pages, so
+  // "Zum Home-Bildschirm" installs the same app from every app page.
   function headLink(rel, href, extra) {
     if (document.querySelector('link[rel="' + rel + '"]')) return;
     var l = document.createElement("link"); l.rel = rel; l.href = href;

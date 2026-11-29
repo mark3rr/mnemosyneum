@@ -1,27 +1,27 @@
-// Mnemosyneum -- Dashboard-Konfiguration (ADR-0076-Nachtrag).
+// Mnemosyneum -- dashboard configuration (ADR-0076 addendum).
 //
-// Eine Karte pro browsbarem Dienst. "local" = mnemo-<dienst>.local
-// (WLAN, mDNS), "vpn" = mnemo-<dienst>.fritz.box (VPN, siehe
-// docs/wiki/04-betrieb/vpn-zugriff.md) -- index.html erkennt beim
-// Laden automatisch, über welchen der beiden Wege das Dashboard
-// selbst aufgerufen wurde, und verlinkt entsprechend konsistent.
+// One card per browsable service. "local" = mnemo-<dienst>.local
+// (WiFi, mDNS), "vpn" = mnemo-<dienst>.fritz.box (VPN, see
+// docs/wiki/04-betrieb/vpn-zugriff.md) -- index.html detects on
+// load which of the two ways the dashboard itself was opened
+// through, and links consistently to match.
 //
-// 2026-11-04: "port" = Portadresse auf mnemosyneum.fritz.box -- den
-// einzigen Namen, den die FRITZ!Box selbst kennt. Funktioniert damit
-// auch, wenn das iPhone im VPN die FRITZ!Box statt der Pi-holes als
-// DNS-Server benutzt (IPSec-Profil, real beobachtet im Mobilfunk) --
-// Einstieg dann: https://mnemosyneum.fritz.box:1443/
+// 2026-11-04: "port" = port address on mnemosyneum.fritz.box -- the
+// only name the FRITZ!Box itself knows. So it also works
+// when the iPhone in the VPN uses the FRITZ!Box instead of the Pi-holes as
+// DNS server (IPSec profile, really observed on mobile) --
+// entry point then: https://mnemosyneum.fritz.box:1443/
 //
-// 2026-11-11 (ADR-0105, Mnemosyneum-App): "app" = Pfad auf dem Dashboard-
-// Ursprung selbst. Caddy leitet /jobs, /wissen, /import, /gesundheit,
-// /icloud, /backup und /v1/* dort an die Job API weiter; hat eine Karte
-// "app", verlinkt index.html immer diesen Pfad (gleicher Ursprung = bleibt
-// in der installierten iPhone-App). local/vpn/port bleiben als Direkt-
-// adressen dokumentiert und funktionieren weiterhin.
+// 2026-11-11 (ADR-0105, Mnemosyneum app): "app" = path on the dashboard
+// origin itself. Caddy forwards /jobs, /wissen, /import, /gesundheit,
+// /icloud, /backup and /v1/* there to the Job API; if a card has
+// "app", index.html always links this path (same origin = stays
+// in the installed iPhone app). local/vpn/port stay documented as direct
+// addresses and keep working.
 //
-// Die Ask API (mnemo-ask) ist bewusst NICHT aufgeführt -- reine
-// JSON-API ohne Browser-Oberfläche (per curl geprüft, GET / liefert
-// nur {"status":"ok",...}), eine Dashboard-Karte dafür wäre nutzlos.
+// The Ask API (mnemo-ask) is deliberately NOT listed -- a pure
+// JSON API without browser UI (checked with curl, GET / returns
+// only {"status":"ok",...}), a dashboard card for it would be useless.
 window.DASHBOARD_CONFIG = {
   title: "Mnemosyneum",
   services: [
@@ -34,8 +34,8 @@ window.DASHBOARD_CONFIG = {
       port: "https://mnemosyneum.fritz.box/",
     },
     {
-      // 2026-11-12: Open WebUI direkt mit dem lokalen Coding-Modell öffnen
-      // (?models= wählt das Modell vor; angelegt von openwebui_seed_config.py)
+      // 2026-11-12: open Open WebUI directly with the local coding model
+      // (?models= preselects the model; created by openwebui_seed_config.py)
       name: "Coding-Assistent",
       description: "Mnemo-Coder · lokal",
       icon: "⌨️",
@@ -52,9 +52,9 @@ window.DASHBOARD_CONFIG = {
       port: "https://mnemosyneum.fritz.box:8443/",
     },
     {
-      // 2026-11-14: Home Assistant hat keine Proxy-Route (Host-Netz, eigener
-      // Port 8123) -- "{host}" ersetzt index.html durch den Namen, unter dem
-      // das Dashboard aufgerufen wurde.
+      // 2026-11-14: Home Assistant has no proxy route (host network, own
+      // port 8123) -- index.html replaces "{host}" with the name under which
+      // the dashboard was opened.
       name: "Home Assistant",
       description: "Smart Home",
       icon: "🏠",
@@ -77,8 +77,8 @@ window.DASHBOARD_CONFIG = {
       port: "https://mnemosyneum.fritz.box:4443/",
     },
     {
-      // ADR-0116: Music Assistant läuft im Host-Netz; HTTPS über den Proxy
-      // auf Port 11443 (kein eigener mnemo-*-Name nötig, wie Home Assistant)
+      // ADR-0116: Music Assistant runs in the host network; HTTPS via the proxy
+      // on port 11443 (no own mnemo-* name needed, like Home Assistant)
       name: "Music Assistant",
       description: "Musik im ganzen Haus",
       icon: "🔊",
@@ -109,8 +109,8 @@ window.DASHBOARD_CONFIG = {
       port: "https://mnemosyneum.fritz.box:3443/",
     },
     {
-      // ADR-0117: eigene Kameras ansehen (Ring, OctoPrint …), nur Heimnetz/VPN.
-      // Seite von der Job API (/kameras), hinter dem API-Schlüssel.
+      // ADR-0117: view your own cameras (Ring, OctoPrint …), home network/VPN only.
+      // Page from the Job API (/kameras), behind the API key.
       name: "Kameras",
       app: "/kameras",
       description: "Eigene Kameras ansehen",
@@ -120,8 +120,8 @@ window.DASHBOARD_CONFIG = {
       port: "https://mnemosyneum.fritz.box:9443/kameras",
     },
     {
-      // ADR-0119: aus Fotos ein 3D-Modell erzeugen (lokal, ohne Cloud), nur
-      // Heimnetz/VPN. Seite von der Job API (/3d), hinter dem API-Schlüssel.
+      // ADR-0119: create a 3D model from photos (locally, without cloud), only
+      // home network/VPN. Page from the Job API (/3d), behind the API key.
       name: "3D aus Fotos",
       app: "/3d",
       description: "Fotos → 3D-Modell",
@@ -131,9 +131,9 @@ window.DASHBOARD_CONFIG = {
       port: "https://mnemosyneum.fritz.box:9443/3d",
     },
     {
-      // Wake-Word-Aufnahmeseite (recorder.py, Dienst auf Port 5071, Caddy
-      // /nemo-sammeln). Familie spricht Weckwoerter ein -> echtes Training.
-      // Laeuft auf dem Dashboard-Ursprung, daher relativer app-Pfad.
+      // Wake word recording page (recorder.py, service on port 5071, Caddy
+      // /nemo-sammeln). The family records wake words -> real training.
+      // Runs on the dashboard origin, hence a relative app path.
       name: "Weckwort aufnehmen",
       app: "/nemo-sammeln/",
       description: "Nemo & eigene Weckwörter einsprechen",
@@ -143,7 +143,7 @@ window.DASHBOARD_CONFIG = {
       port: "https://mnemosyneum.fritz.box:1443/nemo-sammeln/",
     },
     {
-      // Watch-/handschuhfreundliche Steuerseite (grosse Knoepfe), /steuern.html.
+      // Watch/glove-friendly control page (big buttons), /steuern.html.
       name: "Steuern",
       app: "/steuern.html",
       description: "Grosse Knoepfe fuer unterwegs",
@@ -153,7 +153,7 @@ window.DASHBOARD_CONFIG = {
       port: "https://mnemosyneum.fritz.box:1443/steuern.html",
     },
     {
-      // Container-Uebersicht: welche es gibt und welche laufen, /container.html.
+      // Container overview: which exist and which are running, /container.html.
       name: "Container",
       app: "/container.html",
       description: "Welche laufen, welche nicht",
@@ -163,8 +163,8 @@ window.DASHBOARD_CONFIG = {
       port: "https://mnemosyneum.fritz.box:1443/container.html",
     },
     {
-      // Externes, OpenAI-kompatibles LLM per API-Key anbinden (optional; lokal
-      // bleibt Standard). Seite von der Job API (/externes-llm), API-Schluessel.
+      // Connect an external, OpenAI-compatible LLM via API key (optional; local
+      // stays the default). Page from the Job API (/externes-llm), API key.
       name: "Externes LLM",
       app: "/externes-llm",
       description: "Externes KI-Modell per API-Key",
@@ -192,10 +192,10 @@ window.DASHBOARD_CONFIG = {
       port: "https://mnemosyneum.fritz.box:9443/wissen",
     },
     {
-      // ADR-0122/0127: Wissenskarte -- Liste aller Wissensobjekte (Auffrischen,
-      // Vergessen, Privat ja/nein).
-      // Statische Seite im Dashboard-Ordner (Caddy file_server, Port 1443); die
-      // Kartendaten + Aktionen holt sie per API-Schluessel von der Job API.
+      // ADR-0122/0127: knowledge map -- list of all knowledge objects (refresh,
+      // forget, private yes/no).
+      // Static page in the dashboard folder (Caddy file_server, port 1443); it
+      // fetches the map data + actions with the API key from the Job API.
       name: "Wissenskarte",
       app: "/wissenskarte.html",
       description: "Alle Wissensobjekte · Auffrischen, Vergessen, Privat",
@@ -241,7 +241,7 @@ window.DASHBOARD_CONFIG = {
       port: "https://mnemosyneum.fritz.box:9443/backup",
     },
     {
-      // ADR-0107/0108: Nachtschicht (Ruhezeiten nutzen) + Testdienst-Übersicht
+      // ADR-0107/0108: night shift (use idle times) + test service overview
       name: "Nachtschicht",
       app: "/nachtschicht",
       description: "Ruhezeiten & Testdienst",
@@ -251,9 +251,9 @@ window.DASHBOARD_CONFIG = {
       port: "https://mnemosyneum.fritz.box:9443/nachtschicht",
     },
     {
-      // ADR-0123: Alarm-Agent -- Bedingungen ueberwachen und per Push melden
-      // (erster Alarm: GPU-Preisalarm). Seite von der Job API (/alarme),
-      // Aktionen hinter dem API-Schluessel (nur Verwalter).
+      // ADR-0123: alarm agent -- monitor conditions and notify via push
+      // (first alarm: GPU price alarm). Page from the Job API (/alarme),
+      // actions behind the API key (administrators only).
       name: "Alarme",
       app: "/alarme",
       description: "Preisalarm & Waechter · Push",

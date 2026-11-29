@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
 # =============================================================================
-# Mnemosyneum -- 3D aus Fotos: Modellgewichte einmalig laden (ADR-0119)
+# Mnemosyneum -- 3D from photos: download model weights once (ADR-0119)
 # -----------------------------------------------------------------------------
-# Datei   : services/ki/3d-aus-fotos/worker/modelle_laden.py
-# Aufruf  : Dienst "3d-modelle" (Profil "einrichten") in
-#           compose/ki/3d-aus-fotos.yml -- der einzige Container dieses
-#           Pakets MIT Netzwerk; er sieht keine Aufträge, nur /modelle.
-#           Gestartet von scripts/3d-aus-fotos/einrichten.sh.
+# File    : services/ki/3d-aus-fotos/worker/modelle_laden.py
+# Called  : service "3d-modelle" (profile "einrichten") in
+#           compose/ki/3d-aus-fotos.yml -- the only container of this
+#           package WITH network; it sees no jobs, only /modelle.
+#           Started by scripts/3d-aus-fotos/einrichten.sh.
 #
-# Lädt (fest auf Revisionen gepinnt, gesamt ca. 1,9 GB):
+# Downloads (pinned to revisions, about 1.9 GB in total):
 #   stabilityai/TripoSR    config.yaml + model.ckpt          (MIT)
-#   facebook/dino-vitb16   config.json (Bildkodierer-Aufbau) (Apache-2.0)
-#   rembg u2net.onnx       Hintergrund freistellen           (Apache-2.0)
+#   facebook/dino-vitb16   config.json (image encoder layout) (Apache-2.0)
+#   rembg u2net.onnx       background removal                (Apache-2.0)
 #
-# Gewichte gehören NICHT ins Installationspaket und nicht nach Git: sie
-# liegen unter /var/lib/mnemo-3d/modelle und werden bei jeder Installation
-# frisch geladen. Ist alles da, endet das Skript sofort (idempotent).
+# Weights do NOT belong in the installation package or in Git: they
+# live under /var/lib/mnemo-3d/modelle and are downloaded fresh on every
+# installation. If everything is there, the script ends immediately (idempotent).
 # =============================================================================
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ DINO_REV = "f205d5d8e640a89a2b8ef0369670dfc37cc07fc2"
 
 
 def main() -> int:
-    # Für das Laden muss Netz erlaubt sein -- im Image ist es abgeschaltet
+    # Network must be allowed for downloading -- it is switched off in the image
     os.environ.pop("HF_HUB_OFFLINE", None)
     os.environ.pop("TRANSFORMERS_OFFLINE", None)
     from huggingface_hub import hf_hub_download
@@ -42,11 +42,11 @@ def main() -> int:
             hf_hub_download("stabilityai/TripoSR", name, revision=TRIPOSR_REV, local_dir=str(ziel))
     print("TripoSR vorhanden", flush=True)
 
-    # TripoSR baut seinen Bildkodierer aus dieser Konfiguration auf
-    # (hf_hub_download zur Laufzeit -- offline aus diesem Zwischenspeicher)
+    # TripoSR builds its image encoder from this configuration
+    # (hf_hub_download at runtime -- offline from this cache)
     hf_hub_download("facebook/dino-vitb16", "config.json", revision=DINO_REV,
                     cache_dir=str(MODELLE / "hf" / "hub"))
-    # TripoSR fragt ohne Revision ("main") -- auf die gepinnte zeigen lassen
+    # TripoSR asks without a revision ("main") -- point it to the pinned one
     ref = MODELLE / "hf" / "hub" / "models--facebook--dino-vitb16" / "refs" / "main"
     ref.parent.mkdir(parents=True, exist_ok=True)
     ref.write_text(DINO_REV)
@@ -54,7 +54,7 @@ def main() -> int:
 
     os.environ["U2NET_HOME"] = str(MODELLE / "u2net")
     import rembg
-    rembg.new_session("u2net", providers=["CPUExecutionProvider"])   # lädt u2net.onnx mit Prüfsumme
+    rembg.new_session("u2net", providers=["CPUExecutionProvider"])   # downloads u2net.onnx with checksum
     print("u2net vorhanden", flush=True)
     print("FERTIG", flush=True)
     return 0

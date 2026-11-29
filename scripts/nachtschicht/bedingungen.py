@@ -1,17 +1,17 @@
-"""Nachtschicht -- Ruhe-Erkennung: darf der Server gerade "nebenbei" arbeiten? (ADR-0107)
+"""Night shift -- idle detection: may the server work "on the side" right now? (ADR-0107)
 
-Die Nachtschicht soll nie spürbar sein. Sie startet bzw. arbeitet nur weiter,
-wenn NICHTS davon zutrifft:
-  - ein Agent-Auftrag läuft (systemd-Units mnemo-job-*, außer der Job API selbst)
-  - eine Wissens-Pipeline oder ein Wissen-Hub-Auftrag läuft
+The night shift should never be noticeable. It only starts or keeps working
+if NONE of these apply:
+  - an agent job is running (systemd units mnemo-job-*, except the Job API itself)
+  - a knowledge pipeline or a knowledge hub job is running
     (mnemo-wissen-*, knowledge-url-*, mnemo-knowledge-pipeline*, mnemo-wiki-pipeline-*)
-  - der Nutzer hat ein Ollama-Modell geladen: ein Modell in /api/ps, das die
-    Nachtschicht nicht selbst zuletzt benutzt hat (eigene Aufrufe laufen mit
-    keep_alive=1m; verlängert jemand anderes das Modell danach mit dem
-    Standard von 5 min, liegt dessen Ablaufzeit spürbar hinter unserer)
-  - Open WebUI: ein Konto war in den letzten N Minuten aktiv (user.last_active_at)
-  - nur beim Start einer Aufgabe: 1-Minuten-Last je Kern über der Schwelle
-    (während der Arbeit nicht -- die eigene Arbeit erzeugt ja Last)
+  - the user has loaded an Ollama model: a model in /api/ps that the
+    night shift didn't use last itself (our own calls run with
+    keep_alive=1m; if someone else then extends the model with the
+    default of 5 min, its expiry lies noticeably behind ours)
+  - Open WebUI: an account was active in the last N minutes (user.last_active_at)
+  - only when starting a task: 1-minute load per core above the threshold
+    (not during work -- our own work produces load, after all)
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 OLLAMA_PS = "http://127.0.0.1:11434/api/ps"
 WEBUI_DB = REPO / "services" / "ki" / "openwebui" / "data" / "webui.db"
-EIGEN_KEEP_ALIVE_S = 60          # muss zu hilfen.ollama() passen ("1m")
+EIGEN_KEEP_ALIVE_S = 60          # must match hilfen.ollama() ("1m")
 TOLERANZ_S = 45
 
 AGENT_MUSTER = ["mnemo-job-*"]

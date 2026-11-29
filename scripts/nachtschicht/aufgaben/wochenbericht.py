@@ -1,17 +1,17 @@
-"""Nachtschicht-Aufgabe: Wochenbericht (ADR-0107), Standard: sonntags.
+"""Night shift task: weekly report (ADR-0107), default: Sundays.
 
-Inhalt:
-  - Wissen: neue Quellen der letzten 7 Tage (je Thema; Titel nur von NICHT
-    privaten Quellen, private werden nur gezählt -- ADR-0106)
-  - Gesundheit (nur falls Daten vorhanden): Aktivitäten, Stunden, Kilometer,
-    Schritte, Ruhepuls, Schlaf -- diese Woche gegen die Woche davor
-  - System: Datenträger, fehlgeschlagene Units, Container, Paketbau,
-    Nachtschicht-Kennzahlen (RAG-Trend, Aufwertung, Testdienst)
-Ablage: generated/nachtschicht/berichte/wochenbericht-<JJJJ-Www>.md (0600,
-nicht versioniert, NICHT im Wiki -- enthält Gesundheitsdaten). Lesbar auf der
-Seite /nachtschicht (mit API-Schlüssel). Push: eine Zeile ohne Gesundheitswerte.
-Idempotent: pro Kalenderwoche ein Bericht; ein zweiter Lauf überschreibt ihn,
-die Push-Nachricht geht nur einmal.
+Content:
+  - Knowledge: new sources of the last 7 days (per topic; titles only of NON-
+    private sources, private ones are only counted -- ADR-0106)
+  - Health (only if data exists): activities, hours, kilometers,
+    steps, resting heart rate, sleep -- this week against the week before
+  - System: disks, failed units, containers, package build,
+    night shift metrics (RAG trend, enrichment, test service)
+Storage: generated/nachtschicht/berichte/wochenbericht-<YYYY-Www>.md (0600,
+not versioned, NOT in the wiki -- contains health data). Readable on the
+page /nachtschicht (with API key). Push: one line without health values.
+Idempotent: one report per calendar week; a second run overwrites it,
+the push message only goes out once.
 """
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ AUFGABE = {
 }
 
 
-# --- Bausteine -------------------------------------------------------------------------
+# --- Building blocks -------------------------------------------------------------------
 def wissen(seit: float) -> tuple[list[str], str]:
     private_themen = core.private_topic_ids()
     neu = []
@@ -149,7 +149,7 @@ def nachtschicht_kennzahlen() -> list[str]:
     return zeilen
 
 
-# --- Bericht -----------------------------------------------------------------------------
+# --- Report ------------------------------------------------------------------------------
 def ausfuehren(ctx) -> dict:
     jahr, kw, _ = date.today().isocalendar()
     name = f"wochenbericht-{jahr}-W{kw:02d}.md"

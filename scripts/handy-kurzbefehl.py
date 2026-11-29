@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""Mitteilung ans Handy schicken, deren Antippen einen iOS-Kurzbefehl startet.
+"""Send a notification to the phone whose tap starts an iOS shortcut.
 
-Wozu: Manche Dinge kann nur das Handy selbst (z. B. Apples Erinnerungen lesen
-      und ausdrucken). Der Server kann den Kurzbefehl nicht heimlich starten,
-      aber anstoßen: Er schickt über die Home-Assistant-App eine Mitteilung;
-      ein Tipp darauf führt den genannten Kurzbefehl aus.
-Wo:   Auf dem Server, typischerweise als Kommando eines eigenen Sprachbefehls
-      (config/mnemo/zugaenge/sprachbefehle.json, siehe scripts/rag/sprachbefehle.py):
+What for: some things only the phone itself can do (e.g. read Apple's Reminders
+      and print them). The server can't start the shortcut secretly,
+      but it can nudge: it sends a notification via the Home Assistant app;
+      a tap on it runs the named shortcut.
+Where: on the server, typically as the command of a custom voice command
+      (config/mnemo/zugaenge/sprachbefehle.json, see scripts/rag/sprachbefehle.py):
         {"stichwoerter": ["druck", "einkauf"],
          "befehl": ["python3", "scripts/handy-kurzbefehl.py",
-                    "--geraet", "mobile_app_<name>", "--kurzbefehl", "<Name des Kurzbefehls>",
+                    "--geraet", "mobile_app_<name>", "--kurzbefehl", "<name of the shortcut>",
                     "--text", "Tippen, um den Einkaufszettel zu drucken"],
          "antwort": "Ich habe es an dein Handy geschickt."}
-Voraussetzung: Home-Assistant-App auf dem iPhone (Dienst notify.mobile_app_…),
-      HA-Token in config/mnemo/zugaenge/ (Standard: ha-kameras.secret).
-Im Paket ist nur dieses Werkzeug; Gerätename und Kurzbefehl stehen privat in
-der Sprachbefehl-Datei.
+Requirement: Home Assistant app on the iPhone (service notify.mobile_app_…),
+      HA token in config/mnemo/zugaenge/ (default: ha-kameras.secret).
+Only this tool is in the package; device name and shortcut are kept privately in
+the voice command file.
 """
 from __future__ import annotations
 
@@ -41,12 +41,12 @@ def main() -> int:
     ap.add_argument("--ha-url", default=HA_URL)
     ap.add_argument("--token-datei", default=str(TOKEN_DATEI))
     a = ap.parse_args()
-    # Der Gerätename wird Teil der Dienst-Adresse -> fester Zeichensatz.
+    # The device name becomes part of the service address -> fixed character set.
     if not re.fullmatch(r"mobile_app_[a-z0-9_]+", a.geraet):
         print("--geraet muss wie mobile_app_<name> aussehen", file=sys.stderr)
         return 2
     daten = {"title": a.titel, "message": a.text,
-             # Die HA-App startet beim Antippen den Kurzbefehl (Feld "shortcut").
+             # The HA app starts the shortcut on tap (field "shortcut").
              "data": {"shortcut": {"name": a.kurzbefehl}}}
     try:
         token = Path(a.token_datei).read_text().strip()

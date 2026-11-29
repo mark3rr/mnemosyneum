@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 # =============================================================================
-# Mnemosyneum -- Allgemeines Wake-Word-Training (synthetisch + ECHTE Stimmen)
+# Mnemosyneum -- general wake word training (synthetic + REAL voices)
 # -----------------------------------------------------------------------------
-# Datei : generated/wakeword/train_wakeword.py
-# Zweck : Ein Weckwort-Modell trainieren und dabei die ECHTEN Aufnahmen aus
-#         der Aufnahmeseite (samples_real/<wort>/<person>/) mit einbeziehen --
-#         hoeher gewichtet und staerker augmentiert, weil wenige, aber sehr
-#         wertvolle Beispiele (eure Stimmen, euer Raum, euer Mikrofon).
-#         So kann sich spaeter jede*r ein EIGENES Weckwort antrainieren:
-#           python3 train_wakeword.py <id> "<tts-text>" "<Anzeige>" "<echt-ordner>"
-#         z. B.  python3 train_wakeword.py nemo_echt nemo Nemo nemo
-# Device: Trainings-Schritt auf GPU (entlaedt davor kurz das Chat-Modell);
-#         Beispielerzeugung + Spektrogramme CPU (GPU bleibt derweil frei).
+# File  : generated/wakeword/train_wakeword.py
+# Purpose: train a wake word model and include the REAL recordings from
+#         the recording page (samples_real/<wort>/<person>/) --
+#         weighted higher and augmented more, because they are few but very
+#         valuable examples (your voices, your room, your microphone).
+#         So later anyone can train their OWN wake word:
+#           python3 train_wakeword.py <id> "<tts-text>" "<display>" "<real-folder>"
+#         e.g.  python3 train_wakeword.py nemo_echt nemo Nemo nemo
+# Device: training step on the GPU (briefly unloads the chat model first);
+#         example generation + spectrograms on CPU (the GPU stays free meanwhile).
 # =============================================================================
 import os, sys, json, shutil, subprocess
 from pathlib import Path
@@ -33,17 +33,17 @@ ENV_GPU = {**os.environ, "TF_FORCE_GPU_ALLOW_GROWTH": "true", "TF_CPP_MIN_LOG_LE
 WID = sys.argv[1] if len(sys.argv) > 1 else "nemo_echt"
 TTS_TEXT = sys.argv[2] if len(sys.argv) > 2 else "nemo"
 ANZEIGE = sys.argv[3] if len(sys.argv) > 3 else "Nemo"
-ECHT_SLUG = sys.argv[4] if len(sys.argv) > 4 else "nemo"   # Ordner unter samples_real/
+ECHT_SLUG = sys.argv[4] if len(sys.argv) > 4 else "nemo"   # folder under samples_real/
 MAX_SAMPLES = 2000
 TRAIN_STEPS = 20000
 MAX_SPEAKERS = 200
 
-samples_dir = BASE / f"samples_{WID}"          # synthetische Positive
-echt_flach = BASE / f"samples_{WID}_echt"      # echte Positive (flach gesammelt)
-neg_flach = BASE / f"samples_{WID}_negativ"    # echte Negative (flach gesammelt)
-feat_dir = BASE / f"features_{WID}"            # Spektrogramme synthetisch
-feat_echt = BASE / f"features_{WID}_echt"      # Spektrogramme echt (Positiv)
-feat_neg = BASE / f"features_{WID}_negativ"    # Spektrogramme echt (Negativ)
+samples_dir = BASE / f"samples_{WID}"          # synthetic positives
+echt_flach = BASE / f"samples_{WID}_echt"      # real positives (collected flat)
+neg_flach = BASE / f"samples_{WID}_negativ"    # real negatives (collected flat)
+feat_dir = BASE / f"features_{WID}"            # spectrograms synthetic
+feat_echt = BASE / f"features_{WID}_echt"      # spectrograms real (positive)
+feat_neg = BASE / f"features_{WID}_negativ"    # spectrograms real (negative)
 train_dir = BASE / "trained_models" / WID
 cfg_path = BASE / f"config_{WID}.yaml"
 
@@ -51,7 +51,7 @@ cfg_path = BASE / f"config_{WID}.yaml"
 def log(m): print(f"[{WID}] {m}", flush=True)
 
 
-# --- 1. Synthetische Positivbeispiele (deutsche Sprecher) --------------------
+# --- 1. Synthetic positive examples (German speakers) ------------------------
 DE = BASE / "piper-sample-generator" / "models" / "de"
 DE_STIMMEN = ["mls", "thorsten", "eva_k", "karlsson", "kerstin", "pavoque", "ramona"]
 if not samples_dir.exists():
@@ -67,13 +67,13 @@ if not samples_dir.exists():
 else:
     log("synthetische Beispiele vorhanden")
 
-# --- 1b. Echte Aufnahmen flach einsammeln (samples_real/<wort>/<person>/) ----
+# --- 1b. Collect real recordings flat (samples_real/<wort>/<person>/) --------
 quelle = BASE / "samples_real" / ECHT_SLUG
 echte = sorted(quelle.glob("*/*.wav")) if quelle.exists() else []
 if echte:
     echt_flach.mkdir(exist_ok=True)
     for w in echte:
-        ziel = echt_flach / f"{w.parent.name}_{w.name}"   # Person im Dateinamen -> keine Kollision
+        ziel = echt_flach / f"{w.parent.name}_{w.name}"   # person in the file name -> no collision
         if not ziel.exists():
             shutil.copy(w, ziel)
     log(f"{len(echte)} ECHTE Aufnahmen gefunden (von {len(set(w.parent.name for w in echte))} Person(en))")
@@ -81,17 +81,17 @@ else:
     log("keine echten Aufnahmen gefunden -- es wird nur synthetisch trainiert "
         "(Aufnahmeseite: https://<server>:1443/nemo-sammeln/)")
 
-# --- 1c. Echte NEGATIV-Aufnahmen einsammeln (samples_real_negativ/<person>/) --
-# Normales Reden/Alltagsgeraeusche aus dem Haus. Als Negativ-Daten senken sie
-# gezielt Fehlausloeser ("springt zu oft an"): das Modell lernt, genau diese
-# echten Haus-Geraeusche NICHT fuer das Weckwort zu halten. Gelten fuer jedes
-# Weckwort gleich, liegen daher ohne Wort-Ordner.
+# --- 1c. Collect real NEGATIVE recordings (samples_real_negativ/<person>/) ----
+# Normal talk/everyday noises from the house. As negative data they specifically
+# reduce false triggers ("springt zu oft an"): the model learns NOT to take exactly
+# these real household noises for the wake word. They apply equally to every
+# wake word, so they live without a word folder.
 neg_quelle = BASE / "samples_real_negativ"
 negative = sorted(neg_quelle.glob("*/*.wav")) if neg_quelle.exists() else []
 if negative:
     neg_flach.mkdir(exist_ok=True)
     for w in negative:
-        ziel = neg_flach / f"{w.parent.name}_{w.name}"   # Person im Dateinamen -> keine Kollision
+        ziel = neg_flach / f"{w.parent.name}_{w.name}"   # person in the file name -> no collision
         if not ziel.exists():
             shutil.copy(w, ziel)
     log(f"{len(negative)} echte NEGATIV-Aufnahmen gefunden "
@@ -99,7 +99,7 @@ if negative:
 else:
     log("keine echten Negativ-Aufnahmen -- nur die mitgelieferten negative_datasets")
 
-# --- 2. Augmentieren -> Spektrogramme (synthetisch + echt getrennt) ----------
+# --- 2. Augment -> spectrograms (synthetic + real separately) ----------------
 from microwakeword.audio.augmentation import Augmentation
 from microwakeword.audio.clips import Clips
 from microwakeword.audio.spectrograms import SpectrogramGeneration
@@ -115,8 +115,8 @@ AUG = dict(augmentation_duration_s=3.2,
 
 
 def spektrogramme(src_dir: Path, out_dir: Path, train_rep: int):
-    """Clips -> augmentierte Spektrogramme (train/validation/test). train_rep
-    steuert, wie oft jedes Beispiel augmentiert wird (echt = oefter)."""
+    """Clips -> augmented spectrograms (train/validation/test). train_rep
+    controls how often each example is augmented (real = more often)."""
     if out_dir.exists():
         log(f"Spektrogramme vorhanden: {out_dir.name}"); return
     clips = Clips(input_directory=str(src_dir), file_pattern="*.wav", max_clip_duration_s=None,
@@ -136,21 +136,21 @@ log("Spektrogramme: synthetisch")
 spektrogramme(samples_dir, feat_dir, train_rep=2)
 if echte:
     log("Spektrogramme: echt (staerker augmentiert, 10x)")
-    spektrogramme(echt_flach, feat_echt, train_rep=10)   # wenige Clips -> viel augmentieren
+    spektrogramme(echt_flach, feat_echt, train_rep=10)   # few clips -> augment a lot
 if negative:
     log("Spektrogramme: echt NEGATIV (augmentiert, 5x)")
     spektrogramme(neg_flach, feat_neg, train_rep=5)
 
-# --- 3. Konfiguration: echte Positive hoeher gewichten -----------------------
+# --- 3. Configuration: weight real positives higher --------------------------
 import yaml
 positive = [{"features_dir": str(feat_dir), "sampling_weight": 2.0, "penalty_weight": 1.0,
              "truth": True, "truncation_strategy": "truncate_start", "type": "mmap"}]
 if echte:
     positive.append({"features_dir": str(feat_echt), "sampling_weight": 6.0, "penalty_weight": 1.0,
                      "truth": True, "truncation_strategy": "truncate_start", "type": "mmap"})
-# Negativdaten: die mitgelieferten grossen Datensaetze + (falls vorhanden) die
-# eigenen Haus-Negative. Letztere hoeher gewichtet, weil wenige, aber genau die
-# Geraeusche, die bei uns faelschlich ausloesen.
+# Negative data: the bundled large datasets + (if present) our
+# own household negatives. The latter weighted higher, because they are few but exactly the
+# noises that falsely trigger here.
 negativ = [
     {"features_dir": "negative_datasets/speech", "sampling_weight": 10.0, "penalty_weight": 1.0,
      "truth": False, "truncation_strategy": "random", "type": "mmap"},
@@ -175,7 +175,7 @@ config = {
 }
 cfg_path.write_text(yaml.dump(config))
 
-# --- 4. VRAM frei machen + Training (GPU) -------------------------------------
+# --- 4. Free VRAM + training (GPU) --------------------------------------------
 try:
     import urllib.request
     urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:11434/api/generate",
@@ -200,7 +200,7 @@ except subprocess.CalledProcessError:
     log("GPU-Training fehlgeschlagen -> Fallback auf CPU (zuverlaessig, langsamer)")
     subprocess.run(_cmd, env=ENV_CPU, check=True)
 
-# --- 5. Ergebnis: tflite + ESPHome-JSON --------------------------------------
+# --- 5. Result: tflite + ESPHome JSON ----------------------------------------
 tflite = train_dir / "tflite_stream_state_internal_quant" / "stream_state_internal_quant.tflite"
 ziel = BASE / "ergebnis"; ziel.mkdir(exist_ok=True)
 if tflite.exists():

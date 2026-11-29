@@ -1,18 +1,18 @@
-"""Nachtschicht-Aufgabe: RAG-Qualitätsprüfung mit festem Fragenkatalog (ADR-0107).
+"""Night shift task: RAG quality check with a fixed question catalog (ADR-0107).
 
-Stellt jede Nacht dieselben Fragen an die Suche (core.search, OHNE private
-Inhalte -- der Katalog fragt nur nach öffentlicher Projektdokumentation) und
-misst, ob die erwartete Quelle unter den ersten 5 Treffern ist:
-  trefferquote  Anteil Fragen mit erwarteter Quelle in den Top 5
-  mrr           mittlerer Kehrwert des Rangs (1 = immer Platz 1)
-  score         mittlere Ähnlichkeit des besten Treffers
-Ergebnis je Lauf als Zeile in generated/nachtschicht/rag-trend.jsonl. Fällt
-die Trefferquote um mehr als 15 Prozentpunkte unter den Median der letzten 5
-Läufe, kommt eine Push-Nachricht (z. B. nach einem kaputten Index-Lauf).
+Asks the search the same questions every night (core.search, WITHOUT private
+content -- the catalog only asks about public project documentation) and
+measures whether the expected source is among the first 5 hits:
+  trefferquote  share of questions with the expected source in the top 5
+  mrr           mean reciprocal rank (1 = always rank 1)
+  score         mean similarity of the best hit
+Result per run as a line in generated/nachtschicht/rag-trend.jsonl. If
+the hit rate drops more than 15 percentage points below the median of the last 5
+runs, a push message is sent (e.g. after a broken index run).
 
-Katalog: scripts/nachtschicht/rag_fragen.json -- {"frage", "erwartet": [Teil-
-zeichenketten von source_uri oder Titel]}. Bewusst nur Fragen zu docs/wiki,
-damit er in jeder Installation gleich funktioniert.
+Catalog: scripts/nachtschicht/rag_fragen.json -- {"frage", "erwartet": [sub-
+strings of source_uri or title]}. Deliberately only questions about docs/wiki,
+so it works the same in every installation.
 """
 from __future__ import annotations
 

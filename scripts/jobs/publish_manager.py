@@ -1,29 +1,29 @@
-"""Veroeffentlichen: kleine Websites direkt auf den Webspace laden (ADR-0081).
+"""Publishing: upload small websites directly to the webspace (ADR-0081).
 
-Baut auf backup_manager.py auf (gleiche Verbindungen, gleiche rclone-
-Ansteuerung ohne rclone.conf, gleiche Pfad-Freigaben) und ergaenzt, was
-ein Backup-Job bewusst nicht tut: Dateien landen *direkt* im Zielordner
-(kein aktuell/<name>/-Layout, keine Verschluesselung).
+Builds on backup_manager.py (same connections, same rclone
+control without rclone.conf, same path permissions) and adds what
+a backup job deliberately doesn't do: files land *directly* in the target folder
+(no aktuell/<name>/ layout, no encryption).
 
-Eine "Seite" (config/mnemo/backup/sites.json, Git) = Name + Verbindung +
-Zielordner + Quelle:
+A "site" (config/mnemo/backup/sites.json, Git) = name + connection +
+target folder + source:
 
-- source.type "upload": Dateien/ZIPs vom Handy. Jeder Upload-Vorgang
-  erzeugt einen Stand unter generated/publish/<seite>/uploads/<ts>/
-  (ZIPs werden dort sicher entpackt); veroeffentlicht wird der neueste.
-- source.type "folder": ein Ordner auf dem Mnemosyneum (innerhalb der
-  push_source_roots, z. B. eine Seite, die Claude im Repo/Private baut).
+- source.type "upload": files/ZIPs from the phone. Every upload
+  creates a state under generated/publish/<seite>/uploads/<ts>/
+  (ZIPs are unpacked safely there); the newest one is published.
+- source.type "folder": a folder on the Mnemosyneum (within the
+  push_source_roots, e.g. a site that Claude builds in the repo/Private).
 
-Ablauf einer Veroeffentlichung (als eigene systemd-Unit):
-1. Sicherung: der komplette bisherige Zielordner wird nach
-   generated/publish/<seite>/runs/<ts>/vorher/ kopiert (bis
-   settings.publish_backup_limit_mb, Standard 500 MB).
-2. rclone copy (Standard: nur hochladen/ueberschreiben) oder sync
-   (spiegeln: am Ziel loeschen, was in der Quelle fehlt).
-3. "Rueckgaengig" = rclone sync vorher/ -> Ziel, stellt exakt den
-   Zustand vor der letzten Veroeffentlichung her.
+Flow of a publication (as its own systemd unit):
+1. Backup: the complete previous target folder is copied to
+   generated/publish/<seite>/runs/<ts>/vorher/ (up to
+   settings.publish_backup_limit_mb, default 500 MB).
+2. rclone copy (default: only upload/overwrite) or sync
+   (mirror: delete at the target what is missing in the source).
+3. "Undo" = rclone sync vorher/ -> target, restores exactly the
+   state before the last publication.
 
-CLI (fuer systemd-run aus der Job API):
+CLI (for systemd-run from the Job API):
     publish_manager.py publish <seite> [--force-all] [--allow-no-backup]
     publish_manager.py undo <seite>
 """
@@ -47,12 +47,12 @@ SITES_FILE = bm.CONFIG_DIR / "sites.json"
 PUBLISH_DIR = bm.REPO_ROOT / "generated" / "publish"
 SELF = Path(__file__).resolve()
 
-MAX_UPLOAD_BYTES = 1024 ** 3          # je Datei/ZIP
-MAX_EXTRACT_BYTES = 2 * 1024 ** 3     # entpackt je ZIP
+MAX_UPLOAD_BYTES = 1024 ** 3          # per file/ZIP
+MAX_EXTRACT_BYTES = 2 * 1024 ** 3     # unpacked per ZIP
 MAX_EXTRACT_FILES = 20000
 KEEP_UPLOADS = 3
 KEEP_RUNS = 5
-SESSION_MAX_AGE_S = 15 * 60           # mehrere Dateien = ein Stand, solange zuegig hochgeladen wird
+SESSION_MAX_AGE_S = 15 * 60           # several files = one state, as long as uploading is swift
 
 
 def _state_key(site_id: str) -> str:
@@ -74,7 +74,7 @@ def _limit_mb() -> int:
     return int(bm.load_settings().get("publish_backup_limit_mb", 500))
 
 
-# --- Seiten ------------------------------------------------------------------
+# --- Sites -------------------------------------------------------------------
 def save_site(data: dict) -> dict:
     sites = load_sites()
     conns = bm.load_connections()
@@ -106,7 +106,7 @@ def save_site(data: dict) -> dict:
         "modified": bm._now(),
     }
     if mode == "sync" and not site["remote_path"] and not bm.load_connections()[site["connection"]].get("base_path"):
-        # Spiegeln in den Startordner des Webspace wuerde dort alles andere loeschen
+        # Mirroring into the webspace's start folder would delete everything else there
         raise BackupError("Spiegeln braucht einen Zielordner (nicht den Startordner des Webspace)")
     sites[site_id] = site
     bm._write_json(SITES_FILE, sites)
@@ -157,9 +157,9 @@ def _extract_zip(zpath: Path, dest: Path) -> int:
             raise BackupError(f"ZIP enthält zu viele Dateien (> {MAX_EXTRACT_FILES})")
         if sum(i.file_size for i in infos) > MAX_EXTRACT_BYTES:
             raise BackupError("ZIP ist entpackt größer als 2 GB")
-        # Liegt alles in genau einem Oberordner (typisch fuer "Ordner
-        # komprimieren"), diesen weglassen -- index.html soll direkt im
-        # Zielordner landen, nicht in einem Unterordner.
+        # If everything lies in exactly one top folder (typical for "compress
+        # folder"), drop it -- index.html should land directly in the
+        # target folder, not in a subfolder.
         rels = [_safe_rel(i.filename) for i in infos]
         tops = {r.parts[0] for r in rels}
         strip = len(tops) == 1 and all(len(r.parts) > 1 for r in rels)
@@ -174,11 +174,11 @@ def _extract_zip(zpath: Path, dest: Path) -> int:
 
 
 def receive_upload(site_id: str, filename: str, rfile, length: int, session: str | None) -> dict:
-    """Eine Datei (oder ein ZIP) in den aktuellen Upload-Stand aufnehmen.
+    """Add a file (or a ZIP) to the current upload state.
 
-    Ohne gueltige Sitzung beginnt ein neuer Stand. Mehrere Dateien eines
-    Upload-Vorgangs schickt die Seite mit derselben Sitzung (= Name des
-    Stands), sie landen zusammen in einem Stand."""
+    Without a valid session a new state begins. The page sends several files of
+    one upload with the same session (= name of the
+    state), they land together in one state."""
     site = _site(site_id)
     if site["source"]["type"] != "upload":
         raise BackupError("Diese Seite veröffentlicht einen Ordner auf dem Server, keinen Upload")
@@ -218,7 +218,7 @@ def receive_upload(site_id: str, filename: str, rfile, length: int, session: str
             count = 1
     finally:
         tmp.unlink(missing_ok=True)
-    # alte Staende aufraeumen
+    # clean up old states
     snaps = sorted(p for p in udir.iterdir() if p.is_dir() and re.match(r"^\d{8}-\d{6}$", p.name))
     for old in snaps[:-KEEP_UPLOADS]:
         shutil.rmtree(old, ignore_errors=True)
@@ -247,7 +247,7 @@ def _source_dir(site_id: str, site: dict) -> Path:
     return snap
 
 
-# --- Vorschau ----------------------------------------------------------------
+# --- Preview -----------------------------------------------------------------
 def _excl_flags(site: dict) -> list[str]:
     out = []
     for e in site.get("excludes") or []:
@@ -270,7 +270,7 @@ def preview(site_id: str) -> dict:
         flag, path = line[0], line[2:]
         {"+": new, "*": changed, "=": same, "-": only_remote, "!": errors}.get(flag, errors).append(path)
     if r.returncode not in (0, 1) and not (new or changed or same or only_remote):
-        # Zielordner existiert noch nicht -> alles neu
+        # Target folder doesn't exist yet -> everything new
         if "directory not found" in (r.stderr or "").lower():
             new = sorted(str(p.relative_to(src)) for p in src.rglob("*") if p.is_file())
         else:
@@ -290,7 +290,7 @@ def preview(site_id: str) -> dict:
     }
 
 
-# --- Veroeffentlichen --------------------------------------------------------
+# --- Publishing --------------------------------------------------------------
 def _runs_dir(site_id: str) -> Path:
     return PUBLISH_DIR / site_id / "runs"
 
@@ -312,7 +312,7 @@ def publish(site_id: str, force_all: bool = False, allow_no_backup: bool = False
         dst = bm.remote_spec(site["connection"], site["remote_path"])
         log.line(f"Veröffentlichen: {site['name']} -- {src} -> {dst} (Modus {site['mode']})")
 
-        # 1. Sicherung des bisherigen Zielordners
+        # 1. Backup of the previous target folder
         r = bm._rclone(["size", "--json", dst], env, timeout=600)
         if r.returncode == 0:
             size = json.loads(r.stdout or "{}")
@@ -335,7 +335,7 @@ def publish(site_id: str, force_all: bool = False, allow_no_backup: bool = False
             log.line("Zielordner existiert noch nicht -- wird angelegt")
             backed_up = True
 
-        # 2. Hochladen
+        # 2. Upload
         flags = ["-v", "--stats", "20s", "--stats-one-line", "--retries", "3"] + _excl_flags(site)
         if force_all:
             flags.append("--ignore-times")

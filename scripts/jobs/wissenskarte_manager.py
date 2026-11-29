@@ -1,39 +1,39 @@
-"""Wissenskarte -- Aktionen je Wissensobjekt (ADR-0122).
+"""Knowledge map -- actions per knowledge object (ADR-0122).
 
-Duenne Schicht fuer die Dashboard-Seite /wissenskarte.html. Drei Dinge:
-  karte()                 die fertige Projektion generated/wissenskarte.json
-                          ausliefern (die Seite rechnet nichts live).
-  auffrischen(obj_id)     das zugehoerige Quellobjekt neu kuratieren lassen --
-                          wie beim bekannten Weg: last_known_checksum der Quelle
-                          leeren und die Knowledge-Pipeline anstossen. Nicht
-                          blockierend; Rueckmeldung "angestossen".
-  vergessen(obj_id)       das Wissensobjekt VOLLSTAENDIG entfernen: Qdrant-
-                          Punkte (collection + Filter knowledge_object_id),
-                          Objekt-Datei unter knowledge/<sammlung>/, und die
-                          Quelle in der Registry auf inaktiv setzen, damit die
-                          Pipeline/Nachtschicht sie nicht gleich wieder einliest.
-                          Endgueltig. Nur Admin, in der Oberflaeche mit
-                          Bestaetigungsdialog. Knapp protokolliert (ohne Inhalte).
+Thin layer for the dashboard page /wissenskarte.html. Four things:
+  karte()                 deliver the finished projection generated/wissenskarte.json
+                          (the page computes nothing live).
+  auffrischen(obj_id)     have the related source object re-curated --
+                          the familiar way: clear the source's last_known_checksum
+                          and trigger the knowledge pipeline. Non-
+                          blocking; response "angestossen".
+  vergessen(obj_id)       remove the knowledge object COMPLETELY: Qdrant
+                          points (collection + filter knowledge_object_id),
+                          the object file under knowledge/<sammlung>/, and set the
+                          source in the registry to inactive, so the
+                          pipeline/night shift doesn't ingest it again right away.
+                          Permanent. Admin only, in the UI with a
+                          confirmation dialog. Logged briefly (without content).
   privat_setzen(obj_id, privat)
-                          Objekt ausdruecklich privat oder oeffentlich markieren
-                          (ADR-0127): Tag "privat" bzw. "oeffentlich" in Objekt,
-                          Quelle und Qdrant-Payload -- dieselbe Regel wie
-                          rag.core.is_private() und scripts/privat-sync.py.
+                          explicitly mark the object private or public
+                          (ADR-0127): tag "privat" or "oeffentlich" in object,
+                          source and Qdrant payload -- the same rule as
+                          rag.core.is_private() and scripts/privat-sync.py.
 
-Objekt <-> Qdrant <-> Quelle:
-  - Wissensobjekt   knowledge/<sammlung>/<id>.json  (id, sammlung, chunks, ...)
-  - Qdrant          Sammlung == <sammlung>; je Chunk ein Punkt; jeder Punkt
-                    traegt die Payload knowledge_object_id == <id>.
-  - Quelle          knowledge/sources/<source_id>.json; verknuepft ueber das
-                    Feld last_wissensobjekt_id == <id> (real 1:1).
+Object <-> Qdrant <-> source:
+  - knowledge obj   knowledge/<sammlung>/<id>.json  (id, sammlung, chunks, ...)
+  - Qdrant          collection == <sammlung>; one point per chunk; every point
+                    carries the payload knowledge_object_id == <id>.
+  - source          knowledge/sources/<source_id>.json; linked via the
+                    field last_wissensobjekt_id == <id> (in practice 1:1).
 
-Die Job API (root) setzt per configure() den Pipeline-Ausloeser und den
-Dienstnutzer -- genau wie bei wissen_manager, damit dieser Modul testbar und
-unabhaengig von der HTTP-Schicht bleibt.
+The Job API (root) sets the pipeline trigger and the service user via
+configure() -- just like for wissen_manager, so this module stays testable and
+independent of the HTTP layer.
 """
 from __future__ import annotations
 
-# --- Abschnitt: Importe und Pfade --------------------------------------------
+# --- Section: imports and paths ----------------------------------------------
 import json
 import sys
 import time
@@ -48,14 +48,14 @@ SOURCES_DIR = KNOWLEDGE_DIR / "sources"
 KARTE_JSON = REPO_ROOT / "generated" / "wissenskarte.json"
 PROTOKOLL = REPO_ROOT / "generated" / "reports" / "wissenskarte-vergessen.log"
 
-# rag.core ist die eine Quelle der Wahrheit fuer QDRANT_URL und die Liste der
-# Sammlungen. scripts/ auf den Pfad legen, damit der Import auch aus scripts/jobs
-# heraus funktioniert (die Job API ergaenzt den Pfad nicht selbst).
+# rag.core is the single source of truth for QDRANT_URL and the list of
+# collections. Put scripts/ on the path so the import also works from
+# scripts/jobs (the Job API doesn't extend the path itself).
 if str(REPO_ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "scripts"))
 from rag import core  # noqa: E402
 
-_trigger = None            # von der Job API gesetzt: () -> Path (Pipeline-Log)
+_trigger = None            # set by the Job API: () -> Path (pipeline log)
 _service_user = None
 
 
@@ -69,7 +69,7 @@ def configure(trigger, service_user) -> None:
     _trigger, _service_user = trigger, service_user
 
 
-# --- Abschnitt: Hilfen -------------------------------------------------------
+# --- Section: helpers --------------------------------------------------------
 def _objekt_datei(obj_id: str) -> Path | None:
     """Pfad der Objekt-Datei ueber alle Sammlungen suchen (oder None)."""
     for sammlung in core.SAMMLUNGEN:
@@ -100,9 +100,9 @@ def _schreiben_atomar(pfad: Path, obj: dict) -> None:
 
 
 def _aus_karte_entfernen(obj_id: str) -> None:
-    """Das vergessene Objekt sofort aus der ausgelieferten Karte nehmen, damit
-    ein Neuladen der Seite es nicht mehr zeigt (die vollstaendige Neuberechnung
-    macht ohnehin die Nachtschicht). Best effort -- fehlt die Karte, egal."""
+    """Remove the forgotten object from the delivered map immediately, so
+    reloading the page no longer shows it (the night shift does the full
+    recomputation anyway). Best effort -- if the map is missing, never mind."""
     if not KARTE_JSON.exists():
         return
     try:
@@ -119,9 +119,9 @@ def _aus_karte_entfernen(obj_id: str) -> None:
 
 
 def _karte_eintrag_aendern(obj_id: str, felder: dict) -> None:
-    """Felder eines Objekts in der ausgelieferten Karte sofort nachziehen, damit
-    die Liste nach dem Neuladen den neuen Stand zeigt (sonst erst nach der
-    naechsten Nachtschicht). Best effort wie _aus_karte_entfernen()."""
+    """Update an object's fields in the delivered map immediately, so
+    the list shows the new state after reloading (otherwise only after the
+    next night shift). Best effort like _aus_karte_entfernen()."""
     if not KARTE_JSON.exists():
         return
     try:
@@ -138,8 +138,8 @@ def _karte_eintrag_aendern(obj_id: str, felder: dict) -> None:
 
 
 def _protokoll(eintrag: dict) -> None:
-    """Knapp protokollieren -- bewusst OHNE Inhalte (keine Titel/Texte), nur IDs
-    und Zahlen. Datei liegt unter generated/ (gitignored)."""
+    """Log briefly -- deliberately WITHOUT content (no titles/texts), only IDs
+    and numbers. The file lives under generated/ (gitignored)."""
     try:
         PROTOKOLL.parent.mkdir(parents=True, exist_ok=True)
         with PROTOKOLL.open("a") as fh:
@@ -148,10 +148,10 @@ def _protokoll(eintrag: dict) -> None:
         pass
 
 
-# --- Abschnitt: Karte ausliefern ---------------------------------------------
+# --- Section: deliver the map ------------------------------------------------
 def karte() -> dict:
-    """Die fertige Projektion zurueckgeben. Fehlt sie (Index/Projektion noch nie
-    gelaufen), eine leere, gueltige Struktur mit Hinweis statt eines Fehlers."""
+    """Return the finished projection. If it is missing (index/projection never
+    ran), an empty, valid structure with a hint instead of an error."""
     if not KARTE_JSON.exists():
         return {"schema_version": 1, "erzeugt": None, "methode": None, "anzahl": 0,
                 "themen": [], "objekte": [],
@@ -162,12 +162,12 @@ def karte() -> dict:
         raise WissenskarteError(f"Karte nicht lesbar: {exc}") from exc
 
 
-# --- Abschnitt: Auffrischen (Re-Kuratierung anstossen) -----------------------
+# --- Section: refresh (trigger re-curation) ----------------------------------
 def auffrischen(obj_id: str) -> dict:
-    """Quellobjekt neu kuratieren lassen: last_known_checksum der verknuepften
-    Quelle leeren -> die Pipeline sieht sie als "offen" an und arbeitet sie beim
-    naechsten Lauf neu durch; danach zieht der Qdrant-Index nach. Nicht
-    blockierend (Pipeline laeuft als eigene systemd-Unit)."""
+    """Have the source object re-curated: clear the linked source's
+    last_known_checksum -> the pipeline sees it as "open" and processes it again
+    on the next run; the Qdrant index follows afterwards. Non-
+    blocking (the pipeline runs as its own systemd unit)."""
     if not obj_id or not _objekt_datei(obj_id):
         raise WissenskarteError("unbekanntes Wissensobjekt")
     quelle_pfad = _quelle_zu_objekt(obj_id)
@@ -175,17 +175,17 @@ def auffrischen(obj_id: str) -> dict:
         raise WissenskarteError("keine verknuepfte Quelle -- dieses Objekt kann nicht neu kuratiert werden")
 
     quelle = json.loads(quelle_pfad.read_text())
-    # Pruefsumme leeren (Standardweg, wie knowledge-pipeline-run.sh ihn erkennt)
-    # und einen alten Fehler zuruecksetzen, damit die Quelle frisch versucht wird.
+    # Clear the checksum (the standard way, as knowledge-pipeline-run.sh detects it)
+    # and reset an old error, so the source is tried afresh.
     quelle["last_known_checksum"] = None
     quelle["last_error"] = None
     if not quelle.get("active", True):
-        quelle["active"] = True             # wieder aktiv, sonst wird sie nicht abgearbeitet
+        quelle["active"] = True             # active again, otherwise it isn't processed
     _schreiben_atomar(quelle_pfad, quelle)
 
     log_pfad = None
     if _trigger is not None:
-        log_pfad = _trigger()               # Knowledge Pipeline + Qdrant-Index im Hintergrund
+        log_pfad = _trigger()               # knowledge pipeline + Qdrant index in the background
     _protokoll({"aktion": "auffrischen", "wissensobjekt_id": obj_id,
                 "quelle": quelle.get("id"), "zeit": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
     return {
@@ -197,14 +197,14 @@ def auffrischen(obj_id: str) -> dict:
     }
 
 
-# --- Abschnitt: Vergessen (vollstaendig und endgueltig) ----------------------
+# --- Section: forget (complete and permanent) --------------------------------
 def vergessen(obj_id: str) -> dict:
-    """Wissensobjekt VOLLSTAENDIG entfernen. Reihenfolge bewusst:
-       1. Qdrant-Punkte loeschen (Filter knowledge_object_id in der Sammlung),
-       2. Objekt-Datei loeschen,
-       3. Quelle auf inaktiv setzen (Pipeline/Nachtschicht liest sie nicht
-          wieder ein -- 'offen' braucht active==true).
-       Endgueltig; es gibt kein Wiederherstellen des geloeschten Objekts."""
+    """Remove the knowledge object COMPLETELY. Order is deliberate:
+       1. delete Qdrant points (filter knowledge_object_id in the collection),
+       2. delete the object file,
+       3. set the source to inactive (pipeline/night shift doesn't ingest it
+          again -- 'offen' needs active==true).
+       Permanent; the deleted object cannot be restored."""
     datei = _objekt_datei(obj_id)
     if not obj_id or not datei:
         raise WissenskarteError("unbekanntes Wissensobjekt")
@@ -213,7 +213,7 @@ def vergessen(obj_id: str) -> dict:
     sammlung = obj.get("sammlung") or datei.parent.name
     privat = core.is_private(obj)
 
-    # 1) Qdrant-Punkte dieses Objekts loeschen (alle Chunks auf einmal).
+    # 1) Delete this object's Qdrant points (all chunks at once).
     punkte_geloescht = False
     try:
         r = requests.post(
@@ -224,16 +224,16 @@ def vergessen(obj_id: str) -> dict:
         r.raise_for_status()
         punkte_geloescht = True
     except requests.exceptions.RequestException as exc:
-        # Hart abbrechen: sonst bliebe der Index inkonsistent (Punkte ohne Datei).
+        # Abort hard: otherwise the index would be inconsistent (points without a file).
         raise WissenskarteError(f"Qdrant-Punkte konnten nicht geloescht werden: {exc}") from exc
 
-    # 2) Objekt-Datei loeschen.
+    # 2) Delete the object file.
     try:
         datei.unlink()
     except OSError as exc:
         raise WissenskarteError(f"Objekt-Datei konnte nicht geloescht werden: {exc}") from exc
 
-    # 3) Quelle (falls vorhanden) auf inaktiv setzen.
+    # 3) Set the source (if present) to inactive.
     quelle_id = None
     quelle_pfad = _quelle_zu_objekt(obj_id)
     if quelle_pfad:
@@ -243,7 +243,7 @@ def vergessen(obj_id: str) -> dict:
         quelle["last_error"] = "vergessen ueber Wissenskarte (ADR-0122)"
         _schreiben_atomar(quelle_pfad, quelle)
 
-    # Sofort aus der ausgelieferten Karte nehmen + protokollieren (ohne Inhalte).
+    # Remove from the delivered map immediately + log (without content).
     _aus_karte_entfernen(obj_id)
     _protokoll({"aktion": "vergessen", "wissensobjekt_id": obj_id, "sammlung": sammlung,
                 "privat": privat, "quelle": quelle_id, "qdrant_geloescht": punkte_geloescht,
@@ -258,21 +258,21 @@ def vergessen(obj_id: str) -> dict:
     }
 
 
-# --- Abschnitt: Privat / oeffentlich markieren (ADR-0127) --------------------
+# --- Section: mark private / public (ADR-0127) -------------------------------
 def _tags_mit_merker(tags: list, privat: bool) -> list:
-    """Beide Merker entfernen und genau einen setzen. Ausdruecklich
-    "oeffentlich" statt nur "privat" wegzunehmen ist noetig, weil ein privates
-    THEMA das Objekt sonst ueber privat-sync.py gleich wieder privat machen
-    wuerde (ADR-0106: "oeffentlich" gewinnt gegen das Thema)."""
+    """Remove both markers and set exactly one. Explicitly setting
+    "oeffentlich" instead of just removing "privat" is needed, because a private
+    TOPIC would otherwise make the object private again via privat-sync.py
+    (ADR-0106: "oeffentlich" wins over the topic)."""
     rest = [t for t in (tags or []) if t not in (core.PRIVATE_TAG, core.PUBLIC_TAG)]
     return rest + [core.PRIVATE_TAG if privat else core.PUBLIC_TAG]
 
 
 def privat_setzen(obj_id: str, privat: bool) -> dict:
-    """Objekt privat oder oeffentlich markieren. Reihenfolge wie bei vergessen():
-    zuerst Qdrant (sonst wuerde die Suche ein privat gemeintes Objekt weiter
-    oeffentlich ausliefern), dann Objekt-Datei und Quelle (die Quelle, damit
-    ein spaeteres Auffrischen den Merker behaelt)."""
+    """Mark an object private or public. Same order as vergessen():
+    Qdrant first (otherwise search would keep delivering an object meant to be private
+    publicly), then the object file and the source (the source, so that
+    a later refresh keeps the marker)."""
     datei = _objekt_datei(obj_id)
     if not obj_id or not datei:
         raise WissenskarteError("unbekanntes Wissensobjekt")
@@ -280,8 +280,8 @@ def privat_setzen(obj_id: str, privat: bool) -> dict:
     sammlung = obj.get("sammlung") or datei.parent.name
     tags = _tags_mit_merker(obj.get("tags"), privat)
 
-    # 1) Qdrant-Payload aller Chunks: "privat" ist die Grundlage des
-    #    Suchfilters, "tags" die zweite Verteidigungslinie (core._hit_is_private).
+    # 1) Qdrant payload of all chunks: "privat" is the basis of the
+    #    search filter, "tags" the second line of defense (core._hit_is_private).
     try:
         r = requests.post(
             f"{core.QDRANT_URL}/collections/{sammlung}/points/payload",
@@ -293,7 +293,7 @@ def privat_setzen(obj_id: str, privat: bool) -> dict:
     except requests.exceptions.RequestException as exc:
         raise WissenskarteError(f"Qdrant konnte nicht aktualisiert werden: {exc}") from exc
 
-    # 2) Objekt-Datei und 3) verknuepfte Quelle.
+    # 2) Object file and 3) linked source.
     obj["tags"] = tags
     _schreiben_atomar(datei, obj)
     quelle_pfad = _quelle_zu_objekt(obj_id)

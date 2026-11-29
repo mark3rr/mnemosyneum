@@ -1,19 +1,19 @@
-"""iCloud-Synchronisierung ohne Mac (ADR-0092).
+"""iCloud sync without a Mac (ADR-0092).
 
-Zwei getrennte, einseitige Wege (iCloud -> Mnemosyneum, nie zurück):
+Two separate, one-way paths (iCloud -> Mnemosyneum, never back):
 
-- **Fotos:** Container `icloudpd` (compose/medien/icloudpd.yml). Die Apple-ID
-  steht in compose/medien/icloudpd.env; Passwort und Zwei-Faktor-Code gibt
-  man in der Weboberfläche von icloudpd ein (Port 10443) -- das Passwort
-  wird nirgends gespeichert.
-- **iCloud Drive:** rclone (Backend `iclouddrive`, ab 1.69) mit eigener
-  rclone.conf unter config/mnemo/icloud/ (0600, gitignored), weil rclone
-  nach dem Zwei-Faktor-Code Sitzungs-Token dauerhaft zurückschreibt. Das
-  Apple-Passwort liegt dort rclone-typisch nur "obscured" (umkehrbar) --
-  dokumentierte Einschränkung. Abgleich täglich per systemd-Timer und auf
-  Knopfdruck: `rclone sync` mit --backup-dir, d. h. was in iCloud Drive
-  gelöscht/überschrieben wird, wandert hier in einen datierten Ordner statt
-  zu verschwinden.
+- **Photos:** container `icloudpd` (compose/medien/icloudpd.yml). The Apple ID
+  is in compose/medien/icloudpd.env; password and two-factor code are entered
+  in icloudpd's web UI (port 10443) -- the password
+  is stored nowhere.
+- **iCloud Drive:** rclone (backend `iclouddrive`, from 1.69) with its own
+  rclone.conf under config/mnemo/icloud/ (0600, gitignored), because rclone
+  writes session tokens back permanently after the two-factor code. The
+  Apple password lies there only "obscured" (reversible), as usual for rclone --
+  a documented limitation. Sync daily via systemd timer and on
+  demand: `rclone sync` with --backup-dir, i.e. whatever is deleted/overwritten
+  in iCloud Drive moves into a dated folder here instead of
+  disappearing.
 """
 from __future__ import annotations
 
@@ -52,7 +52,7 @@ class ICloudError(Exception):
     pass
 
 
-# --- Hilfen ------------------------------------------------------------------
+# --- Helpers -----------------------------------------------------------------
 def _ensure_dirs() -> None:
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     os.chmod(CONFIG_DIR, 0o700)
@@ -111,7 +111,7 @@ def _apple_error(text: str) -> str:
     return (lines[0] if lines else "Unbekannter Fehler")[:300]
 
 
-# --- Apple-ID + Fotos --------------------------------------------------------
+# --- Apple ID + photos -------------------------------------------------------
 def set_apple_id(apple_id: str) -> dict:
     apple_id = (apple_id or "").strip()
     if not APPLE_ID_RE.match(apple_id):
@@ -127,7 +127,7 @@ def set_apple_id(apple_id: str) -> dict:
     if r.returncode != 0:
         raise ICloudError("Foto-Container konnte nicht gestartet werden: " + (r.stderr or r.stdout)[-300:])
     if changed and RCLONE_CONF.exists():
-        # andere Apple-ID -> alte Drive-Anmeldung gehört nicht mehr dazu
+        # different Apple ID -> the old Drive login no longer belongs to it
         RCLONE_CONF.unlink()
         state.pop("drive_pending", None)
         _save_state(state)
@@ -290,11 +290,11 @@ def _drive_status() -> dict:
             "last": last, "needs_auth": needs_auth, "log": log_tail}
 
 
-# --- Übersicht ---------------------------------------------------------------
+# --- Overview ----------------------------------------------------------------
 def status() -> dict:
     state = _load_state()
     disk = os.statvfs(str(ARCHIVE))
-    # Apple verlangt die Anmeldung erfahrungsgemäß etwa alle 60 Tage neu.
+    # In our experience Apple asks for a new login about every 60 days.
     authed = state.get("drive_authed_at")
     return {
         "apple_id": state.get("apple_id"),

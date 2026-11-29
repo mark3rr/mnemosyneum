@@ -1,35 +1,35 @@
 # =============================================================================
-# iCloud-Fotos -> Mnemosyneum (ADR-0092)
+# iCloud photos -> Mnemosyneum (ADR-0092)
 #
-# icloudpd lädt die komplette iCloud-Fotomediathek (Originale, Live
-# Photos, Videos) einseitig nach Archive/media/photos/icloud/<Jahr>/<Monat>
-# und prüft alle 6 Stunden auf Neues. Nichts wird in der iCloud gelöscht
-# oder verändert; in der iCloud gelöschte Fotos bleiben hier erhalten
-# (kein --auto-delete -- Backup-Semantik).
+# icloudpd downloads the complete iCloud photo library (originals, Live
+# Photos, videos) one-way to Archive/media/photos/icloud/<year>/<month>
+# and checks for new items every 6 hours. Nothing in iCloud is deleted
+# or changed; photos deleted in iCloud stay here
+# (no --auto-delete -- backup semantics).
 #
-# Anmeldung OHNE gespeichertes Apple-Passwort: --password-provider webui
-# und --mfa-provider webui -- Passwort und Zwei-Faktor-Code gibt man bei
-# Bedarf (Apple verlangt das etwa alle 2 Monate) in der eingebauten
-# Weboberfläche ein: https://mnemosyneum.fritz.box:10443/ (Caddy -> icloudpd:8080).
-# Gespeichert wird nur das Sitzungs-Cookie in services/medien/icloudpd/config.
+# Login WITHOUT a stored Apple password: --password-provider webui
+# and --mfa-provider webui -- password and two-factor code are entered when
+# needed (Apple asks about every 2 months) in the built-in
+# web UI: https://mnemosyneum.fritz.box:10443/ (Caddy -> icloudpd:8080).
+# Only the session cookie is stored, in services/medien/icloudpd/config.
 #
-# Apple-ID kommt aus compose/medien/icloudpd.env (gitignored), gesetzt von
-# der Seite /icloud der Job API, gestartet mit:
+# The Apple ID comes from compose/medien/icloudpd.env (gitignored), set by
+# the Job API's page /icloud, started with:
 #   docker compose -p medien-icloud --env-file compose/medien/icloudpd.env \
 #     -f compose/medien/icloudpd.yml up -d
-# Voraussetzung im iCloud-Konto: "Erweiterter Datenschutz" AUS,
-# "Auf iCloud-Daten im Web zugreifen" AN.
+# Requirement in the iCloud account: "Erweiterter Datenschutz" OFF,
+# "Auf iCloud-Daten im Web zugreifen" ON.
 # =============================================================================
 services:
   icloudpd:
     image: icloudpd/icloudpd@sha256:086e191b031bc779bcd9e698e6704264efab3bd5ee7bebd1ac029ea9899b6b38  # 1.33.0
     container_name: icloudpd
     restart: unless-stopped
-    user: "1000:100"   # NAS-Benutzer:users -- gleiche Eigentümer wie Archive/media/photos
+    user: "1000:100"   # NAS user:users -- same owners as Archive/media/photos
     environment:
       - TZ=Europe/Berlin
-    # Kein Host-Port: Caddy (mnemo-proxy, ebenfalls im medien-network)
-    # erreicht die Anmeldeseite direkt als icloudpd:8080, von außen :10443.
+    # No host port: Caddy (mnemo-proxy, also in the medien-network)
+    # reaches the login page directly as icloudpd:8080, from outside :10443.
     networks:
       - medien-network
     volumes:

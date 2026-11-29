@@ -1,23 +1,23 @@
 # =============================================================================
-# Mnemosyneum -- Kamera-Kachel: eigene Kameras im Dashboard ansehen (ADR-0117)
+# Mnemosyneum -- camera tile: view your own cameras in the dashboard (ADR-0117)
 # -----------------------------------------------------------------------------
-# Datei   : scripts/jobs/kamera_manager.py
-# Aufruf  : von scripts/jobs/job_api.py (Endpunkte /v1/kameras[/<id>/bild])
-# Bezug   : ADR-0117
+# File    : scripts/jobs/kamera_manager.py
+# Called by: scripts/jobs/job_api.py (endpoints /v1/kameras[/<id>/bild])
+# Related : ADR-0117
 #
-# Zweck: Standbilder der EIGENEN, in Home Assistant eingebundenen Kameras
-# (Ring, OctoPrint …) serverseitig von Home Assistant holen und an die
-# Kamera-Seite weiterreichen. Bewusst nur die eigenen Geräte -- es gibt
-# keinen Weg, hier fremde Kameras einzutragen.
+# Purpose: fetch still images of your OWN cameras integrated in Home Assistant
+# (Ring, OctoPrint …) server-side from Home Assistant and pass them on to the
+# camera page. Deliberately only your own devices -- there is
+# no way to add foreign cameras here.
 #
-# Warum serverseitig: Das Home-Assistant-Token bleibt auf dem Server
-# (nur für root lesbar, config/mnemo/zugaenge/ha-kameras.secret). Die
-# Seite im Browser bekommt nur die fertigen Bilder, nie das Token.
+# Why server-side: the Home Assistant token stays on the server
+# (readable by root only, config/mnemo/zugaenge/ha-kameras.secret). The
+# page in the browser only gets the finished images, never the token.
 #
-# Warum Standbilder statt Live-Stream: Ring liefert eine Live-Ansicht nur
-# auf Abruf (WebRTC); ein alle paar Sekunden erneuertes Standbild ist für
-# eine Übersichts-Kachel robust und einfach. Für eine echte Live-Ansicht
-# bleibt der Knopf zur jeweiligen Kamera in Home Assistant.
+# Why still images instead of a live stream: Ring only provides a live view
+# on demand (WebRTC); a still image refreshed every few seconds is robust and
+# simple for an overview tile. For a real live view the button
+# to the respective camera in Home Assistant remains.
 # =============================================================================
 from __future__ import annotations
 
@@ -30,13 +30,13 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-# Home Assistant teilt sich den Netzwerk-Namensraum des Servers
-# (network_mode: host), erreichbar also über localhost.
+# Home Assistant shares the server's network namespace
+# (network_mode: host), so it is reachable via localhost.
 HA_URL = "http://127.0.0.1:8123"
 TOKEN_FILE = Path("/Mnemosyneum/config/mnemo/zugaenge/ha-kameras.secret")
 
-# Nur gültige camera.*-Entitäts-IDs -- schützt davor, über die ID einen
-# anderen Pfad/Host bei Home Assistant anzusprechen (SSRF/Pfad-Injektion).
+# Only valid camera.* entity IDs -- protects against addressing another
+# path/host at Home Assistant via the ID (SSRF/path injection).
 _ENTITY = re.compile(r"camera\.[a-z0-9_]+")
 
 _token_cache: dict[str, object] = {"wert": None, "mtime": None}
@@ -70,7 +70,7 @@ def _ha(pfad: str, *, binaer: bool = False, timeout: int = 20):
             return (roh, antwort.headers.get("Content-Type", "application/octet-stream")) if binaer \
                 else json.loads(roh)
     except urllib.error.HTTPError as exc:
-        # 401/404 von Home Assistant sauber unterscheidbar machen
+        # Make 401/404 from Home Assistant cleanly distinguishable
         raise KameraFehler(f"Home Assistant antwortete {exc.code} für {pfad}") from exc
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         raise KameraFehler(f"Home Assistant nicht erreichbar: {exc}") from exc
@@ -84,11 +84,11 @@ def liste() -> list[dict]:
         eid = s.get("entity_id", "")
         if eid.startswith("camera.") and _ENTITY.fullmatch(eid):
             attr = s.get("attributes", {})
-            # Live-fähig? Ring liefert über diese Integration KEIN Live-Video
-            # ("does not support streaming", geprüft 15.11.2026), nur Standbild
-            # und Aufnahmen -- erkennbar am Attribut video_url (Download einer
-            # Aufzeichnung). Kameras ohne video_url (z. B. OctoPrint-MJPEG) sind
-            # live-fähig.
+            # Live-capable? Ring delivers NO live video through this integration
+            # ("does not support streaming", checked 2026-11-15), only still images
+            # and recordings -- recognizable by the attribute video_url (download of a
+            # recording). Cameras without video_url (e.g. OctoPrint MJPEG) are
+            # live-capable.
             kameras.append({"id": eid,
                             "name": attr.get("friendly_name") or eid.split(".", 1)[1].replace("_", " "),
                             "verfuegbar": s.get("state") not in ("unavailable", "unknown"),
@@ -97,19 +97,19 @@ def liste() -> list[dict]:
 
 
 def bild(entity_id: str) -> tuple[bytes, str]:
-    """Aktuelles Standbild einer Kamera (Bytes, Content-Type).
-    Bei Ring ist das ein sparsames Poster-Bild (letztes Bewegungsbild);
-    ein echtes Live-Bild liefert nur der Stream (siehe stream_oeffnen)."""
+    """Current still image of a camera (bytes, content type).
+    For Ring this is an economical poster image (last motion image);
+    only the stream delivers a real live image (see stream_oeffnen)."""
     if not _ENTITY.fullmatch(entity_id or ""):
         raise KameraFehler("ungültige Kamera-Kennung")
     return _ha(f"/api/camera_proxy/{entity_id}", binaer=True, timeout=25)
 
 
 def stream_oeffnen(entity_id: str):
-    """Offene Antwort des Live-Streams (MJPEG) von Home Assistant.
-    Der Aufrufer reicht die Bytes weiter und schließt sie am Ende. Bewusst
-    nur auf Abruf ("Live"-Knopf): bei Ring kostet der Dauerstream Akku und
-    Cloud-Zugriffe."""
+    """Open response of the live stream (MJPEG) from Home Assistant.
+    The caller passes the bytes on and closes it at the end. Deliberately
+    only on demand ("Live" button): for Ring the continuous stream costs battery and
+    cloud requests."""
     if not _ENTITY.fullmatch(entity_id or ""):
         raise KameraFehler("ungültige Kamera-Kennung")
     anfrage = urllib.request.Request(HA_URL + f"/api/camera_proxy_stream/{entity_id}",
@@ -122,11 +122,11 @@ def stream_oeffnen(entity_id: str):
         raise KameraFehler(f"Stream nicht verfügbar: {exc}") from exc
 
 
-# --- Kurzlebige Tickets für <img>-Abrufe -------------------------------------
-# Ein <img src=…> kann keinen API-Schlüssel-Header mitschicken. Darum holt
-# die Seite (mit Schlüssel) ein kurzlebiges Ticket und hängt es an die Bild-/
-# Stream-URL. Das Ticket ist nicht der Schlüssel und läuft nach Minuten ab.
-_TICKET_TTL = 180  # Sekunden
+# --- Short-lived tickets for <img> requests ----------------------------------
+# An <img src=…> cannot send an API key header. So the page
+# (with key) fetches a short-lived ticket and appends it to the image/
+# stream URL. The ticket is not the key and expires after minutes.
+_TICKET_TTL = 180  # seconds
 _tickets: dict[str, float] = {}
 
 
@@ -134,7 +134,7 @@ def ticket_neu() -> str:
     jetzt = time.time()
     t = secrets.token_urlsafe(24)
     with _lock:
-        for alt in [k for k, v in _tickets.items() if v < jetzt]:  # abgelaufene wegräumen
+        for alt in [k for k, v in _tickets.items() if v < jetzt]:  # clean up expired ones
             _tickets.pop(alt, None)
         _tickets[t] = jetzt + _TICKET_TTL
     return t

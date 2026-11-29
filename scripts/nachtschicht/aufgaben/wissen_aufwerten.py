@@ -1,28 +1,28 @@
-"""Nachtschicht-Aufgabe: lange Quellen mit Abschnitts-Zusammenfassungen aufwerten (ADR-0107).
+"""Night shift task: enrich long sources with section summaries (ADR-0107).
 
-Problem (docs/TODO.md "Riesen-Chat verwässert die Suche"): Ein importierter
-Chat mit ~39 000 Absätzen macht über ein Drittel des Index aus. Jeder Absatz
-ist ein eigener Chunk -- einzeln oft nichtssagend ("ok, danke", Codezeilen),
-in Summe aber so zahlreich, dass er bei fachfremden Fragen oben auftaucht.
+Problem (docs/TODO.md "Riesen-Chat verwässert die Suche"): an imported
+chat with ~39,000 paragraphs makes up over a third of the index. Every paragraph
+is its own chunk -- individually often meaningless ("ok, danke", code lines),
+but in sum so numerous that it surfaces at the top for unrelated questions.
 
-Lösung hier: Für jedes aktive Wissensobjekt ab N Absätzen wird der Text in
-Abschnitte zu je ~40 Absätzen geteilt; das lokale Modell schreibt je Abschnitt
-3-6 sachliche Sätze. Diese Zusammenfassungen kommen als ZUSÄTZLICHE Punkte in
-dieselbe Qdrant-Sammlung (Payload "art": "abschnitts_zusammenfassung",
-gleiche knowledge_object_id) -- dicht an Begriffen, gut auffindbar, und
-expand_context() holt beim Treffer den Originaltext dazu. Die Original-Chunks
-bleiben unverändert.
+Solution here: for every active knowledge object with N or more paragraphs the text is
+split into sections of ~40 paragraphs each; the local model writes 3-6 factual
+sentences per section. These summaries go as ADDITIONAL points into
+the same Qdrant collection (payload "art": "abschnitts_zusammenfassung",
+same knowledge_object_id) -- dense in terms, easy to find, and
+expand_context() fetches the original text on a hit. The original chunks
+stay unchanged.
 
-Regeln:
-  - Privat (ADR-0106): jeder Punkt bekommt "privat" nach core.is_private(obj);
-    bei jedem Lauf wird der Merker aller schon aufgewerteten Objekte neu
-    gesetzt (Tags/Thema können sich ändern). Privat bleibt also privat.
-  - Idempotent: Punkt-IDs sind aus Objekt-ID + Abschnittsnummer abgeleitet;
-    Fortschritt je Objekt in generated/nachtschicht/aufwerten/<id>.json
-    (nur Nummern + Prüfsumme, keine Texte). Ändert sich die Quelle (andere
-    Prüfsumme), beginnt das Objekt von vorn; ersetzte Objekte entfernt
-    core.remove_superseded_points() samt dieser Punkte.
-  - Abbruchfest: nach jedem Abschnitt gespeichert, ctx.pruefen() vor jedem.
+Rules:
+  - Private (ADR-0106): every point gets "privat" per core.is_private(obj);
+    on every run the marker of all already enriched objects is set
+    again (tags/topic may change). So private stays private.
+  - Idempotent: point IDs are derived from object ID + section number;
+    progress per object in generated/nachtschicht/aufwerten/<id>.json
+    (only numbers + checksum, no texts). If the source changes (different
+    checksum), the object starts over; replaced objects are removed by
+    core.remove_superseded_points() together with these points.
+  - Abort-safe: saved after every section, ctx.pruefen() before each one.
 """
 from __future__ import annotations
 
@@ -33,12 +33,12 @@ from pathlib import Path
 
 import hilfen
 
-from rag import core  # noqa: E402  (hilfen ergänzt sys.path)
+from rag import core  # noqa: E402  (hilfen extends sys.path)
 
 REPO = hilfen.REPO
 FORTSCHRITT = REPO / "generated" / "nachtschicht" / "aufwerten"
 ART = "abschnitts_zusammenfassung"
-MAX_ZEICHEN = 7000           # Abschnittstext für das Modell (≈ 2 000 Token, passt in num_ctx 8192)
+MAX_ZEICHEN = 7000           # section text for the model (≈ 2,000 tokens, fits into num_ctx 8192)
 
 AUFGABE = {
     "titel": "Wissen aufwerten",
@@ -56,7 +56,7 @@ PROMPT = ("Fasse den folgenden Abschnitt eines längeren Dokuments für eine Suc
           "Dokument: {titel}\nAbschnitt {nr} von {gesamt}\n\n---\n{text}\n---")
 
 
-# --- Kandidaten und Abschnitte --------------------------------------------------------
+# --- Candidates and sections ----------------------------------------------------------
 def kandidaten(min_absaetze: int) -> list[tuple[int, Path]]:
     liste = []
     for pfad in core.discover_knowledge_objects():
@@ -65,13 +65,13 @@ def kandidaten(min_absaetze: int) -> list[tuple[int, Path]]:
         except (OSError, ValueError):
             continue
         n = len(obj.get("chunks", []))
-        # "generiert": maschinell geschriebene Objekte (z. B. Sicherheitslage,
-        # ADR-0111) ändern sich laufend -- Zusammenfassungen wären sofort veraltet
+        # "generiert": machine-written objects (e.g. security situation,
+        # ADR-0111) change constantly -- summaries would be outdated immediately
         if "generiert" in obj.get("tags", []):
             continue
         if obj.get("status") != "superseded" and n >= min_absaetze:
             liste.append((n, pfad))
-    return sorted(liste, reverse=True)                # größte zuerst: dort wirkt es am meisten
+    return sorted(liste, reverse=True)                # largest first: that's where it helps most
 
 
 def abschnitte(chunks: list[str], je: int) -> list[tuple[int, int]]:
@@ -121,7 +121,7 @@ def privat_angleichen(private_themen: set) -> int:
     return n
 
 
-# --- Ein Objekt ------------------------------------------------------------------------
+# --- One object ------------------------------------------------------------------------
 def objekt_aufwerten(ctx, pfad: Path, private_themen: set) -> tuple[int, bool]:
     """Liefert (neue Abschnitte, Objekt fertig)."""
     obj = json.loads(pfad.read_text())
@@ -133,14 +133,14 @@ def objekt_aufwerten(ctx, pfad: Path, private_themen: set) -> tuple[int, bool]:
     chunks = core.chunk_text(roh.decode("utf-8", "replace"))
     gespeichert = obj.get("chunks", [])
     if len(chunks) != len(gespeichert):
-        return 0, True                                 # Quelle neu, aber noch nicht neu kuratiert -> später
+        return 0, True                                 # source new, but not yet re-curated -> later
     grenzen = abschnitte(chunks, int(ctx.cfg.get("absaetze_pro_abschnitt", 40)))
     datei = FORTSCHRITT / f"{obj['id'][:150]}.json"
     st = json.loads(datei.read_text()) if datei.exists() else {}
     if st.get("pruefsumme") != pruefsumme or st.get("gesamt") != len(grenzen):
         st = {"pruefsumme": pruefsumme, "gesamt": len(grenzen), "fertig": [], "pfad": str(pfad)}
     elif len(st["fertig"]) == len(grenzen):
-        # Gegenprobe: liegen die Punkte wirklich in Qdrant (z. B. nach Neuaufbau des Index)?
+        # Cross-check: are the points really in Qdrant (e.g. after rebuilding the index)?
         if anzahl_punkte(obj["sammlung"], obj["id"]) >= len(grenzen):
             return 0, True
         st["fertig"] = []
@@ -156,7 +156,7 @@ def objekt_aufwerten(ctx, pfad: Path, private_themen: set) -> tuple[int, bool]:
         zusammenfassung = hilfen.ollama(ctx.cfg.get("modell", "qwen3:8b"),
                                         PROMPT.format(titel=obj.get("title", ""), nr=nr + 1, gesamt=len(grenzen), text=text))
         if len(zusammenfassung) < 40:
-            continue                                   # leere/kaputte Antwort: nächster Lauf versucht es erneut
+            continue                                   # empty/broken answer: the next run tries again
         inhalt = f"[Abschnittszusammenfassung {nr + 1}/{len(grenzen)}, Absätze {a + 1}–{b}] {zusammenfassung}"
         chunk_id = f"{obj['id']}#abschnitt-{nr + 1:04d}"
         vektor = core.embed([inhalt])[0]
@@ -173,7 +173,7 @@ def objekt_aufwerten(ctx, pfad: Path, private_themen: set) -> tuple[int, bool]:
         datei.write_text(json.dumps(st))
         neu += 1
         if ctx.probelauf and neu >= 2:
-            return neu, False                          # Probelauf: zwei Abschnitte genügen als Nachweis
+            return neu, False                          # trial run: two sections suffice as proof
     return neu, len(st["fertig"]) >= len(grenzen)
 
 
@@ -182,10 +182,10 @@ def ausfuehren(ctx) -> dict:
     FORTSCHRITT.mkdir(parents=True, exist_ok=True)
     private_themen = core.private_topic_ids()
     core.ensure_payload_indexes()
-    try:                                               # Index auf "art" für schnelle Zählungen/Filter
+    try:                                               # index on "art" for fast counts/filters
         for s in core.SAMMLUNGEN:
             _qdrant("PUT", f"/collections/{s}/index", {"field_name": "art", "field_schema": "keyword"})
-    except Exception:  # noqa: BLE001 -- Sammlung fehlt o. ä.: Zählung geht auch ohne Index
+    except Exception:  # noqa: BLE001 -- collection missing or similar: counting works without the index too
         pass
     angeglichen = privat_angleichen(private_themen)
     gesamt_neu, offen = 0, 0

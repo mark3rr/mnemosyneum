@@ -1,18 +1,18 @@
-"""Nachtschicht-Aufgabe: Transkriptions-Eingang des EIGENTÜMERS (ADR-0107).
+"""Night shift task: the OWNER's transcription inbox (ADR-0107).
 
-Eigene Aufnahmen (Sprachnotizen, Vorträge, Interviews) in einen Ordner legen --
-nachts werden sie mit Whisper transkribiert und als Wissensquelle angelegt
-(Markdown unter docs/externe-quellen/transkription/ + knowledge/sources/*.json),
-danach läuft die Wissenspipeline. Die Originaldatei wandert nach "erledigt/"
-(nie gelöscht -- es sind die eigenen Daten); bei Fehlern nach "fehler/".
+Put your own recordings (voice notes, talks, interviews) into a folder --
+at night they are transcribed with Whisper and created as a knowledge source
+(Markdown under docs/externe-quellen/transkription/ + knowledge/sources/*.json),
+then the knowledge pipeline runs. The original file moves to "erledigt/"
+(never deleted -- it's your own data); on errors to "fehler/".
 
-Datenschutz: eigene Aufnahmen sind persönlich -> Standard "privat" (ADR-0106:
-nur der Eigentümer findet sie in Suche/Chat). Abschaltbar je Einstellung.
-Nicht verwechseln mit dem Testdienst: Aufnahmen DRITTER gehen nie hier hinein
-(ADR-0108), nur eigene.
+Privacy: your own recordings are personal -> default "privat" (ADR-0106:
+only the owner finds them in search/chat). Can be switched off per setting.
+Not to be confused with the test service: recordings of THIRD PARTIES never go in here
+(ADR-0108), only your own.
 
-Ordner: Einstellung "ordner"; leer = <Archive>/documents/Transkription-Eingang,
-wobei <Archive> aus /etc/mnemosyneum/install.conf (ARCHIVE=) gelesen wird.
+Folder: setting "ordner"; empty = <Archive>/documents/Transkription-Eingang,
+where <Archive> is read from /etc/mnemosyneum/install.conf (ARCHIVE=).
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ REPO = hilfen.REPO
 ZIEL_MD = REPO / "docs" / "externe-quellen" / "transkription"
 QUELLEN = REPO / "knowledge" / "sources"
 ENDUNGEN = {".mp3", ".m4a", ".wav", ".ogg", ".oga", ".opus", ".flac", ".aac", ".mp4", ".m4v", ".mov", ".webm", ".mkv"}
-RUHE_S = 120          # Datei muss so lange unverändert sein (Kopiervorgang abgeschlossen)
+RUHE_S = 120          # the file must be unchanged this long (copying finished)
 
 AUFGABE = {
     "titel": "Transkriptions-Eingang",
@@ -89,7 +89,7 @@ def _transkribieren(ctx, datei: Path, modell: str) -> tuple[str, dict]:
     segmente, info = wm.transcribe(str(datei), vad_filter=True, beam_size=1)
     teile = []
     for seg in segmente:
-        ctx.pruefen()                  # Abbruch mitten im Transkript: Datei bleibt liegen, nächste Nacht neu
+        ctx.pruefen()                  # abort mid-transcript: the file stays, retried next night
         teile.append((seg.start, seg.text.strip()))
     d = int(info.duration or 0)
     return _paragraphs(teile), {"dauer": f"{d // 60}:{d % 60:02d} min", "sprache": info.language,

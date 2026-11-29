@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Tests der Alexa-Brücke (ADR-0114): Echtheitsprüfung und Gesprächsablauf.
+"""Tests of the Alexa bridge (ADR-0114): authenticity check and conversation flow.
 
-Aufruf:  python3 -m unittest alexa/bruecke/test_alexa_bruecke.py
-Ohne Netz und ohne Sprachmodell: die Zertifikatskette (Download von Amazon)
-wird durch ein selbst erzeugtes Zertifikat ersetzt, die Antwortfunktion
-durch eine Attrappe. Geprüft wird, dass nur unveränderte, frische, signierte
-Anfragen des eigenen Skills angenommen werden -- und dass lange Antworten
-über "weiter" abgeholt werden können.
+Usage:   python3 -m unittest alexa/bruecke/test_alexa_bruecke.py
+Without network and without language model: the certificate chain (download from Amazon)
+is replaced by a self-generated certificate, the answer function
+by a dummy. It checks that only unmodified, fresh, signed
+requests from our own skill are accepted -- and that long answers
+can be fetched via "weiter".
 """
 from __future__ import annotations
 
@@ -52,7 +52,7 @@ def signieren(daten: dict) -> tuple[bytes, dict]:
 class Echtheit(unittest.TestCase):
     def setUp(self):
         self._alt = A._zertifikat
-        A._zertifikat = lambda url: ZERT        # Kette separat (echte Amazon-URL) geprüft
+        A._zertifikat = lambda url: ZERT        # chain checked separately (real Amazon URL)
 
     def tearDown(self):
         A._zertifikat = self._alt
@@ -111,7 +111,7 @@ class ZertifikatsAbruf(unittest.TestCase):
         A._fehlgeschlagene_adressen[url] = time.time() + 60
         try:
             with self.assertRaises(A.Ungueltig):
-                A._zertifikat(url)          # kein Netzabruf: sofort abgewiesen
+                A._zertifikat(url)          # no network fetch: rejected immediately
         finally:
             A._fehlgeschlagene_adressen.pop(url, None)
 
@@ -151,15 +151,15 @@ class Gespraech(unittest.TestCase):
 
     def test_hausfrage_erkennen(self):
         bereiche = ["badezimmer", "küche"]
-        self.assertTrue(A.ist_hausfrage("schalte das gerät ein", "schalte", bereiche))      # Befehlswort
-        self.assertTrue(A.ist_hausfrage("wie ist es in der küche", "wie", bereiche))        # Raumname
-        self.assertTrue(A.ist_hausfrage("welche lichter sind an", "welche", bereiche))      # Gerätewort
+        self.assertTrue(A.ist_hausfrage("schalte das gerät ein", "schalte", bereiche))      # command word
+        self.assertTrue(A.ist_hausfrage("wie ist es in der küche", "wie", bereiche))        # room name
+        self.assertTrue(A.ist_hausfrage("welche lichter sind an", "welche", bereiche))      # device word
         self.assertFalse(A.ist_hausfrage("wer ist albert einstein", "wer", bereiche))
         self.assertFalse(A.ist_hausfrage("was ist das mnemosyneum", "was", bereiche))
 
     def test_weiche_haus_oder_wissen(self):
-        """Hausfragen beantwortet Home Assistant (auch "nichts gefunden"),
-        Wissensfragen die Wissensbasis -- Home Assistant wird dafür gar nicht gefragt."""
+        """House questions are answered by Home Assistant (even "nothing found"),
+        knowledge questions by the knowledge base -- Home Assistant isn't even asked for those."""
         cfg = {"privat": False, "home_assistant": {"url": "x", "token": "y"}}
         alt_ha, alt_bereiche = A._home_assistant_fragen, A._bereiche
         gefragt = []
@@ -170,7 +170,7 @@ class Gespraech(unittest.TestCase):
             self.assertEqual(A._beantworten("wie warm ist es im schlafzimmer", "wie", cfg), "Kein Sensor gefunden.")
             self.assertEqual(A._beantworten("wer ist albert einstein", "wer", cfg), "Wissen.")
             self.assertEqual(gefragt, ["wie warm ist es im schlafzimmer"])
-            A._home_assistant_fragen = lambda f, ha: None          # HA nicht erreichbar
+            A._home_assistant_fragen = lambda f, ha: None          # HA not reachable
             self.assertIn("nicht erreichbar", A._beantworten("schalte das licht ein", "schalte", cfg))
         finally:
             A._home_assistant_fragen, A._bereiche = alt_ha, alt_bereiche

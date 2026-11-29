@@ -218,6 +218,25 @@ Stand, und ein Artikel nannte ungetestete Sätze als funktionierend.
 5. **Rückfragen der Nutzer** („der Artikel stimmt nicht“) zuerst am
    veröffentlichten Wiki prüfen, nicht nur an der Markdown-Datei.
 
+# Alles zweisprachig: Deutsch und Englisch (Gesamtregel seit 2026-11-29)
+
+Alles Öffentliche gibt es auf **Deutsch und Englisch** (ADR-0133). Anlass:
+Das Projekt soll viele Nutzer erreichen, die Self-Hosting-Szene liest
+überwiegend Englisch.
+
+1. **Wiki:** Jeder Artikel in den öffentlichen Wiki-Ordnern hat eine
+   englische Fassung unter `docs/en/wiki/<gleicher Pfad>`. Deutsch ist die
+   Referenz; beide Fassungen verlinken sich oben gegenseitig
+   (🇬🇧 English · 🇩🇪 Deutsch). Abschnitte `nur-eigenes-system` werden nicht
+   übersetzt.
+2. **Im selben Commit:** Wer einen deutschen Artikel ändert, zieht die
+   englische Fassung mit. `scripts/check-uebersetzungen.py` meldet fehlende
+   und veraltete Übersetzungen (Exit 1).
+3. **README, INSTALL, Projektseite:** `README.md` (Englisch) und
+   `README.de.md` (Deutsch) gemeinsam pflegen.
+4. **Oberfläche und Code-Kommentare** bleiben vorerst Deutsch (eigene
+   Entscheidung nötig, bevor das umgestellt wird).
+
 # Fremde Daten strikt abkapseln (Gesamtregel seit 2026-11-12)
 
 Daten Dritter -- Kunden eines Dienstes, Gäste, fremde Uploads, Aufträge

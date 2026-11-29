@@ -2,7 +2,7 @@
 
 🇬🇧 Requirements: fresh Debian 12/13 server (optionally OpenMediaVault),
 16 GB RAM recommended, internet access; NVIDIA GPU recommended.
-Full guide: docs/en/installation.md
+Full guide: docs/en/wiki/00-einstieg/installation.md
 
 🇩🇪 Voraussetzung: frischer Debian-12/13-Server (optional OpenMediaVault),
 16 GB RAM empfohlen, Internetzugang; NVIDIA-GPU empfohlen.

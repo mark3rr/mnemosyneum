@@ -55,7 +55,7 @@ services, AI models, verification). It asks which building blocks you want
 existing data or passwords. Add or remove building blocks later with
 `mnemo bausteine`.
 
-Step-by-step guide (English): [docs/en/installation.md](docs/en/installation.md)
+Step-by-step guide (English): [docs/en/wiki/00-einstieg/installation.md](docs/en/wiki/00-einstieg/installation.md)
 
 > **Note on language:** the user interface, wiki and code comments are
 > currently in German. This README and the installation guide are available in

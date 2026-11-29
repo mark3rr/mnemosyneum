@@ -1,6 +1,6 @@
 # Installing Mnemosyneum
 
-🇬🇧 **English** · 🇩🇪 [Deutsch](../wiki/00-einstieg/installation.md)
+🇬🇧 **English** · 🇩🇪 [Deutsch](../../../wiki/00-einstieg/installation.md)
 
 How to set up Mnemosyneum on your own machine – with an installer that does
 the work in manageable steps.

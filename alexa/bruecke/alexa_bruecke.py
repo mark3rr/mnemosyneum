@@ -1,49 +1,49 @@
 #!/usr/bin/env python3
-"""Alexa-Brücke: ein eigener Alexa-Skill spricht direkt mit Mnemosyneum (ADR-0114).
+"""Alexa bridge: a custom Alexa skill talks directly to Mnemosyneum (ADR-0114).
 
-WAS SIE TUT
-  Ein Alexa-Skill mit eigenem HTTPS-Endpunkt ("Provision your own") schickt
-  jede Äußerung als JSON hierher. Die Brücke prüft, ob die Anfrage wirklich
-  von Amazon und vom eigenen Skill stammt, fragt die Wissensbasis
-  (scripts/rag/core.py) und gibt eine kurze, gesprochene Antwort zurück.
-  Kein AWS, keine Lambda-Funktion, keine Veröffentlichung: ein Skill im
-  Entwicklungsmodus läuft auf allen Echo-Geräten des eigenen Amazon-Kontos.
+WHAT IT DOES
+  An Alexa skill with its own HTTPS endpoint ("Provision your own") sends
+  every utterance here as JSON. The bridge checks that the request really
+  comes from Amazon and from our own skill, queries the knowledge base
+  (scripts/rag/core.py) and returns a short spoken answer.
+  No AWS, no Lambda function, no publication: a skill in development
+  mode runs on all Echo devices of the owner's Amazon account.
 
-WIE SIE LÄUFT
-  systemd-Dienst mnemo-alexa-bruecke.service, nur auf 127.0.0.1 (Port aus der
-  Konfiguration, Standard 5075), als rechteloser Wegwerf-Benutzer
-  (DynamicUser). Amazon erreicht sie über einen HTTPS-Weiterleiter, z. B. den
-  eigenen Webspace mit einem Tunnel -- der Server selbst braucht keine
-  Portfreigabe (Wiki "Sprache über Alexa").
+HOW IT RUNS
+  systemd service mnemo-alexa-bruecke.service, on 127.0.0.1 only (port from
+  the configuration, default 5075), as an unprivileged throwaway user
+  (DynamicUser). Amazon reaches it through an HTTPS forwarder, e.g. your
+  own webspace with a tunnel -- the server itself needs no port
+  forwarding (wiki "Sprache über Alexa").
 
-KONFIGURATION
-  config/mnemo/alexa.json (nicht in Git, Vorlage alexa.example.json).
-  systemd reicht sie als "Credential" herein ($CREDENTIALS_DIRECTORY), damit
-  der rechtelose Dienst die nur für root lesbare Datei nicht selbst öffnen muss.
-  Ohne skill_id nimmt die Brücke grundsätzlich nichts an.
-  Optional "home_assistant": {"url": …, "token": …} -- dann gehen Fragen und
-  Befehle zuerst an den eingebauten Sprachassistenten von Home Assistant
-  (Assist), siehe _beantworten().
+CONFIGURATION
+  config/mnemo/alexa.json (not in Git, template alexa.example.json).
+  systemd passes it in as a "credential" ($CREDENTIALS_DIRECTORY), so the
+  unprivileged service never has to open the root-only file itself.
+  Without skill_id the bridge accepts nothing at all.
+  Optional "home_assistant": {"url": …, "token": …} -- questions and
+  commands then go to Home Assistant's built-in voice assistant first
+  (Assist), see _beantworten().
 
-SICHERHEIT -- jede Anfrage muss ALLE Prüfungen bestehen (Amazon-Vorgabe
-"Verify that the request was sent by Alexa"), sonst 400/403:
-  1. Zertifikats-Adresse: https://s3.amazonaws.com/echo.api/echo-api-cert-….pem
-  2. Zertifikat: gültig, ausgestellt für echo-api.amazon.com, Kette bis zu
-     einer vertrauenswürdigen Wurzel (openssl verify gegen den Systemspeicher)
-  3. Signatur (Kopfzeile Signature-256) über den unveränderten Inhalt
-  4. Zeitstempel höchstens 150 s alt -- gegen erneutes Einspielen
-  5. applicationId = eigene Skill-ID -- sonst könnte jeder fremde Skill fragen
-  Dazu Schutz gegen Überlastung: Größen- und Zeitlimit je Verbindung, höchstens
-  MAX_GLEICHZEITIG Anfragen, fehlgeschlagene Zertifikats-Abrufe werden gemerkt.
+SECURITY -- every request must pass ALL checks (Amazon requirement
+"Verify that the request was sent by Alexa"), otherwise 400/403:
+  1. Certificate URL: https://s3.amazonaws.com/echo.api/echo-api-cert-….pem
+  2. Certificate: valid, issued for echo-api.amazon.com, chain up to
+     a trusted root (openssl verify against the system store)
+  3. Signature (header Signature-256) over the unmodified body
+  4. Timestamp at most 150 s old -- against replay
+  5. applicationId = our own skill ID -- otherwise any foreign skill could ask
+  Plus overload protection: size and time limit per connection, at most
+  MAX_GLEICHZEITIG requests, failed certificate downloads are remembered.
 
-ZEITLIMIT
-  Alexa wartet etwa 8 s. Die Antwort wird im Hintergrund berechnet; ist sie
-  nach "zeitbudget_s" nicht fertig, sagt Alexa "sag einfach weiter", die
-  Sitzung bleibt offen und das nächste "weiter" holt die Antwort ab.
+TIME LIMIT
+  Alexa waits about 8 s. The answer is computed in the background; if it is
+  not ready after "zeitbudget_s", Alexa says "sag einfach weiter", the
+  session stays open and the next "weiter" fetches the answer.
 
-DATENSCHUTZ
-  Private Wissensobjekte (ADR-0106) werden standardmäßig nicht verwendet --
-  Alexa spricht laut im Raum. Fragen und Antworten landen in keinem Protokoll.
+PRIVACY
+  Private knowledge objects (ADR-0106) are not used by default --
+  Alexa speaks out loud in the room. Questions and answers are never logged.
 
 TESTS
   python3 -m unittest alexa/bruecke/test_alexa_bruecke.py
@@ -75,60 +75,60 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "scripts"))
 from rag import core  # noqa: E402
 
-# --- Feste Werte -----------------------------------------------------------------------------
+# --- Constants -------------------------------------------------------------------------------
 KONFIG_DATEI = REPO / "config" / "mnemo" / "alexa.json"
-MAX_ALTER_S = 150                 # Amazon-Vorgabe: so alt darf eine Anfrage höchstens sein
-MAX_RUMPF_BYTES = 64 * 1024       # echte Alexa-Anfragen sind wenige KB groß
-VERBINDUNG_TIMEOUT_S = 15         # hält jemand eine Verbindung offen, wird sie getrennt
-MAX_GLEICHZEITIG = 8              # mehr parallele Anfragen braucht ein Haushalt nie
-SITZUNG_AUFHEBEN_S = 600          # so lange wartet eine Hintergrund-Antwort auf "weiter"
-ZERT_NEU_LADEN_S = 3600           # Amazon-Zertifikat höchstens stündlich neu laden
+MAX_ALTER_S = 150                 # Amazon requirement: maximum age of a request
+MAX_RUMPF_BYTES = 64 * 1024       # real Alexa requests are a few KB
+VERBINDUNG_TIMEOUT_S = 15         # a connection held open longer is closed
+MAX_GLEICHZEITIG = 8              # a household never needs more parallel requests
+SITZUNG_AUFHEBEN_S = 600          # how long a background answer waits for "weiter"
+ZERT_NEU_LADEN_S = 3600           # reload the Amazon certificate at most hourly
 
-# Amazons Zertifikats-Adressen haben genau diese Form; nur sie werden abgerufen.
-# Strenger als die Mindestvorgabe, damit gefälschte Anfragen den Server nicht
-# beliebige Dateien von s3.amazonaws.com laden lassen können.
+# Amazon's certificate URLs have exactly this form; only those are fetched.
+# Stricter than the minimum requirement, so forged requests cannot make the
+# server download arbitrary files from s3.amazonaws.com.
 ZERT_PFAD_MUSTER = re.compile(r"^/echo\.api/[A-Za-z0-9._-]+\.pem$")
 
-# Fragewörter als "Träger": Für freie Fragen (AMAZON.SearchQuery) verlangt
-# Amazon im Sprachmodell ein Wort VOR dem Platzhalter und liefert nur den Rest.
-# Deshalb gibt es je Fragewort einen eigenen Intent (Frage_<schlüssel>), und
-# die Brücke setzt die Frage wieder zusammen: "was" + "ist das Mnemosyneum".
-# Diese Liste ist die einzige Quelle; alexa/skill-package/erzeugen.py liest sie.
+# Question words as "carriers": for free-form questions (AMAZON.SearchQuery)
+# Amazon requires a word BEFORE the slot in the voice model and delivers only the rest.
+# Hence one intent per question word (Frage_<key>), and the bridge
+# reassembles the question: "was" + "ist das Mnemosyneum".
+# This list is the single source; alexa/skill-package/erzeugen.py reads it.
 TRAEGER = {
     "was": "was", "wie": "wie", "wer": "wer", "wo": "wo", "wann": "wann", "warum": "warum",
     "wieso": "wieso", "weshalb": "weshalb", "welche": "welche", "welcher": "welcher",
     "welches": "welches", "wieviel": "wie viel", "erzaehl": "erzähl", "erklaer": "erklär",
     "kannst": "kannst", "gibt": "gibt", "ist": "ist", "sind": "sind", "hat": "hat",
-    "habe": "habe", "frage": "",    # "frage …", "sag mir …": Trägerphrase ohne eigene Bedeutung
-    # "Alexa, frage Mnemo nach der Temperatur im Bad": ohne "nach" landete das
-    # bei "nicht verstanden" (Test 14.11.2026). Bleibt Teil der Frage, Home
-    # Assistant kennt die Kurzform ("[nach] [der] temperatur im {area}").
+    "habe": "habe", "frage": "",    # "frage …", "sag mir …": carrier phrase without meaning of its own
+    # "Alexa, frage Mnemo nach der Temperatur im Bad": without "nach" this ended
+    # up as "not understood" (test 2026-11-14). Stays part of the question; Home
+    # Assistant knows the short form ("[nach] [der] temperatur im {area}").
     "nach": "nach",
-    # Alexa schluckt das "nach" in "frage Mnemo nach der Temperatur …" als
-    # Bindewort -- beim Skill kommt "der Temperatur …" an. Deshalb dürfen Fragen
-    # auch mit einem Artikel beginnen; der Artikel fällt weg, Home Assistant
-    # versteht "temperatur im {area}" (Test 14.11.2026).
+    # Alexa swallows the "nach" in "frage Mnemo nach der Temperatur …" as a
+    # conjunction -- the skill receives "der Temperatur …". So questions may
+    # also start with an article; the article is dropped, Home Assistant
+    # understands "temperatur im {area}" (test 2026-11-14).
     "artikel": "",
-    # Befehle für Home Assistant ("schalte das Licht im Wohnzimmer ein")
+    # Commands for Home Assistant ("schalte das Licht im Wohnzimmer ein")
     "schalte": "schalte", "mach": "mach", "stelle": "stelle", "dimme": "dimme", "setze": "setze",
     "aktiviere": "aktiviere", "deaktiviere": "deaktiviere",
-    # Eigene Sprachbefehle (z. B. "drucke den Kalender"): die Zuordnung zum
-    # auszuführenden Kommando steht privat in sprachbefehle.json (siehe unten).
+    # Custom voice commands (e.g. "drucke den Kalender"): the mapping to the
+    # command to run is kept privately in sprachbefehle.json (see below).
     "drucke": "drucke", "druck": "druck",
 }
 
-# Bei diesen Wörtern ist klar: ein Befehl ans Haus. Findet Home Assistant das
-# Gerät nicht, wird sein Hinweis vorgelesen ("kein Licht im Bad gefunden")
-# statt die Wissensbasis zu befragen, die dazu nichts Sinnvolles weiß.
+# With these words it is clear: a command to the house. If Home Assistant
+# can't find the device, its message is read out ("kein Licht im Bad gefunden")
+# instead of asking the knowledge base, which knows nothing useful about it.
 BEFEHLSWOERTER = {"schalte", "mach", "stelle", "dimme", "setze", "aktiviere", "deaktiviere"}
-HA_TIMEOUT_S = 4                  # Assist antwortet in Millisekunden; länger heißt: hängt
-BEREICHE_NEU_LADEN_S = 600        # Raumnamen aus Home Assistant höchstens alle 10 min holen
+HA_TIMEOUT_S = 4                  # Assist answers in milliseconds; longer means: stuck
+BEREICHE_NEU_LADEN_S = 600        # fetch room names from Home Assistant at most every 10 min
 
-# Wortanfänge, an denen eine Frage als "Hausfrage" erkannt wird (zusammen mit
-# den Befehlswörtern und den Raumnamen aus Home Assistant). Nötig, weil Assist
-# selbst keine brauchbare Weiche ist: er antwortet auf "Wer ist Albert Einstein?"
-# mit "Keins" und meldet für Wissensfragen denselben Fehler wie für Hausfragen
-# (getestet 14.11.2026). Wortanfänge, damit "Lichter" zu "licht" passt.
+# Word beginnings that mark a question as a "house question" (together with
+# the command words and the room names from Home Assistant). Needed because
+# Assist itself is no usable switch: it answers "Wer ist Albert Einstein?"
+# with "Keins" and reports the same error for knowledge questions as for house
+# questions (tested 2026-11-14). Word beginnings, so "Lichter" matches "licht".
 HAUSWOERTER = (
     "licht", "lampe", "leuchte", "temperatur", "warm", "kalt", "grad", "heiz", "thermostat",
     "feucht", "luftfeucht", "steckdose", "schalter", "rollladen", "rollo", "jalousie", "fenster",
@@ -136,10 +136,10 @@ HAUSWOERTER = (
 )
 
 
-# --- Konfiguration ---------------------------------------------------------------------------
+# --- Configuration ---------------------------------------------------------------------------
 def konfig() -> dict:
-    """Einstellungen mit Standardwerten. Unter systemd liegt die Datei im
-    Credentials-Ordner (nur dieser Dienst kann sie lesen), sonst im Repo."""
+    """Settings with defaults. Under systemd the file lives in the
+    credentials folder (only this service can read it), otherwise in the repo."""
     ordner = os.environ.get("CREDENTIALS_DIRECTORY")
     datei = Path(ordner) / "alexa.json" if ordner else KONFIG_DATEI
     try:
@@ -155,20 +155,20 @@ def konfig() -> dict:
     }
 
 
-# --- Echtheit der Anfrage prüfen ---------------------------------------------------------------
+# --- Verify the request is genuine -------------------------------------------------------------
 class Ungueltig(Exception):
     """Die Anfrage stammt nicht nachweislich von Alexa bzw. vom eigenen Skill."""
 
 
-_gepruefte_zertifikate: dict[str, tuple[x509.Certificate, float]] = {}   # Adresse -> (Zertifikat, gültig bis)
-_fehlgeschlagene_adressen: dict[str, float] = {}                          # Adresse -> nicht erneut versuchen bis
+_gepruefte_zertifikate: dict[str, tuple[x509.Certificate, float]] = {}   # URL -> (certificate, valid until)
+_fehlgeschlagene_adressen: dict[str, float] = {}                          # URL -> do not retry until
 _zertifikat_sperre = threading.Lock()
 
 
 def _url_pruefen(url: str) -> None:
     """Prüfung 1: Nur Amazons eigene Zertifikats-Adressen sind erlaubt."""
     teile = urlsplit(url)
-    # ".." im Pfad auflösen, sonst käme "/echo.api/../fremd.pem" durch
+    # resolve ".." in the path, otherwise "/echo.api/../fremd.pem" would pass
     pfad = os.path.normpath(teile.path) if teile.path else ""
     ist_amazon = (teile.scheme.lower() == "https"
                   and (teile.hostname or "").lower() == "s3.amazonaws.com"
@@ -179,8 +179,8 @@ def _url_pruefen(url: str) -> None:
 
 
 def _pem_kette_zerlegen(pem: bytes) -> list[x509.Certificate]:
-    """PEM-Datei mit mehreren Zertifikaten in Einzelzertifikate zerlegen.
-    (load_pem_x509_certificates gibt es erst ab cryptography 39, Debian 12 hat 38.)"""
+    """Split a PEM file with several certificates into single certificates.
+    (load_pem_x509_certificates only exists from cryptography 39; Debian 12 has 38.)"""
     anfang, ende = b"-----BEGIN CERTIFICATE-----", b"-----END CERTIFICATE-----"
     bloecke = [anfang + teil.split(ende)[0] + ende + b"\n" for teil in pem.split(anfang)[1:]]
     return [x509.load_pem_x509_certificate(block) for block in bloecke]
@@ -199,8 +199,8 @@ def _kette_pruefen(kette: list[x509.Certificate]) -> None:
     namen = blatt.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
     if "echo-api.amazon.com" not in namen.get_values_for_type(x509.DNSName):
         raise Ungueltig("Zertifikat nicht für echo-api.amazon.com")
-    # Die Vertrauenskette prüft openssl gegen die Wurzelzertifikate des Systems --
-    # das ist erprobter als eine eigene Implementierung.
+    # openssl checks the chain of trust against the system's root certificates --
+    # better proven than an implementation of our own.
     with tempfile.TemporaryDirectory() as tmp:
         blatt_datei, zwischen_datei = Path(tmp) / "blatt.pem", Path(tmp) / "zwischen.pem"
         blatt_datei.write_bytes(blatt.public_bytes(Encoding.PEM))
@@ -213,9 +213,9 @@ def _kette_pruefen(kette: list[x509.Certificate]) -> None:
 
 
 def _zertifikat(url: str) -> x509.Certificate:
-    """Geprüftes Amazon-Zertifikat zur Adresse. Wird zwischengespeichert, und
-    fehlgeschlagene Adressen werden eine Stunde lang nicht erneut abgerufen --
-    so kann niemand den Server mit gefälschten Anfragen Dateien laden lassen."""
+    """Verified Amazon certificate for the URL. Cached, and failed URLs
+    are not fetched again for an hour -- so nobody can make the server
+    download files with forged requests."""
     with _zertifikat_sperre:
         gemerkt = _gepruefte_zertifikate.get(url)
         if gemerkt and gemerkt[1] > time.time():
@@ -249,40 +249,40 @@ def _skill_id_der_anfrage(daten: dict) -> str | None:
 
 
 def echtheit_pruefen(kopfzeilen: dict, rumpf: bytes, daten: dict, eigene_skill_id: str) -> None:
-    """Alle fünf Prüfungen; wirft Ungueltig bei der ersten Abweichung.
-    kopfzeilen: Namen in Kleinbuchstaben."""
+    """All five checks; raises Ungueltig at the first mismatch.
+    kopfzeilen: names in lower case."""
     if not eigene_skill_id:
         raise Ungueltig("keine Skill-ID konfiguriert")
     zert_url = kopfzeilen.get("signaturecertchainurl", "")
     signatur = kopfzeilen.get("signature-256", "")
     if not zert_url or not signatur:
         raise Ungueltig("Signatur fehlt")
-    # Prüfung 1-3: Zertifikat holen/prüfen, dann die Signatur über den Rohinhalt
+    # checks 1-3: fetch/verify the certificate, then the signature over the raw body
     try:
         oeffentlicher_schluessel = _zertifikat(zert_url).public_key()
         oeffentlicher_schluessel.verify(base64.b64decode(signatur), rumpf, padding.PKCS1v15(), hashes.SHA256())
     except Ungueltig:
         raise
-    except Exception as fehler:  # noqa: BLE001 -- jede Abweichung bei der Kryptografie heißt: ungültig
+    except Exception as fehler:  # noqa: BLE001 -- any cryptography mismatch means: invalid
         raise Ungueltig(f"Signatur ({type(fehler).__name__})") from fehler
-    # Prüfung 4: frisch?
+    # check 4: fresh?
     gesendet = datetime.fromisoformat(daten.get("request", {}).get("timestamp", "").replace("Z", "+00:00"))
     if abs((datetime.now(timezone.utc) - gesendet).total_seconds()) > MAX_ALTER_S:
         raise Ungueltig("Zeitstempel")
-    # Prüfung 5: der eigene Skill?
+    # check 5: our own skill?
     if _skill_id_der_anfrage(daten) != eigene_skill_id:
         raise Ungueltig("fremder Skill")
 
 
-# --- Antworten erzeugen ---------------------------------------------------------------------
-_rechner = ThreadPoolExecutor(max_workers=2)        # die Grafikkarte schafft ohnehin nur eine Antwort zügig
-_offene_antworten: dict[str, tuple[Future, float]] = {}   # Sitzung -> (Antwort im Hintergrund, Startzeit)
+# --- Produce answers -------------------------------------------------------------------------
+_rechner = ThreadPoolExecutor(max_workers=2)        # the GPU only handles one answer quickly anyway
+_offene_antworten: dict[str, tuple[Future, float]] = {}   # session -> (background answer, start time)
 
 
 def ganze_saetze(text: str) -> str:
-    """Auf den letzten vollständigen Satz kürzen. Die Längengrenze (max_tokens)
-    schneidet sonst mitten im Satz ab ("Im Gegensatz zu …", erster Test
-    14.11.2026). Ohne erkennbares Satzende bleibt der Text unverändert."""
+    """Trim to the last complete sentence. Otherwise the length limit (max_tokens)
+    cuts off mid-sentence ("Im Gegensatz zu …", first test
+    2026-11-14). Without a recognizable sentence end the text stays unchanged."""
     text = text.strip()
     if not text or text[-1] in ".!?":
         return text
@@ -290,9 +290,9 @@ def ganze_saetze(text: str) -> str:
     return text[:letztes_satzende + 1] if letztes_satzende > 0 else text
 
 
-# Füllwörter am Satzanfang, die nur Alexa-Höflichkeit sind ("frage nach der
-# Temperatur …"). Assist versteht den Satz ohne sie; mit ihnen hielt er
-# "luftfeuchtigkeit im badezimmer" für einen Raumnamen (Test 14.11.2026).
+# Filler words at the start that are just Alexa politeness ("frage nach der
+# Temperatur …"). Assist understands the sentence without them; with them it took
+# "luftfeuchtigkeit im badezimmer" for a room name (test 2026-11-14).
 FUELLWOERTER_ANFANG = re.compile(r"^(?:(?:frage|frag|sag mir|ich möchte wissen|bitte)\s+)+", re.IGNORECASE)
 
 
@@ -302,13 +302,13 @@ def fuer_assist(frage: str) -> str:
 
 
 def _home_assistant_fragen(frage: str, ha: dict) -> tuple[str, str] | None:
-    """Satz an den eingebauten Sprachassistenten von Home Assistant (Assist)
-    geben. Liefert (Antwortart, gesprochener Text) oder None, wenn Home
-    Assistant nicht eingerichtet oder nicht erreichbar ist.
-    Antwortarten: "action_done" (geschaltet), "query_answer" (Zustand
-    abgefragt), "error" (nicht verstanden / Gerät nicht gefunden).
-    Bewusst der eingebaute Agent (conversation.home_assistant), nicht der
-    Standard-Agent -- der könnte die Mnemosyneum-Wissensbasis selbst sein."""
+    """Pass a sentence to Home Assistant's built-in voice assistant (Assist).
+    Returns (response type, spoken text) or None if Home
+    Assistant is not set up or not reachable.
+    Response types: "action_done" (switched), "query_answer" (state
+    queried), "error" (not understood / device not found).
+    Deliberately the built-in agent (conversation.home_assistant), not the
+    default agent -- that could be the Mnemosyneum knowledge base itself."""
     if not ha.get("url") or not ha.get("token"):
         return None
     anfrage = urllib.request.Request(
@@ -320,7 +320,7 @@ def _home_assistant_fragen(frage: str, ha: dict) -> tuple[str, str] | None:
         with urllib.request.urlopen(anfrage, timeout=HA_TIMEOUT_S) as antwort:
             ergebnis = json.load(antwort)["response"]
         return ergebnis["response_type"], ergebnis["speech"]["plain"]["speech"]
-    except Exception:  # noqa: BLE001 -- ohne Home Assistant weiter mit der Wissensbasis
+    except Exception:  # noqa: BLE001 -- without Home Assistant, continue with the knowledge base
         return None
 
 
@@ -328,8 +328,8 @@ _bereiche_zwischenspeicher: dict = {"namen": [], "geladen": 0.0}
 
 
 def _bereiche(ha: dict) -> list[str]:
-    """Raumnamen aus Home Assistant (klein geschrieben), alle 10 min neu --
-    so werden neue Räume ohne Änderung an der Brücke erkannt."""
+    """Room names from Home Assistant (lower case), refreshed every 10 min --
+    so new rooms are recognized without changing the bridge."""
     if time.time() - _bereiche_zwischenspeicher["geladen"] < BEREICHE_NEU_LADEN_S:
         return _bereiche_zwischenspeicher["namen"]
     anfrage = urllib.request.Request(
@@ -340,7 +340,7 @@ def _bereiche(ha: dict) -> list[str]:
         with urllib.request.urlopen(anfrage, timeout=HA_TIMEOUT_S) as antwort:
             namen = [n.strip().lower() for n in antwort.read().decode().split("|") if n.strip()]
         _bereiche_zwischenspeicher.update(namen=namen, geladen=time.time())
-    except Exception:  # noqa: BLE001 -- dann eben ohne Raumnamen (Haus-/Befehlswörter greifen weiter)
+    except Exception:  # noqa: BLE001 -- then without room names (house/command words still apply)
         pass
     return _bereiche_zwischenspeicher["namen"]
 
@@ -355,17 +355,17 @@ def ist_hausfrage(frage: str, fragewort: str, bereiche: list[str]) -> bool:
     return any(wort.startswith(HAUSWOERTER) for wort in re.findall(r"\w+", text))
 
 
-# --- Eigene Sprachbefehle (generisch; die konkrete Zuordnung ist privat) -----
-# Erlaubt, per Sprache ein hinterlegtes Kommando auszulösen. Die Zuordnung
-# Stichwörter -> Kommando steht in einer PRIVATEN Datei, die nicht ins
-# Installationspaket gehört: config/mnemo/zugaenge/sprachbefehle.json. Format
-# (eine Liste von Einträgen):
-#   [{"stichwoerter": ["<wort1>", "<wort2>"],   # alle müssen vorkommen
-#     "befehl": ["python3", "scripts/<dein-skript>.py"],
+# --- Custom voice commands (generic; the concrete mapping is private) --------
+# Allows triggering a stored command by voice. The mapping
+# keywords -> command lives in a PRIVATE file that does not belong in the
+# installation package: config/mnemo/zugaenge/sprachbefehle.json. Format
+# (a list of entries):
+#   [{"stichwoerter": ["<word1>", "<word2>"],   # all must occur
+#     "befehl": ["python3", "scripts/<your-script>.py"],
 #     "antwort": "Erledigt."}]
-# Dafür muss das Anfangswort (z. B. "drucke") im Alexa-Sprachmodell als
-# Träger stehen (TRAEGER oben, dann erzeugen.py). So bleibt die Möglichkeit im
-# Paket, die konkreten (privaten) Befehle nicht.
+# For this, the first word (e.g. "drucke") must be a carrier in the Alexa
+# voice model (TRAEGER above, then erzeugen.py). That way the capability stays
+# in the package, the concrete (private) commands do not.
 SPRACHBEFEHLE_DATEI = REPO / "config" / "mnemo" / "zugaenge" / "sprachbefehle.json"
 
 
@@ -387,8 +387,8 @@ def _passender_befehl(frage: str) -> dict | None:
 
 
 def _befehl_ausfuehren(b: dict) -> None:
-    """Hinterlegtes Kommando im Hintergrund ausführen; Fehler nur protokollieren
-    (im Raum wird nie eine technische Meldung vorgelesen)."""
+    """Run a stored command in the background; only log errors
+    (a technical message is never read out in the room)."""
     try:
         subprocess.run(b["befehl"], cwd=str(REPO), capture_output=True, timeout=b.get("timeout_s", 30))
     except Exception as exc:  # noqa: BLE001
@@ -396,13 +396,13 @@ def _befehl_ausfuehren(b: dict) -> None:
 
 
 def _beantworten(frage: str, fragewort: str, cfg: dict) -> str:
-    """Wer antwortet?
-      - eigener Sprachbefehl (sprachbefehle.json) -> Kommando ausführen
-      - Hausfrage (siehe ist_hausfrage) -> Home Assistant, dessen Antwort gilt
-        immer -- auch "kein Sensor gefunden". Die Wissensbasis würde sonst alte
-        Werte aus Dokumenten vorlesen ("22 Grad", erster Test 14.11.2026).
-      - alles andere                    -> Wissensbasis
-    Ohne eingerichtetes Home Assistant geht alles an die Wissensbasis."""
+    """Who answers?
+      - custom voice command (sprachbefehle.json) -> run the command
+      - house question (see ist_hausfrage) -> Home Assistant, whose answer always
+        counts -- even "kein Sensor gefunden". Otherwise the knowledge base would
+        read out old values from documents ("22 Grad", first test 2026-11-14).
+      - everything else                 -> knowledge base
+    Without Home Assistant set up, everything goes to the knowledge base."""
     befehl = _passender_befehl(frage)
     if befehl:
         threading.Thread(target=_befehl_ausfuehren, args=(befehl,), daemon=True).start()
@@ -417,13 +417,13 @@ def _beantworten(frage: str, fragewort: str, cfg: dict) -> str:
 
 
 def _frage_beantworten(frage: str, privat: bool) -> str:
-    """Eine Frage an die Wissensbasis. Kurz halten: weniger Wissen im Prompt
-    und eine Längengrenze machen die Antwort schnell genug für Alexa."""
+    """One question to the knowledge base. Keep it short: less knowledge in the prompt
+    and a length limit make the answer fast enough for Alexa."""
     try:
-        # kurz=True: gemeinsame Kurzantwort-Einstellung aller Sprachwege (core.KURZ)
+        # kurz=True: shared short-answer setting of all voice paths (core.KURZ)
         ergebnis = core.answer(frage, spoken=True, include_private=privat, kurz=True)
         return ganze_saetze(ergebnis["answer"]) or "Dazu habe ich keine Antwort gefunden."
-    except Exception:  # noqa: BLE001 -- im Raum wird nie eine technische Fehlermeldung vorgelesen
+    except Exception:  # noqa: BLE001 -- a technical error message is never read out in the room
         return "Entschuldige, gerade kann ich die Wissensbasis nicht erreichen."
 
 
@@ -445,7 +445,7 @@ def _antwort_abholen(sitzung: str, wartezeit_s: float) -> dict:
         return _sprechen("Ich brauche noch einen Moment. Sag einfach weiter.",
                          nachfrage="Sag weiter, dann erzähle ich es dir.")
     _offene_antworten.pop(sitzung, None)
-    # Home-Assistant-Meldungen enden teils ohne Punkt -- sonst klingt es wie ein Satz
+    # Home Assistant messages sometimes end without a period -- otherwise it sounds run-on
     satz = text if text.rstrip()[-1:] in (".", "!", "?") else text.rstrip() + "."
     return _sprechen(satz + " Noch eine Frage?")
 
@@ -473,8 +473,8 @@ def verarbeiten(daten: dict, cfg: dict) -> dict:
 
     intent = anfrage.get("intent", {})
     name = intent.get("name", "")
-    # Nur den Namen der erkannten Absicht protokollieren (z. B. "Frage_nach"),
-    # nie den Inhalt -- reicht, um zu sehen, ob Alexa das Sprachmodell nutzt.
+    # Log only the name of the recognized intent (e.g. "Frage_nach"),
+    # never the content -- enough to see whether Alexa uses the voice model.
     print(f"[alexa] Absicht: {name}", flush=True)
     if name in ("AMAZON.StopIntent", "AMAZON.CancelIntent", "AMAZON.NoIntent"):
         _offene_antworten.pop(sitzung, None)
@@ -494,21 +494,21 @@ def verarbeiten(daten: dict, cfg: dict) -> dict:
         frage = f"{fragewort} {rest}".strip()
         _offene_antworten[sitzung] = (_rechner.submit(_beantworten, frage, fragewort, cfg), time.time())
         return _antwort_abholen(sitzung, cfg["zeitbudget_s"])
-    # Meist AMAZON.FallbackIntent: kein Eintrag im Sprachmodell passte -- also
-    # sagen, womit eine Frage beginnen muss, statt nur "nicht verstanden".
+    # Usually AMAZON.FallbackIntent: no entry in the voice model matched -- so
+    # say what a question must start with, instead of just "not understood".
     return _sprechen("Das habe ich nicht verstanden. Beginne die Frage mit was, wie, wer oder nach, "
                      "zum Beispiel: wie warm ist es im Badezimmer. Oder steuere mit schalte oder mach.")
 
 
-# --- HTTP-Schnittstelle ---------------------------------------------------------------------
+# --- HTTP interface --------------------------------------------------------------------------
 _plaetze = threading.BoundedSemaphore(MAX_GLEICHZEITIG)
 
 
 class AlexaHandler(BaseHTTPRequestHandler):
     server_version = "mnemo-alexa"
-    timeout = VERBINDUNG_TIMEOUT_S          # langsame oder hängende Verbindungen trennen
+    timeout = VERBINDUNG_TIMEOUT_S          # close slow or hanging connections
 
-    def do_POST(self) -> None:  # noqa: N802 -- Name von http.server vorgegeben
+    def do_POST(self) -> None:  # noqa: N802 -- name required by http.server
         if not _plaetze.acquire(blocking=False):
             return self._senden(503, {"fehler": "ausgelastet"})
         try:
@@ -534,7 +534,7 @@ class AlexaHandler(BaseHTTPRequestHandler):
         self._senden(200, verarbeiten(daten, cfg))
 
     def do_GET(self) -> None:  # noqa: N802
-        # Erreichbarkeitstest für Wiki/Fehlersuche; verrät nichts außer "läuft"
+        # reachability test for wiki/troubleshooting; reveals nothing but "running"
         self._senden(200, {"status": "ok", "dienst": "mnemo-alexa-bruecke"})
 
     def _senden(self, status: int, daten: dict) -> None:
@@ -546,7 +546,7 @@ class AlexaHandler(BaseHTTPRequestHandler):
         self.wfile.write(roh)
 
     def log_message(self, fmt: str, *args) -> None:
-        # Nur Ereignisse ("angenommen/abgewiesen"), nie Fragen oder Antworten
+        # only events ("accepted/rejected"), never questions or answers
         print("[alexa] " + fmt % args, flush=True)
 
 
@@ -556,7 +556,7 @@ def main() -> int:
     if not cfg["skill_id"]:
         print("[alexa] keine skill_id konfiguriert -- die Brücke nimmt nichts an", flush=True)
     server = ThreadingHTTPServer(("127.0.0.1", cfg["port"]), AlexaHandler)
-    server.daemon_threads = True    # hängende Verbindungen blockieren das Beenden nicht
+    server.daemon_threads = True    # hanging connections don't block shutdown
     server.serve_forever()
     return 0
 

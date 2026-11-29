@@ -1,10 +1,10 @@
-"""Wissen-Aufträge (ADR-0102): Audio/Podcast, Video, Stichwort-Recherche.
+"""Knowledge jobs (ADR-0102): audio/podcast, video, keyword research.
 
-Die Job API (root) legt je Auftrag einen Arbeitsordner an
-(`generated/wissen-jobs/<id>/`), startet `wissen_worker.py` als Dienstnutzer
-(sudo, nice) und übernimmt danach die Ergebnisse als Wissensquellen
-(Markdown unter docs/externe-quellen/<medien|recherche>/ + knowledge/sources/*.json),
-anschließend Knowledge Pipeline + Qdrant-Index.
+The Job API (root) creates a work folder per job
+(`generated/wissen-jobs/<id>/`), starts `wissen_worker.py` as the service user
+(sudo, nice) and then takes over the results as knowledge sources
+(Markdown under docs/externe-quellen/<medien|recherche>/ + knowledge/sources/*.json),
+followed by the knowledge pipeline + Qdrant index.
 """
 from __future__ import annotations
 
@@ -26,11 +26,11 @@ REPO_ROOT = HERE.parents[1]
 JOBS_DIR = REPO_ROOT / "generated" / "wissen-jobs"
 KNOWLEDGE_SOURCES_DIR = REPO_ROOT / "knowledge" / "sources"
 WORKER = HERE / "wissen_worker.py"
-MAX_PARALLEL = {"media": 1, "crawl": 2}       # Whisper belastet die CPU -- nur ein Medium gleichzeitig
+MAX_PARALLEL = {"media": 1, "crawl": 2}       # Whisper loads the CPU -- only one medium at a time
 
 _lock = threading.Lock()
-_save_source = None        # von der Job API gesetzt: (title, markdown, meta, job) -> source_id
-_trigger = None            # von der Job API gesetzt: () -> Path (Pipeline-Log)
+_save_source = None        # set by the Job API: (title, markdown, meta, job) -> source_id
+_trigger = None            # set by the Job API: () -> Path (pipeline log)
 _service_user = None
 
 
@@ -42,8 +42,8 @@ def configure(save_source, trigger, service_user):
     global _save_source, _trigger, _service_user
     _save_source, _trigger, _service_user = save_source, trigger, service_user
     JOBS_DIR.mkdir(parents=True, exist_ok=True)
-    # Nach einem Neustart der Job API: laufende Worker (eigene systemd-Units) weiter
-    # beobachten, fertige übernehmen, wartende neu einreihen.
+    # After a Job API restart: keep watching running workers (own systemd units),
+    # take over finished ones, re-queue waiting ones.
     for d in JOBS_DIR.iterdir():
         f = d / "state.json"
         if not f.exists():
@@ -59,9 +59,9 @@ def configure(save_source, trigger, service_user):
             threading.Thread(target=_watch, args=(d, job), daemon=True).start()
 
 
-# --- Vorschau ----------------------------------------------------------------
-# Dienste, deren Audio DRM-geschützt ist: yt-dlp lehnt sie ab ("[DRM] ...").
-# Nicht ladbar -- der Nutzer braucht stattdessen den RSS-Feed des Podcasts.
+# --- Preview -----------------------------------------------------------------
+# Services whose audio is DRM-protected: yt-dlp rejects them ("[DRM] ...").
+# Not downloadable -- the user needs the podcast's RSS feed instead.
 _DRM_HOSTS = ("spotify.com", "music.apple.com", "podcasts.apple.com")
 
 
@@ -71,7 +71,7 @@ def _og(url: str) -> tuple[str | None, str | None]:
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Mnemosyneum-Wissen)"})
         with urllib.request.urlopen(req, timeout=15) as r:
             seite = r.read(200_000).decode("utf-8", "replace")
-    except Exception:  # noqa: BLE001 -- Auflösung ist nur Hilfestellung, nie kritisch
+    except Exception:  # noqa: BLE001 -- resolving is only a help, never critical
         return None, None
 
     def meta(prop: str) -> str | None:
@@ -81,9 +81,9 @@ def _og(url: str) -> tuple[str | None, str | None]:
 
 
 def _such_titel(url: str) -> list[str]:
-    """Kandidaten für die Feed-Suche. Bei einer Spotify-Folge ist og:title der
-    Episodentitel -- der passt nicht zur Podcast-Suche. Der Showname steht in
-    og:description ("<Show> · Episode"); den zuerst versuchen."""
+    """Candidates for the feed search. For a Spotify episode og:title is the
+    episode title -- that doesn't fit a podcast search. The show name is in
+    og:description ("<Show> · Episode"); try that first."""
     titel, beschr = _og(url)
     kandidaten: list[str] = []
     if beschr:
@@ -111,10 +111,10 @@ def _feed_suchen(titel: str) -> dict | None:
 
 
 def _drm_hinweis(url: str) -> dict:
-    """Für Spotify & Co.: erklären, dass der Link nicht ladbar ist, und -- wenn
-    möglich -- den passenden RSS-Feed des Podcasts vorschlagen. Manche Podcasts
-    (z. B. Spotify-exklusive) haben gar keinen offenen Feed; dann bleibt es bei
-    der Erklärung."""
+    """For Spotify & co.: explain that the link can't be downloaded and -- if
+    possible -- suggest the podcast's matching RSS feed. Some podcasts
+    (e.g. Spotify exclusives) have no open feed at all; then only the
+    explanation remains."""
     kandidaten = _such_titel(url)
     vorschlag = None
     for name in kandidaten:
@@ -128,8 +128,8 @@ def _drm_hinweis(url: str) -> dict:
 
 
 def preview(url: str) -> dict:
-    """Erkennt Podcast-Feed (Folgenliste), Medienseite (Titel/Dauer/Untertitel) oder normale Webseite.
-    Kopiergeschützte Dienste (Spotify, Apple) werden erkannt und auf den RSS-Feed verwiesen."""
+    """Detects a podcast feed (episode list), media page (title/duration/subtitles) or normal web page.
+    Copy-protected services (Spotify, Apple) are detected and pointed to the RSS feed."""
     p = urllib.parse.urlsplit(url or "")
     if p.scheme not in ("http", "https") or not p.netloc:
         raise WissenError("Bitte eine vollständige http(s)://-Adresse angeben")
@@ -190,7 +190,7 @@ def _as_service(cmd: list, timeout: int = 120):
     return subprocess.run(["sudo", "-u", _service_user, "-H"] + cmd, capture_output=True, text=True, timeout=timeout)
 
 
-# --- Aufträge ----------------------------------------------------------------
+# --- Jobs --------------------------------------------------------------------
 def _known_urls() -> list:
     urls = set()
     for f in KNOWLEDGE_SOURCES_DIR.glob("*.json"):
@@ -217,7 +217,7 @@ def create(kind: str, params: dict, client_id: str) -> dict:
             raise WissenError("Bitte eine vollständige http(s)://-Adresse angeben")
         host = p.netloc.lower().split("@")[-1].split(":")[0]
         if any(host == h or host.endswith("." + h) for h in _DRM_HOSTS):
-            # Würde sonst erst im Hintergrund an yt-dlps DRM-Sperre scheitern
+            # Would otherwise only fail in the background at yt-dlp's DRM block
             raise WissenError("Dieser Link ist kopiergeschützt (z. B. Spotify, Apple). "
                               "Füge den Podcast über seinen RSS-Feed hinzu – „Prüfen“ schlägt ihn vor.")
         if params.get("model") not in (None, "", "base", "small", "medium"):
@@ -228,8 +228,8 @@ def create(kind: str, params: dict, client_id: str) -> dict:
     jid = time.strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(3)
     d = JOBS_DIR / jid
     d.mkdir(parents=True)
-    # "kind" aus dem Formular (audio/video) darf die Auftragsart (media/crawl) nicht
-    # überschreiben -- sonst KeyError in _run und der Auftrag hängt für immer in „queued“.
+    # "kind" from the form (audio/video) must not overwrite the job type (media/crawl)
+    # -- otherwise KeyError in _run and the job hangs in "queued" forever.
     media_kind = params.pop("kind", None)
     job = {"id": jid, "client": client_id, "created": time.time(), **params, "kind": kind}
     if media_kind:
@@ -270,7 +270,7 @@ def _running(kind: str) -> int:
 
 def _run(d: Path, job: dict):
     kind = job["kind"]
-    while True:                       # Warteschlange: begrenzt parallele Aufträge je Art
+    while True:                       # queue: limits parallel jobs per type
         with _lock:
             if (d / "cancel").exists():
                 _set_state(d, {"status": "cancelled"})
@@ -279,7 +279,7 @@ def _run(d: Path, job: dict):
                 _set_state(d, {"status": "running", "started": time.time()})
                 break
         time.sleep(5)
-    # Eigene systemd-Unit: läuft weiter, auch wenn die Job API neu startet
+    # Own systemd unit: keeps running even if the Job API restarts
     import pwd
     home = pwd.getpwnam(_service_user).pw_dir
     r = subprocess.run(["systemd-run", f"--unit=mnemo-wissen-{job['id']}", "--collect", f"--uid={_service_user}",
@@ -343,23 +343,23 @@ def status(jid: str) -> dict:
     pr = _progress(d)
     return {"id": jid, **st, "step": pr.get("step"), "done": pr.get("done"), "total": pr.get("total"),
             "log": pr.get("log", [])[-15:], "error": st.get("error") or pr.get("error"),
-            # Zähler für die Transparenz-Anzeige (wie viele besucht/übersprungen)
+            # Counters for the transparency display (how many visited/skipped)
             "visited": pr.get("visited"), "skipped_known": pr.get("skipped_known"),
             "skipped_shop": pr.get("skipped_shop"), "skipped_pr": pr.get("skipped_pr")}
 
 
 def pipeline_status() -> dict:
-    """Status der Nachbearbeitung (Einbettung ins durchsuchbare Wissen).
+    """Status of post-processing (embedding into searchable knowledge).
 
-    Ein fertiger Recherche-/Medien-Auftrag heißt noch nicht, dass das Wissen
-    schon durchsuchbar ist -- das übernimmt danach eine global serialisierte
-    Pipeline (scripts/knowledge-pipeline-run.sh). Deren Stand war bisher in der
-    Oberfläche unsichtbar ("Status nicht erkennbar"). Wir lesen ihn billig aus
-    dem jüngsten Pipeline-Log statt alle Quellen neu zu prüfen: die Pipeline
-    schreibt dort selbst Zeilen wie "... start: 101 offen, davon 101 frisch".
+    A finished research/media job doesn't yet mean the knowledge
+    is searchable -- a globally serialized pipeline takes care of that
+    afterwards (scripts/knowledge-pipeline-run.sh). Its state used to be
+    invisible in the UI ("Status nicht erkennbar"). We read it cheaply from
+    the newest pipeline log instead of re-checking all sources: the pipeline
+    itself writes lines like "... start: 101 offen, davon 101 frisch" there.
 
-    Rückgabe: {laeuft, offen, frisch} -- laeuft = das Log wird gerade noch
-    beschrieben (frische mtime)."""
+    Returns: {laeuft, offen, frisch} -- laeuft = the log is still being
+    written (fresh mtime)."""
     reports = REPO_ROOT / "generated" / "reports"
     try:
         logs = sorted(reports.glob("knowledge-url-pipeline-*.log"),
@@ -369,10 +369,10 @@ def pipeline_status() -> dict:
     if not logs:
         return {"laeuft": False, "offen": 0, "frisch": 0}
     log = logs[0]
-    laeuft = (time.time() - log.stat().st_mtime) < 120   # schreibt noch -> läuft
+    laeuft = (time.time() - log.stat().st_mtime) < 120   # still writing -> running
     offen = frisch = 0
     try:
-        # Nur das Ende lesen; die letzte "offen"-Zeile zählt.
+        # Only read the end; the last "offen" line counts.
         zeilen = log.read_text(errors="replace").splitlines()[-40:]
         for z in reversed(zeilen):
             m = re.search(r"(\d+) offen, davon (\d+) frisch", z)
@@ -395,7 +395,7 @@ def list_jobs(limit: int = 30) -> list:
 
 
 def cancel(jid: str) -> dict:
-    status(jid)  # prüft die Kennung
+    status(jid)  # validates the ID
     f = JOBS_DIR / jid / "cancel"
     f.touch()
     shutil.chown(f, _service_user)

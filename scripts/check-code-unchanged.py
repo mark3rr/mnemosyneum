@@ -11,7 +11,7 @@ How it compares:
   - Python: abstract syntax trees with docstrings removed (exact).
   - Shell, YAML, Dockerfile, conf: lines with '#' comments removed.
   - JavaScript, PHP, CSS: '//' line comments and '/* */' blocks removed.
-  - HTML: '<!-- -->' comments, plus embedded script/style comments.
+  - HTML and PHP: '<!-- -->' comments, plus '//' and '/* */' comments.
   The non-Python rules are heuristics (a '#' inside a string is treated like a
   comment on both sides, so it cancels out). Help texts printed by a program
   (usage strings, heredocs) count as code here -- such differences are listed
@@ -84,7 +84,8 @@ def normalize(path: str, src: str) -> str:
     suffix = Path(path).suffix.lower()
     if suffix == ".py" or src.startswith("#!/usr/bin/env python"):
         return strip_python(src)
-    if suffix in (".html", ".htm", ".xml", ".svg"):
+    # PHP templates mix PHP and HTML, so '<!-- -->' comments count as comments too.
+    if suffix in (".html", ".htm", ".xml", ".svg", ".php"):
         return strip_html(src)
     if suffix in SLASH_SUFFIXES:
         return strip_slash(src)

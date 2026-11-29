@@ -1,19 +1,19 @@
 # =============================================================================
-# Mnemosyneum -- Matterbridge (Home-Assistant-Geräte als Matter-Geräte)
+# Mnemosyneum -- Matterbridge (Home Assistant devices as Matter devices)
 # -----------------------------------------------------------------------------
-# Zweck  : Gibt ausgewählte Home-Assistant-Entitäten über Matter an andere
-#          Steuerzentralen weiter (z. B. Alexa), komplett lokal. So funktioniert
-#          eine Lampe, die an Home Assistant hängt (Zigbee2MQTT, Hue …), auch in
-#          Alexa. Welche Entitäten: alle mit dem HA-Label "Alexa" (Plugin
-#          matterbridge-hass, Filter nach Label).
+# Purpose: passes selected Home Assistant entities on to other control centers
+#          via Matter (e.g. Alexa), completely locally. This way a lamp
+#          attached to Home Assistant (Zigbee2MQTT, Hue …) also works in
+#          Alexa. Which entities: all with the HA label "Alexa" (plugin
+#          matterbridge-hass, filter by label).
 # Start  : docker compose -p smarthome -f compose/smarthome/matterbridge.yml up -d
-# Abhängig: Home Assistant (WebSocket auf 127.0.0.1:8123), eigener HA-Token in
-#          der Plugin-Konfiguration (Datenordner, nicht in Git).
-# Netz   : Host-Netz (mDNS + Matter brauchen das). Matter-Port 5540. Die
-#          Weboberfläche (8283) lauscht nur auf 127.0.0.1 -- über sie lassen sich
-#          Plugins installieren, sie darf nicht im LAN offen sein.
-# Privat : MNEMO_LAN_IF (Netzwerkkarte für mDNS) optional in
-#          config/mnemo/matterbridge.env; Daten/Zertifikate/Token unter
+# Requires: Home Assistant (WebSocket on 127.0.0.1:8123), own HA token in
+#          the plugin configuration (data folder, not in Git).
+# Network: host network (mDNS + Matter need it). Matter port 5540. The
+#          web UI (8283) only listens on 127.0.0.1 -- plugins can be installed
+#          through it, so it must not be open in the LAN.
+# Private: MNEMO_LAN_IF (network card for mDNS) optionally in
+#          config/mnemo/matterbridge.env; data/certificates/token under
 #          services/smarthome/matterbridge/data/ (gitignored).
 # Wiki   : 07-sprache-ueberall/alexa-home-assistant.md, ADR-0126
 # =============================================================================
@@ -27,9 +27,9 @@ services:
     env_file:
       - path: ../../config/mnemo/matterbridge.env
         required: false
-    # --bridge: ein Matter-Gerät für alle; --novirtual: keine virtuellen
-    # Neustart/Update-Schalter (die tauchten sonst in Alexa auf);
-    # --bind 127.0.0.1: Weboberfläche nur lokal. "$$" = Auswertung im Container.
+    # --bridge: one Matter device for all; --novirtual: no virtual
+    # restart/update switches (they would otherwise show up in Alexa);
+    # --bind 127.0.0.1: web UI local only. "$$" = evaluated in the container.
     command: ["sh", "-c", "exec matterbridge --docker --bridge --novirtual --bind 127.0.0.1 $${MNEMO_LAN_IF:+--mdnsinterface $$MNEMO_LAN_IF}"]
     volumes:
       - ../../services/smarthome/matterbridge/data/Matterbridge:/root/Matterbridge

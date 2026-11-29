@@ -1,16 +1,16 @@
-"""Wetter-Antwort aus der Home-Assistant-Wetter-Entität (ADR-0115).
+"""Weather answer from the Home Assistant weather entity (ADR-0115).
 
-Warum ein eigenes Modul: Der eingebaute Assist-Agent kennt nur die starre
-Frage "Wie ist das Wetter?" und liefert nur den Momentanwert; Vorhersagen
-("Wie wird das Wetter morgen?", "Regnet es morgen?") kann er nicht, und
-"Wetter heute" deutet er als Raumnamen. Das Sprachmodell wiederum würde
-Wetter frei erfinden. Deshalb beantwortet die Integration Wetterfragen hier
-selbst -- deterministisch aus echten HA-Daten, nie geraten.
+Why a module of its own: the built-in Assist agent only knows the rigid
+question "Wie ist das Wetter?" and only returns the current value; forecasts
+("Wie wird das Wetter morgen?", "Regnet es morgen?") it can't do, and
+it interprets "Wetter heute" as a room name. The language model in turn would
+freely invent weather. So the integration answers weather questions here
+itself -- deterministically from real HA data, never guessed.
 
-Aufruf: conversation.py, wenn weiche.ist_wetterfrage() zutrifft.
-Datenquelle: erste `weather.*`-Entität in Home Assistant (bei uns
-`weather.forecast_home`), aktueller Zustand + Dienst `weather.get_forecasts`
-(tägliche Vorhersage). Keine Entität gefunden -> ehrliche Fehlmeldung.
+Called by: conversation.py, when weiche.ist_wetterfrage() matches.
+Data source: the first `weather.*` entity in Home Assistant (for us
+`weather.forecast_home`), current state + service `weather.get_forecasts`
+(daily forecast). No entity found -> honest error message.
 """
 from __future__ import annotations
 
@@ -20,8 +20,8 @@ from homeassistant.core import HomeAssistant
 
 _LOGGER = logging.getLogger(__name__)
 
-# --- Übersetzung der HA-Wetterzustände ins Deutsche ------------------------
-# HA liefert englische Schlüssel (condition); hier die sprechbaren Entsprechungen.
+# --- Translating HA weather states into German ------------------------------
+# HA delivers English keys (condition); here the speakable equivalents.
 ZUSTAND_DE = {
     "clear-night": "klar",
     "cloudy": "bewölkt",
@@ -78,7 +78,7 @@ async def wetter_antwort(hass: HomeAssistant) -> str:
     jetzt_code = zustand.state if zustand else None
     jetzt_temp = zustand.attributes.get("temperature") if zustand else None
 
-    # Tägliche Vorhersage über den HA-Dienst holen (liefert Response-Daten).
+    # Fetch the daily forecast via the HA service (returns response data).
     tage: list[dict] = []
     try:
         antwort = await hass.services.async_call(
@@ -87,10 +87,10 @@ async def wetter_antwort(hass: HomeAssistant) -> str:
             blocking=True, return_response=True,
         )
         tage = (antwort or {}).get(entitaet, {}).get("forecast", []) or []
-    except Exception as exc:  # noqa: BLE001 -- ohne Vorhersage wenigstens den Momentanwert nennen
+    except Exception as exc:  # noqa: BLE001 -- without a forecast at least state the current value
         _LOGGER.warning("Wetter-Vorhersage nicht abrufbar: %s", exc)
 
-    # --- Satz zusammensetzen ------------------------------------------------
+    # --- Assemble the sentence ----------------------------------------------
     teile = [f"Aktuell {_grad(jetzt_temp)}, {_zustand(jetzt_code)}."]
 
     if tage:
@@ -106,7 +106,7 @@ async def wetter_antwort(hass: HomeAssistant) -> str:
             f"{_grad(morgen.get('temperature'))} bis {_grad(morgen.get('templow'))}."
         )
 
-    # Niederschlagshinweis aus heute+morgen (beantwortet "brauche ich einen Schirm?").
+    # Precipitation hint from today+tomorrow (answers "brauche ich einen Schirm?").
     regen = [t.get("precipitation") or 0 for t in tage[:2]]
     if tage:
         if max(regen, default=0) > 0:

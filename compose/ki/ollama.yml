@@ -49,12 +49,12 @@ services:
       - OLLAMA_FLASH_ATTENTION=1
       - OLLAMA_KV_CACHE_TYPE=q8_0
     ports:
-      # 2026-11-12: nur noch auf 127.0.0.1 -- vorher war die Ollama-API im
-      # ganzen Heimnetz/VPN ohne Passwort erreichbar. Host-Werkzeuge (RAG,
-      # Chat-Import, Telemetrie, Benchmark) nutzen localhost:11434, Container
-      # das ai-network (ollama:11434); beide Wege bleiben unverändert.
-      # Editoren (Continue in VS Code) kommen über den Proxy mit Schlüssel:
-      # https://<dashboard>/ollama/  (Caddyfile, Snippet "dashboard").
+      # 2026-11-12: only on 127.0.0.1 now -- before, the Ollama API was reachable
+      # without a password in the whole home network/VPN. Host tools (RAG,
+      # chat import, telemetry, benchmark) use localhost:11434, containers
+      # the ai-network (ollama:11434); both paths stay unchanged.
+      # Editors (Continue in VS Code) come via the proxy with a key:
+      # https://<dashboard>/ollama/  (Caddyfile, snippet "dashboard").
       - "127.0.0.1:11434:11434"
     volumes:
       - ../../services/ki/ollama:/root/.ollama
@@ -107,14 +107,14 @@ services:
       # "base" Whisper model, the same failure class scripts/rag/
       # voice.py already forces language="de" against (ADR-0038).
       - WHISPER_LANGUAGE=de
-      # ADR-0088: "small" statt Image-Standard "base" (besseres Deutsch)
+      # ADR-0088: "small" instead of the image default "base" (better German)
       - WHISPER_MODEL=small
     env_file:
-      # Optionales externes, OpenAI-kompatibles LLM: wird aus config/mnemo/
-      # zugaenge/externes-llm.json von scripts/ki/externes-llm-anwenden.sh
-      # erzeugt (OPENAI_API_BASE_URL/-KEY + ENABLE_OPENAI_API). Leer, solange
-      # nichts konfiguriert ist -> Open WebUI nutzt nur Ollama. Liegt unter
-      # generated/ (gitignored), enthaelt den Key -> nicht ins Git/Paket.
+      # Optional external, OpenAI-compatible LLM: generated from config/mnemo/
+      # zugaenge/externes-llm.json by scripts/ki/externes-llm-anwenden.sh
+      # (OPENAI_API_BASE_URL/-KEY + ENABLE_OPENAI_API). Empty as long as
+      # nothing is configured -> Open WebUI only uses Ollama. Lives under
+      # generated/ (gitignored), contains the key -> not into Git/the package.
       - ../../generated/externes-llm.env
     depends_on:
       - ollama
@@ -147,10 +147,10 @@ services:
       retries: 3
       start_period: 15s
     ports:
-      # ADR-0110: nur noch auf 127.0.0.1 (wie Ollama und Open WebUI) -- vorher
-      # war die Qdrant-API ohne Schlüssel im ganzen Heimnetz erreichbar
-      # (aufgefallen beim VM-Probelauf). Host-Werkzeuge (RAG, Pipeline) nutzen
-      # localhost:6333, Container das ai-network (qdrant:6333).
+      # ADR-0110: only on 127.0.0.1 now (like Ollama and Open WebUI) -- before,
+      # the Qdrant API was reachable without a key in the whole home network
+      # (noticed during the VM trial run). Host tools (RAG, pipeline) use
+      # localhost:6333, containers the ai-network (qdrant:6333).
       - "127.0.0.1:6333:6333"
     volumes:
       # Sprint 020 (performance/architecture audit) root cause fix: this
@@ -176,7 +176,7 @@ services:
   n8n:
     # Pinned to the digest of the image actually running as of the
     # Sprint 022 audit -- see the ollama service comment above for why.
-    # Sicherheitsupdate 2026-11-14 (ADR-0112): vorab mit Trivy geprüft, Tag + Digest
+    # Security update 2026-11-14 (ADR-0112): checked with Trivy beforehand, tag + digest
     image: n8nio/n8n:2.47.7@sha256:b4b90747b81fcda7e76550c0d3aa7f0f64917a1e9573cff40d6834eaf2e0f8ea
     container_name: n8n
     restart: unless-stopped
@@ -187,9 +187,9 @@ services:
       retries: 3
       start_period: 20s
     ports:
-      # ADR-0110: nur noch auf 127.0.0.1 -- von außen ist n8n über den Proxy
-      # mit TLS erreichbar (Caddyfile, Port 3443 bzw. mnemo-n8n.*); der
-      # Klartext-Port im Heimnetz entfällt (aufgefallen beim VM-Probelauf).
+      # ADR-0110: only on 127.0.0.1 now -- from outside n8n is reachable via the proxy
+      # with TLS (Caddyfile, port 3443 or mnemo-n8n.*); the
+      # plain-text port in the home network is gone (noticed during the VM trial run).
       - "127.0.0.1:5678:5678"
     environment:
       - N8N_HOST=localhost
@@ -210,10 +210,10 @@ services:
       - ../../knowledge:/home/node/knowledge
       - ../../generated:/home/node/generated
     extra_hosts:
-      # Erreicht den Host-Transkript-Dienst (mnemo-transkript.service, Port
-      # 5072) fuer den YouTube-Curator -- yt-dlp/Whisper laufen nicht im
-      # Container (Fremddaten-Kapselung). Gleiches Compose-Standardmuster wie
-      # bei openwebui (Host-TTS-Bridge). Sprint 040.
+      # Reaches the host transcript service (mnemo-transkript.service, port
+      # 5072) for the YouTube curator -- yt-dlp/Whisper don't run in the
+      # container (third-party data isolation). Same standard compose pattern as
+      # for openwebui (host TTS bridge). Sprint 040.
       - "host.docker.internal:host-gateway"
     networks:
       - ai-network

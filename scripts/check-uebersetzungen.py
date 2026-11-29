@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""Zweisprachigkeit prüfen: fehlen englische Fassungen oder sind sie veraltet? (ADR-0133)
+"""Check bilingualism: are English versions missing or outdated? (ADR-0133)
 
-Regel (AGENTS.md, "Alles zweisprachig"): Jeder veröffentlichte deutsche
-Wiki-Artikel hat eine englische Fassung unter docs/en/wiki/<gleicher Pfad>.
-Die deutsche Fassung ist die Referenz; ist sie laut Git neuer als die
-englische, gilt die Übersetzung als veraltet.
+Rule (AGENTS.md, "Alles zweisprachig"): every published German
+wiki article has an English version under docs/en/wiki/<same path>.
+The German version is the reference; if Git says it is newer than the
+English one, the translation counts as outdated.
 
-Geprüft werden nur die Wiki-Ordner, die ins Installationspaket kommen
-(gleiche Positivliste wie scripts/install/build-release.sh) -- private
-Artikel (Sprintberichte, eigene Hardware) brauchen keine Übersetzung.
+Only the wiki folders that go into the installation package are checked
+(same positive list as scripts/install/build-release.sh) -- private
+articles (sprint reports, own hardware) need no translation.
 
-Aufruf:
-  scripts/check-uebersetzungen.py          Übersicht, Exit 1 bei Lücken
-  scripts/check-uebersetzungen.py --kurz   nur Zahlen (für mnemo doctor)
-Abhängigkeiten: git, Standardbibliothek.
+Usage:
+  scripts/check-uebersetzungen.py          overview, exit 1 on gaps
+  scripts/check-uebersetzungen.py --kurz   numbers only (for mnemo doctor)
+Dependencies: git, standard library.
 """
 from __future__ import annotations
 
@@ -24,10 +24,10 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 DE = REPO / "docs" / "wiki"
 EN = REPO / "docs" / "en" / "wiki"
-# Wie INCLUDE in build-release.sh: nur diese Ordner sind öffentlich
+# Like INCLUDE in build-release.sh: only these folders are public
 OEFFENTLICH = ("00-einstieg", "02-dienste", "03-wissenssystem", "04-betrieb", "06-mnemo", "07-sprache-ueberall")
-# Einzeldateien, die nicht übersetzt werden müssen: Vorlage und Artikel, die
-# build-release.sh ausschließt (EXCLUDE_RE dort)
+# Single files that don't need translating: the template and articles that
+# build-release.sh excludes (EXCLUDE_RE there)
 AUSNAHMEN = {"VORLAGE.md", "webspace-design.md"}
 PRIVAT_LISTE = REPO / "scripts" / "install" / "release-private.txt"
 

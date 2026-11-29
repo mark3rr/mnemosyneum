@@ -1,27 +1,27 @@
 #!/usr/bin/env python3
 # =============================================================================
-# Mnemosyneum -- 3D aus Fotos: Arbeitsprozess im Container (ADR-0119)
+# Mnemosyneum -- 3D from photos: worker process in the container (ADR-0119)
 # -----------------------------------------------------------------------------
-# Datei   : services/ki/3d-aus-fotos/worker/dreid_worker.py
-# Aufruf  : als CMD der Container mnemo-3d-schnell / mnemo-3d-genau
-#           (compose/ki/3d-aus-fotos.yml); Umgebung DREID_MODUS=schnell|genau
-# Abhängig: schnell.py bzw. genau.py (gleiches Verzeichnis), Pillow
+# File    : services/ki/3d-aus-fotos/worker/dreid_worker.py
+# Called  : as CMD of the containers mnemo-3d-schnell / mnemo-3d-genau
+#           (compose/ki/3d-aus-fotos.yml); environment DREID_MODUS=schnell|genau
+# Requires: schnell.py or genau.py (same directory), Pillow
 #
-# Zweck: Arbeitet die Aufträge aus dem abgekapselten Arbeitsbereich ab
-# (/arbeit = /var/lib/mnemo-3d/auftraege auf dem Server). Die Job-API legt
-# einen Auftrag an (auftrag.json, fotos/, status.json = "wartend"); dieser
-# Prozess holt ihn, rechnet, legt ergebnis/modell.glb und modell.obj.zip ab
-# und LÖSCHT DIE FOTOS sofort danach -- egal ob erfolgreich oder nicht.
+# Purpose: processes the jobs from the isolated workspace
+# (/arbeit = /var/lib/mnemo-3d/auftraege on the server). The Job API creates
+# a job (auftrag.json, fotos/, status.json = "wartend"); this
+# process picks it up, computes, stores ergebnis/modell.glb and modell.obj.zip
+# and DELETES THE PHOTOS right afterwards -- whether successful or not.
 #
-# Warum eine Datei-Warteschlange statt eines HTTP-Servers: Der Container
-# braucht so überhaupt kein Netzwerk (network_mode: none). Hochgeladene
-# Fotos sind Fremddaten (AGENTS.md "Fremde Daten strikt abkapseln") -- ohne
-# Netz kann nichts davon den Container verlassen, und es gibt keinen
-# zusätzlichen offenen Port. Die HTTP-Schnittstelle bleibt die Job-API mit
-# ihrem Schlüssel.
+# Why a file queue instead of an HTTP server: this way the container
+# needs no network at all (network_mode: none). Uploaded
+# photos are third-party data (AGENTS.md "isolate third-party data strictly") -- without
+# network none of it can leave the container, and there is no
+# additional open port. The HTTP interface stays the Job API with
+# its key.
 #
-# Ein Auftrag zur Zeit je Verfahren: Speicher (GPU/RAM) ist knapp, und so
-# bleiben Prozessor und Grafikkarte für den Rest des Systems berechenbar.
+# One job at a time per method: memory (GPU/RAM) is scarce, and this way
+# CPU and GPU stay predictable for the rest of the system.
 # =============================================================================
 from __future__ import annotations
 
@@ -34,11 +34,11 @@ import traceback
 from datetime import datetime, timezone
 from pathlib import Path
 
-# --- Einstellungen (aus der Umgebung, Werte in compose/ki/3d-aus-fotos.yml) --
+# --- Settings (from the environment, values in compose/ki/3d-aus-fotos.yml) --
 MODUS = os.environ.get("DREID_MODUS", "")
 ARBEIT = Path(os.environ.get("DREID_ARBEIT", "/arbeit"))
 FRIST_TAGE = float(os.environ.get("DREID_FRIST_TAGE", "7"))
-TAKT_S = 3                       # so oft nach neuen Aufträgen sehen
+TAKT_S = 3                       # how often to look for new jobs
 ID_ZEICHEN = set("0123456789abcdef")
 
 
@@ -46,14 +46,14 @@ class Abgebrochen(Exception):
     """Der Nutzer hat den laufenden Auftrag abgebrochen (Datei "abbrechen")."""
 
 
-# --- Kleine Helfer -----------------------------------------------------------
+# --- Small helpers -----------------------------------------------------------
 def jetzt() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def json_schreiben(pfad: Path, daten: dict) -> None:
-    """Atomar schreiben (tmp + rename): die Job-API liest status.json
-    jederzeit mit und darf nie eine halbe Datei sehen."""
+    """Write atomically (tmp + rename): the Job API reads status.json
+    at any time and must never see half a file."""
     tmp = pfad.with_suffix(".tmp")
     tmp.write_text(json.dumps(daten, ensure_ascii=False, indent=1))
     os.replace(tmp, pfad)
@@ -67,8 +67,8 @@ def json_lesen(pfad: Path) -> dict:
 
 
 def log(text: str) -> None:
-    # Nur Kürzel und Schritte ins Protokoll, nie Bildinhalte oder Dateinamen
-    # der Nutzer (Fremddaten-Regel: keine Protokolle mit Inhalt)
+    # Only short IDs and steps go into the log, never image content or users'
+    # file names (third-party data rule: no logs with content)
     print(f"{jetzt()} [3d-{MODUS}] {text}", flush=True)
 
 
@@ -104,17 +104,17 @@ class Auftrag:
             shutil.rmtree(self.ordner / unter, ignore_errors=True)
 
 
-# --- Aufräumen: Frist und Abbrüche -------------------------------------------
+# --- Cleanup: retention and aborts -------------------------------------------
 def aufraeumen() -> None:
-    """Abgebrochene Aufträge sofort und alle Aufträge nach Ablauf der Frist
-    löschen. Arbeitet auch, wenn die Job-API nicht läuft."""
+    """Delete aborted jobs immediately and all jobs after the retention
+    period. Works even when the Job API isn't running."""
     grenze = time.time() - FRIST_TAGE * 86400
     for ordner in ARBEIT.iterdir() if ARBEIT.is_dir() else []:
         if not ordner.is_dir() or not set(ordner.name) <= ID_ZEICHEN:
             continue
         daten = json_lesen(ordner / "auftrag.json")
         if daten.get("modus") != MODUS:
-            continue                       # das andere Verfahren räumt selbst
+            continue                       # the other method cleans up itself
         status = json_lesen(ordner / "status.json").get("status")
         try:
             alt = ordner.stat().st_mtime < grenze
@@ -126,8 +126,8 @@ def aufraeumen() -> None:
 
 
 def verwaiste_auftraege() -> None:
-    """Nach einem Neustart: Aufträge, die beim Absturz liefen, sauber als
-    Fehler beenden und ihre Fotos löschen (keine Rohdaten liegen lassen)."""
+    """After a restart: cleanly finish jobs that were running during the crash as
+    errors and delete their photos (leave no raw data behind)."""
     for ordner in ARBEIT.iterdir() if ARBEIT.is_dir() else []:
         if (ordner / "auftrag.json").exists():
             a = Auftrag(ordner)
@@ -148,7 +148,7 @@ def naechster_auftrag() -> Auftrag | None:
     return min(kandidaten, key=lambda k: k[0])[1] if kandidaten else None
 
 
-# --- Bearbeitung eines Auftrags ----------------------------------------------
+# --- Processing a job --------------------------------------------------------
 def bearbeiten(a: Auftrag, verfahren) -> None:
     beginn = time.time()
     a.melden("laeuft", schritt="Fotos prüfen", fortschritt=1, begonnen=jetzt())
@@ -166,22 +166,22 @@ def bearbeiten(a: Auftrag, verfahren) -> None:
     except Abgebrochen:
         a.melden("abgebrochen", schritt="abgebrochen", meldung="vom Nutzer abgebrochen")
         log(f"{a.id[:8]} abgebrochen")
-    except Exception as exc:  # noqa: BLE001 -- jeder Fehler soll beim Nutzer ankommen
+    except Exception as exc:  # noqa: BLE001 -- every error should reach the user
         meldung = getattr(exc, "nutzer_meldung", None) or f"Berechnung fehlgeschlagen: {exc}"
         a.melden("fehler", schritt="fehler", meldung=str(meldung)[:400])
         log(f"{a.id[:8]} Fehler: {type(exc).__name__}")
         traceback.print_exc(limit=3)
     finally:
-        # Rohdaten weg -- unabhängig vom Ausgang (ADR-0119, Datensparsamkeit)
+        # Raw data gone -- regardless of the outcome (ADR-0119, data minimization)
         a.fotos_loeschen()
 
 
-# --- Hauptschleife -----------------------------------------------------------
+# --- Main loop ---------------------------------------------------------------
 def main() -> int:
     if MODUS not in ("schnell", "genau"):
         print("DREID_MODUS muss 'schnell' oder 'genau' sein", file=sys.stderr)
         return 2
-    # Niedrige Priorität: Chat, Sprache und Medien gehen vor (ADR-0119)
+    # Low priority: chat, voice and media come first (ADR-0119)
     try:
         os.nice(int(os.environ.get("DREID_NICE", "15")))
     except OSError:
@@ -194,7 +194,7 @@ def main() -> int:
     verwaiste_auftraege()
     letzte_pflege = 0.0
     while True:
-        # Lebenszeichen für Job-API/Seite ("Dienst läuft") und Verfahrensinfo
+        # Heartbeat for the Job API/page ("Dienst läuft") and method info
         json_schreiben(ARBEIT / f".dienst-{MODUS}.json",
                        {"zeit": jetzt(), "modus": MODUS, **verfahren.dienst_info()})
         if time.time() - letzte_pflege > 300:

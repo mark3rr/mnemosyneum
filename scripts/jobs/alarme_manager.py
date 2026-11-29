@@ -1,42 +1,42 @@
 #!/usr/bin/env python3
-"""Alarm-Agent fuer Mnemosyneum (ADR-0123).
+"""Alarm agent for Mnemosyneum (ADR-0123).
 
-Ein *generischer*, erweiterbarer Waechter-Dienst: er ueberwacht Bedingungen und
-meldet per Web-Push (ADR-0105) an alle App-Abos, sobald eine Bedingung erfuellt
-ist. Der erste und bislang einzige Waechter-Typ ist ``preis`` -- ein
-Preisalarm, der eine Such-/Produktseite abruft, den niedrigsten plausiblen
-Preis liest und mit einer Schwelle vergleicht.
+A *generic*, extensible watcher service: it monitors conditions and
+notifies all app subscriptions via Web Push (ADR-0105) as soon as a condition
+is met. The first watcher type was ``preis`` -- a price alarm that fetches a
+search/product page, reads the lowest plausible price and compares it with a
+threshold.
 
-Rolle im System
-    - Dieses Modul ist die fachliche Schicht (Konfiguration, Preis-Ermittlung,
-      Auswertung, Dedupe/Cooldown, Push, Freitext->Waechter).
-    - ``alarme_pruefen.py`` ist der Taktgeber (systemd-Timer, alle 3 h) und ruft
-      ``pruefe_alle()`` auf.
-    - ``job_api.py`` liefert die Kachel-Seite ``/alarme`` aus und bietet die
-      schreibenden Endpunkte (nur Verwalter), die hier die Funktionen aufrufen.
+Role in the system
+    - This module is the domain layer (configuration, price lookup,
+      evaluation, dedupe/cooldown, push, free text -> watcher).
+    - ``alarme_pruefen.py`` is the clock (systemd timer, every 3 h) and calls
+      ``pruefe_alle()``.
+    - ``job_api.py`` serves the tile page ``/alarme`` and offers the
+      writing endpoints (administrators only), which call the functions here.
 
-Dateien
-    config/mnemo/alarme.json          Laufzeit-Konfiguration (NICHT in Git;
-                                      aus alarme.example.json erstellt)
-    config/mnemo/alarme.example.json  getrackte Vorlage (mit GPU-Preisalarm)
-    generated/alarme/state.json       Laufzeit-Zustand (NICHT in Git): letzter
-                                      Preis, letzte Pruefung, zuletzt gemeldet.
-                                      Bewusst getrennt von der Konfiguration, wie
-                                      bei der Nachtschicht (ADR-0107): so
-                                      schreibt der Timer nie in die vom Nutzer
-                                      ueber die Kachel bearbeitete Konfig.
+Files
+    config/mnemo/alarme.json          runtime configuration (NOT in Git;
+                                      created from alarme.example.json)
+    config/mnemo/alarme.example.json  tracked template (with GPU price alarm)
+    generated/alarme/state.json       runtime state (NOT in Git): last
+                                      price, last check, last notified.
+                                      Deliberately separate from the configuration,
+                                      as with the night shift (ADR-0107): so
+                                      the timer never writes into the config the
+                                      user edits via the tile.
 
-Datenschutz / Netz
-    - Beim Abruf ein *generischer* User-Agent mit dem Zusatz
-      "Mnemosyneum-Preiswecker"; NIEMALS eine E-Mail-Adresse o. a. persoenliche
-      Angabe in Header/URL. Keine Konten, keine Logins.
-    - Nur ``http(s)``-Abrufe oeffentlicher Seiten; die erlaubten Shops liegen
-      fest im Code (Whitelist), damit aus einer (auch per Freitext erzeugten)
-      Regel nie ein beliebiger Request/eine beliebige URL werden kann.
+Privacy / network
+    - Fetches use a *generic* user agent with the suffix
+      "Mnemosyneum-Preiswecker"; NEVER an email address or other personal
+      data in headers/URLs. No accounts, no logins.
+    - Only ``http(s)`` fetches of public pages; the allowed shops are
+      fixed in code (whitelist), so a rule (even one created from free text)
+      can never become an arbitrary request/URL.
 
-Abhaengigkeiten: nur Python-Standardbibliothek (urllib, re) sowie das
-nachbarschaftliche Modul ``push_notify`` -- bewusst keine neuen Pakete
-(AGENTS.md: neue Abhaengigkeiten nur mit klarem Mehrwert).
+Dependencies: only the Python standard library (urllib, re) plus the
+neighbouring module ``push_notify`` -- deliberately no new packages
+(AGENTS.md: new dependencies only with clear benefit).
 """
 from __future__ import annotations
 
@@ -54,65 +54,65 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote_plus, urlparse
 
-# push_notify liegt im selben Verzeichnis (scripts/jobs/) -- Senden an alle Abos.
+# push_notify lives in the same directory (scripts/jobs/) -- sends to all subscriptions.
 import push_notify
 
-# --- Pfade und Konstanten ----------------------------------------------------
+# --- Paths and constants -----------------------------------------------------
 REPO_ROOT = Path(__file__).resolve().parents[2]
 KONFIG_DATEI = REPO_ROOT / "config" / "mnemo" / "alarme.json"
 VORLAGE_DATEI = REPO_ROOT / "config" / "mnemo" / "alarme.example.json"
 STATE_DATEI = REPO_ROOT / "generated" / "alarme" / "state.json"
-# Secret-Konfig des optionalen externen LLM (gleiche Datei wie die Kachel
-# "Externes LLM"); wird fuer die Freitext-Deutung und die KI-Gegenpruefung
-# genutzt, wenn aktiv.
+# Secret config of the optional external LLM (same file as the tile
+# "Externes LLM"); used for free-text interpretation and the AI cross-check
+# when active.
 EXTLLM_KONFIG = REPO_ROOT / "config" / "mnemo" / "zugaenge" / "externes-llm.json"
-# Sprach-Ansage ueber Home Assistant (Kanal "voice"): Verbindungs- und
-# Zieldaten (HA-URL, Token, Dienst-Variante, Ziel-Entitaet). Liegt in
-# config/mnemo/zugaenge/ (0600, gitignored); Vorlage: alarme-stimme.example.json.
+# Voice announcement via Home Assistant (channel "voice"): connection and
+# target data (HA URL, token, service variant, target entity). Lives in
+# config/mnemo/zugaenge/ (0600, gitignored); template: alarme-stimme.example.json.
 VOICE_KONFIG = REPO_ROOT / "config" / "mnemo" / "zugaenge" / "alarme-stimme.json"
 
-# Generischer Browser-User-Agent mit klarer Kennzeichnung des Zwecks. Ein reiner
-# "Python-urllib"-UA wird von Amazon mit 503 abgewiesen; ein realistischer
-# Browser-UA kommt durch. Der Zusatz macht ehrlich sichtbar, wer da abruft --
-# ohne jede persoenliche Angabe (ADR-0123, Datenschutz).
+# Generic browser user agent that clearly states its purpose. A plain
+# "Python-urllib" UA is rejected by Amazon with 503; a realistic
+# browser UA gets through. The suffix honestly shows who is fetching --
+# without any personal data (ADR-0123, privacy).
 USER_AGENT = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
               "(KHTML, like Gecko) Chrome/125.0 Safari/537.36 Mnemosyneum-Preiswecker")
 
-# Unterstuetzte Waechter-Typen (Whitelist). Jeder Typ ist ein kleines Plugin:
-# eine Pruef-Funktion + ein Parameter-Validierer + Default-/Mindestintervall
-# (siehe TYP_REGISTRY weiter unten). Neue Typen kommen ausschliesslich dort dazu;
-# die Validierung laesst nur diese Typen und ihre Felder zu.
+# Supported watcher types (whitelist). Each type is a small plugin:
+# a check function + a parameter validator + default/minimum interval
+# (see TYP_REGISTRY below). New types are added only there;
+# validation admits only these types and their fields.
 TYPEN = ("preis", "dienst_offline", "ressource", "systemd_fehler")
-# Erlaubte Preisquellen (Whitelist) -> feste Such-URL-Bauer. Aus einer Regel
-# darf nie eine beliebige URL werden; nur diese Shops sind abrufbar.
+# Allowed price sources (whitelist) -> fixed search URL builders. A rule
+# must never become an arbitrary URL; only these shops can be fetched.
 PREIS_QUELLEN = ("amazon", "geizhals")
-# Erlaubte Hosts fuer jede abrufbare oder per Push geoeffnete URL (Whitelist).
-# Gilt sowohl fuer eine konfigurierte Produkt-URL als auch fuer den Link, der
-# beim Tippen auf die Benachrichtigung geoeffnet wird -- nie ein fremdes Ziel.
+# Allowed hosts for every fetched URL or URL opened via push (whitelist).
+# Applies both to a configured product URL and to the link opened when
+# tapping the notification -- never a foreign target.
 ERLAUBTE_HOSTS = ("amazon.de", "geizhals.de", "geizhals.eu")
-# Erlaubte Melde-Kanaele (Aktion "dann ..."). Struktur offen fuer spaetere
-# Kanaele (E-Mail/Log); derzeit Push und Sprach-Ansage ueber Home Assistant.
+# Allowed notification channels (action "then ..."). Open for later
+# channels (email/log); currently push and voice announcement via Home Assistant.
 KANAELE = ("push", "voice")
-# Erlaubte Messwerte des Ressourcen-Waechters.
+# Allowed metrics of the resource watcher.
 RESSOURCEN = ("cpu", "ram", "gpu", "platte")
 
-# Grenzen fuer die Validierung (gegen Unsinn und Tippfehler). Intervalle jetzt in
-# SEKUNDEN -- der Alarm-Agent laeuft resident (Dauerdienst), lokale Bedingungen
-# nahezu in Echtzeit, Preis-Abrufe hart gedrosselt (Bot-Sperre/ToS der Shops).
-INTERVALL_MIN_SEK = 5             # absolute Untergrenze
-INTERVALL_MAX_SEK = 7 * 24 * 3600  # Obergrenze (eine Woche)
-PREIS_MIN_INTERVALL_SEK = 1800   # Preis-Wecker NIE schneller als alle 30 min
-SCHWELLE_MAX = 10_000_000        # obere Plausibilitaetsgrenze fuer Schwelle/Preis
-# Nach dem Melden erst nach dieser Zeit erneut melden, falls die Bedingung
-# dauerhaft erfuellt bleibt -- gegen Wiederholen derselben Meldung.
+# Validation limits (against nonsense and typos). Intervals are now in
+# SECONDS -- the alarm agent runs resident (long-running service), local conditions
+# almost in real time, price fetches strictly throttled (shops' bot blocking/ToS).
+INTERVALL_MIN_SEK = 5             # absolute lower limit
+INTERVALL_MAX_SEK = 7 * 24 * 3600  # upper limit (one week)
+PREIS_MIN_INTERVALL_SEK = 1800   # price alarm NEVER more often than every 30 min
+SCHWELLE_MAX = 10_000_000        # upper plausibility limit for threshold/price
+# After notifying, only notify again after this time if the condition
+# stays met -- against repeating the same message.
 COOLDOWN_STUNDEN = 24
-# Takt der Dienst-Schleife: so oft wird geprueft, welche Waechter faellig sind.
+# Service loop tick: how often to check which watchers are due.
 DIENST_TAKT_SEK = 5
 
 _lock = threading.Lock()
 
 
-# --- kleine Helfer -----------------------------------------------------------
+# --- Small helpers -----------------------------------------------------------
 def _jetzt_iso() -> str:
     """Aktuelle Zeit als ISO-8601 (lokale Zeitzone)."""
     return datetime.now(timezone.utc).astimezone().strftime("%Y-%m-%dT%H:%M:%S%z")
@@ -134,7 +134,7 @@ def _schreib_json(pfad: Path, daten, modus: int = 0o600) -> None:
     tmp.replace(pfad)
 
 
-# --- Konfiguration: Laden, Validieren, Speichern -----------------------------
+# --- Configuration: load, validate, save -------------------------------------
 def konfig_laden() -> dict:
     """Konfiguration laden; fehlt sie, die Vorlage als Grundlage nehmen."""
     k = _lies_json(KONFIG_DATEI, None)
@@ -151,22 +151,22 @@ class AlarmError(ValueError):
 
 
 def _host_erlaubt(url: str) -> bool:
-    """True, wenn der Host der URL in der Shop-Whitelist liegt (exakt oder
-    als Subdomain). Grundlage fuer jede abrufbare und jede per Push geoeffnete
-    URL -- so wird aus keiner Regel ein Abruf/Link auf ein fremdes Ziel."""
+    """True if the URL's host is in the shop whitelist (exactly or
+    as a subdomain). Basis for every fetched URL and every URL opened via
+    push -- so no rule turns into a fetch/link to a foreign target."""
     host = urlparse(url).netloc.lower()
     return any(host == d or host.endswith("." + d) for d in ERLAUBTE_HOSTS)
 
 
 def _tipp_url_ok(url: str) -> bool:
-    """Darf diese URL beim Tippen auf die Benachrichtigung geoeffnet werden?
-    Nur http/https und nur erlaubte Hosts (gleiche Whitelist wie der Abruf)."""
+    """May this URL be opened when tapping the notification?
+    Only http/https and only allowed hosts (same whitelist as fetching)."""
     return bool(url) and url.startswith(("http://", "https://")) and _host_erlaubt(url)
 
 
 def _zahl(wert, name: str) -> float:
     """Eine Zahl aus JSON-Eingabe robust lesen (auch "600" oder "599,90")."""
-    if isinstance(wert, bool):  # bool ist in Python eine int-Unterklasse -> ausschliessen
+    if isinstance(wert, bool):  # bool is an int subclass in Python -> exclude it
         raise AlarmError(f"{name}: Zahl erwartet")
     if isinstance(wert, (int, float)):
         return float(wert)
@@ -180,9 +180,9 @@ def _zahl(wert, name: str) -> float:
     raise AlarmError(f"{name}: keine gueltige Zahl ({wert!r})")
 
 
-# Default- und Mindestwerte je Typ. intervall/min_intervall in Sekunden.
-# "braucht_schwelle": ob eine Schwelle Pflicht ist. Ein neuer Typ traegt sich
-# hier und in TYP_REGISTRY (Pruef-Funktion) ein -- sonst nichts.
+# Defaults and minimums per type. intervall/min_intervall in seconds.
+# "braucht_schwelle": whether a threshold is mandatory. A new type registers
+# here and in TYP_REGISTRY (check function) -- nothing else.
 _TYP_DEFAULTS = {
     "preis":          {"intervall": 10800, "min_intervall": PREIS_MIN_INTERVALL_SEK, "entprellung": 1, "braucht_schwelle": True},
     "dienst_offline": {"intervall": 30,    "min_intervall": 10, "entprellung": 1, "braucht_schwelle": False},
@@ -192,13 +192,13 @@ _TYP_DEFAULTS = {
 
 
 def validiere_waechter(roh: dict) -> dict:
-    """Einen Waechter streng gegen die Whitelist pruefen und normalisieren.
+    """Strictly check a watcher against the whitelist and normalize it.
 
-    Dies ist die einzige Stelle, die entscheidet, was ein gueltiger Waechter
-    ist -- egal ob er aus dem Formular, aus der Vorlage oder aus der
-    Freitext-Deutung des LLM kommt. Nur bekannte Typen und Felder, Zahlen
-    plausibel. Unbekannte Felder werden verworfen (nicht uebernommen), damit
-    nichts Unerwartetes in die Konfig gelangt.
+    This is the only place that decides what a valid watcher
+    is -- whether it comes from the form, the template or the LLM's
+    free-text interpretation. Only known types and fields, numbers
+    plausible. Unknown fields are dropped (not taken over), so
+    nothing unexpected gets into the config.
     """
     if not isinstance(roh, dict):
         raise AlarmError("Waechter muss ein Objekt sein")
@@ -209,7 +209,7 @@ def validiere_waechter(roh: dict) -> dict:
 
     wid = str(roh.get("id") or "").strip().lower()
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,47}", wid):
-        # Ohne gueltige id eine aus dem Titel ableiten (Kleinbuchstaben, -, _).
+        # Without a valid id, derive one from the title (lower case, -, _).
         basis = re.sub(r"[^a-z0-9]+", "-", str(roh.get("titel") or typ).lower()).strip("-")
         wid = (basis or typ)[:48] or typ
 
@@ -217,12 +217,12 @@ def validiere_waechter(roh: dict) -> dict:
     if not titel:
         raise AlarmError("Titel fehlt")
 
-    # Pro Typ: (Default-Intervall, Mindestintervall, Default-Entprellung,
-    # braucht_schwelle). Lokale Bedingungen kurz (~30 s = fast Echtzeit),
-    # Preis hart gedrosselt (>= 30 min). Siehe TYP_REGISTRY fuer die Pruef-Logik.
+    # Per type: (default interval, minimum interval, default debounce,
+    # braucht_schwelle). Local conditions short (~30 s = almost real time),
+    # price strictly throttled (>= 30 min). See TYP_REGISTRY for the check logic.
     vorgabe = _TYP_DEFAULTS[typ]
 
-    # Intervall jetzt in Sekunden; alte Konfigs mit "intervall_min" uebernehmen.
+    # Interval now in seconds; accept old configs with "intervall_min".
     if roh.get("intervall_sek") is not None:
         intervall = int(_zahl(roh.get("intervall_sek"), "Intervall"))
     elif roh.get("intervall_min") is not None:
@@ -232,7 +232,7 @@ def validiere_waechter(roh: dict) -> dict:
     intervall = max(max(INTERVALL_MIN_SEK, vorgabe["min_intervall"]),
                     min(INTERVALL_MAX_SEK, intervall))
 
-    # Schwelle nur bei Typen, die eine brauchen (Preis, Ressource).
+    # Threshold only for types that need one (price, resource).
     schwelle = 0.0
     if vorgabe["braucht_schwelle"]:
         schwelle = _zahl(roh.get("schwelle"), "Schwelle")
@@ -240,20 +240,20 @@ def validiere_waechter(roh: dict) -> dict:
         if not (0 < schwelle <= obergrenze):
             raise AlarmError(f"Schwelle muss eine Zahl zwischen 0 und {obergrenze} sein")
 
-    # Melde-Kanaele (Aktion): push und/oder voice; Default push.
+    # Notification channels (action): push and/or voice; default push.
     kanaele = [k for k in (roh.get("kanaele") or _kanaele_aus_aktion(roh.get("aktion"))) if k in KANAELE]
     if not kanaele:
         kanaele = ["push"]
 
-    # Entprellung: erst nach N aufeinanderfolgenden Verletzungen melden
-    # (gegen Flattern, v. a. bei Ressourcen).
+    # Debounce: only notify after N consecutive violations
+    # (against flapping, especially for resources).
     entprellung = int(_zahl(roh.get("entprellung", vorgabe["entprellung"]), "Entprellung"))
     entprellung = max(1, min(20, entprellung))
 
     parameter = _validiere_parameter(typ, roh.get("parameter") or {})
 
-    # KI-Gegenpruefung ist nur beim Such-Preis sinnvoll; Default: an bei Suche,
-    # aus bei fester Produkt-URL (die ist bereits punktgenau).
+    # The AI cross-check only makes sense for search prices; default: on for search,
+    # off for a fixed product URL (that is already exact).
     produkt_url = typ == "preis" and _ist_produktseite(parameter.get("url", ""))
     ki_default = typ == "preis" and not produkt_url
     ki = bool(roh.get("ki_gegenpruefung", ki_default)) if typ == "preis" else False
@@ -268,24 +268,24 @@ def validiere_waechter(roh: dict) -> dict:
         "entprellung": entprellung,
         "kanaele": kanaele,
         "ki_gegenpruefung": ki,
-        # Beim Tippen auf die Push-Benachrichtigung zur Angebots-/Produktseite
-        # springen statt die App zu oeffnen (pro Alarm anhakbar, nur Preis).
+        # On tapping the push notification, jump to the offer/product page
+        # instead of opening the app (per alarm, opt-in, price only).
         "bei_tipp_link_oeffnen": bool(roh.get("bei_tipp_link_oeffnen", False)),
         "parameter": parameter,
     }
 
 
 def _kanaele_aus_aktion(aktion) -> list[str]:
-    """Rueckwaerts-kompatibel: aus dem alten Feld ``aktion`` die Kanalliste
-    ableiten (frueher gab es nur {"typ":"push"})."""
+    """Backward compatible: derive the channel list from the old field
+    ``aktion`` (formerly only {"typ":"push"} existed)."""
     if isinstance(aktion, dict) and aktion.get("typ") in KANAELE:
         return [aktion["typ"]]
     return []
 
 
 def _validiere_parameter(typ: str, p: dict) -> dict:
-    """Typ-spezifische Parameter pruefen -- nur erlaubte Felder uebernehmen.
-    Jeder Typ hat hier genau einen Zweig; neue Typen = ein weiterer Zweig."""
+    """Check type-specific parameters -- take over allowed fields only.
+    Each type has exactly one branch here; new types = another branch."""
     if not isinstance(p, dict):
         raise AlarmError("parameter muss ein Objekt sein")
 
@@ -293,8 +293,8 @@ def _validiere_parameter(typ: str, p: dict) -> dict:
         suchbegriff = str(p.get("suchbegriff") or "").strip()[:120]
         url = str(p.get("url") or "").strip()
         if url:
-            # Eine direkt angegebene Produkt-URL darf nur auf einen erlaubten
-            # Shop zeigen (Whitelist) -- nie ein beliebiges Ziel.
+            # A directly given product URL may only point to an allowed
+            # shop (whitelist) -- never an arbitrary target.
             if not (url.startswith("https://") and _host_erlaubt(url)):
                 raise AlarmError("URL nur als https auf amazon.de oder geizhals.de erlaubt")
         if not suchbegriff and not url:
@@ -319,7 +319,7 @@ def _validiere_parameter(typ: str, p: dict) -> dict:
                 "titel_muss_enthalten": tokens, "waehrung": "EUR"}
 
     if typ == "dienst_offline":
-        # Nur ein (Docker-)Dienstname -- keine beliebigen Befehle moeglich.
+        # Only a (Docker) service name -- no arbitrary commands possible.
         dienst = str(p.get("dienst") or "").strip()[:64]
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", dienst):
             raise AlarmError("dienst_offline: Feld 'dienst' = ein Container-/Dienstname")
@@ -329,11 +329,11 @@ def _validiere_parameter(typ: str, p: dict) -> dict:
         messwert = str(p.get("messwert") or "").strip().lower()
         if messwert not in RESSOURCEN:
             raise AlarmError(f"ressource: messwert muss {', '.join(RESSOURCEN)} sein")
-        ziel = str(p.get("ziel") or "").strip()[:64]  # nur fuer 'platte' (Label/Pfad)
+        ziel = str(p.get("ziel") or "").strip()[:64]  # only for 'platte' (label/path)
         return {"messwert": messwert, "ziel": ziel}
 
     if typ == "systemd_fehler":
-        # Optionale Ignorier-Liste bekannter, unkritischer Units.
+        # Optional ignore list of known, harmless units.
         ign = p.get("ignoriere") or []
         if isinstance(ign, str):
             ign = ign.split()
@@ -344,8 +344,8 @@ def _validiere_parameter(typ: str, p: dict) -> dict:
 
 
 def waechter_speichern(liste) -> dict:
-    """Komplette Waechter-Liste validiert speichern (ersetzt die Konfig).
-    Doppelte ids werden abgewiesen (eindeutige Zuordnung im Zustand)."""
+    """Save the complete validated watcher list (replaces the config).
+    Duplicate ids are rejected (unambiguous mapping in the state)."""
     if not isinstance(liste, list):
         raise AlarmError("waechter muss eine Liste sein")
     geprueft, ids = [], set()
@@ -360,7 +360,7 @@ def waechter_speichern(liste) -> dict:
     return {"waechter": geprueft}
 
 
-# --- Zustand (Laufzeitwerte, getrennt von der Konfig) ------------------------
+# --- State (runtime values, separate from the config) ------------------------
 def _state_laden() -> dict:
     s = _lies_json(STATE_DATEI, {})
     if not isinstance(s, dict):
@@ -374,10 +374,10 @@ def _state_speichern(state: dict) -> None:
     _schreib_json(STATE_DATEI, state, 0o644)
 
 
-# --- Preis-Ermittlung --------------------------------------------------------
-# Deutsche Preise: "1.799,00" -> 1799.00; "659,90" -> 659.90. Tausenderpunkt
-# optional, Cent-Teil mit Komma. Bewusst eng gefasst, damit nicht jede Zahl auf
-# der Seite (Artikelnummern, Mengen) als Preis gelesen wird.
+# --- Price lookup ------------------------------------------------------------
+# German prices: "1.799,00" -> 1799.00; "659,90" -> 659.90. Thousands dot
+# optional, cents with comma. Deliberately narrow, so not every number on
+# the page (item numbers, quantities) is read as a price.
 _PREIS_RE = re.compile(r"(\d{1,3}(?:\.\d{3})*|\d+),(\d{2})")
 
 
@@ -389,9 +389,9 @@ def _preis_aus_text(text: str) -> float | None:
 
 
 def _abrufen(url: str, timeout: int = 25) -> tuple[int, str]:
-    """Seite mit generischem Browser-UA laden. Rueckgabe (HTTP-Status, Text).
-    Nie eine Ausnahme nach oben werfen -- ein nicht erreichbarer Shop ist
-    "nicht lesbar", kein Programmfehler und erst recht kein Alarm."""
+    """Load a page with a generic browser UA. Returns (HTTP status, text).
+    Never raise -- an unreachable shop is "not readable",
+    not a program error and certainly not an alarm."""
     req = urllib.request.Request(url, headers={
         "User-Agent": USER_AGENT,
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
@@ -399,28 +399,28 @@ def _abrufen(url: str, timeout: int = 25) -> tuple[int, str]:
     })
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            roh = r.read(3_000_000)  # Deckel gegen Riesen-Seiten
+            roh = r.read(3_000_000)  # cap against huge pages
             return r.status, roh.decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
         return e.code, ""
-    except Exception as e:  # noqa: BLE001 -- Timeout, DNS, TLS ... alles "nicht lesbar"
+    except Exception as e:  # noqa: BLE001 -- timeout, DNS, TLS ... all "not readable"
         return 0, f"__fehler__:{e}"
 
 
-# --- Titel-Matching (gegen falsche Suchtreffer) ------------------------------
+# --- Title matching (against wrong search hits) ------------------------------
 def _default_tokens(suchbegriff: str) -> list[str]:
-    """Pflicht-Tokens aus dem Suchbegriff ableiten (z. B. "RTX 5060 Ti 16GB" ->
-    ["rtx", "5060", "ti", "16gb"]). Eine blanke Zahl direkt vor einer
-    Speichereinheit wird zusammengezogen ("16" + "gb" -> "16gb"), damit das
-    Fenster "16 GB"/"16GB"/"16G" sauber trifft. Sehr generische Woerter fallen
-    raus, weil sie nicht unterscheiden."""
+    """Derive mandatory tokens from the search term (e.g. "RTX 5060 Ti 16GB" ->
+    ["rtx", "5060", "ti", "16gb"]). A bare number directly before a
+    memory unit is merged ("16" + "gb" -> "16gb"), so the
+    window matches "16 GB"/"16GB"/"16G" cleanly. Very generic words are
+    dropped because they don't distinguish anything."""
     worte = re.findall(r"[a-z0-9]+", (suchbegriff or "").lower())
     tokens: list[str] = []
     i = 0
     while i < len(worte):
         w = worte[i]
         if w.isdigit() and i + 1 < len(worte) and worte[i + 1] in ("gb", "tb", "mb", "g"):
-            tokens.append(w + "gb")  # Einheit auf "gb" normalisieren
+            tokens.append(w + "gb")  # normalize the unit to "gb"
             i += 2
             continue
         tokens.append(w)
@@ -430,17 +430,17 @@ def _default_tokens(suchbegriff: str) -> list[str]:
 
 
 def _token_pattern(token: str) -> re.Pattern:
-    """Ein Pflicht-Token in ein robustes Suchmuster uebersetzen.
-      - "16gb"/"16g" -> 16, dann optional Leer und g mit optionalem b
-        (trifft "16 GB", "16GB", "16G"); naechstes Zeichen keine Ziffer/Buchstabe.
-      - reine Zahl ("5060") -> genau diese Zahl, nicht Teil einer groesseren.
-      - kurzes Wort ("ti") -> mit Wortgrenze, damit es nicht in "Titan",
-        "Multi" o. ae. steckt.
-      - sonst Wortgrenze um das Token."""
+    """Turn a mandatory token into a robust search pattern.
+      - "16gb"/"16g" -> 16, then optional space and g with optional b
+        (matches "16 GB", "16GB", "16G"); next character no digit/letter.
+      - plain number ("5060") -> exactly this number, not part of a larger one.
+      - short word ("ti") -> with word boundary, so it isn't found in "Titan",
+        "Multi" or the like.
+      - otherwise word boundaries around the token."""
     m = re.fullmatch(r"(\d+)\s*g[b]?", token)
     if m:
-        # 16 -> "16", optional Leer, "g", optional "b", dann Wortgrenze:
-        # trifft "16 GB", "16GB", "16G", aber nicht "16 Gaming".
+        # 16 -> "16", optional space, "g", optional "b", then word boundary:
+        # matches "16 GB", "16GB", "16G", but not "16 Gaming".
         return re.compile(rf"(?<!\d){m.group(1)}\s*gb?\b", re.IGNORECASE)
     if token.isdigit():
         return re.compile(rf"(?<!\d){token}(?!\d)", re.IGNORECASE)
@@ -450,22 +450,22 @@ def _token_pattern(token: str) -> re.Pattern:
 
 
 def _titel_passt(titel: str, tokens: list[str]) -> bool:
-    """True, wenn der Produkttitel ALLE Pflicht-Tokens enthaelt. Ohne Tokens
-    (z. B. reine Produktseite) gilt alles als passend."""
+    """True if the product title contains ALL mandatory tokens. Without tokens
+    (e.g. a plain product page) everything matches."""
     if not tokens:
         return True
     return all(_token_pattern(t).search(titel or "") for t in tokens)
 
 
 def _text(html_fragment: str) -> str:
-    """HTML-Fragment zu reinem Text: Tags weg, Entities aufloesen, Leerraum
-    zusammenfassen -- fuer die Titel-Extraktion."""
+    """HTML fragment to plain text: drop tags, resolve entities, collapse
+    whitespace -- for title extraction."""
     import html as _html
     t = re.sub(r"<[^>]+>", " ", html_fragment)
     return re.sub(r"\s+", " ", _html.unescape(t)).strip()
 
 
-# --- Amazon: Suchtreffer (Titel + Preis je Karte) ----------------------------
+# --- Amazon: search hits (title + price per card) ----------------------------
 def _amazon_titel(card: str) -> str:
     """Produkttitel aus einer Amazon-Trefferkarte lesen (mehrere Varianten)."""
     m = re.search(r"<h2\b[^>]*>(.*?)</h2>", card, re.DOTALL)
@@ -495,9 +495,9 @@ def _erster_preis(card: str) -> float | None:
 
 
 def _amazon_suchtreffer(html: str) -> list[dict]:
-    """Amazon-Suchseite in Treffer {titel, preis, link} zerlegen.
-    Jede Trefferkarte ist an ihrer ``data-asin`` erkennbar; der Abschnitt bis
-    zur naechsten ASIN enthaelt Titel und Preis dieses Artikels."""
+    """Split an Amazon search page into hits {titel, preis, link}.
+    Each hit card is recognizable by its ``data-asin``; the section up to
+    the next ASIN contains this item's title and price."""
     treffer: list[dict] = []
     marks = list(re.finditer(r'data-asin="([A-Z0-9]{10})"', html))
     gesehen: set[str] = set()
@@ -515,19 +515,19 @@ def _amazon_suchtreffer(html: str) -> list[dict]:
 
 
 def _amazon_produktpreise(html: str) -> list[float]:
-    """Preise einer Amazon-Produktseite (kein Titel-Filter noetig -- die Seite
-    IST schon das richtige Produkt). a-offscreen deckt Buy-Box/Angebot ab."""
+    """Prices of an Amazon product page (no title filter needed -- the page
+    already IS the right product). a-offscreen covers buy box/offer."""
     return [p for p in (_preis_aus_text(x) for x in
                         re.findall(r'a-offscreen">\s*([0-9.]+,[0-9]{2})', html)) if p]
 
 
-# --- Geizhals: Treffer (best-effort; derzeit meist HTTP 403) ------------------
+# --- Geizhals: hits (best effort; currently mostly HTTP 403) ------------------
 def _geizhals_suchtreffer(html: str) -> list[dict]:
-    """Geizhals-Listing in Treffer {titel, preis, link} zerlegen.
-    Ohne stabile, oeffentlich abrufbare Markup-Garantie (Geizhals liefert vom
-    Server derzeit 403) bewusst defensiv: der Text kurz VOR jedem Preis dient als
-    Titel-Kontext fuer das Pflicht-Token-Matching. Findet sich nichts, bleibt es
-    bei "kein Treffer" -- lieber nichts melden als falsch."""
+    """Split a Geizhals listing into hits {titel, preis, link}.
+    Without a stable, publicly fetchable markup guarantee (Geizhals currently
+    returns 403 to servers) deliberately defensive: the text shortly BEFORE each price
+    serves as title context for mandatory-token matching. If nothing is found, it stays
+    at "no hit" -- better to report nothing than something wrong."""
     treffer: list[dict] = []
     for m in re.finditer(r'(?:gh_price[^>]*>|"price"\s*:\s*")[^0-9]*([0-9.]+,[0-9]{2})', html):
         p = _preis_aus_text(m.group(1))
@@ -553,29 +553,29 @@ def _bot_blockade(html: str) -> bool:
 
 
 def _ist_produktseite(url: str) -> bool:
-    """Zeigt die URL punktgenau auf ein Produkt (statt auf eine Suche)?
-    Dann wird kein Titel-Filter gebraucht -- die Seite IST das Produkt."""
+    """Does the URL point exactly at a product (instead of a search)?
+    Then no title filter is needed -- the page IS the product."""
     u = (url or "").lower()
     if not u:
         return False
-    # Suchseiten erkennbar an s?k= (Amazon) bzw. ?fs= (Geizhals).
+    # Search pages are recognizable by s?k= (Amazon) or ?fs= (Geizhals).
     if "?k=" in u or "/s?" in u or "?fs=" in u or "fs=" in u:
         return False
     return "/dp/" in u or "/gp/" in u or bool(re.search(r"geizhals\.(de|eu)/a\d", u))
 
 
 def _quelle_pruefen(quelle: str, parameter: dict) -> dict:
-    """Eine Quelle abrufen und den niedrigsten *streng passenden* Preis bestimmen.
+    """Fetch one source and determine the lowest *strictly matching* price.
 
-    Zwei Wege:
-      - Feste Produkt-URL (punktgenau): Preis direkt von der Produktseite, ohne
-        Titel-Filter (die Seite ist bereits das richtige Produkt).
-      - Suche (ungenau): Treffer werden per Pflicht-Token am Produkttitel streng
-        gefiltert; nur unter den passenden wird der niedrigste plausible Preis
-        genommen. Passt keiner -> "nicht lesbar" (KEIN Alarm).
+    Two ways:
+      - Fixed product URL (exact): price directly from the product page, without
+        title filter (the page already is the right product).
+      - Search (fuzzy): hits are strictly filtered by mandatory tokens in the
+        product title; the lowest plausible price is taken only among the
+        matching ones. None matches -> "not readable" (NO alarm).
 
-    Ehrlichkeit vor Fehlalarm: Bei Block/Captcha, HTTP-Fehler oder ohne streng
-    passenden Treffer gilt die Quelle als "nicht lesbar" (``ok: False``).
+    Honesty over false alarms: on block/captcha, HTTP error or without a strictly
+    matching hit, the source counts as "not readable" (``ok: False``).
     """
     suchbegriff = parameter.get("suchbegriff", "")
     url = parameter.get("url", "")
@@ -588,7 +588,7 @@ def _quelle_pruefen(quelle: str, parameter: dict) -> dict:
         ziel = url or f"https://www.amazon.de/s?k={quote_plus(suchbegriff)}"
     elif quelle == "geizhals":
         ziel = url or f"https://geizhals.de/?fs={quote_plus(suchbegriff)}&hloc=de"
-    else:  # pragma: no cover -- durch Whitelist ausgeschlossen
+    else:  # pragma: no cover -- excluded by the whitelist
         return {"quelle": quelle, "ok": False, "grund": "unbekannte Quelle"}
 
     status, html = _abrufen(ziel)
@@ -598,7 +598,7 @@ def _quelle_pruefen(quelle: str, parameter: dict) -> dict:
     if _bot_blockade(html):
         return {"quelle": quelle, "ok": False, "grund": "Block/Captcha (nicht lesbar)", "url": ziel}
 
-    # --- Produktseite: punktgenau, kein Titel-Filter ---
+    # --- Product page: exact, no title filter ---
     if produktseite:
         preise = (_amazon_produktpreise(html) if quelle == "amazon" else _geizhals_produktpreise(html))
         plausible = [p for p in preise if preis_min <= p <= preis_max]
@@ -609,7 +609,7 @@ def _quelle_pruefen(quelle: str, parameter: dict) -> dict:
                 "treffer": len(plausible), "url": ziel, "angebot_url": ziel,
                 "modus": "produkt-url"}
 
-    # --- Suche: streng ueber den Produkttitel filtern ---
+    # --- Search: filter strictly by product title ---
     alle = (_amazon_suchtreffer(html) if quelle == "amazon" else _geizhals_suchtreffer(html))
     passend = [t for t in alle
                if preis_min <= t["preis"] <= preis_max and _titel_passt(t["titel"], tokens)]
@@ -629,9 +629,9 @@ def _quelle_pruefen(quelle: str, parameter: dict) -> dict:
 
 
 def preis_ermitteln(parameter: dict) -> dict:
-    """Ueber alle konfigurierten Quellen den niedrigsten streng passenden Preis.
+    """The lowest strictly matching price across all configured sources.
 
-    Rueckgabe:
+    Returns:
       {"lesbar": bool, "preis": float|None, "quelle": str|None, "link": str|None,
        "detail": [...]}
     """
@@ -641,23 +641,23 @@ def preis_ermitteln(parameter: dict) -> dict:
     if not lesbare:
         return {"lesbar": False, "preis": None, "quelle": None, "link": None, "detail": detail}
     beste = min(lesbare, key=lambda d: d["preis"])
-    # Bester Link zum gewonnenen Angebot: konkreter Treffer-Link, sonst die
-    # abgerufene Such-/Produkt-URL der Gewinner-Quelle.
+    # Best link to the winning offer: concrete hit link, otherwise the
+    # fetched search/product URL of the winning source.
     link = beste.get("angebot_url") or beste.get("url")
     return {"lesbar": True, "preis": beste["preis"], "quelle": beste["quelle"],
             "link": link, "detail": detail}
 
 
-# --- Lokale Pruefungen (dienst_offline, ressource, systemd_fehler) -----------
-# Jede Pruef-Funktion liefert dasselbe Format, damit Auswertung, Entprellung
-# und Meldung fuer alle Typen gleich laufen:
-#   {"lesbar": bool, "verletzt": bool, "wert": ..., "text": "<Meldungstext>"}
-# "lesbar" False = Messung nicht moeglich -> es wird NIE gemeldet (kein
-# Fehlalarm). Ein neuer Typ = eine solche Funktion + Eintrag in TYP_REGISTRY
-# + Zweig in _validiere_parameter + Eintrag in TYPEN/_TYP_DEFAULTS.
+# --- Local checks (dienst_offline, ressource, systemd_fehler) ----------------
+# Every check function returns the same format, so evaluation, debounce
+# and notification work the same for all types:
+#   {"lesbar": bool, "verletzt": bool, "wert": ..., "text": "<message text>"}
+# "lesbar" False = measurement not possible -> NEVER notify (no
+# false alarm). A new type = such a function + entry in TYP_REGISTRY
+# + branch in _validiere_parameter + entry in TYPEN/_TYP_DEFAULTS.
 HA_URL = "http://127.0.0.1:8123"
 HA_TOKEN_DATEI = REPO_ROOT / "config" / "mnemo" / "zugaenge" / "ha-kameras.secret"
-_cpu_vorher = None  # (gesamt, leerlauf) der letzten CPU-Messung
+_cpu_vorher = None  # (total, idle) of the last CPU measurement
 
 
 def _lauf(cmd: list[str], timeout: int = 8) -> tuple[int | None, str]:
@@ -678,7 +678,7 @@ def _pruefe_dienst_offline(w: dict) -> dict:
         return {"lesbar": True, "verletzt": not laeuft,
                 "wert": "läuft" if laeuft else "gestoppt",
                 "text": f"Dienst „{name}“ läuft nicht (Container gestoppt)"}
-    # Kein Container dieses Namens -> als systemd-Dienst pruefen.
+    # No container with this name -> check as a systemd service.
     rc, out = _lauf(["systemctl", "show", "-p", "LoadState", "-p", "ActiveState", "--value", name])
     if rc is None or not out:
         return {"lesbar": False, "verletzt": False, "wert": None, "text": ""}
@@ -766,11 +766,11 @@ def _pruefe_systemd_fehler(w: dict) -> dict:
 
 
 def _ki_bestaetigt(w: dict, angebotstitel: str, preis: float) -> bool:
-    """KI-Gegenpruefung eines Such-Treffers (dritte Schutzstufe nach Titel-
-    Filter und Plausibilitaetsfenster). Das Modell antwortet nur ja/nein --
-    es steuert keine URL und keine Aktion. Fail-safe: bei Unsicherheit,
-    Fehler oder nicht erreichbarem Modell gilt "nein" (lieber ein Angebot
-    verpasst als ein Fehlalarm)."""
+    """AI cross-check of a search hit (third safeguard after title
+    filter and plausibility window). The model only answers yes/no --
+    it controls no URL and no action. Fail-safe: on uncertainty,
+    error or unreachable model the answer is "no" (better to miss an offer
+    than raise a false alarm)."""
     system = ("Du pruefst einen Preisalarm-Treffer und antwortest NUR mit JSON "
               '{"passt": true|false, "grund": "<kurz>"}. passt=true nur, wenn der '
               "Angebotstitel eindeutig genau das gesuchte Produkt selbst ist (kein "
@@ -780,7 +780,7 @@ def _ki_bestaetigt(w: dict, angebotstitel: str, preis: float) -> bool:
     nutzer = f"Gesucht: {gesucht}\nAngebotstitel: {angebotstitel[:300]}\nPreis: {preis:.2f} EUR"
     try:
         return _llm_frage(system, nutzer).get("passt") is True
-    except Exception as exc:  # noqa: BLE001 -- jede Stoerung zaehlt als "nicht bestaetigt"
+    except Exception as exc:  # noqa: BLE001 -- any failure counts as "not confirmed"
         sys.stderr.write(f"[alarme] KI-Gegenpruefung nicht moeglich: {str(exc)[:120]}\n")
         return False
 
@@ -797,7 +797,7 @@ def _pruefe_preis(w: dict) -> dict:
     res["verletzt"] = erg["preis"] <= w["schwelle"]
     if res["verletzt"] and w.get("ki_gegenpruefung"):
         gewinner = next((d for d in erg["detail"] if d.get("ok") and d.get("preis") == erg["preis"]), {})
-        # Nur Such-Treffer sind mehrdeutig; eine Produktseite ist punktgenau.
+        # Only search hits are ambiguous; a product page is exact.
         if gewinner.get("modus") == "suche" and gewinner.get("titel"):
             bestaetigt = _ki_bestaetigt(w, gewinner["titel"], erg["preis"])
             res["ki"] = "bestätigt" if bestaetigt else "nicht bestätigt"
@@ -815,17 +815,17 @@ _MELDE_TITEL = {"preis": "Preisalarm", "dienst_offline": "Dienst ausgefallen",
                 "ressource": "Ressourcen-Alarm", "systemd_fehler": "Dienstfehler"}
 
 
-# --- Melde-Kanaele (push, voice) ---------------------------------------------
+# --- Notification channels (push, voice) -------------------------------------
 def voice_bereit() -> bool:
     ziel = str(_lies_json(VOICE_KONFIG, {}).get("ziel") or "")
     return bool(re.fullmatch(r"(assist_satellite|media_player)\.[a-z0-9_]+", ziel))
 
 
 def _voice_ansage(text: str) -> dict:
-    """Ansage ueber Home Assistant. Ziel steht in der nicht versionierten Datei
+    """Announcement via Home Assistant. The target is in the unversioned file
     config/mnemo/zugaenge/alarme-stimme.json: {"ziel": "assist_satellite.…"
-    oder "media_player.…", "tts": "tts.piper"}. Ein Sprach-Satellit bekommt
-    assist_satellite.announce, ein Lautsprecher tts.speak."""
+    or "media_player.…", "tts": "tts.piper"}. A voice satellite gets
+    assist_satellite.announce, a speaker tts.speak."""
     k = _lies_json(VOICE_KONFIG, {})
     ziel = str(k.get("ziel") or "")
     if not re.fullmatch(r"(assist_satellite|media_player)\.[a-z0-9_]+", ziel):
@@ -850,12 +850,12 @@ def _voice_ansage(text: str) -> dict:
 
 
 def _melden(waechter: dict, text: str, tipp_url: str | None) -> dict:
-    """Ueber die gewaehlten Kanaele melden. Fail-safe: scheitert die Ansage
-    und war Push nicht ohnehin gewaehlt, geht die Meldung ersatzweise als Push
-    raus -- eine Meldung geht nie still verloren, nichts stuerzt ab.
+    """Notify via the chosen channels. Fail-safe: if the announcement fails
+    and push was not chosen anyway, the message goes out as push
+    instead -- a message is never silently lost, nothing crashes.
 
-    ``tipp_url`` (bereits whitelist-geprueft) landet als ``url`` im Push: Der
-    Service Worker oeffnet fremde Links in neuem Fenster, sonst die App-Seite.
+    ``tipp_url`` (already whitelist-checked) becomes ``url`` in the push: the
+    service worker opens foreign links in a new window, otherwise the app page.
     """
     titel = _MELDE_TITEL.get(waechter["typ"], "Alarm")
     kanaele = waechter.get("kanaele") or ["push"]
@@ -875,15 +875,15 @@ def _melden(waechter: dict, text: str, tipp_url: str | None) -> dict:
     return ergebnis
 
 
-# --- Auswertung eines Waechters ----------------------------------------------
+# --- Evaluating a watcher ----------------------------------------------------
 def _ein_waechter(waechter: dict, state: dict, jetzt: float, *,
                   erzwingen: bool = False) -> bool:
-    """Einen Waechter auswerten und ggf. melden; True, wenn er faellig war.
-    ``erzwingen`` ignoriert das Pruefintervall (fuer "jetzt pruefen")."""
+    """Evaluate one watcher and notify if needed; True if it was due.
+    ``erzwingen`` ignores the check interval (for "check now")."""
     st = state["waechter"].setdefault(waechter["id"], {})
 
-    # Der Dauerdienst taktet alle paar Sekunden; jeder Waechter hat sein
-    # eigenes Intervall (lokal kurz = fast Echtzeit, Preis hart gedrosselt).
+    # The long-running service ticks every few seconds; each watcher has its
+    # own interval (local short = almost real time, price strictly throttled).
     if not erzwingen and (jetzt - st.get("letzter_check_epoch", 0)) < waechter["intervall_sek"]:
         return False
 
@@ -891,21 +891,21 @@ def _ein_waechter(waechter: dict, state: dict, jetzt: float, *,
     st.update({"letzter_check": _jetzt_iso(), "letzter_check_epoch": jetzt,
                "lesbar": res["lesbar"], "wert": res.get("wert"),
                "text": res.get("text", ""), "ki": res.get("ki")})
-    if waechter["typ"] == "preis":  # Anzeige-Felder der Preis-Karte
+    if waechter["typ"] == "preis":  # display fields of the price card
         st.update({"letzter_preis": res.get("wert"), "letzte_quelle": res.get("quelle"),
                    "angebot_url": res.get("link"), "quellen_detail": res.get("detail", [])})
 
-    # Soll beim Tippen auf die Benachrichtigung der Angebotslink aufgehen?
-    # Nur wenn angehakt UND ein whitelist-gepruefter Link vorliegt.
+    # Should tapping the notification open the offer link?
+    # Only if opted in AND a whitelist-checked link exists.
     tipp_url = None
     if waechter["typ"] == "preis" and waechter.get("bei_tipp_link_oeffnen"):
         kandidat = res.get("link") or waechter["parameter"].get("url") or None
         if kandidat and _tipp_url_ok(kandidat):
             tipp_url = kandidat
 
-    # Kernregeln: nie bei "nicht lesbar" melden; Entprellung (N Verletzungen
-    # in Folge, gegen Flattern); Dedupe (erst wieder melden, wenn die Bedingung
-    # zwischendurch weg war oder der Cooldown abgelaufen ist).
+    # Core rules: never notify on "not readable"; debounce (N violations
+    # in a row, against flapping); dedupe (notify again only when the condition
+    # was gone in between or the cooldown has expired).
     if res["lesbar"] and res["verletzt"]:
         st["verletzt_folge"] = st.get("verletzt_folge", 0) + 1
         cooldown_vorbei = (jetzt - st.get("zuletzt_gemeldet_epoch", 0)) >= COOLDOWN_STUNDEN * 3600
@@ -916,7 +916,7 @@ def _ein_waechter(waechter: dict, state: dict, jetzt: float, *,
             st["zuletzt_gemeldet_epoch"] = jetzt
     elif res["lesbar"]:
         st["verletzt_folge"] = 0
-        st["ausgeloest"] = False  # Bedingung weg -> Waechter wieder "scharf"
+        st["ausgeloest"] = False  # condition gone -> watcher "armed" again
     return True
 
 
@@ -937,27 +937,27 @@ def pruefe_alle(erzwingen: bool = False) -> dict:
                 continue
             try:
                 geprueft += bool(_ein_waechter(validiert, state, jetzt, erzwingen=erzwingen))
-            except Exception as exc:  # noqa: BLE001 -- ein Waechter darf die anderen nicht stoppen
+            except Exception as exc:  # noqa: BLE001 -- one watcher must not stop the others
                 sys.stderr.write(f"[alarme] Pruefung fehlgeschlagen ({w.get('id')}): {str(exc)[:160]}\n")
-        if geprueft:  # nur schreiben, wenn sich etwas getan hat (Dienst taktet oft)
+        if geprueft:  # only write when something happened (the service ticks often)
             _state_speichern(state)
     return {"geprueft": geprueft, "waechter_gesamt": len(konfig["waechter"])}
 
 
 def dienst_schleife() -> None:
-    """Dauerdienst (mnemosyneum-alarme.service): alle DIENST_TAKT_SEK schauen,
-    welche Waechter faellig sind. Die Konfig wird jedes Mal frisch gelesen --
-    Aenderungen aus der Kachel greifen ohne Neustart."""
+    """Long-running service (mnemosyneum-alarme.service): every DIENST_TAKT_SEK check
+    which watchers are due. The config is read fresh each time --
+    changes from the tile take effect without a restart."""
     sys.stderr.write(f"[alarme] Dauerdienst gestartet (Takt {DIENST_TAKT_SEK}s)\n")
     while True:
         try:
             pruefe_alle()
-        except Exception as exc:  # noqa: BLE001 -- der Dienst laeuft immer weiter
+        except Exception as exc:  # noqa: BLE001 -- the service always keeps running
             sys.stderr.write(f"[alarme] Durchlauf fehlgeschlagen: {str(exc)[:200]}\n")
         time.sleep(DIENST_TAKT_SEK)
 
 
-# --- Status fuer die Oberflaeche ---------------------------------------------
+# --- Status for the user interface -------------------------------------------
 def status() -> dict:
     """Konfiguration + Laufzeitzustand + Push-/Sprach-Lage fuer die Kachel-Seite."""
     konfig = konfig_laden()
@@ -965,7 +965,7 @@ def status() -> dict:
     abos = len(push_notify.load_subscriptions())
     waechter = []
     for w in konfig["waechter"]:
-        try:  # normalisiert anzeigen (alte Konfigs: intervall_min/aktion)
+        try:  # show normalized (old configs: intervall_min/aktion)
             w = validiere_waechter(w)
         except AlarmError:
             pass
@@ -988,7 +988,7 @@ def status() -> dict:
             "voice_bereit": voice_bereit(), "push_abos": abos, "jetzt": _jetzt_iso()}
 
 
-# --- Freitext -> Waechter (lokales/externes LLM, streng validiert) -----------
+# --- Free text -> watcher (local/external LLM, strictly validated) -----------
 _LLM_SYSTEM = (
     "Du wandelst eine deutsche Alarm-Regel in GENAU EINEN strukturierten "
     "Waechter um und antwortest NUR mit JSON (keine Erklaerung). Erlaubte Typen: "
@@ -1026,12 +1026,12 @@ def _llm_json(freitext: str) -> dict:
 
 
 def _llm_frage(system: str, nutzer: str) -> dict:
-    """System- und Nutzertext ans LLM geben und das (strikte) JSON zurueckliefern.
+    """Pass system and user text to the LLM and return the (strict) JSON.
 
-    Bevorzugt das externe LLM, wenn es aktiv ist (wie die Ask-API); sonst der
-    lokale Ollama (qwen3:8b). Beide bekommen denselben Prompt; die Rueckgabe
-    wird anschliessend serverseitig hart validiert -- das LLM darf also nur
-    *vorschlagen*, niemals etwas erzwingen.
+    Prefers the external LLM when it is active (like the Ask API); otherwise the
+    local Ollama (qwen3:8b). Both get the same prompt; the result
+    is then strictly validated on the server -- so the LLM may only
+    *suggest*, never enforce anything.
     """
     extern = _externes_llm_aktiv_fuer_ask()
     if extern:
@@ -1050,7 +1050,7 @@ def _llm_frage(system: str, nutzer: str) -> dict:
             antwort = json.loads(r.read().decode("utf-8"))
         inhalt = antwort["choices"][0]["message"]["content"]
     else:
-        # Lokaler Ollama auf dem Host (die Job API laeuft auf dem Host).
+        # Local Ollama on the host (the Job API runs on the host).
         body = json.dumps({
             "model": "qwen3:8b",
             "messages": [{"role": "system", "content": system},
@@ -1063,19 +1063,19 @@ def _llm_frage(system: str, nutzer: str) -> dict:
         with urllib.request.urlopen(req, timeout=120) as r:
             antwort = json.loads(r.read().decode("utf-8"))
         inhalt = antwort["message"]["content"]
-    # Das Modell liefert JSON; zur Sicherheit das erste {...} herausschneiden.
+    # The model returns JSON; to be safe, cut out the first {...}.
     inhalt = inhalt.strip()
     g = re.search(r"\{.*\}", inhalt, re.DOTALL)
     return json.loads(g.group(0) if g else inhalt)
 
 
 def freitext_deuten(freitext: str) -> dict:
-    """Freitext-Regel deuten und als validierten Waechter zurueckgeben.
+    """Interpret a free-text rule and return it as a validated watcher.
 
-    WICHTIG: Es wird NICHTS gespeichert. Die Oberflaeche zeigt die Deutung,
-    der Nutzer bestaetigt (oder bearbeitet) sie und speichert erst dann ueber
-    den normalen Speichern-Weg -- eine Fehldeutung legt so nie still einen
-    falschen Alarm an.
+    IMPORTANT: NOTHING is saved. The UI shows the interpretation,
+    the user confirms (or edits) it and only then saves via the
+    normal save path -- so a misinterpretation never silently creates a
+    wrong alarm.
     """
     freitext = (freitext or "").strip()
     if not freitext:
@@ -1095,7 +1095,7 @@ def freitext_deuten(freitext: str) -> dict:
             "Dienst laeuft nicht, Auslastung (CPU/RAM/GPU/Platte) und fehlgeschlagene "
             "Dienste, z. B. „Wenn RTX 5060 Ti 16GB unter 600 € dann benachrichtige "
             "mich“ oder „Wenn die Platte ueber 90 % voll ist, sag es mir“.")
-    # Harte Validierung gegen die Whitelist -- gleiche Regeln wie beim Formular.
+    # Strict validation against the whitelist -- same rules as for the form.
     try:
         waechter = validiere_waechter(roh)
     except AlarmError as exc:
@@ -1121,7 +1121,7 @@ def _deutung_text(w: dict) -> str:
     return f"Typ fehlgeschlagene Dienste, Meldung per {wie}"
 
 
-# --- CLI (Test / manueller Lauf) ---------------------------------------------
+# --- CLI (test / manual run) -------------------------------------------------
 def main(argv: list[str]) -> int:
     cmd = argv[1] if len(argv) > 1 else ""
     if cmd == "pruefen":
@@ -1134,7 +1134,7 @@ def main(argv: list[str]) -> int:
         print(json.dumps(status(), ensure_ascii=False, indent=2))
         return 0
     if cmd == "preis" and len(argv) > 2:
-        # Schneller Realtest: alarme_manager.py preis "RTX 5060 Ti 16GB" [min] [max]
+        # Quick real test: alarme_manager.py preis "RTX 5060 Ti 16GB" [min] [max]
         p = {"suchbegriff": argv[2], "quellen": list(PREIS_QUELLEN),
              "preis_min": float(argv[3]) if len(argv) > 3 else 1,
              "preis_max": float(argv[4]) if len(argv) > 4 else SCHWELLE_MAX}

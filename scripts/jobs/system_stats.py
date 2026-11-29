@@ -1,14 +1,14 @@
-"""Live-Systemwerte für das Dashboard (ADR-0089).
+"""Live system values for the dashboard (ADR-0089).
 
-Ein Hintergrund-Thread misst alle INTERVAL Sekunden CPU, RAM, Temperaturen,
-GPU, Netzwerk und -- seltener -- Datenträger, Container, geladene
-KI-Modelle und laufende Pipeline-Jobs. `snapshot()` liefert nur den
-zwischengespeicherten Stand: ein Dashboard-Abruf kostet damit nichts,
-egal wie viele Geräte gleichzeitig zuschauen.
+A background thread measures CPU, RAM, temperatures, GPU, network and -- less often --
+disks, containers, loaded AI models and running pipeline jobs every
+INTERVAL seconds. `snapshot()` only returns the
+cached state: a dashboard request therefore costs nothing,
+no matter how many devices are watching at the same time.
 
-Bewusst nur lesend und ohne Geheimnisse (keine Pfade zu Schlüsseln, keine
-Umgebungsvariablen), weil der Endpunkt ohne API-Schlüssel im LAN/VPN
-erreichbar ist.
+Deliberately read-only and without secrets (no paths to keys, no
+environment variables), because the endpoint is reachable without an API key
+in the LAN/VPN.
 """
 from __future__ import annotations
 
@@ -22,12 +22,12 @@ import urllib.request
 from collections import deque
 from pathlib import Path
 
-# --- Konfiguration: Messtakt, Netzwerkkarte, Datenträger ---------------------
-INTERVAL = 2.0          # Sekunden zwischen schnellen Messungen
-SLOW_EVERY = 5          # Datenträger/Container/Modelle nur jede 5. Runde
-HISTORY = 90            # Punkte Verlauf (= 3 Minuten bei 2 s)
-# Netzwerkkarte und Datenträger des Referenzsystems (siehe inventory/);
-# auf anderer Hardware hier anpassen.
+# --- Configuration: sampling interval, network card, disks -------------------
+INTERVAL = 2.0          # seconds between fast measurements
+SLOW_EVERY = 5          # disks/containers/models only every 5th round
+HISTORY = 90            # history points (= 3 minutes at 2 s)
+# Network card and disks of the reference system (see inventory/);
+# adapt here on other hardware.
 NET_IFACE = "enp42s0"
 DISKS = [
     ("System", "/"),
@@ -36,14 +36,14 @@ DISKS = [
 ]
 OLLAMA_PS = "http://localhost:11434/api/ps"
 
-# --- Zustand (vom Mess-Thread geschrieben, von snapshot() gelesen) -----------
+# --- State (written by the sampling thread, read by snapshot()) --------------
 _lock = threading.Lock()
 _state: dict = {}
 _hist = {k: deque(maxlen=HISTORY) for k in ("cpu", "gpu", "ram", "net_rx", "net_tx")}
 _started = False
 
 
-# --- Messwerte: CPU, Temperatur, GPU, RAM, Netz, Datenträger -----------------
+# --- Measurements: CPU, temperature, GPU, RAM, network, disks ----------------
 def _read(path: str) -> str:
     try:
         return Path(path).read_text().strip()
@@ -119,12 +119,12 @@ def _disks() -> list[dict]:
     return out
 
 
-# --- Dienste: Container, Modelle, Jobs, Pipeline, iCloud ---------------------
+# --- Services: containers, models, jobs, pipeline, iCloud --------------------
 def _containers() -> dict:
-    # ps -a: ALLE Container (auch gestoppte), damit die Uebersichtsseite zeigt,
-    # welche es gibt und welche laufen. total/healthy bleiben auf die LAUFENDEN
-    # bezogen (Dashboard-Kurzanzeige unveraendert); gesamt = alle, items je mit
-    # running-Flag.
+    # ps -a: ALL containers (including stopped ones), so the overview page shows
+    # which exist and which are running. total/healthy stay related to the RUNNING
+    # ones (dashboard short display unchanged); gesamt = all, items each with a
+    # running flag.
     try:
         r = subprocess.run(["docker", "ps", "-a", "--format", "{{.Names}}\t{{.Status}}"],
                            capture_output=True, text=True, timeout=10)
@@ -132,7 +132,7 @@ def _containers() -> dict:
         items = [{"name": n, "running": s.startswith("Up"),
                   "healthy": s.startswith("Up") and "unhealthy" not in s,
                   "status": s} for n, s in rows]
-        items.sort(key=lambda i: (not i["running"], i["name"].lower()))   # laufende zuerst
+        items.sort(key=lambda i: (not i["running"], i["name"].lower()))   # running ones first
         running = sum(i["running"] for i in items)
         return {"total": running, "healthy": sum(i["healthy"] for i in items),
                 "gesamt": len(items), "items": items}
@@ -173,10 +173,10 @@ _PHASES = {"ANALYSE": "Analyse", "PLANUNG": "Planung", "IMPLEMENTIERUNG": "Umset
 
 
 def _agent_jobs() -> list[dict]:
-    """Laufende Agent-Aufträge (mnemo sprint/task, Units mnemo-job-*) mit Titel und Phase.
+    """Running agent jobs (mnemo sprint/task, units mnemo-job-*) with title and phase.
 
-    Vorher zeigte das Dashboard nur Wissens-Pipelines; während Claude-Aufträge liefen
-    (Cloud-Modell, lokale CPU/GPU fast unbelastet), wirkte das System im Leerlauf.
+    Before, the dashboard only showed knowledge pipelines; while Claude jobs were running
+    (cloud model, local CPU/GPU almost idle), the system looked idle.
     """
     try:
         r = subprocess.run(
@@ -192,7 +192,7 @@ def _agent_jobs() -> list[dict]:
         unit = line.split()[0]
         job_id = unit.removeprefix("mnemo-job-").removesuffix(".service")
         if not (base / job_id / "status.json").is_file():
-            continue  # z. B. mnemo-job-api.service selbst
+            continue  # e.g. mnemo-job-api.service itself
         title, phase = job_id, None
         try:
             title = json.loads((base / job_id / "status.json").read_text()).get("title") or job_id
@@ -245,11 +245,11 @@ def _icloud() -> dict | None:
 
 
 def _nachtschicht() -> dict | None:
-    """Kurzstatus der Nachtschicht (ADR-0107) für den Chip im Laufzeit-Bereich.
+    """Short status of the night shift (ADR-0107) for the chip in the runtime area.
 
-    Liest nur generated/nachtschicht/state.json (schreibt der Runner) und gibt
-    Status, Grund und laufende Aufgabe weiter -- keine Inhalte, keine Meldungen
-    der Aufgaben, weil dieser Endpunkt ohne API-Schlüssel erreichbar ist.
+    Only reads generated/nachtschicht/state.json (written by the runner) and passes on
+    status, reason and running task -- no content, no messages
+    of the tasks, because this endpoint is reachable without an API key.
     """
     try:
         st = json.loads((Path(__file__).resolve().parents[2] / "generated" / "nachtschicht" / "state.json").read_text())
@@ -259,7 +259,7 @@ def _nachtschicht() -> dict | None:
             "aufgabe": st.get("aufgabe", ""), "naechstes_fenster": st.get("naechstes_fenster")}
 
 
-# --- Mess-Schleife (Hintergrund-Thread) --------------------------------------
+# --- Sampling loop (background thread) ---------------------------------------
 def _loop() -> None:
     prev_cpu = _cpu_times()
     prev_net, prev_t = _net_bytes(), time.monotonic()
@@ -322,7 +322,7 @@ def _cpu_model() -> str:
     return _CPU_MODEL
 
 
-# --- Öffentliche Schnittstelle für die Job API -------------------------------
+# --- Public interface for the Job API ----------------------------------------
 def start() -> None:
     global _started
     if not _started:

@@ -1,33 +1,33 @@
-"""Backup-Manager: frei konfigurierbare Verbindungen + Jobs auf Basis von rclone (ADR-0079).
+"""Backup manager: freely configurable connections + jobs based on rclone (ADR-0079).
 
-Ergaenzung zu job_api.py (Browser-Seite /backup) und gleichzeitig eigenes
-Kommandozeilenwerkzeug, das der systemd-Timer aufruft:
+Complement to job_api.py (browser page /backup) and at the same time a
+command line tool of its own, called by the systemd timer:
 
-    backup_manager.py list                 Jobs + letzter Status
+    backup_manager.py list                 jobs + last status
     backup_manager.py run <job> [--dry-run]
-    backup_manager.py due                  alle faelligen Jobs nacheinander (Timer)
+    backup_manager.py due                  all due jobs one after another (timer)
     backup_manager.py test <verbindung>
     backup_manager.py restore <job> <zielordner> [--version <ts>]
 
-Grundidee -- "alles kann, nichts muss":
+Basic idea -- "everything possible, nothing required":
 
-- Verbindung = ein rclone-Remote (SFTP, FTP, FTPS, WebDAV, S3, lokaler
-  Ordner/USB, oder jeder andere rclone-Typ ueber "weitere Optionen").
-  Nicht-geheime Angaben liegen in config/mnemo/backup/connections.json
-  (Git), Passwoerter in config/mnemo/backup/secrets/ (gitignored, 0600).
-  rclone bekommt die Konfiguration ausschliesslich ueber Umgebungs-
-  variablen (RCLONE_CONFIG_<NAME>_<OPTION>) -- keine rclone.conf auf
-  der Platte, die mit jobs.json auseinanderlaufen koennte.
-- Job = Richtung (pull: Verbindung -> Mnemosyneum, push: Mnemosyneum ->
-  Verbindung) + Ordner + optionale Bausteine (Versionierung,
-  Verschluesselung, MySQL-Dump per SSH, Git-Bundle, Ausschluesse,
-  Bandbreite, Zeitplan). Definition in config/mnemo/backup/jobs.json.
-- Ablage-Layout am Ziel (bei push innerhalb der ggf. verschluesselten
-  Huelle, bei pull im lokalen Zielordner):
-      <ziel>/aktuell/...              aktueller Stand
-      <ziel>/versionen/<zeitstempel>/  vom Lauf ersetzte/geloeschte Dateien
-      <ziel>/datenbank/<db>-<ts>.sql.gz  (nur pull mit MySQL-Dump)
-- Laufzeitdaten (Status, Protokolle, Sperren, Staging) unter
+- Connection = an rclone remote (SFTP, FTP, FTPS, WebDAV, S3, local
+  folder/USB, or any other rclone type via "weitere Optionen").
+  Non-secret details live in config/mnemo/backup/connections.json
+  (Git), passwords in config/mnemo/backup/secrets/ (gitignored, 0600).
+  rclone gets its configuration exclusively via environment
+  variables (RCLONE_CONFIG_<NAME>_<OPTION>) -- no rclone.conf on
+  disk that could drift apart from jobs.json.
+- Job = direction (pull: connection -> Mnemosyneum, push: Mnemosyneum ->
+  connection) + folder + optional building blocks (versioning,
+  encryption, MySQL dump via SSH, Git bundle, exclusions,
+  bandwidth, schedule). Definition in config/mnemo/backup/jobs.json.
+- Storage layout at the target (for push inside the possibly encrypted
+  wrapper, for pull in the local target folder):
+      <ziel>/aktuell/...              current state
+      <ziel>/versionen/<zeitstempel>/  files replaced/deleted by the run
+      <ziel>/datenbank/<db>-<ts>.sql.gz  (only pull with MySQL dump)
+- Runtime data (status, logs, locks, staging) under
   generated/backup/ (gitignored).
 """
 from __future__ import annotations
@@ -44,7 +44,7 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
-# --- Konfiguration: Ablageorte und Verbindungstypen --------------------------
+# --- Configuration: storage locations and connection types -------------------
 REPO_ROOT = Path("/Mnemosyneum")
 CONFIG_DIR = REPO_ROOT / "config" / "mnemo" / "backup"
 CONNECTIONS_FILE = CONFIG_DIR / "connections.json"
@@ -61,9 +61,9 @@ SELF = Path(__file__).resolve()
 
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
 
-# Typ-Vorlagen fuer die Oberflaeche. "rclone_type" + feste Optionen;
-# "secret_fields" = Felder, die in die Secret-Datei wandern (und bei
-# Bedarf fuer rclone "obscured" werden muessen).
+# Type templates for the UI. "rclone_type" + fixed options;
+# "secret_fields" = fields that go into the secret file (and may need
+# to be "obscured" for rclone).
 CONNECTION_TYPES = {
     "sftp": {"label": "SFTP (SSH)", "rclone_type": "sftp", "fixed": {}, "default_port": 22},
     "ftps": {"label": "FTPS (explizit, Port 21)", "rclone_type": "ftp", "fixed": {"explicit_tls": "true"}, "default_port": 21},
@@ -74,13 +74,13 @@ CONNECTION_TYPES = {
     "local": {"label": "Lokaler Ordner / USB-Platte", "rclone_type": "local", "fixed": {}, "default_port": None},
     "custom": {"label": "Anderer rclone-Typ (Experten)", "rclone_type": None, "fixed": {}, "default_port": None},
 }
-# rclone erwartet diese Optionen "obscured" (rclone obscure), alle anderen im Klartext.
+# rclone expects these options "obscured" (rclone obscure), all others in plain text.
 OBSCURED_OPTIONS = {"pass", "password", "password2", "key_file_pass"}
 
 DEFAULT_SETTINGS = {
-    # Wohin pull-Jobs schreiben / woraus push-Jobs lesen / wohin
-    # wiederhergestellt werden darf. Schuetzt davor, ueber die Weboberflaeche
-    # (der Dienst laeuft als root) beliebige Systempfade zu ueberschreiben.
+    # Where pull jobs write / push jobs read from / where
+    # restoring is allowed. Protects against overwriting arbitrary system paths via the
+    # web UI (the service runs as root).
     "pull_target_roots": [
         "/srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc/Archive",
         "/srv/dev-disk-by-uuid-df7d1c6a-7302-4a90-b594-e33f89206066/Private",
@@ -97,7 +97,7 @@ DEFAULT_SETTINGS = {
     "log_keep_days": 60,
 }
 
-# Schnellauswahl fuer push-Quellen in der Oberflaeche.
+# Quick selection for push sources in the UI.
 SOURCE_PRESETS = [
     {"label": "Git-Repository (als Bundle, inkl. komplette Historie)", "preset": "git_bundle"},
     {"label": "Konfiguration & Zugangsdaten (config/mnemo, HA secrets) – nur verschlüsselt!", "path": "/Mnemosyneum/config/mnemo"},
@@ -112,7 +112,7 @@ class BackupError(Exception):
     """Fehler mit nutzerlesbarer (deutscher) Meldung."""
 
 
-# --- Ablage ------------------------------------------------------------------
+# --- Storage -----------------------------------------------------------------
 def _rel(path: Path) -> str:
     """Pfad relativ zum Repo (fuer Anzeige/Status), sonst absolut."""
     try:
@@ -199,7 +199,7 @@ def update_job_state(job_id: str, **fields) -> None:
     _with_state(fn)
 
 
-# --- Validierung -------------------------------------------------------------
+# --- Validation --------------------------------------------------------------
 def _check_id(item_id: str, what: str) -> str:
     if not isinstance(item_id, str) or not ID_RE.match(item_id):
         raise BackupError(f"Ungültige {what}-ID '{item_id}' (nur a-z, 0-9, Bindestrich, max. 48 Zeichen)")
@@ -240,7 +240,7 @@ def _clean_remote_path(p: str) -> str:
     return p
 
 
-# --- Verbindungen ------------------------------------------------------------
+# --- Connections -------------------------------------------------------------
 def _parse_kv_lines(text) -> dict:
     """'schluessel=wert' je Zeile (Oberflaeche) oder dict -> dict."""
     if isinstance(text, dict):
@@ -289,7 +289,7 @@ def save_connection(data: dict) -> dict:
     conns[conn_id] = conn
     _write_json(CONNECTIONS_FILE, conns)
 
-    # Geheimnisse: nur ueberschreiben, was mitgeschickt wurde (leer = behalten)
+    # Secrets: only overwrite what was sent (empty = keep)
     sec = load_secret("conn", conn_id)
     for field in ("password", "key_pem", "access_key_id", "secret_access_key"):
         val = data.get(field)
@@ -341,11 +341,11 @@ def _host_key_known(conn: dict) -> bool:
 
 
 def learn_host_key(conn: dict) -> str:
-    """SSH-Host-Key einmalig holen und speichern (trust on first use).
+    """Fetch and store the SSH host key once (trust on first use).
 
-    Danach prueft rclone bei jedem Lauf gegen diesen Schluessel -- ein
-    ausgetauschter Server (oder Angreifer dazwischen) fuehrt zu einem Fehler
-    statt zu einem stillen Upload der Daten an die falsche Stelle."""
+    After that rclone checks against this key on every run -- a
+    replaced server (or an attacker in between) leads to an error
+    instead of a silent upload of the data to the wrong place."""
     port = conn.get("port") or "22"
     r = subprocess.run(["ssh-keyscan", "-T", "10", "-p", port, conn["host"]], capture_output=True, text=True)
     lines = [l for l in r.stdout.splitlines() if l and not l.startswith("#")]
@@ -425,7 +425,7 @@ def remote_spec(conn_id: str, subpath: str = "", remote_name: str = "ZIEL") -> s
 def _rclone(args: list[str], env_extra: dict, timeout: int | None = None, log=None) -> subprocess.CompletedProcess:
     env = {k: v for k, v in os.environ.items() if not k.startswith("RCLONE_")}
     env.update(env_extra)
-    env["RCLONE_CONFIG"] = "/dev/null"  # nie eine fremde rclone.conf benutzen
+    env["RCLONE_CONFIG"] = "/dev/null"  # never use a foreign rclone.conf
     cmd = ["rclone"] + args
     if log is None:
         return subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=timeout)
@@ -498,8 +498,8 @@ def mkdir_remote(conn_id: str, path: str, name: str) -> dict:
 
 
 def mkdir_local(path: str, name: str, roots: list[str]) -> dict:
-    """Ordner lokal anlegen, nur innerhalb der erlaubten Bereiche; Eigentümer
-    wie der übergeordnete Ordner (die Job API läuft als root)."""
+    """Create a folder locally, only within the allowed areas; owner
+    like the parent folder (the Job API runs as root)."""
     parent = check_local_path(path, roots, "Ordner")
     new = os.path.join(parent, _clean_folder_name(name))
     check_local_path(new, roots, "Neuer Ordner")
@@ -588,7 +588,7 @@ def save_job(data: dict) -> dict:
 
     old = jobs.get(job_id)
     if old and old.get("encrypt", {}).get("enabled") and job["encrypt"]["enabled"] is False and old.get("direction") == "push":
-        # Verschluesselung nachtraeglich abschalten wuerde unlesbare Altbestaende hinterlassen
+        # Switching encryption off afterwards would leave unreadable old data behind
         if not data.get("force_encrypt_change"):
             raise BackupError("Verschlüsselung kann für einen bestehenden Job nicht abgeschaltet werden -- neuen Job mit neuem Zielordner anlegen")
     if old and old.get("direction") == "push" and old.get("encrypt", {}).get("enabled") is False and job["encrypt"]["enabled"] \
@@ -643,7 +643,7 @@ def delete_job(job_id: str) -> None:
 
 
 def _allowed_flag(f) -> bool:
-    # Nur harmlose Feineinstellungen, keine Flags, die Pfade/Konfiguration umlenken.
+    # Only harmless fine-tuning, no flags that redirect paths/configuration.
     return isinstance(f, str) and re.match(
         r"^--(transfers|checkers|tpslimit|tpslimit-burst|max-size|min-size|max-age|min-age|size-only|ignore-size|"
         r"checksum|ignore-checksum|update|use-server-modtime|no-update-modtime|fast-list|ftp-concurrency|"
@@ -665,7 +665,7 @@ def _validate_schedule(s: dict) -> dict:
             raise BackupError("Uhrzeit im Format HH:MM")
         out["time"] = tm
     if t == "weekly":
-        out["weekday"] = min(6, max(0, int(s.get("weekday", 0))))  # 0 = Montag
+        out["weekday"] = min(6, max(0, int(s.get("weekday", 0))))  # 0 = Monday
     if t == "monthly":
         out["day"] = min(28, max(1, int(s.get("day", 1))))
     return out
@@ -707,7 +707,7 @@ def next_due(schedule: dict, now: datetime) -> datetime | None:
     return ld.replace(year=ld.year + (1 if m == 1 else 0), month=m)
 
 
-# --- Ausfuehren --------------------------------------------------------------
+# --- Execution ---------------------------------------------------------------
 class _Log:
     def __init__(self, path: Path):
         self.path = path
@@ -800,8 +800,8 @@ def _mysql_dump(job_id: str, job: dict, ts: str, log: _Log, dry_run: bool) -> No
         ssh = ["sshpass", "-e"] + ssh
         env["SSHPASS"] = csec["password"]
     q = lambda s: "'" + s.replace("'", "'\\''") + "'"
-    # DB-Passwort kommt ueber stdin (read), taucht also weder in der
-    # Prozessliste hier noch auf dem Host als Argument auf.
+    # The DB password comes via stdin (read), so it appears neither in the
+    # process list here nor on the host as an argument.
     remote_cmd = ("read -r P; MYSQL_PWD=\"$P\" mysqldump --single-transaction --quick --routines --triggers "
                   f"--no-tablespaces -h {q(m['db_host'])} -u {q(m['db_user'])} {q(m['db_name'])} | gzip -c; "
                   "exit ${PIPESTATUS[0]}")
@@ -917,7 +917,7 @@ def run_job(job_id: str, dry_run: bool = False, trigger: str = "manuell") -> boo
                 raise BackupError(f"{failures} von {len(job['sources'])} Quellen fehlgeschlagen (Details im Protokoll)")
     except BackupError as exc:
         ok, error = False, str(exc)
-    except Exception as exc:  # noqa: BLE001 -- jeder Fehler soll im Status landen
+    except Exception as exc:  # noqa: BLE001 -- every error should end up in the status
         ok, error = False, f"{type(exc).__name__}: {exc}"
     log.line("Fertig: OK" if ok else f"Fertig: FEHLER -- {error}")
     fields = {"status": "ok" if ok else "failed", "finished": _now(), "error": error}
@@ -956,11 +956,11 @@ def list_versions(job_id: str) -> list[str]:
 
 
 def restore(job_id: str, target: str, version: str | None = None, trigger: str = "manuell") -> bool:
-    """push-Job: Stand vom Ziel in einen lokalen Ordner zurueckholen (entschluesselt).
+    """push job: fetch the state from the target back into a local folder (decrypted).
 
-    Ohne version: aktueller Stand. Mit version: nur die Dateien, die in
-    diesem Lauf ersetzt/geloescht wurden (so funktioniert --backup-dir).
-    Schreibt nie in einen nicht-leeren Ordner."""
+    Without version: current state. With version: only the files that were
+    replaced/deleted in that run (that's how --backup-dir works).
+    Never writes into a non-empty folder."""
     job = load_jobs().get(job_id)
     if not job:
         raise BackupError("Job nicht gefunden")
@@ -1040,7 +1040,7 @@ def overview() -> dict:
     out_jobs = []
     for jid, j in jobs.items():
         st = state.get(jid, {})
-        # Haengengebliebenes "running" (z. B. Neustart mitten im Lauf) erkennen
+        # Detect a stuck "running" (e.g. restart in the middle of a run)
         if st.get("status") == "running" and st.get("unit"):
             r = subprocess.run(["systemctl", "is-active", st["unit"]], capture_output=True, text=True)
             if r.stdout.strip() not in ("active", "activating"):

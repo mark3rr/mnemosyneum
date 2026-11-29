@@ -1,27 +1,27 @@
 # =============================================================================
-# Mnemosyneum -- 3D aus Fotos: Aufträge annehmen und ausliefern (ADR-0119)
+# Mnemosyneum -- 3D from photos: accept and deliver jobs (ADR-0119)
 # -----------------------------------------------------------------------------
-# Datei   : scripts/jobs/dreid_manager.py
-# Aufruf  : von scripts/jobs/job_api.py (Endpunkte /v1/3d…, Seite /3d)
-# Gegenstück: services/ki/3d-aus-fotos/worker/dreid_worker.py (Container)
+# File    : scripts/jobs/dreid_manager.py
+# Called by: scripts/jobs/job_api.py (endpoints /v1/3d…, page /3d)
+# Counterpart: services/ki/3d-aus-fotos/worker/dreid_worker.py (container)
 #
-# Zweck: Die Job-API nimmt Fotos entgegen und legt daraus einen Auftrag im
-# abgekapselten Arbeitsbereich an; die Container (ohne Netz) rechnen und
-# legen das Ergebnis daneben. Dieses Modul kennt nur Dateien -- es spricht
-# mit den Containern über keinen Port.
+# Purpose: the Job API receives photos and creates a job from them in the
+# isolated workspace; the containers (without network) compute and
+# put the result next to it. This module only knows files -- it talks
+# to the containers over no port.
 #
 #   ${MNEMO_3D_DIR:-/var/lib/mnemo-3d}/auftraege/<id>/
-#       auftrag.json   Modus, Name, Besitzer (Job-API-Client), Zeitpunkt
+#       auftrag.json   mode, name, owner (Job API client), timestamp
 #       status.json    hochladen -> wartend -> laeuft -> fertig|fehler|abgebrochen
-#       fotos/         Rohdaten (löscht der Container nach der Berechnung)
+#       fotos/         raw data (deleted by the container after computing)
 #       ergebnis/      modell.glb, modell.obj.zip
 #
-# Fremddaten-Regel (AGENTS.md): Fotos landen NUR hier -- außerhalb des Repos,
-# außerhalb aller Backup-Jobs, nicht in Wissensbasis/Suche. Dateien gehören
-# dem unprivilegierten Benutzer mnemo-3d (UID 64030), Ordner 0700. Grenzen
-# für Größe, Anzahl und Format schützen Platte und Container. Einziger Weg
-# aus dem Arbeitsbereich: "Im Archiv ablegen" -- nur das fertige Modell,
-# nie die Fotos, nur für Verwalter, bewusst per Knopf (siehe ADR-0119).
+# Third-party data rule (AGENTS.md): photos land ONLY here -- outside the repo,
+# outside all backup jobs, not in knowledge base/search. Files belong to
+# the unprivileged user mnemo-3d (UID 64030), folders 0700. Limits
+# on size, count and format protect disk and containers. The only way
+# out of the workspace: "Im Archiv ablegen" -- only the finished model,
+# never the photos, administrators only, deliberately via button (see ADR-0119).
 # =============================================================================
 from __future__ import annotations
 
@@ -36,22 +36,22 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-# --- Konfiguration -----------------------------------------------------------
+# --- Configuration -----------------------------------------------------------
 BASIS = Path(os.environ.get("MNEMO_3D_DIR", "/var/lib/mnemo-3d"))
 AUFTRAEGE = BASIS / "auftraege"
 DIENST_UID = DIENST_GID = 64030          # = user: in compose/ki/3d-aus-fotos.yml
 
-MAX_FOTO_BYTES = 25 * 1024 ** 2          # Handyfotos sind 2-8 MB; 25 MB deckt auch PNG ab
+MAX_FOTO_BYTES = 25 * 1024 ** 2          # phone photos are 2-8 MB; 25 MB also covers PNG
 MAX_FOTOS = {"schnell": 4, "genau": 80}
 MIN_FOTOS = {"schnell": 1, "genau": 8}
-MAX_OFFEN_JE_NUTZER = 6                  # gleichzeitig vorhandene Aufträge je Zugang
-MIN_FREI_BYTES = 5 * 1024 ** 3           # Platte nie randvoll schreiben
-FRIST_TAGE = 7                           # wie DREID_FRIST_TAGE im Container
-LEBENSZEICHEN_S = 60                     # Container gilt als "läuft", wenn so frisch
+MAX_OFFEN_JE_NUTZER = 6                  # jobs present at the same time per account
+MIN_FREI_BYTES = 5 * 1024 ** 3           # never fill the disk to the brim
+FRIST_TAGE = 7                           # like DREID_FRIST_TAGE in the container
+LEBENSZEICHEN_S = 60                     # container counts as "running" if this fresh
 
-# Dateikennungen ("magic bytes") der erlaubten Formate. HEIC (iPhone) ist
-# nicht dabei: Safari wandelt beim Hochladen über <input accept="image/jpeg">
-# selbst in JPEG um; HEIC zu dekodieren bräuchte weitere Bibliotheken.
+# File signatures ("magic bytes") of the allowed formats. HEIC (iPhone) is
+# not included: Safari converts to JPEG itself when uploading via
+# <input accept="image/jpeg">; decoding HEIC would need more libraries.
 _KENNUNGEN = (
     (b"\xff\xd8\xff", "jpg"),
     (b"\x89PNG\r\n\x1a\n", "png"),
@@ -97,7 +97,7 @@ def eingerichtet() -> bool:
     return AUFTRAEGE.is_dir()
 
 
-# --- Dienstzustand -----------------------------------------------------------
+# --- Service state -----------------------------------------------------------
 def dienst() -> dict:
     """Lebenszeichen beider Container (Datei .dienst-<modus>.json)."""
     out = {}
@@ -117,10 +117,10 @@ def dienst() -> dict:
     return out
 
 
-# --- Aufträge: Zugriff und Liste ---------------------------------------------
+# --- Jobs: access and list ---------------------------------------------------
 def _ordner(auftrag_id: str, client_id: str, admin: bool) -> Path:
-    """Auftragsordner mit Besitzprüfung (fremde Aufträge = 404, nicht 403,
-    damit man nicht herausfinden kann, ob eine Kennung existiert)."""
+    """Job folder with ownership check (foreign jobs = 404, not 403,
+    so nobody can find out whether an ID exists)."""
     if not _ID.fullmatch(auftrag_id or ""):
         raise DreiDFehler("unbekannter Auftrag", 404)
     ordner = AUFTRAEGE / auftrag_id
@@ -158,7 +158,7 @@ def status(auftrag_id: str, client_id: str, admin: bool) -> dict:
     return _zusammenfassung(_ordner(auftrag_id, client_id, admin))
 
 
-# --- Aufträge: anlegen, Fotos, starten ---------------------------------------
+# --- Jobs: create, photos, start ---------------------------------------------
 def anlegen(client_id: str, modus: str, name: str) -> dict:
     if not eingerichtet():
         raise DreiDFehler("3D aus Fotos ist nicht eingerichtet (scripts/3d-aus-fotos/einrichten.sh)", 503)
@@ -176,7 +176,7 @@ def anlegen(client_id: str, modus: str, name: str) -> dict:
         _dem_dienst_geben(ordner, 0o700)
         (ordner / "fotos").mkdir(mode=0o700)
         _dem_dienst_geben(ordner / "fotos", 0o700)
-        # Name nur als Anzeige -- Steuerzeichen/Pfadteile raus, kurz halten
+        # Name only for display -- strip control characters/path parts, keep it short
         name = re.sub(r"[^\w äöüÄÖÜß.,()+-]", "", (name or "").strip())[:60] or "Objekt"
         loeschen_am = datetime.fromtimestamp(time.time() + FRIST_TAGE * 86400, timezone.utc).strftime("%Y-%m-%d")
         _schreiben(ordner / "auftrag.json", {"id": auftrag_id, "modus": modus, "name": name,
@@ -204,7 +204,7 @@ def foto_hinzufuegen(auftrag_id: str, client_id: str, admin: bool, lesen, laenge
     if kopf[:4] == b"RIFF" and kopf[8:12] == b"WEBP":
         endung = "webp"
     if not endung:
-        # Rest trotzdem abnehmen und verwerfen, sonst hängt die Verbindung (Keep-Alive)
+        # Still consume and discard the rest, otherwise the connection hangs (keep-alive)
         rest = laenge - len(kopf)
         while rest > 0:
             block = lesen(min(1024 * 1024, rest))
@@ -212,10 +212,10 @@ def foto_hinzufuegen(auftrag_id: str, client_id: str, admin: bool, lesen, laenge
                 break
             rest -= len(block)
         raise DreiDFehler("Nur JPEG, PNG oder WebP", 415)
-    # Nummer nur KURZ unter der Sperre reservieren, dann OHNE Sperre schreiben.
-    # Früher lief der ganze (langsame) Upload unter _lock -- ein hängender oder
-    # abbrechender Upload blockierte damit alle anderen 3D-Vorgänge, auch die
-    # Fortschritts-Abfrage der Seite (sah aus wie "Oberfläche hängt", 19.11.2026).
+    # Reserve the number only BRIEFLY under the lock, then write WITHOUT the lock.
+    # Previously the whole (slow) upload ran under _lock -- a hanging or
+    # aborting upload blocked all other 3D operations, including the page's
+    # progress query (looked like "UI hangs", 2026-11-19).
     with _lock:
         d = _json(ordner / "auftrag.json")
         if d.get("fotos", 0) >= MAX_FOTOS[d["modus"]]:
@@ -238,7 +238,7 @@ def foto_hinzufuegen(auftrag_id: str, client_id: str, admin: bool, lesen, laenge
             raise DreiDFehler("Upload abgebrochen -- bitte erneut versuchen")
         _dem_dienst_geben(datei, 0o600)
     except Exception:
-        # Reservierung zurücknehmen, damit die Zählung stimmt und der Platz frei wird
+        # Undo the reservation, so the count is right and the space is freed
         datei.unlink(missing_ok=True)
         with _lock:
             d2 = _json(ordner / "auftrag.json")
@@ -261,7 +261,7 @@ def starten(auftrag_id: str, client_id: str, admin: bool) -> dict:
     return status(auftrag_id, client_id, admin)
 
 
-# --- Ergebnisse, Löschen, Archiv ---------------------------------------------
+# --- Results, deletion, archive ----------------------------------------------
 DATEIEN = {"modell.glb": "model/gltf-binary", "modell.obj.zip": "application/zip"}
 
 
@@ -275,8 +275,8 @@ def datei(auftrag_id: str, name: str, client_id: str, admin: bool) -> tuple[Path
 
 
 def loeschen(auftrag_id: str, client_id: str, admin: bool) -> dict:
-    """Sofort löschen; läuft der Auftrag, bricht der Container ihn ab und
-    räumt danach selbst auf (Datei "abbrechen")."""
+    """Delete immediately; if the job is running, the container aborts it and
+    cleans up itself afterwards (file "abbrechen")."""
     ordner = _ordner(auftrag_id, client_id, admin)
     if _json(ordner / "status.json").get("status") == "laeuft":
         (ordner / "abbrechen").touch()
@@ -286,8 +286,8 @@ def loeschen(auftrag_id: str, client_id: str, admin: bool) -> dict:
 
 
 def aufraeumen() -> None:
-    """Frist: Aufträge nach FRIST_TAGE löschen (macht auch der Container;
-    hier zusätzlich, falls die Container nicht laufen). Abgebrochene sofort."""
+    """Retention: delete jobs after FRIST_TAGE (the container does this too;
+    here additionally, in case the containers aren't running). Aborted ones immediately."""
     grenze = time.time() - FRIST_TAGE * 86400
     for ordner in AUFTRAEGE.iterdir() if AUFTRAEGE.is_dir() else []:
         if not _ID.fullmatch(ordner.name):
@@ -297,10 +297,10 @@ def aufraeumen() -> None:
             mtime = ordner.stat().st_mtime
         except OSError:
             continue
-        # Upload abgebrochen: seit 15 min kein Foto mehr (Ordner unverändert),
-        # aber noch im Zustand "hochladen" -> als Fehler markieren, damit der
-        # Auftrag nicht ewig hängt (Verbindung weg, Seite zu). Der Nutzer
-        # startet dann einfach neu. (19.11.2026)
+        # Upload aborted: no photo for 15 min (folder unchanged),
+        # but still in state "hochladen" -> mark as error, so the
+        # job doesn't hang forever (connection gone, page closed). The user
+        # simply starts again. (2026-11-19)
         if st == "hochladen" and time.time() - mtime > 15 * 60:
             _schreiben(ordner / "status.json", {"status": "fehler", "schritt": "Upload abgebrochen",
                 "fortschritt": 0, "meldung": "Upload wurde unterbrochen (Verbindung abgebrochen). Bitte neu starten.",
@@ -311,9 +311,9 @@ def aufraeumen() -> None:
 
 
 def archiv_ordner() -> Path | None:
-    """Ablage für bewusst gespeicherte Modelle: <Archive>/3d-modelle.
-    Reihenfolge: MNEMO_3D_ARCHIV, /srv/mnemo/archive (Installer, ADR-0097),
-    sonst der erste Archive-Ordner einer Datenplatte (Referenzsystem)."""
+    """Storage for deliberately saved models: <Archive>/3d-modelle.
+    Order: MNEMO_3D_ARCHIV, /srv/mnemo/archive (installer, ADR-0097),
+    otherwise the first Archive folder of a data disk (reference system)."""
     if os.environ.get("MNEMO_3D_ARCHIV"):
         return Path(os.environ["MNEMO_3D_ARCHIV"])
     if Path("/srv/mnemo/archive").is_dir():
@@ -323,9 +323,9 @@ def archiv_ordner() -> Path | None:
 
 
 def archivieren(auftrag_id: str, client_id: str, admin: bool) -> dict:
-    """Nur das fertige Modell (GLB + OBJ-ZIP) ins Archiv kopieren -- nie die
-    Fotos. Nur Verwalter: damit ist es eine bewusste Entscheidung des
-    Eigentümers, dass das Objekt ihm gehört (eigene Gegenstände)."""
+    """Copy only the finished model (GLB + OBJ ZIP) to the archive -- never the
+    photos. Administrators only: that makes it a deliberate decision of the
+    owner that the object belongs to them (own belongings)."""
     if not admin:
         raise DreiDFehler("Nur Verwalter können ins Archiv speichern", 403)
     ordner = _ordner(auftrag_id, client_id, admin)
@@ -347,10 +347,10 @@ def archivieren(auftrag_id: str, client_id: str, admin: bool) -> dict:
     return {"archiviert": str(ziel)}
 
 
-# --- Kurzlebige Tickets für <model-viewer>/Downloads -------------------------
-# Wie bei der Kamera-Kachel (ADR-0117): <model-viewer src=…> und ein
-# Download-Link können keinen Schlüssel-Header senden. Die Seite holt mit dem
-# Schlüssel ein Ticket (10 min), das an den Besitzer gebunden ist.
+# --- Short-lived tickets for <model-viewer>/downloads ------------------------
+# As with the camera tile (ADR-0117): <model-viewer src=…> and a
+# download link cannot send a key header. The page uses the
+# key to fetch a ticket (10 min) bound to the owner.
 _TICKET_TTL = 600
 _tickets: dict[str, tuple[float, str, bool]] = {}
 

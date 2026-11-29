@@ -1,12 +1,12 @@
 # =============================================================================
-# Nachtschicht: Ruhezeiten des Servers nutzen (ADR-0107)
+# Night shift: use the server's idle times (ADR-0107)
 # =============================================================================
-# Vom Timer alle 10 Minuten gestartet. Arbeitet nur im Zeitfenster aus
-# config/mnemo/nachtschicht.json und nur, wenn niemand den Server braucht
-# (scripts/nachtschicht/bedingungen.py); sonst endet der Lauf sofort.
-# Läuft als root wie die Job API (liest Push-Schlüssel, startet den isolierten
-# Testdienst-Worker, schreibt Wissensquellen) -- aber mit niedrigster CPU- und
-# I/O-Priorität, damit Chat und Medien immer Vorrang haben.
+# Started by the timer every 10 minutes. Only works within the time window from
+# config/mnemo/nachtschicht.json and only when nobody needs the server
+# (scripts/nachtschicht/bedingungen.py); otherwise the run ends immediately.
+# Runs as root like the Job API (reads push keys, starts the isolated
+# test service worker, writes knowledge sources) -- but with the lowest CPU and
+# I/O priority, so chat and media always take precedence.
 # =============================================================================
 [Unit]
 Description=Mnemosyneum Nachtschicht (ADR-0107)
@@ -19,5 +19,5 @@ ExecStart=/usr/bin/python3 /Mnemosyneum/scripts/nachtschicht/nachtschicht.py tic
 Nice=19
 IOSchedulingClass=idle
 CPUSchedulingPolicy=batch
-# Sicherheitsnetz: länger als das längste Zeitfenster darf ein Lauf nie dauern
+# Safety net: a run must never take longer than the longest time window
 TimeoutStartSec=8h

@@ -85,4 +85,5 @@ Voraussetzung.
 
 Mnemosyneum ist kostenlos und quelloffen (AGPL-3.0). Wenn es dir nützt, freue ich mich über eine Spende:
 
+- **GitHub Sponsors:** https://github.com/sponsors/Mark3rr
 - **PayPal:** https://paypal.me/MarkusHerr462

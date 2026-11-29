@@ -1,28 +1,28 @@
 #!/usr/bin/env python3
 # =============================================================================
-# Mnemosyneum -- 3D aus Fotos: Nachweis der Abkapselung (ADR-0119)
+# Mnemosyneum -- 3D from photos: proof of isolation (ADR-0119)
 # -----------------------------------------------------------------------------
-# Datei   : scripts/3d-aus-fotos/isolation-check.py
-# Aufruf  : sudo scripts/3d-aus-fotos/isolation-check.py [--spur MARKE] [--json]
-# Vorbild : scripts/dienst/dienst-isolation-check.py (ADR-0108)
+# File    : scripts/3d-aus-fotos/isolation-check.py
+# Usage   : sudo scripts/3d-aus-fotos/isolation-check.py [--spur MARKE] [--json]
+# Model   : scripts/dienst/dienst-isolation-check.py (ADR-0108)
 #
-# Hochgeladene Fotos sind Fremddaten (AGENTS.md). Dieses Skript prüft, dass
-# die Trennung tatsächlich so EINGERICHTET ist -- nicht nur so gedacht:
+# Uploaded photos are third-party data (AGENTS.md). This script checks that
+# the separation is actually SET UP that way -- not just intended:
 #
-#   A Benutzer       mnemo-3d: UID 64030, keine Anmeldung, kein Home, keine Gruppen
-#   B Arbeitsbereich auftraege/ 0700 und nur mnemo-3d, außerhalb des Repos
-#   C Container      laufen; kein Netz, Benutzer 64030, Dateisystem schreib-
-#                    geschützt, keine Fähigkeiten, no-new-privileges, nicht
-#                    privilegiert, nur die erlaubten Einhängepunkte
-#   D Sandbox live   Probe IM Container: Repo/Platten unsichtbar, nur /arbeit
-#                    beschreibbar, außer "lo" keine Netzwerkschnittstelle
-#   E Trennung       Arbeitsbereich in keinem Backup-Job, keiner Pipeline-/
-#                    Wiki-/Paket-Konfiguration; Paket enthält keine Aufträge/Gewichte
-#   F Spur (optional, --spur MARKE) nach einem Testauftrag: die Marke (z. B.
-#                    im Namen und in den Metadaten eines Testfotos) taucht
-#                    außerhalb des Arbeitsbereichs nirgends auf, die Fotos sind gelöscht
+#   A User           mnemo-3d: UID 64030, no login, no home, no groups
+#   B Workspace      auftraege/ 0700 and mnemo-3d only, outside the repo
+#   C Containers     running; no network, user 64030, file system read-
+#                    only, no capabilities, no-new-privileges, not
+#                    privileged, only the allowed mount points
+#   D Sandbox live   probe INSIDE the container: repo/disks invisible, only /arbeit
+#                    writable, no network interface except "lo"
+#   E Separation     workspace in no backup job, no pipeline/
+#                    wiki/package configuration; package contains no jobs/weights
+#   F Trace (optional, --spur MARKER) after a test job: the marker (e.g.
+#                    in the name and metadata of a test photo) appears
+#                    nowhere outside the workspace, the photos are deleted
 #
-# Exit 0 = alles grün.
+# Exit 0 = all green.
 # =============================================================================
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ BASIS = Path(os.environ.get("MNEMO_3D_DIR", "/var/lib/mnemo-3d"))
 AUFTRAEGE = BASIS / "auftraege"
 DIENST_ID = 64030
 CONTAINER = ("mnemo-3d-schnell", "mnemo-3d-genau")
-# Erlaubte Einhängepunkte je Container: Ziel -> (Quelle endet auf, schreibbar)
+# Allowed mount points per container: target -> (source ends with, writable)
 ERLAUBT = {
     "/arbeit": (str(AUFTRAEGE), True),
     "/modelle": (str(BASIS / "modelle"), False),
@@ -59,7 +59,7 @@ def run(cmd: list[str], timeout: int = 120) -> subprocess.CompletedProcess:
     return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
 
 
-# --- A Benutzer --------------------------------------------------------------
+# --- A User ------------------------------------------------------------------
 def pruefe_benutzer() -> None:
     try:
         pw = pwd.getpwnam("mnemo-3d")
@@ -73,7 +73,7 @@ def pruefe_benutzer() -> None:
     melden("A", "in keiner weiteren Gruppe", not gruppen, ", ".join(gruppen) or "nur eigene")
 
 
-# --- B Arbeitsbereich --------------------------------------------------------
+# --- B Workspace -------------------------------------------------------------
 def pruefe_arbeitsbereich() -> None:
     if not AUFTRAEGE.is_dir():
         melden("B", "Auftragsordner vorhanden", False, str(AUFTRAEGE))
@@ -88,7 +88,7 @@ def pruefe_arbeitsbereich() -> None:
     melden("B", "Auftragsordner nur für den Besitzer", not offen, ", ".join(offen[:3]) or "alle 0700")
 
 
-# --- C Container -------------------------------------------------------------
+# --- C Containers ------------------------------------------------------------
 def pruefe_container() -> None:
     for name in CONTAINER:
         r = run(["docker", "inspect", name])
@@ -152,7 +152,7 @@ def pruefe_sandbox() -> None:
                ", ".join(k for k, v in sw.items() if v))
 
 
-# --- E Trennung --------------------------------------------------------------
+# --- E Separation ------------------------------------------------------------
 def pruefe_trennung() -> None:
     marke = str(BASIS)
     jobs_datei = REPO / "config" / "mnemo" / "backup" / "jobs.json"
@@ -181,7 +181,7 @@ def pruefe_trennung() -> None:
         melden("E", "Paket ohne Modellgewichte/Aufträge", not gross, gross[:100])
 
 
-# --- F Spur ------------------------------------------------------------------
+# --- F Trace -----------------------------------------------------------------
 def pruefe_spur(marke: str) -> None:
     orte = [str(REPO), "/tmp", "/var/log", "/root", "/home"]
     r = run(["grep", "-rIl", "--exclude-dir=.git", "--exclude-dir=node_modules", "-F", marke, *orte], timeout=600)

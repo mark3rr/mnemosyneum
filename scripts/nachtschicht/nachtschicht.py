@@ -1,26 +1,26 @@
 #!/usr/bin/env python3
-"""Nachtschicht -- Ruhezeiten des Servers sinnvoll nutzen (ADR-0107).
+"""Night shift -- make good use of the server's idle times (ADR-0107).
 
-Ein systemd-Timer (mnemosyneum-nachtschicht.timer, alle 10 min) startet
-"tick". Der Runner arbeitet nur im Zeitfenster (Standard 01:00-06:00) und nur,
-wenn der Server wirklich frei ist (bedingungen.py). Dann führt er die
-aktivierten Aufgaben in der konfigurierten Reihenfolge aus -- je Aufgabe mit
-Zeitbudget pro Nacht, Wochentagen und sauberem Abbruch, sobald jemand den
-Server braucht. Nicht fertig gewordene Aufgaben machen beim nächsten Tick
-(derselben Nacht oder der nächsten) weiter: jede Aufgabe ist idempotent.
+A systemd timer (mnemosyneum-nachtschicht.timer, every 10 min) starts
+"tick". The runner only works within the time window (default 01:00-06:00) and only
+when the server is really free (bedingungen.py). Then it runs the
+enabled tasks in the configured order -- each task with
+a time budget per night, weekdays and clean abort as soon as someone needs the
+server. Unfinished tasks continue at the next tick
+(the same night or the next): every task is idempotent.
 
-Aufruf:
-  nachtschicht.py tick                         (Timer)
+Usage:
+  nachtschicht.py tick                         (timer)
   nachtschicht.py jetzt [--aufgabe ID] [--ohne-bedingungen] [--probelauf]
-                                               ("jetzt einmal starten" -- ohne Zeitfenster
-                                                und Wochentag; Bedingungen gelten, außer
-                                                mit --ohne-bedingungen)
-  nachtschicht.py stopp                        (laufende Arbeit sauber beenden)
-  nachtschicht.py status                       (Zustand als JSON)
+                                               ("start once now" -- without time window
+                                                and weekday; conditions apply, except
+                                                with --ohne-bedingungen)
+  nachtschicht.py stopp                        (end running work cleanly)
+  nachtschicht.py status                       (state as JSON)
 
-Abhängigkeiten: nur Standardbibliothek + PyYAML; die Aufgaben nutzen
+Dependencies: only the standard library + PyYAML; the tasks use
 scripts/rag/core.py, scripts/jobs/push_notify.py, health_manager.py, faster-whisper.
-Konfiguration: config/mnemo/nachtschicht.json (Seite /nachtschicht der Job API).
+Configuration: config/mnemo/nachtschicht.json (page /nachtschicht of the Job API).
 """
 from __future__ import annotations
 
@@ -42,14 +42,14 @@ import zustand  # noqa: E402
 from aufgaben import REGISTRY  # noqa: E402
 
 SPERRE = zustand.ORDNER / ".runner.lock"
-PRUEF_ABSTAND_S = 20            # teure Prüfungen (systemctl, Ollama, SQLite) höchstens alle 20 s
+PRUEF_ABSTAND_S = 20            # expensive checks (systemctl, Ollama, SQLite) at most every 20 s
 
 
 class Abbruch(Exception):
     """Aufgabe muss jetzt aufhören (Nutzer aktiv, Budget/Fenster zu Ende, Stopp)."""
 
 
-# --- Zeitfenster -------------------------------------------------------------------
+# --- Time window -------------------------------------------------------------------
 def _minuten(hhmm: str) -> int:
     h, m = hhmm.split(":")
     return int(h) * 60 + int(m)
@@ -58,7 +58,7 @@ def _minuten(hhmm: str) -> int:
 def im_fenster(fenster: dict, jetzt: datetime | None = None) -> bool:
     jetzt = jetzt or datetime.now()
     t, start, ende = jetzt.hour * 60 + jetzt.minute, _minuten(fenster["start"]), _minuten(fenster["ende"])
-    return start <= t < ende if start < ende else (t >= start or t < ende)   # über Mitternacht
+    return start <= t < ende if start < ende else (t >= start or t < ende)   # across midnight
 
 
 def fenster_ende(fenster: dict, jetzt: datetime | None = None) -> datetime:
@@ -84,10 +84,10 @@ def nacht_schluessel(fenster: dict, jetzt: datetime | None = None) -> str:
     return jetzt.date().isoformat()
 
 
-# --- Kontext, den jede Aufgabe bekommt ------------------------------------------------
+# --- Context every task gets ----------------------------------------------------------
 class Kontext:
     def __init__(self, aufgabe: dict, cfg: dict, deadline: float, ohne_bedingungen: bool, probelauf: bool):
-        self.cfg = aufgabe              # Einstellungen dieser Aufgabe
+        self.cfg = aufgabe              # settings of this task
         self.global_cfg = cfg
         self.deadline = deadline
         self.ohne_bedingungen = ohne_bedingungen
@@ -119,7 +119,7 @@ class Kontext:
         print(f"[nachtschicht] {text}", flush=True)
 
 
-# --- Eine Aufgabe ausführen -----------------------------------------------------------
+# --- Running one task -----------------------------------------------------------------
 def aufgabe_ausfuehren(a: dict, cfg: dict, nacht: str, fenster_bis: float | None,
                        ohne_bedingungen: bool, probelauf: bool) -> str:
     """Liefert "ok", "abgebrochen" oder "fehler" (und protokolliert den Lauf)."""
@@ -137,15 +137,15 @@ def aufgabe_ausfuehren(a: dict, cfg: dict, nacht: str, fenster_bis: float | None
         art, meldung, fertig = "ok", str(ergebnis.get("meldung", "")), bool(ergebnis.get("fertig", True))
     except Abbruch as ab:
         art, meldung, fertig = "abgebrochen", str(ab), False
-    except Exception as exc:  # noqa: BLE001 -- eine kaputte Aufgabe darf die anderen nicht aufhalten
+    except Exception as exc:  # noqa: BLE001 -- one broken task must not hold up the others
         traceback.print_exc()
-        art, meldung, fertig = "fehler", f"{type(exc).__name__}: {exc}", True   # nicht in Schleife wiederholen
+        art, meldung, fertig = "fehler", f"{type(exc).__name__}: {exc}", True   # don't repeat in a loop
     zustand.lauf_eintragen(aid, start, art, meldung, nacht, fertig and not probelauf)
     ctx.log(f"Ende: {aid} -> {art} ({meldung[:120]})")
     return art
 
 
-# --- Befehle ------------------------------------------------------------------------------
+# --- Commands -----------------------------------------------------------------------------
 def _sperre():
     zustand.ORDNER.mkdir(parents=True, exist_ok=True)
     f = open(SPERRE, "w")
@@ -169,7 +169,7 @@ def tick() -> int:
         return 0
     sperre = _sperre()
     if sperre is None:
-        return 0                                          # ein Lauf ist schon aktiv
+        return 0                                          # a run is already active
     with sperre:
         zustand.STOP.unlink(missing_ok=True)
         nacht = nacht_schluessel(fenster)
@@ -217,7 +217,7 @@ def jetzt(nur: str | None, ohne_bedingungen: bool, probelauf: bool) -> int:
                     zustand.setzen(status="pausiert", aufgabe="", grund=grund)
                     print(f"Nicht gestartet: {grund}")
                     return 2
-            # Manuelle Läufe zählen nicht gegen das Nacht-Budget: eigener Schlüssel
+            # Manual runs don't count against the night budget: own key
             if aufgabe_ausfuehren(a, cfg, "manuell-" + nacht, None, ohne_bedingungen, probelauf) == "abgebrochen":
                 break
         status = "wartet" if not im_fenster(cfg["fenster"]) else "fertig"

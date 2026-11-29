@@ -1,29 +1,29 @@
 #!/usr/bin/env python3
-"""Lokale Sprachsteuerung in Home Assistant einrichten (ADR-0115).
+"""Set up local voice control in Home Assistant (ADR-0115).
 
-Richtet in Home Assistant ein, was die Sprachdienste aus
-compose/smarthome/sprache.yml nutzbar macht -- komplett lokal, ohne Cloud:
+Sets up in Home Assistant what makes the voice services from
+compose/smarthome/sprache.yml usable -- completely local, without cloud:
 
-  1. Integration "Wyoming" für die Spracherkennung (wyoming-whisper, Port 10300)
-  2. Integration "Wyoming" für die Sprachausgabe   (wyoming-piper,   Port 10200)
-  3. Integration "Mnemosyneum" (Gesprächsagent mit Weiche: Hausfragen an
-     Home Assistant, Wissensfragen an die Wissensbasis)
-  4. Assist-Pipeline "Mnemosyneum" (Whisper -> Agent -> Piper, Stimme
-     de_DE-thorsten-medium) und setzt sie als Standard -- damit nutzen die
-     Home-Assistant-App auf iPhone/Apple Watch und Sprach-Satelliten sie sofort.
+  1. integration "Wyoming" for speech recognition (wyoming-whisper, port 10300)
+  2. integration "Wyoming" for speech output       (wyoming-piper,   port 10200)
+  3. integration "Mnemosyneum" (conversation agent with switch: house questions to
+     Home Assistant, knowledge questions to the knowledge base)
+  4. Assist pipeline "Mnemosyneum" (Whisper -> agent -> Piper, voice
+     de_DE-thorsten-medium) and sets it as default -- so the
+     Home Assistant app on iPhone/Apple Watch and voice satellites use it right away.
 
-Idempotent: Vorhandenes bleibt, nur Fehlendes wird angelegt; die Pipeline wird
-auf den Sollstand gebracht.
+Idempotent: existing things stay, only missing ones are created; the pipeline is
+brought to the target state.
 
-Aufruf:
+Usage:
   python3 scripts/sprache-einrichten.py --token-datei <datei>
-    Datei mit einem langlebigen Zugangs-Token von Home Assistant (Profil ->
-    Sicherheit -> "Langlebige Zugangs-Token"); nur für root lesbar ablegen.
-  Weitere Optionen: --ha-url (Standard http://127.0.0.1:8123), --probelauf
+    file with a long-lived access token from Home Assistant (Profil ->
+    Sicherheit -> "Langlebige Zugangs-Token"); store it readable by root only.
+  More options: --ha-url (default http://127.0.0.1:8123), --probelauf
 
-Voraussetzungen: Home Assistant läuft, die Sprachdienste laufen
+Requirements: Home Assistant is running, the voice services are running
 (docker compose -p smarthome -f compose/smarthome/sprache.yml up -d),
-Python-Paket "websockets" (im Installer enthalten).
+Python package "websockets" (included in the installer).
 """
 from __future__ import annotations
 
@@ -36,10 +36,10 @@ from pathlib import Path
 
 import websockets
 
-# --- Sollstand -------------------------------------------------------------------------------
-# Port -> (Anzeigename, Stichwort im Titel der Integration). Home Assistant
-# benennt die Einträge nach dem Dienst ("faster-whisper", "piper"); die
-# REST-Schnittstelle liefert den Port nicht mit, daher der Abgleich am Titel.
+# --- Target state ----------------------------------------------------------------------------
+# Port -> (display name, keyword in the integration's title). Home Assistant
+# names the entries after the service ("faster-whisper", "piper"); the
+# REST interface doesn't return the port, hence matching by title.
 WYOMING_DIENSTE = {10300: ("Spracherkennung (Whisper)", "whisper"),
                    10200: ("Sprachausgabe (Piper)", "piper")}
 PIPELINE = {
@@ -48,8 +48,8 @@ PIPELINE = {
     "stt_engine": "stt.faster_whisper", "stt_language": "de",
     "tts_engine": "tts.piper", "tts_language": "de_DE", "tts_voice": "de_DE-thorsten-medium",
     "wake_word_entity": None, "wake_word_id": None,
-    # Bewusst aus: die Weiche im Agenten entscheidet selbst (weiche.py) -- der
-    # eingebaute Agent würde sonst auch Wissensfragen "beantworten".
+    # Deliberately off: the switch in the agent decides itself (weiche.py) -- the
+    # built-in agent would otherwise "answer" knowledge questions too.
     "prefer_local_intents": False,
 }
 
@@ -82,7 +82,7 @@ class HomeAssistant:
         print(f"  ✓ angelegt: {titel}")
 
 
-# --- Schritte --------------------------------------------------------------------------------
+# --- Steps -----------------------------------------------------------------------------------
 def integrationen(ha: HomeAssistant) -> None:
     vorhandene_titel = [e["title"].lower() for e in ha.eintraege("wyoming")]
     for port, (titel, stichwort) in WYOMING_DIENSTE.items():
@@ -109,7 +109,7 @@ async def pipeline(ha: HomeAssistant) -> None:
             nonlocal nummer
             nummer += 1
             await ws.send(json.dumps({"id": nummer, **daten}))
-            while True:                       # Ereignisse anderer Abos überspringen
+            while True:                       # skip events of other subscriptions
                 antwort = json.loads(await ws.recv())
                 if antwort.get("id") == nummer:
                     if not antwort.get("success"):

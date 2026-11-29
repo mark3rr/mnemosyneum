@@ -1,42 +1,42 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Mnemosyneum-Installer (ADR-0097)
+# Mnemosyneum installer (ADR-0097)
 #
-# Bringt einen frischen Debian-12-Server (optional mit OpenMediaVault) in
-# Phasen zu einem laufenden Mnemosyneum. Jede Phase ist wiederholbar
-# (idempotent): bereits Erledigtes wird erkannt und übersprungen; vorhandene
-# Geheimnisse, Konfigurationen und Daten werden NIE überschrieben.
+# Turns a fresh Debian 12/13 server (optionally with OpenMediaVault) into a
+# running Mnemosyneum, phase by phase. Every phase can be repeated
+# (idempotent): work already done is detected and skipped; existing
+# secrets, configurations and data are NEVER overwritten.
 #
-#   sudo scripts/install/mnemosyneum-install.sh --check            # nur prüfen
-#   sudo scripts/install/mnemosyneum-install.sh --all --dry-run    # zeigen, was passieren würde
+#   sudo scripts/install/mnemosyneum-install.sh --check            # check only
+#   sudo scripts/install/mnemosyneum-install.sh --all --dry-run    # show what would happen
 #   sudo scripts/install/mnemosyneum-install.sh --all \
 #        --archive /srv/disk1/Archive --private /srv/disk2/Private --public /srv/disk2/Public
-#   sudo scripts/install/mnemosyneum-install.sh --phase stacks     # einzelne Phase
-#   ... --all --with-omv [--omv-network]                          # inkl. OpenMediaVault (NAS)
-#   ... --all --ohne zigbee,medien,3d                             # Bausteine abwählen (ADR-0128)
-#   ... --bausteine | --hinzufuegen medien | --entfernen medien   # später ändern (ADR-0129)
+#   sudo scripts/install/mnemosyneum-install.sh --phase stacks     # single phase
+#   ... --all --with-omv [--omv-network]                          # incl. OpenMediaVault (NAS)
+#   ... --all --ohne zigbee,medien,3d                             # deselect building blocks (ADR-0128)
+#   ... --bausteine | --hinzufuegen medien | --entfernen medien   # change later (ADR-0129)
 #
-# Ohne --ohne fragt der Installer am Terminal einmal, welche Bausteine er
-# installieren soll (gemerkt). Lange Schritte zeigen ihre Laufzeit; Strg+C
-# überspringt den laufenden Schritt, zweimal Strg+C beendet den Installer.
+# Without --ohne the installer asks once on the terminal which building blocks
+# to install (remembered). Long steps show their running time; Ctrl+C
+# skips the running step, pressing Ctrl+C twice quits the installer.
 #
-# Phasen (Reihenfolge bei --all):
-#   check     Voraussetzungen prüfen (Debian, root, RAM, Platz, Internet, GPU)
-#   base      Grundpakete + aktuelles rclone
-#   omv       OpenMediaVault (nur mit --with-omv): NAS-Oberfläche, Platten, SMB-Freigaben
-#   docker    Docker Engine aus Dockers Debian-Repo + gemeinsame Netzwerke
-#   gpu       NVIDIA-Treiber, Kernel-Header-Metapaket, Container-Toolkit (nur mit NVIDIA-GPU)
-#   storage   Speicherorte festlegen, Ordnerstruktur, /srv/mnemo/*-Verknüpfungen
-#   secrets   .env-Dateien und API-Schlüssel erzeugen (nur wo noch keine existieren)
-#   python    Host-Werkzeuge (Whisper, Piper, trafilatura) + Standardstimme
-#   wiki      MediaWiki per CLI-Installer einrichten (nur wenn LocalSettings.php fehlt)
-#   stacks    Alle Docker-Stacks in der richtigen Reihenfolge starten (inkl. 3D aus Fotos)
-#   services  mnemo-Befehl + systemd-Dienste/-Timer installieren und aktivieren
-#   ai        KI-Modelle laden, Open WebUI konfigurieren, n8n-Abläufe einspielen
-#   verify    Gesamtprüfung
+# Phases (order with --all):
+#   check     check requirements (Debian, root, RAM, disk space, internet, GPU)
+#   base      base packages + current rclone
+#   omv       OpenMediaVault (only with --with-omv): NAS interface, disks, SMB shares
+#   docker    Docker Engine from Docker's Debian repo + shared networks
+#   gpu       NVIDIA driver, kernel header metapackage, container toolkit (only with an NVIDIA GPU)
+#   storage   set storage locations, folder structure, /srv/mnemo/* links
+#   secrets   create .env files and API keys (only where none exist yet)
+#   python    host tools (Whisper, Piper, trafilatura) + default voice
+#   wiki      set up MediaWiki with its CLI installer (only if LocalSettings.php is missing)
+#   stacks    start all Docker stacks in the right order (incl. 3D from photos)
+#   services  install and enable the mnemo command + systemd services/timers
+#   ai        download AI models, configure Open WebUI, import n8n flows
+#   verify    overall check
 #
-# Konfiguration wird in /etc/mnemosyneum/install.conf gemerkt.
-# Protokoll: /var/log/mnemosyneum-install.log
+# Configuration is remembered in /etc/mnemosyneum/install.conf.
+# Log: /var/log/mnemosyneum-install.log
 # =============================================================================
 set -uo pipefail
 
@@ -46,19 +46,19 @@ CONF="$CONF_DIR/install.conf"
 LOG=/var/log/mnemosyneum-install.log
 ALL_PHASES=(check base omv docker gpu storage secrets python wiki stacks services ai verify)
 
-# Referenz-Pfade, die das Repository (noch) fest verwendet (siehe ADR-0097,
-# docs/TODO.md "Repo auf /srv/mnemo/* umstellen"). Auf einem neuen Server
-# werden sie als Verknüpfungen auf die gewählten Speicherorte angelegt.
+# Reference paths the repository still uses as fixed paths (see ADR-0097,
+# docs/TODO.md "move repo to /srv/mnemo/*"). On a new server they are
+# created as links to the chosen storage locations.
 REF_ARCHIVE_PARENT=/srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc
 REF_PRIVATE_PARENT=/srv/dev-disk-by-uuid-df7d1c6a-7302-4a90-b594-e33f89206066
 
 DRY_RUN=0; ASSUME_YES=0; NO_GPU=0; WITH_KNOWLEDGE=0; WITH_OMV=0; OMV_NETWORK=0
 PHASES=()
 ARCHIVE=""; PRIVATE=""; PUBLIC=""; HOST_IP=""
-OHNE=""; OHNE_SET=""   # abgewählte Bausteine (ADR-0128); OHNE_SET = Auswahl getroffen
-NUR=""; ADD=""; REMOVE=""; LIST_COMPONENTS=0   # später hinzufügen/entfernen (ADR-0129)
+OHNE=""; OHNE_SET=""   # deselected building blocks (ADR-0128); OHNE_SET = a choice was made
+NUR=""; ADD=""; REMOVE=""; LIST_COMPONENTS=0   # add/remove later (ADR-0129)
 
-# ----------------------------------------------------------------- Ausgabe
+# ----------------------------------------------------------------- Output
 c_ok=$'\e[32m'; c_warn=$'\e[33m'; c_err=$'\e[31m'; c_dim=$'\e[2m'; c_b=$'\e[1m'; c_0=$'\e[0m'
 [ -t 1 ] || { c_ok=; c_warn=; c_err=; c_dim=; c_b=; c_0=; }
 log()  { echo "$(date -Is) $*" >> "$LOG" 2>/dev/null || true; }
@@ -69,7 +69,7 @@ fail() { echo "  ${c_err}✗${c_0} $*"; log "FAIL $*"; FAILURES=$((FAILURES+1));
 info() { echo "  ${c_dim}·${c_0} $*"; log "INFO $*"; }
 WARNINGS=0; FAILURES=0
 
-# Befehl ausführen -- im Probelauf nur anzeigen.
+# Run a command -- in a dry run only show it.
 run() {
   if [ "$DRY_RUN" = 1 ]; then echo "  ${c_dim}[probelauf]${c_0} $*"; log "DRY  $*"; return 0; fi
   log "RUN  $*"
@@ -78,16 +78,16 @@ run() {
   [ $rc -ne 0 ] && fail "Befehl fehlgeschlagen (rc=$rc): $* -- Details: $LOG"
   return $rc
 }
-# Shell-Ausdruck ausführen (Pipes etc.)
+# Run a shell expression (pipes etc.)
 runsh() { run bash -c "$1"; }
 
-# ----------------------------------------------------------------- Lange Schritte + Strg+C (ADR-0128)
-# Rückmeldung eines Testers: Beim Start der Container sah der Installer
-# „aufgehängt“ aus (Images laden still ins Protokoll, 3D aus Fotos kompiliert
-# 20-40 min), und Strg+C stoppte dabei kommentarlos einzelne Container.
-# Deshalb laufen lange Schritte im Hintergrund mit sichtbarer Laufzeit, und
-# Strg+C überspringt nur den aktuellen Schritt -- mit Hinweis, was das für
-# die Container heißt. Zweimal Strg+C beendet den Installer.
+# ----------------------------------------------------------------- Long steps + Ctrl+C (ADR-0128)
+# Feedback from a tester: while the containers were starting, the installer
+# looked "hung" (images download silently into the log, 3D from photos
+# compiles for 20-40 min), and Ctrl+C silently stopped individual containers.
+# So long steps run in the background with a visible running time, and
+# Ctrl+C only skips the current step -- with a note on what that means for
+# the containers. Pressing Ctrl+C twice quits the installer.
 CURRENT_STEP=""; INT_COUNT=0; STEP_PID=""
 on_interrupt() {
   INT_COUNT=$((INT_COUNT+1))
@@ -106,8 +106,8 @@ on_interrupt() {
 }
 trap on_interrupt INT
 
-# Container, die nach einem Abbruch nicht laufen, beim Namen nennen -- statt
-# dass der Nutzer es erst später bemerkt.
+# Name containers that aren't running after an abort -- instead of the
+# user only noticing later.
 show_stopped_containers() {
   command -v docker >/dev/null || return 0
   local stopped; stopped=$(docker ps -a --filter status=exited --filter status=created --format '{{.Names}}' 2>/dev/null | tr '\n' ' ')
@@ -115,10 +115,10 @@ show_stopped_containers() {
     && echo "    Nachholen: sudo $0 --phase stacks"
 }
 
-# Langen Befehl mit sichtbarer Laufzeit ausführen: run_long "<Beschreibung>" "<Dauer-Hinweis>" befehl...
-# Läuft im Hintergrund -- dort ignoriert er Strg+C (bash-Regel für Hintergrund-
-# befehle ohne Job-Steuerung), so stoppt nicht mehr jeder Container mit. Über
-# Strg+C entscheidet allein on_interrupt.
+# Run a long command with visible running time: run_long "<description>" "<duration hint>" command...
+# Runs in the background -- there it ignores Ctrl+C (bash rule for background
+# commands without job control), so not every container stops along with it.
+# Only on_interrupt decides what Ctrl+C does.
 run_long() {
   local desc="$1" dauer="$2"; shift 2
   if [ "$DRY_RUN" = 1 ]; then echo "  ${c_dim}[probelauf]${c_0} $*"; log "DRY  $*"; return 0; fi
@@ -142,11 +142,11 @@ run_long() {
   return $rc
 }
 
-# ----------------------------------------------------------------- Komponenten (ADR-0128)
-# Abwählbare Bausteine. Abgewählte werden still übersprungen (Hinweis statt
-# Warnung) -- Wunsch aus dem Tester-Feedback. Kern (Ollama, Proxy, Dashboard)
-# ist nicht abwählbar. Auswahl per --ohne a,b oder interaktiv; gemerkt in
-# install.conf (OHNE=...).
+# ----------------------------------------------------------------- Building blocks (ADR-0128)
+# Building blocks that can be deselected. Deselected ones are skipped quietly
+# (info instead of warning) -- requested in the tester feedback. The core
+# (Ollama, proxy, dashboard) can't be deselected. Choose via --ohne a,b or
+# interactively; remembered in install.conf (OHNE=...).
 COMPONENTS=(zigbee smarthome sprache musik matter wiki medien vaultwarden suche 3d)
 declare -A COMPONENT_TEXT=(
   [zigbee]="Zigbee2MQTT (braucht einen Zigbee-USB-Stick)"
@@ -161,27 +161,27 @@ declare -A COMPONENT_TEXT=(
   [3d]="3D aus Fotos (kompiliert beim ersten Mal 20-40 min)"
 )
 wanted() { [[ ",$OHNE," != *",$1,"* ]]; }
-# Im aktuellen Lauf dran? Bei --hinzufuegen (NUR gesetzt) nur die genannten
-# Bausteine -- der Kern (leerer Name) wird dann nicht erneut angefasst.
+# Part of the current run? With --hinzufuegen (NUR set) only the named
+# building blocks -- the core (empty name) is then not touched again.
 in_scope() {
   wanted "$1" || return 1
   [ -z "$NUR" ] && return 0
   [ -n "$1" ] && [[ ",$NUR," == *",$1,"* ]]
 }
-# Komma-Liste gegen COMPONENTS prüfen; unbekannte Namen brechen ab.
+# Check a comma list against COMPONENTS; unknown names abort.
 check_component_list() {
   local c
   for c in ${1//,/ }; do
     [[ " ${COMPONENTS[*]} " == *" $c "* ]] || { echo "Unbekannter Baustein: $c (bekannt: ${COMPONENTS[*]})"; exit 1; }
   done
 }
-list_without() {   # list_without "<liste>" "<entfernen>" -> Liste ohne die Einträge
+list_without() {   # list_without "<list>" "<remove>" -> list without those entries
   local out="" c
   for c in ${1//,/ }; do [[ ",$2," == *",$c,"* ]] || out="${out:+$out,}$c"; done
   echo "$out"
 }
 
-# --bausteine: Übersicht, was gewählt ist und ob es läuft.
+# --bausteine: overview of what is selected and whether it is running.
 show_components() {
   echo "${c_b}Bausteine${c_0}  (hinzufügen: --hinzufuegen <name>, entfernen: --entfernen <name>)"
   local c f files running
@@ -198,7 +198,7 @@ show_components() {
   done
 }
 
-# Interaktive Auswahl: nur am Terminal, ohne --yes und solange nichts gemerkt ist.
+# Interactive choice: only on a terminal, without --yes and while nothing is remembered.
 choose_components() {
   [ -n "${OHNE_SET:-}" ] && return 0
   [ "$ASSUME_YES" = 1 ] || [ "$DRY_RUN" = 1 ] || ! [ -t 0 ] && return 0
@@ -222,7 +222,7 @@ confirm() {
 
 usage() { sed -n '2,39p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
-# ----------------------------------------------------------------- Argumente
+# ----------------------------------------------------------------- Arguments
 while [ $# -gt 0 ]; do
   case "$1" in
     --all) PHASES=("${ALL_PHASES[@]}") ;;
@@ -238,7 +238,7 @@ while [ $# -gt 0 ]; do
     --private) shift; PRIVATE="$1" ;;
     --public) shift; PUBLIC="$1" ;;
     --host-ip) shift; HOST_IP="$1" ;;
-    --ohne) shift; OHNE="$1"; OHNE_SET=1 ;;   # z. B. --ohne zigbee,medien,3d ("" = alle)
+    --ohne) shift; OHNE="$1"; OHNE_SET=1 ;;   # e.g. --ohne zigbee,medien,3d ("" = all)
     --bausteine) LIST_COMPONENTS=1 ;;
     --hinzufuegen|--hinzufügen) shift; ADD="$1" ;;
     --entfernen) shift; REMOVE="$1" ;;
@@ -252,21 +252,21 @@ done
 if [ "$(id -u)" -ne 0 ]; then echo "Bitte als root ausführen (sudo)."; exit 1; fi
 mkdir -p "$CONF_DIR" && touch "$LOG" 2>/dev/null || true
 
-# gemerkte Konfiguration laden, Kommandozeile hat Vorrang
+# load remembered configuration, command line takes precedence
 if [ -f "$CONF" ]; then
   _a="$ARCHIVE"; _p="$PRIVATE"; _u="$PUBLIC"; _h="$HOST_IP"; _g="$NO_GPU"; _o="$OHNE"; _os="$OHNE_SET"
   # shellcheck disable=SC1090
   . "$CONF"
   [ -n "$_a" ] && ARCHIVE="$_a"; [ -n "$_p" ] && PRIVATE="$_p"; [ -n "$_u" ] && PUBLIC="$_u"; [ -n "$_h" ] && HOST_IP="$_h"
-  [ -n "$_os" ] && { OHNE="$_o"; OHNE_SET=1; }   # --ohne auf der Kommandozeile hat Vorrang
-  [ "$_g" = 1 ] && NO_GPU=1   # --no-gpu einmal angegeben gilt dauerhaft (gemerkt unten)
+  [ -n "$_os" ] && { OHNE="$_o"; OHNE_SET=1; }   # --ohne on the command line takes precedence
+  [ "$_g" = 1 ] && NO_GPU=1   # --no-gpu given once applies permanently (remembered below)
 fi
 [ -z "$HOST_IP" ] && HOST_IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 
 save_conf() {
   [ "$DRY_RUN" = 1 ] && return 0
   cat > "$CONF" <<EOF
-# Mnemosyneum-Installer -- gemerkte Einstellungen ($(date -Is))
+# Mnemosyneum installer -- remembered settings ($(date -Is))
 ARCHIVE="$ARCHIVE"
 PRIVATE="$PRIVATE"
 PUBLIC="$PUBLIC"
@@ -280,10 +280,10 @@ EOF
 
 has_nvidia() { [ "$NO_GPU" = 0 ] && lspci 2>/dev/null | grep -qi 'vga.*nvidia\|3d.*nvidia'; }
 is_reference_host() { [ -d "$REF_ARCHIVE_PARENT/Archive" ] && [ ! -L "$REF_ARCHIVE_PARENT/Archive" ]; }
-# Docker Compose für eine Stack-Datei. Ohne NVIDIA-GPU kommt die Ergänzung
-# <datei>.cpu.yml dazu (falls vorhanden): sie entfernt die GPU-Reservierung,
-# an der "docker compose up" sonst mit 'could not select device driver
-# "nvidia"' scheitert (gefunden beim VM-Probelauf, ADR-0110).
+# Docker Compose for one stack file. Without an NVIDIA GPU the addition
+# <file>.cpu.yml is added (if present): it removes the GPU reservation that
+# would otherwise make "docker compose up" fail with 'could not select device
+# driver "nvidia"' (found during the VM test run, ADR-0110).
 compose_files() {
   local f="$REPO_ROOT/$1" cpu="$REPO_ROOT/${1%.yml}.cpu.yml"
   printf -- '-f\n%s\n' "$f"
@@ -299,8 +299,8 @@ phase_check() {
   head1 "Voraussetzungen prüfen"
   . /etc/os-release 2>/dev/null
   if [ "${ID:-}" = debian ] && [ "${VERSION_ID:-}" = 12 ]; then ok "Debian 12 (bookworm)"
-  # Debian 13: von einem Tester in einer VM komplett durchinstalliert
-  # (2026-11, ADR-0128) -- daher Hinweis statt Warnung; Referenz bleibt 12.
+  # Debian 13: fully installed by a tester in a VM (2026-11, ADR-0128) --
+  # hence info instead of warning; the reference stays Debian 12.
   elif [ "${ID:-}" = debian ] && [ "${VERSION_ID:-}" = 13 ]; then info "Debian 13 (trixie) -- von Testern installiert, Referenzsystem ist Debian 12"
   elif [ "${ID:-}" = debian ]; then warn "Debian ${VERSION_ID:-?} -- getestet sind Debian 12 und 13"
   else fail "Kein Debian (${PRETTY_NAME:-unbekannt}) -- nicht unterstützt"; fi
@@ -332,7 +332,7 @@ phase_base() {
               python3-venv python3-cryptography python3-websockets pciutils unzip ffmpeg)  # cryptography: Web Push, ADR-0105; websockets: sprache-einrichten.py, ADR-0115
   run apt-get update -qq
   run env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${pkgs[@]}" && ok "Grundpakete installiert"
-  # rclone >= 1.69 (iCloud-Backend, ADR-0092) -- Debians 1.60 ist zu alt
+  # rclone >= 1.69 (iCloud backend, ADR-0092) -- Debian's 1.60 is too old
   local rv; rv=$(rclone version 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+' | head -1)
   if [ -n "$rv" ] && awk "BEGIN{exit !($rv >= 1.69)}"; then ok "rclone $rv"
   else
@@ -344,18 +344,18 @@ phase_base() {
 }
 
 # ============================================================ Phase: omv
-# OpenMediaVault nach der offiziellen Anleitung (docs.openmediavault.org,
-# "Installation on Debian"): Paketquelle + Paket, Konfigurationsdatenbank
-# füllen. Debian 12 -> OMV 7 (sandworm), Debian 13 -> OMV 8 (synchrony).
-# Das Community-Skript (installScript) kann seit 2026 nur noch Debian 13 --
-# deshalb hier die offizielle Variante. Das Netzwerk übernimmt OMV nur mit
-# --omv-network (stellt auf systemd-networkd um, SSH bricht kurz ab);
-# ohne bleibt die bestehende Netzwerkkonfiguration unverändert.
-# OpenMediaVault verwaltet /etc/ssh/sshd_config selbst und lässt nur root
-# und Mitglieder der Gruppe "_ssh" herein (AllowGroups root _ssh). Ohne
-# Eintrag sperrt sich der Admin-Benutzer, der den Installer aufgerufen hat,
-# bei der nächsten SSH-Anmeldung aus -- gefunden beim VM-Probelauf mit
-# --with-omv (ADR-0110). Deshalb kommt er in die Gruppe (wiederholbar).
+# OpenMediaVault following the official guide (docs.openmediavault.org,
+# "Installation on Debian"): package source + package, fill the configuration
+# database. Debian 12 -> OMV 7 (sandworm), Debian 13 -> OMV 8 (synchrony).
+# The community script (installScript) only supports Debian 13 since 2026 --
+# hence the official way here. OMV only takes over the network with
+# --omv-network (switches to systemd-networkd, SSH drops briefly);
+# without it the existing network configuration stays unchanged.
+# OpenMediaVault manages /etc/ssh/sshd_config itself and only admits root
+# and members of the group "_ssh" (AllowGroups root _ssh). Without an entry
+# the admin user who ran the installer locks themselves out at the next SSH
+# login -- found during the VM test run with --with-omv (ADR-0110). So that
+# user is added to the group (repeatable).
 omv_ssh_access() {
   local adm="${SUDO_USER:-}"
   [ -z "$adm" ] || [ "$adm" = root ] && adm=$(getent passwd 1000 | cut -d: -f1)
@@ -399,8 +399,8 @@ phase_omv() {
   else
     info "Netzwerk bleibt wie es ist (OMV übernimmt es nur mit --omv-network)"
   fi
-  # Port 80 gehört dem Mnemosyneum-Proxy (HTTP->HTTPS-Weiterleitung) --
-  # OMV-Oberfläche auf 880 verlegen, wie auf dem Referenz-Server.
+  # Port 80 belongs to the Mnemosyneum proxy (HTTP->HTTPS redirect) --
+  # move the OMV interface to 880, as on the reference server.
   if [ "$DRY_RUN" = 1 ]; then info "[probelauf] würde die OMV-Oberfläche auf Port 880 verlegen"
   else
     local ws; ws=$(omv-rpc -u admin WebGui getSettings 2>/dev/null | jq -c '.port=880 | .sslport=(if .sslport==443 then 8443 else .sslport end)')
@@ -419,7 +419,7 @@ phase_docker() {
   if command -v docker >/dev/null && docker compose version >/dev/null 2>&1; then
     ok "Docker $(docker version --format '{{.Server.Version}}' 2>/dev/null) + Compose vorhanden"
   else
-    # Dockers eigenes DEBIAN-Repo (ADR-0008: nicht das Ubuntu-Repo!)
+    # Docker's own DEBIAN repo (ADR-0008: not the Ubuntu repo!)
     run install -m 0755 -d /etc/apt/keyrings
     runsh "curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc && chmod a+r /etc/apt/keyrings/docker.asc"
     runsh "printf 'Types: deb\nURIs: https://download.docker.com/linux/debian\nSuites: %s\nComponents: stable\nSigned-By: /etc/apt/keyrings/docker.asc\n' \"\$(. /etc/os-release && echo \$VERSION_CODENAME)\" > /etc/apt/sources.list.d/docker.sources"
@@ -442,8 +442,8 @@ phase_gpu() {
     fail "APT-Komponente 'non-free' fehlt (für nvidia-driver nötig) -- in den Paketquellen ergänzen und erneut ausführen"
     return 1
   fi
-  # Kernel-Header als METAPAKET, passend zur Kernel-Quelle (ADR-0087): sonst
-  # baut DKMS den Treiber für das nächste Kernel-Update nicht.
+  # Kernel headers as a METAPACKAGE matching the kernel source (ADR-0087):
+  # otherwise DKMS doesn't build the driver for the next kernel update.
   local hdr=linux-headers-amd64 rel=()
   uname -r | grep -q bpo && rel=(-t "$(. /etc/os-release; echo "$VERSION_CODENAME")-backports")
   run env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${rel[@]}" "$hdr" && ok "Kernel-Header-Metapaket ($hdr)"
@@ -462,7 +462,7 @@ phase_gpu() {
   if grep -q nvidia /etc/docker/daemon.json 2>/dev/null; then ok "Docker-NVIDIA-Runtime konfiguriert"
   else run nvidia-ctk runtime configure --runtime=docker && run systemctl restart docker && ok "Docker-NVIDIA-Runtime konfiguriert"; fi
   run mkdir -p /var/run/cdi && run nvidia-ctk cdi generate --output=/var/run/cdi/nvidia.yaml && ok "CDI-Spezifikation erzeugt"
-  local dk; dk=$(dkms status 2>/dev/null | grep -c installed)  # readelf-Warnungen unterdrückt
+  local dk; dk=$(dkms status 2>/dev/null | grep -c installed)  # readelf warnings suppressed
   [ "${dk:-0}" -gt 0 ] && ok "DKMS: $(dkms status 2>/dev/null | grep nvidia | tr '\n' ' ')" || warn "DKMS meldet kein installiertes NVIDIA-Modul"
 }
 
@@ -489,7 +489,7 @@ phase_storage() {
   done
   save_conf
 
-  # Ordnerstruktur, die die Compose-Dateien unterhalb von Archive erwarten
+  # Folder structure the Compose files expect below Archive
   local sub
   while read -r sub; do
     [ -z "$sub" ] && continue
@@ -500,11 +500,11 @@ phase_storage() {
     [ -e "$ARCHIVE/$sub" ] || run mkdir -p "$ARCHIVE/$sub"
   done
   ok "Ordnerstruktur unter Archive vorbereitet"
-  # Jellyfin und Navidrome laufen als "user: 1000:100" (compose/medien/*.yml)
-  # und schreiben in ihre appdata-Ordner. Von root angelegt wären sie dort
-  # nicht beschreibbar -> Container starten in einer Neustart-Schleife
-  # (gefunden beim VM-Probelauf, ADR-0110). Nur root gehörende Ordner ohne
-  # Dateien anpassen (frisch angelegt) -- bestehende Daten nie umschreiben.
+  # Jellyfin and Navidrome run as "user: 1000:100" (compose/medien/*.yml)
+  # and write into their appdata folders. Created by root, those wouldn't be
+  # writable -> containers end up in a restart loop (found during the VM test
+  # run, ADR-0110). Only adjust root-owned folders without files (freshly
+  # created) -- never rewrite existing data.
   for sub in appdata/jellyfin appdata/navidrome; do
     if [ -d "$ARCHIVE/$sub" ] && [ "$(stat -c %u "$ARCHIVE/$sub")" = 0 ] \
        && [ -z "$(find "$ARCHIVE/$sub" -type f -print -quit)" ]; then
@@ -512,7 +512,7 @@ phase_storage() {
     elif [ "$DRY_RUN" = 1 ]; then echo "  ${c_dim}[probelauf]${c_0} chown -R 1000:100 $ARCHIVE/$sub"; fi
   done
 
-  # Einheitliche Pfade für alle künftigen Bezüge
+  # Uniform paths for all future references
   run mkdir -p /srv/mnemo
   local name target
   for name in archive private public; do
@@ -521,7 +521,7 @@ phase_storage() {
   done
   ok "/srv/mnemo/{archive,private,public} → gewählte Speicherorte"
 
-  # Übergang: das Repository verweist noch auf die Referenz-Pfade (ADR-0097)
+  # Transition: the repository still refers to the reference paths (ADR-0097)
   if is_reference_host; then
     info "Referenz-Server: Original-Pfade bleiben unverändert"
   else
@@ -562,32 +562,32 @@ open(dst, "w").write("".join(out))
 PY
     chmod 600 "$env"; ok "erzeugt: ${env#$REPO_ROOT/} (Passwörter zufällig -- in deinen Passwort-Manager übernehmen)"
   done
-  # Server-Adresse für Dienste, die sie nach außen melden (Jellyfin)
+  # Server address for services that report it to the outside (Jellyfin)
   local menv="$REPO_ROOT/compose/medien/.env"
   if [ -f "$menv" ] && ! grep -q '^MNEMO_HOST_IP=.' "$menv"; then
     run sed -i '/^MNEMO_HOST_IP=/d' "$menv"; runsh "echo 'MNEMO_HOST_IP=$HOST_IP' >> '$menv'" && ok "MNEMO_HOST_IP=$HOST_IP in compose/medien/.env"
   fi
-  # Proxy-Geheimnisse: Schlüssel für die Ollama-API der Editoren (/ollama/)
+  # Proxy secrets: key for the Ollama API used by editors (/ollama/)
   local penv="$REPO_ROOT/config/mnemo/proxy.env"
   if [ -f "$penv" ]; then ok "vorhanden: config/mnemo/proxy.env"
   elif [ "$DRY_RUN" = 1 ]; then info "[probelauf] würde config/mnemo/proxy.env (Ollama-Schlüssel) erzeugen"
   else
-    printf '# Geheimnisse für mnemo-proxy (nicht in Git) -- siehe compose/system/proxy.yml\nMNEMO_OLLAMA_KEY=%s\n' \
+    printf '# Secrets for mnemo-proxy (not in Git) -- see compose/system/proxy.yml\nMNEMO_OLLAMA_KEY=%s\n' \
       "$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')" > "$penv"
     chmod 600 "$penv"; ok "erzeugt: config/mnemo/proxy.env (Schlüssel für Editoren, z. B. Continue in VS Code)"
   fi
-  # Host-IP für Aufrufe per IP-Adresse (Caddy default_sni, ADR-0128): ohne sie
-  # bekommt https://<ip>:1443/ ein Zertifikat für die interne Docker-Adresse,
-  # dem kein Gerät vertraut. Auch in bestehende Dateien nachtragen.
+  # Host IP for access by IP address (Caddy default_sni, ADR-0128): without it
+  # https://<ip>:1443/ gets a certificate for the internal Docker address
+  # that no device trusts. Also added to existing files.
   if [ -f "$penv" ] && [ -n "$HOST_IP" ] && ! grep -q '^MNEMO_HOST_IP=' "$penv"; then
     if [ "$DRY_RUN" = 1 ]; then info "[probelauf] würde MNEMO_HOST_IP=$HOST_IP in proxy.env eintragen"
     else echo "MNEMO_HOST_IP=$HOST_IP" >> "$penv" && ok "proxy.env: Host-IP $HOST_IP für Zertifikate per IP-Aufruf"; fi
   fi
-  # Installationsspezifische Grundeinstellung: der Nicht-root-Benutzer, als
-  # der Agenten-Aufträge und Wissens-Abrufe laufen. Ohne die Datei brechen
-  # der Befehl "mnemo" und die Job API (Dashboard-Seiten /jobs, /nachtschicht,
-  # /api/stats) sofort ab -- gefunden beim VM-Probelauf (ADR-0110).
-  # Vorgabe: wer den Installer per sudo aufruft, sonst der erste normale Benutzer.
+  # Installation-specific base setting: the non-root user that agent jobs
+  # and knowledge fetches run as. Without this file the "mnemo" command and
+  # the Job API (dashboard pages /jobs, /nachtschicht, /api/stats) fail
+  # immediately -- found during the VM test run (ADR-0110).
+  # Default: whoever runs the installer via sudo, otherwise the first normal user.
   local dep="$REPO_ROOT/config/mnemo/deployment.yml"
   if [ -f "$dep" ]; then ok "vorhanden: config/mnemo/deployment.yml"
   else
@@ -623,7 +623,7 @@ PY
   elif [ "$DRY_RUN" = 1 ]; then info "[probelauf] würde eine leere Home-Assistant-secrets.yaml anlegen"
   else
     mkdir -p "$(dirname "$hs")"
-    echo "# Home Assistant secrets (ADR-0006) -- nach Bedarf füllen" > "$hs"
+    echo "# Home Assistant secrets (ADR-0006) -- fill in as needed" > "$hs"
     warn "Home-Assistant-secrets.yaml leer angelegt -- MQTT/Integrationen später eintragen"
   fi
 }
@@ -634,7 +634,7 @@ phase_python() {
   local mods="faster_whisper piper trafilatura"
   if python3 -c "import faster_whisper, piper, trafilatura" 2>/dev/null; then ok "faster-whisper, piper-tts, trafilatura vorhanden"
   else run pip install --break-system-packages -q faster-whisper piper-tts trafilatura lxml_html_clean && ok "Python-Werkzeuge installiert ($mods)"; fi
-  # Wissen: Podcasts/Videos (yt-dlp, ADR-0102) -- yt-dlp braucht für YouTube eine JS-Laufzeit (deno)
+  # Knowledge: podcasts/videos (yt-dlp, ADR-0102) -- yt-dlp needs a JS runtime (deno) for YouTube
   if command -v yt-dlp >/dev/null && python3 -c "import feedparser" 2>/dev/null; then ok "yt-dlp, feedparser vorhanden"
   else run pip install --break-system-packages -q "yt-dlp[default,curl-cffi]" feedparser && ok "yt-dlp, feedparser installiert"; fi
   if command -v deno >/dev/null; then ok "deno vorhanden (JS-Laufzeit für yt-dlp)"
@@ -650,12 +650,12 @@ phase_python() {
   if ls "$vdir"/de_DE-thorsten-medium.onnx >/dev/null 2>&1; then ok "Piper-Stimme de_DE-thorsten-medium vorhanden"
   else run mkdir -p "$vdir" && run python3 -m piper.download_voices de_DE-thorsten-medium --data-dir "$vdir" && ok "Piper-Stimme geladen"; fi
 
-  # Wissenskarte-Projektion (ADR-0122): eigenes venv fuer UMAP/scikit-learn.
-  # Das System-Python kann die Pakete wegen PEP 668 nicht halten -- ohne sie
-  # projiziert die Nachtschicht nur per PCA (numpy). Reproduzierbar unter
-  # generated/ (nicht im Paket), daher via setup.sh anlegen. Teuer (Internet),
-  # deshalb nur bei fehlendem venv. Keine privaten Daten. Schlaegt es fehl,
-  # laeuft die Projektion weiter mit PCA-Fallback -- Installation bricht nicht ab.
+  # Knowledge map projection (ADR-0122): own venv for UMAP/scikit-learn.
+  # The system Python can't hold the packages because of PEP 668 -- without
+  # them the night shift only projects via PCA (numpy). Reproducible under
+  # generated/ (not in the package), hence created via setup.sh. Expensive
+  # (internet), so only when the venv is missing. No private data. If it
+  # fails, the projection continues with the PCA fallback -- the install doesn't abort.
   if [ -f "$REPO_ROOT/services/ki/wissenskarte/setup.sh" ]; then
     if [ -d "$REPO_ROOT/generated/wissenskarte/venv" ]; then
       ok "Wissenskarte: UMAP-venv vorhanden"
@@ -677,11 +677,11 @@ phase_wiki() {
   if [ -f "$ls" ]; then
     ok "LocalSettings.php vorhanden"
     grep -q MnemosyneumSettings.php "$ls" && ok "Mnemosyneum-Anpassungen eingebunden" \
-      || { run bash -c "printf '\n# Mnemosyneum-Anpassungen (ADR-0097)\nrequire_once \"\$IP/MnemosyneumSettings.php\";\n' >> '$ls'"; ok "Mnemosyneum-Anpassungen ergänzt"; }
+      || { run bash -c "printf '\n# Mnemosyneum customizations (ADR-0097)\nrequire_once \"\$IP/MnemosyneumSettings.php\";\n' >> '$ls'"; ok "Mnemosyneum-Anpassungen ergänzt"; }
     return 0
   fi
   if [ ! -f "$REPO_ROOT/compose/wiki/.env" ]; then
-    # Im Probelauf normal: Phase secrets hat die Datei nur angekündigt
+    # Normal in a dry run: phase secrets only announced the file
     [ "$DRY_RUN" = 1 ] && { info "[probelauf] würde MediaWiki per CLI-Installer einrichten"; return 0; }
     fail "compose/wiki/.env fehlt -- erst Phase secrets"; return 1
   fi
@@ -691,8 +691,8 @@ phase_wiki() {
   run mkdir -p "$REPO_ROOT/services/wiki/mediawiki/images" "$REPO_ROOT/services/wiki/mariadb"
   run compose wiki compose/wiki/mediawiki.yml up -d mariadb
   info "warte auf die Datenbank …"; [ "$DRY_RUN" = 1 ] || sleep 20
-  # CLI-Installer in einem nackten Container (MEDIAWIKI.md, Gotcha 1: nie mit
-  # gemounteter, noch nicht existierender LocalSettings.php starten)
+  # CLI installer in a bare container (MEDIAWIKI.md, gotcha 1: never start
+  # with a mounted LocalSettings.php that doesn't exist yet)
   run docker rm -f mediawiki-installer
   run docker run --name mediawiki-installer --network wiki-network "$img" php maintenance/run.php install \
     --dbtype=mysql --dbserver=mediawiki-db --dbname="${MEDIAWIKI_DB_NAME:-}" --dbuser="${MEDIAWIKI_DB_USER:-}" \
@@ -701,12 +701,12 @@ phase_wiki() {
     "Mnemosyneum Wiki" "${MEDIAWIKI_ADMIN_USER:-Admin}"
   run docker cp mediawiki-installer:/var/www/html/LocalSettings.php "$ls"
   run docker rm mediawiki-installer
-  run bash -c "printf '\n# Mnemosyneum-Anpassungen (ADR-0097)\nrequire_once \"\$IP/MnemosyneumSettings.php\";\n' >> '$ls'"
+  run bash -c "printf '\n# Mnemosyneum customizations (ADR-0097)\nrequire_once \"\$IP/MnemosyneumSettings.php\";\n' >> '$ls'"
   ok "MediaWiki eingerichtet (Admin: ${MEDIAWIKI_ADMIN_USER:-Admin}, Passwort in compose/wiki/.env)"
 }
 
 # ============================================================ Phase: stacks
-# Compose-Datei -> abwählbarer Baustein (leer = Kern, immer installiert).
+# Compose file -> building block that can be deselected (empty = core, always installed).
 stack_component() {
   case "$1" in
     compose/smarthome/zigbee2mqtt.yml) echo zigbee ;;
@@ -720,14 +720,14 @@ stack_component() {
     compose/ki/searxng.yml) echo suche ;;
   esac
 }
-# Baustein -> seine Stacks ("projekt:datei" je Zeile), für Übersicht/Entfernen.
+# Building block -> its stacks ("project:file" per line), for overview/removal.
 component_files() {
   local spec
   for spec in "${STACKS[@]}"; do
     [ "$(stack_component "${spec#*:}")" = "$1" ] && echo "$spec"
   done
 }
-# Reihenfolge: KI, Smart Home, Wiki, Medien, Sicherheit, zuletzt der Proxy
+# Order: AI, smart home, wiki, media, security, the proxy last
 STACKS=(ki:compose/ki/ollama.yml ki:compose/ki/searxng.yml
         smarthome:compose/smarthome/mosquitto.yml smarthome:compose/smarthome/zigbee2mqtt.yml
         smarthome:compose/smarthome/sprache.yml smarthome:compose/smarthome/homeassistant.yml
@@ -739,28 +739,28 @@ STACKS=(ki:compose/ki/ollama.yml ki:compose/ki/searxng.yml
 phase_stacks() {
   head1 "Docker-Stacks starten"
   local spec proj file
-  # n8n läuft im Container als Benutzer "node" (UID 1000) und muss in sein
-  # Datenverzeichnis schreiben. Legt Docker den Ordner beim ersten Start an,
-  # gehört er root -> n8n startet in einer Neustart-Schleife ("EACCES ...
-  # /home/node/.n8n/config", gefunden beim VM-Probelauf, ADR-0110).
+  # n8n runs in the container as user "node" (UID 1000) and must write into
+  # its data directory. If Docker creates the folder on first start, it
+  # belongs to root -> n8n ends up in a restart loop ("EACCES ...
+  # /home/node/.n8n/config", found during the VM test run, ADR-0110).
   local n8n_data="$REPO_ROOT/services/ki/n8n/data"
   if [ ! -d "$n8n_data" ] || { [ "$(stat -c %u "$n8n_data")" = 0 ] && [ -z "$(ls -A "$n8n_data")" ]; }; then
     run mkdir -p "$n8n_data" && run chown 1000:1000 "$n8n_data" && ok "n8n-Datenordner für den Container-Benutzer vorbereitet"
   fi
-  # MQTT nur mit Anmeldung (ADR-0112): Benutzer, Passwortdatei und
-  # Zigbee2MQTT-Zugang MÜSSEN vor dem ersten Broker-Start existieren --
-  # mosquitto.conf verweist auf die Passwortdatei, ohne sie startet er nicht.
+  # MQTT only with login (ADR-0112): users, password file and the
+  # Zigbee2MQTT credentials MUST exist before the broker starts the first time --
+  # mosquitto.conf refers to the password file; without it, it won't start.
   if in_scope smarthome && [ ! -f "$REPO_ROOT/services/smarthome/mosquitto/config/passwd" ]; then
     run bash "$REPO_ROOT/scripts/mqtt-zugang.sh" >/dev/null && ok "MQTT-Zugang angelegt (config/mnemo/mqtt-zugang.secret)"
     info "Home Assistant: MQTT-Integration mit Benutzer 'homeassistant' und dem Passwort aus config/mnemo/mqtt-zugang.secret einrichten"
   fi
-  # Externes LLM (optional): Die Open-WebUI-Compose bindet generated/
-  # externes-llm.env per env_file ein -- die Datei MUSS existieren, sonst
-  # scheitert `docker compose up`. Leer anlegen (= nur Ollama); Inhalt kommt
-  # spaeter aus der Dashboard-Kachel ueber scripts/ki/externes-llm-anwenden.sh.
+  # External LLM (optional): the Open WebUI Compose file includes generated/
+  # externes-llm.env via env_file -- the file MUST exist, otherwise
+  # `docker compose up` fails. Create it empty (= Ollama only); the content
+  # comes later from the dashboard tile via scripts/ki/externes-llm-anwenden.sh.
   run mkdir -p "$REPO_ROOT/generated"
   [ -f "$REPO_ROOT/generated/externes-llm.env" ] || { : > "$REPO_ROOT/generated/externes-llm.env"; chmod 600 "$REPO_ROOT/generated/externes-llm.env"; }
-  # Secret-Konfig aus der Vorlage anlegen, falls noch keine da (0600, nicht im Paket).
+  # Create the secret config from the template if none exists yet (0600, not in the package).
   if [ ! -f "$REPO_ROOT/config/mnemo/zugaenge/externes-llm.json" ]; then
     run mkdir -p "$REPO_ROOT/config/mnemo/zugaenge"
     run cp "$REPO_ROOT/config/mnemo/externes-llm.example.json" "$REPO_ROOT/config/mnemo/zugaenge/externes-llm.json"
@@ -774,38 +774,38 @@ phase_stacks() {
     if [ -n "$comp" ] && ! wanted "$comp"; then info "abgewählt, übersprungen: $file"; continue; fi
     in_scope "$comp" || continue   # --hinzufuegen: nur die genannten Bausteine
     if [ "$file" = compose/smarthome/zigbee2mqtt.yml ] && ! ls /dev/serial/by-id/* >/dev/null 2>&1; then
-      # Hinweis statt Warnung: auf VMs/Servern ohne Stick der Normalfall.
+      # Info instead of warning: the normal case on VMs/servers without a stick.
       info "Kein Zigbee-Stick gefunden -- Zigbee2MQTT übersprungen (später: --phase stacks)"; continue
     fi
     if [ "$file" = compose/wiki/mediawiki.yml ] && [ ! -f "$REPO_ROOT/services/wiki/mediawiki/LocalSettings.php" ] && [ "$DRY_RUN" = 0 ]; then
       warn "MediaWiki übersprungen -- erst Phase wiki"; continue
     fi
-    # Beim ersten Mal lädt Docker hier die Images (teils mehrere GB) -- daher
-    # mit sichtbarer Laufzeit statt still ins Protokoll (ADR-0128).
+    # On the first run Docker downloads the images here (some several GB) -- hence
+    # with visible running time instead of silently into the log (ADR-0128).
     run_long "Starte $(basename "$file" .yml)" "beim ersten Mal Images laden, einige Minuten" \
       compose "$proj" "$file" up -d && ok "$file (Projekt $proj)"
   done
-  # Zigbee2MQTT legt seine configuration.yaml erst beim ersten Start an --
-  # danach den MQTT-Zugang dort eintragen, sonst weist der Broker es ab
+  # Zigbee2MQTT only creates its configuration.yaml on first start --
+  # then add the MQTT credentials there, otherwise the broker rejects it
   local z2m="$REPO_ROOT/services/smarthome/zigbee2mqtt/data/configuration.yaml"
   if [ -f "$z2m" ] && ! grep -q '!secret mqtt_password' "$z2m"; then
     run bash "$REPO_ROOT/scripts/mqtt-zugang.sh" >/dev/null && run docker restart zigbee2mqtt >/dev/null \
       && ok "Zigbee2MQTT: MQTT-Zugang eingetragen"
   fi
-  # Lokale Sprachsteuerung (ADR-0115): die Dienste laufen jetzt; Home Assistant
-  # braucht für die Einrichtung einen Zugangs-Token, den nur der Eigentümer
-  # nach dem ersten Anmelden erzeugen kann -- deshalb ein Hinweis statt Automatik
+  # Local voice control (ADR-0115): the services are running now; Home Assistant
+  # needs an access token for the setup that only the owner can create after
+  # logging in for the first time -- hence a hint instead of automation
   if in_scope smarthome; then
     info "Sprachsteuerung: in Home Assistant einen langlebigen Token erzeugen (Profil -> Sicherheit), in eine Datei legen und"
     info "  python3 scripts/sprache-einrichten.py --token-datei <datei>  ausführen (Wiki: Sprache über Home Assistant)"
-    # Kamera-Kachel (ADR-0117): braucht ein eigenes HA-Token auf dem Server.
+    # Camera tile (ADR-0117): needs its own HA token on the server.
     info "Kamera-Kachel: langlebigen HA-Token in config/mnemo/zugaenge/ha-kameras.secret legen (chmod 600) --"
     info "  dann zeigt die Dashboard-Kachel 'Kameras' die eigenen Home-Assistant-Kameras (Wiki: Kameras ansehen)"
   fi
-  # 3D aus Fotos (ADR-0119): eigener Benutzer + abgekapselter Arbeitsbereich,
-  # Images bauen (OpenMVS wird kompiliert -- beim ersten Mal 20-40 min),
-  # Modellgewichte laden (~1,9 GB, nie im Paket), Dienste ohne Netz starten.
-  # Scheitert es (z. B. kein Internet), läuft die Installation weiter.
+  # 3D from photos (ADR-0119): own user + isolated work area, build images
+  # (OpenMVS is compiled -- 20-40 min the first time), download model weights
+  # (~1.9 GB, never in the package), start the services without network.
+  # If it fails (e.g. no internet), the installation continues.
   if ! wanted 3d; then info "3D aus Fotos abgewählt -- übersprungen"
   elif ! in_scope 3d; then :   # --hinzufuegen ohne 3d: nicht anfassen
   elif [ -f "$REPO_ROOT/scripts/3d-aus-fotos/einrichten.sh" ]; then
@@ -813,18 +813,18 @@ phase_stacks() {
       && ok "3D aus Fotos eingerichtet (Kachel '3D aus Fotos', Nachweis: scripts/3d-aus-fotos/isolation-check.py)" \
       || info "3D aus Fotos später nachholen: sudo scripts/3d-aus-fotos/einrichten.sh"
   fi
-  # Music Assistant (ADR-0116): Ersteinrichtung sofort, sonst könnte jedes Gerät
-  # im Heimnetz den Administrator anlegen. Navidrome-Benutzer und HA-Token gibt
-  # es erst nach dem ersten Anmelden dort -- daher für diese Schritte ein Hinweis.
+  # Music Assistant (ADR-0116): initial setup right away, otherwise any device
+  # on the home network could create the administrator. The Navidrome user and
+  # HA token only exist after logging in there -- hence a hint for these steps.
   if in_scope musik && [ -f "$REPO_ROOT/compose/smarthome/musik.yml" ]; then
     run python3 "$REPO_ROOT/scripts/musik-einrichten.py" && ok "Music Assistant: Grundeinrichtung erledigt (Zugang in config/mnemo/zugaenge/)"
     info "Musik: in Navidrome einen Benutzer (kein Admin) anlegen, dann"
     info "  python3 scripts/musik-einrichten.py --navidrome-benutzer <name> --navidrome-passwort-datei <datei> --ha-token-datei <datei>"
   fi
-  # Matter (ADR-0120): Der Matter-Server läuft jetzt (Port 5580). Die
-  # HA-Integration verbindet sich dorthin -- einmalig einrichten, da sie
-  # eine URL erwartet und nicht automatisch erkannt wird. Geräte koppelt
-  # danach der Eigentümer per Home-Assistant-App (QR-Code).
+  # Matter (ADR-0120): the Matter server is running now (port 5580). The HA
+  # integration connects to it -- set up once, since it expects a URL and
+  # isn't discovered automatically. The owner then pairs devices with the
+  # Home Assistant app (QR code).
   if in_scope matter && [ -f "$REPO_ROOT/compose/smarthome/matter.yml" ]; then
     info "Matter: in Home Assistant die Integration 'Matter (BETA)' hinzufügen und als Server-Adresse"
     info "  ws://127.0.0.1:5580/ws eintragen (Wiki: Matter). Geräte dann per HA-App am Handy koppeln."
@@ -836,76 +836,76 @@ phase_stacks() {
 phase_services() {
   head1 "Host-Dienste"
   run ln -sfn "$REPO_ROOT/scripts/mnemo" /usr/local/bin/mnemo && ok "Befehl 'mnemo'"
-  # Eigene Dashboard-Kacheln (Heimnetz-Geräte wie Pi-hole, Drucker, Router):
-  # leere Vorlage anlegen, falls noch keine eigene Datei existiert. Anleitung:
-  # Wiki "Eigene Dashboard-Kacheln" (docs/wiki/04-betrieb/eigene-dashboard-kacheln.md).
+  # Custom dashboard tiles (home network devices like Pi-hole, printer, router):
+  # create an empty template if no own file exists yet. Guide: wiki
+  # "Eigene Dashboard-Kacheln" (docs/wiki/04-betrieb/eigene-dashboard-kacheln.md).
   local dash="$REPO_ROOT/services/system/mnemo-tools/dashboard"
   if [ ! -f "$dash/dashboard-custom.js" ]; then
     run cp "$dash/dashboard-custom.example.js" "$dash/dashboard-custom.js" && ok "Vorlage für eigene Dashboard-Kacheln angelegt"
   else
     info "eigene Dashboard-Kacheln vorhanden: dashboard-custom.js"
   fi
-  # OpenMediaVault (optional, Phase omv): Kachel ergänzen, falls installiert
-  # und noch nicht eingetragen -- "{host}" setzt das Dashboard selbst ein
+  # OpenMediaVault (optional, phase omv): add a tile if installed and not yet
+  # listed -- the dashboard fills in "{host}" itself
   if command -v omv-confdbadm >/dev/null && [ -f "$dash/dashboard-custom.js" ] && ! grep -q 'OpenMediaVault' "$dash/dashboard-custom.js"; then
     run sed -i 's#^(window.DASHBOARD_CONFIG = window.DASHBOARD_CONFIG || { services: \[\] }).services.push($#&\n  { name: "OpenMediaVault", description: "NAS · Platten · Freigaben", icon: "🗄️", url: "http://{host}:880/" },#' \
       "$dash/dashboard-custom.js" && ok "Dashboard-Kachel OpenMediaVault ergänzt"
   fi
-  # Linkliste "Webprojekte" (eigene Websites) -- nur wo vorhanden; im
-  # Installationspaket ist sie als privates Projekt nicht enthalten
+  # Link list "Webprojekte" (own websites) -- only where present; as a private
+  # project it isn't part of the installation package
   if [ -f "$REPO_ROOT/scripts/update-webprojekte.py" ]; then
     if [ ! -f "$REPO_ROOT/config/mnemo/webprojekte.json" ] && [ -f "$REPO_ROOT/config/mnemo/webprojekte.example.json" ]; then
       run cp "$REPO_ROOT/config/mnemo/webprojekte.example.json" "$REPO_ROOT/config/mnemo/webprojekte.json" && ok "Vorlage für Webprojekte angelegt"
     fi
     run python3 "$REPO_ROOT/scripts/update-webprojekte.py" >/dev/null && ok "Linkliste Webprojekte erzeugt"
   fi
-  # Testdienst (ADR-0108): Systembenutzer mnemo-dienst + Arbeitsbereich
-  # /var/lib/mnemo-dienst MÜSSEN vor den Units existieren, sonst scheitert
-  # mnemo-dienst-worker.service an "User=". Ohne Website-Konfiguration legt
-  # das Skript nur einen leeren Platzhalter an; der Worker endet dann sofort.
-  # (Testdienst ist ein privates Projekt und fehlt im Installationspaket -> nur wo vorhanden)
+  # Test service (ADR-0108): system user mnemo-dienst + work area
+  # /var/lib/mnemo-dienst MUST exist before the units, otherwise
+  # mnemo-dienst-worker.service fails on "User=". Without a website configuration
+  # the script only creates an empty placeholder; the worker then exits immediately.
+  # (The test service is a private project and missing from the package -> only where present)
   if [ -f "$REPO_ROOT/scripts/dienst/dienst-setup.sh" ]; then
     run bash "$REPO_ROOT/scripts/dienst/dienst-setup.sh" >/dev/null && ok "Testdienst: Benutzer und isolierter Arbeitsbereich"
   fi
-  # Sicherheitschecks (ADR-0111): Prüfwerkzeuge installieren -- privates
-  # Projekt, fehlt im Installationspaket -> nur wo vorhanden
+  # Security checks (ADR-0111): install the check tools -- private project,
+  # missing from the package -> only where present
   if [ -f "$REPO_ROOT/scripts/sicherheit/einrichten.sh" ]; then
     run bash "$REPO_ROOT/scripts/sicherheit/einrichten.sh" >/dev/null && ok "Sicherheitschecks: Prüfwerkzeuge installiert"
   fi
-  # Nachtschicht (ADR-0107): eigene Einstellungen aus der Vorlage, falls noch keine
+  # Night shift (ADR-0107): own settings from the template if none exist yet
   if [ ! -f "$REPO_ROOT/config/mnemo/nachtschicht.json" ]; then
     run cp "$REPO_ROOT/config/mnemo/nachtschicht.example.json" "$REPO_ROOT/config/mnemo/nachtschicht.json" && ok "Nachtschicht-Einstellungen angelegt (Seite /nachtschicht)"
   fi
-  # Alarm-Agent (ADR-0123): Waechter-Konfig aus der Vorlage, falls noch keine.
-  # Preisalarm, Platte-voll und Dienstfehler sind darin vorkonfiguriert; der
-  # Dauerdienst mnemosyneum-alarme.service prueft sie (die systemd-Schleife
-  # weiter unten aktiviert ihn). Ein frueherer Timer wird abgeloest.
+  # Alarm agent (ADR-0123): watcher config from the template if none exists yet.
+  # Price alarm, disk-full and service errors are preconfigured in it; the
+  # permanent service mnemosyneum-alarme.service checks them (the systemd loop
+  # further down enables it). An earlier timer is replaced.
   run systemctl disable --now mnemosyneum-alarme.timer >/dev/null 2>&1 || true
   run rm -f /etc/systemd/system/mnemosyneum-alarme.timer
   if [ ! -f "$REPO_ROOT/config/mnemo/alarme.json" ]; then
     run cp "$REPO_ROOT/config/mnemo/alarme.example.json" "$REPO_ROOT/config/mnemo/alarme.json" && ok "Alarm-Agent eingerichtet (Kachel „Alarme“, Preisalarm vorkonfiguriert)"
   fi
-  # Transkript-Dienst (Sprint 040): eigener Benutzer mnemo-transkript +
-  # Whisper-Modell MÜSSEN vor mnemo-transkript.service existieren (die Unit
-  # läuft als dieser Benutzer und offline). Fremddaten-Kapselung.
+  # Transcript service (sprint 040): own user mnemo-transkript + Whisper model
+  # MUST exist before mnemo-transkript.service (the unit runs as this user and
+  # offline). Isolation of third-party data.
   if [ -f "$REPO_ROOT/services/ki/transkript/einrichten.sh" ]; then
     run bash "$REPO_ROOT/services/ki/transkript/einrichten.sh" >/dev/null \
       && ok "Transkript-Dienst: Benutzer + Whisper-Modell bereit (YouTube-Curator)"
   fi
-  # Wake-Word-Automatik (Nemo): Die Skripte sind Paket-Vorlage unter
-  # services/ki/wakeword/. Laufzeit (venv, Modelle, AUFNAHMEN)
-  # liegt unter generated/wakeword/ und ist bewusst NICHT im Paket -- entweder
-  # reproduzierbar (venv/Modelle) oder private Sprachdaten (samples_real*).
-  # Hier die Skripte ausrollen (damit recorder/update-Unit sie finden) und bei
-  # fehlendem venv einmalig die Trainingsumgebung einrichten. Niemals Aufnahmen
-  # anlegen oder kopieren.
+  # Wake word automation (Nemo): the scripts are a package template under
+  # services/ki/wakeword/. Runtime data (venv, models, RECORDINGS)
+  # lives under generated/wakeword/ and is deliberately NOT in the package -- either
+  # reproducible (venv/models) or private voice data (samples_real*).
+  # Roll out the scripts here (so the recorder/update units find them) and,
+  # if the venv is missing, set up the training environment once. Never
+  # create or copy recordings.
   if [ -d "$REPO_ROOT/services/ki/wakeword" ]; then
     local ww="$REPO_ROOT/generated/wakeword"
     run mkdir -p "$ww" "$ww/samples_real" "$ww/samples_real_negativ"
     run cp "$REPO_ROOT"/services/ki/wakeword/*.py \
            "$REPO_ROOT"/services/ki/wakeword/*.sh "$ww/"
     run chmod +x "$ww/naechtliche-aktualisierung.sh" "$ww/setup.sh"
-    # setup.sh ist teuer (venv, Repos, Modelle) -> nur bei fehlendem venv.
+    # setup.sh is expensive (venv, repos, models) -> only when the venv is missing.
     if [ ! -d "$ww/venv" ]; then
       run bash "$ww/setup.sh" >/dev/null && ok "Wake-Word: Trainingsumgebung eingerichtet"
     fi
@@ -919,13 +919,13 @@ phase_services() {
     case "$b" in
       mnemosyneum-leds-off.service) command -v openrgb >/dev/null || { info "übersprungen: $b (OpenRGB nicht installiert, nur für RGB-Hardware)"; continue; } ;;
       mnemosyneum-cpu-power.service) ls /sys/devices/system/cpu/cpufreq/policy0/energy_performance_preference >/dev/null 2>&1 || { info "übersprungen: $b (CPU ohne EPP)"; continue; } ;;
-      # Snapshots und Scrub setzen Btrfs-Datenplatten voraus (Referenzserver);
-      # auf ext4/xfs schlügen sie täglich bzw. monatlich fehl (VM-Probelauf, ADR-0110)
+      # Snapshots and scrub require Btrfs data disks (reference server);
+      # on ext4/xfs they would fail daily/monthly (VM test run, ADR-0110)
       mnemosyneum-btrfs-scrub.*|mnemosyneum-media-snapshot.*)
         [ "$(stat -f -c %T "${ARCHIVE:-/}/" 2>/dev/null)" = btrfs ] || { info "übersprungen: $b (Datenordner nicht auf Btrfs)"; continue; } ;;
     esac
     units+=("$u")
-    # Timer aktivieren statt ihrer Service-Units; Dauerdienste direkt
+    # Enable timers instead of their service units; permanent services directly
     if [[ "$b" == *.timer ]]; then enable+=("$b")
     elif [ ! -f "${u%.service}.timer" ]; then enable+=("$b"); fi
   done
@@ -943,10 +943,10 @@ phase_ai() {
   fi
   if ! docker ps --format '{{.Names}}' | grep -qx ollama; then fail "Container ollama läuft nicht -- erst Phase stacks"; return 1; fi
   local m
-  # qwen3:8b = Chat, bge-m3 = Embeddings (Suche), qwen2.5-coder 7b/1.5b =
-  # lokaler Coding-Assistent "Mnemo-Coder" bzw. Autovervollständigung im Editor
+  # qwen3:8b = chat, bge-m3 = embeddings (search), qwen2.5-coder 7b/1.5b =
+  # local coding assistant "Mnemo-Coder" and autocomplete in the editor
   for m in qwen3:8b bge-m3 qwen2.5-coder:7b qwen2.5-coder:1.5b; do
-    # genauer Abgleich inkl. Größe (sonst gilt 1.5b fälschlich als 7b)
+    # exact match incl. size (otherwise 1.5b would wrongly count as 7b)
     if docker exec ollama ollama list 2>/dev/null | grep -qE "^${m//./\.}([: ]|$)"; then ok "Modell $m vorhanden"
     else run docker exec ollama ollama pull "$m" && ok "Modell $m geladen"; fi
   done
@@ -955,9 +955,9 @@ phase_ai() {
   else
     warn "Open WebUI noch nicht initialisiert -- einmal im Browser öffnen, Konto anlegen, dann: --phase ai"
   fi
-  # n8n-Abläufe der Wissenspipeline (Controller + aktive Curatoren).
-  # Website-Curator seit dem Web-Quellen-Sprint dabei, YouTube-Curator seit
-  # Sprint 040 (braucht den Host-Transkript-Dienst, siehe oben).
+  # n8n flows of the knowledge pipeline (controller + active curators).
+  # Website curator since the web sources sprint, YouTube curator since
+  # sprint 040 (needs the host transcript service, see above).
   if docker ps --format '{{.Names}}' | grep -qx n8n; then
     local wf id
     for wf in Knowledge-Curator-Markdown-V1 Knowledge-Curator-Website-V1 Knowledge-Curator-YouTube-V1 Knowledge-Pipeline-Controller; do
@@ -990,8 +990,8 @@ phase_verify() {
   for url in "${urls[@]}"; do
     curl -sk -o /dev/null --max-time 10 -w '%{http_code}' "$url" 2>/dev/null | grep -qE '^(200|30[12])$' && ok "antwortet: $url" || warn "antwortet nicht: $url"
   done
-  # Zertifikat streng prüfen (ohne -k), so wie ein Browser mit installiertem
-  # Root-Zertifikat: deckt u. a. den IP-Aufruf ab (default_sni, ADR-0128).
+  # Check the certificate strictly (without -k), like a browser with the root
+  # certificate installed: covers access by IP among others (default_sni, ADR-0128).
   local ca; ca=$(mktemp)
   if docker cp mnemo-proxy:/data/caddy/pki/authorities/local/root.crt "$ca" >/dev/null 2>&1; then
     curl -s --cacert "$ca" -o /dev/null --max-time 10 "https://${HOST_IP}:1443/" \
@@ -1005,17 +1005,17 @@ phase_verify() {
   local failed; failed=$(systemctl --failed --no-legend 2>/dev/null | grep -c .)
   [ "$failed" -eq 0 ] && ok "keine fehlgeschlagenen systemd-Units" || warn "$failed fehlgeschlagene systemd-Units (systemctl --failed)"
   [ -f /var/run/reboot-required ] && warn "Neustart erforderlich (/var/run/reboot-required)"
-  # Wiki automatisch befüllen (ADR-0026): Die Artikel sind als Markdown im
-  # Paket, die MediaWiki ist nach dem Install aber leer. Hier einmalig
-  # veröffentlichen, damit das Wiki ohne Zusatzschritt gefüllt ist. Bewusst
-  # NICHT fatal: ist MediaWiki noch nicht bereit o. Ä., bleibt der Hinweis
-  # unten und der Nutzer holt es mit "mnemo wiki publish" nach.
+  # Fill the wiki automatically (ADR-0026): the articles are in the package as
+  # Markdown, but MediaWiki is empty after the install. Publish once here so the
+  # wiki is filled without an extra step. Deliberately NOT fatal: if MediaWiki
+  # isn't ready yet or similar, the hint below remains and the user catches up
+  # with "mnemo wiki publish".
   if [ -f "$REPO_ROOT/config/mnemo/wiki-publisher.yml" ] && [ -x "$REPO_ROOT/scripts/wiki-publish.py" ] \
      && docker ps --format '{{.Names}}' 2>/dev/null | grep -qx mediawiki; then
     if [ "$DRY_RUN" = 1 ]; then
       info "[probelauf] würde das Wiki befüllen (docs/wiki -> MediaWiki)"
     else
-      # Kurz warten, bis die frisch gestartete MediaWiki auf :8090 antwortet
+      # Wait briefly until the freshly started MediaWiki answers on :8090
       for _ in $(seq 1 20); do curl -sf -o /dev/null --max-time 5 http://localhost:8090/ && break; sleep 3; done
       if "$REPO_ROOT/scripts/wiki-publish.py" >> "$LOG" 2>&1; then
         ok "Wiki befüllt (docs/wiki -> MediaWiki)"
@@ -1040,19 +1040,19 @@ phase_verify() {
   echo "   5. Bausteine später ändern: mnemo bausteine  (hinzufuegen|entfernen <name>)"
 }
 
-# ============================================================ Ablauf
-# In { ...; exit; }: bash liest ein Skript stückweise. Wird die Datei während
-# eines langen Laufs ersetzt (git pull, neues Paket), liest bash nach der
-# letzten Phase sonst an alter Byte-Position im NEUEN Inhalt weiter. Der
-# Block wird vollständig eingelesen, bevor er läuft (wie build-release.sh).
+# ============================================================ Main flow
+# Inside { ...; exit; }: bash reads a script piece by piece. If the file is
+# replaced during a long run (git pull, new package), bash would otherwise
+# continue reading the NEW content at the old byte offset after the last
+# phase. The block is read completely before it runs (like build-release.sh).
 {
 echo "${c_b}Mnemosyneum-Installer${c_0}  (Repository: $REPO_ROOT$( [ "$DRY_RUN" = 1 ] && echo ', PROBELAUF -- es wird nichts verändert'))"
 log "===== Start: ${PHASES[*]} (dry_run=$DRY_RUN)"
-# --- Bausteine verwalten (ADR-0129) -------------------------------------------
+# --- Managing building blocks (ADR-0129) ---------------------------------------
 if [ "$LIST_COMPONENTS" = 1 ]; then show_components; exit 0; fi
 if [ -n "$ADD" ]; then
-  # Hinzufügen = aus der Abwahl nehmen und NUR diese Bausteine einrichten.
-  # Phase secrets legt fehlende Passwörter an (z. B. Medien, falls nie gewählt).
+  # Adding = remove from the deselection and set up ONLY these building blocks.
+  # Phase secrets creates missing passwords (e.g. media, if never selected).
   check_component_list "$ADD"
   OHNE=$(list_without "$OHNE" "$ADD"); OHNE_SET=1; NUR="$ADD"; save_conf
   PHASES=(secrets)
@@ -1061,8 +1061,8 @@ if [ -n "$ADD" ]; then
   info "Füge hinzu: $ADD"
 fi
 if [ -n "$REMOVE" ]; then
-  # Entfernen = Container anhalten und abwählen. Daten bleiben bewusst
-  # liegen (Fotos, Datenbanken) -- erneutes --hinzufuegen macht weiter.
+  # Removing = stop containers and deselect. Data is deliberately kept
+  # (photos, databases) -- running --hinzufuegen again continues.
   check_component_list "$REMOVE"
   confirm "Bausteine $REMOVE anhalten und abwählen? Ihre Daten bleiben erhalten." || exit 0
   for c in ${REMOVE//,/ }; do
@@ -1076,7 +1076,7 @@ if [ -n "$REMOVE" ]; then
   ok "abgewählt: $REMOVE (wieder hinzufügen: --hinzufuegen $REMOVE)"
   [ ${#PHASES[@]} -eq 0 ] && exit 0
 fi
-# Bausteine nur abfragen, wenn eine Phase sie betrifft (ADR-0128).
+# Ask for building blocks only if a phase concerns them (ADR-0128).
 if [ -z "$ADD" ] && [[ " ${PHASES[*]} " == *" stacks "* || " ${PHASES[*]} " == *" wiki "* ]]; then
   choose_components; [ -n "$OHNE_SET" ] && save_conf
 fi

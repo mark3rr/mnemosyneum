@@ -1,24 +1,24 @@
 # =============================================================================
-# Mnemosyneum -- 3D aus Fotos, Verfahren "Genau": Photogrammetrie (ADR-0119)
+# Mnemosyneum -- 3D from photos, method "Genau": photogrammetry (ADR-0119)
 # -----------------------------------------------------------------------------
-# Datei   : services/ki/3d-aus-fotos/worker/genau.py
-# Aufruf  : laufen() von dreid_worker.py (Container mnemo-3d-genau)
-# Programme: COLMAP (Kameraposen, BSD-3) und OpenMVS (dichte Punktwolke,
-#           Netz, Fototextur; AGPL-3.0, unverändert genutzt) -- beide im Image
+# File    : services/ki/3d-aus-fotos/worker/genau.py
+# Called by: laufen() from dreid_worker.py (container mnemo-3d-genau)
+# Programs: COLMAP (camera poses, BSD-3) and OpenMVS (dense point cloud,
+#           mesh, photo texture; AGPL-3.0, used unmodified) -- both in the image
 #
-# Ablauf (jede Zeile ein eigener Prozess, abbrechbar, siehe prozess.py):
-#   1. Fotos prüfen, drehen, auf 2000 px verkleinern, ohne Metadaten
-#   2. COLMAP: Merkmale finden -> Fotos paarweise abgleichen -> Kamera-
-#      positionen und dünne Punktwolke ("Structure from Motion")
-#   3. COLMAP: Fotos entzerren
-#   4. OpenMVS: dichte Punktwolke -> Netz -> Textur aus den echten Fotos
-#   5. texturiertes PLY -> GLB (Vorschau) + OBJ-ZIP (Download) mit trimesh
+# Flow (each line its own process, abortable, see prozess.py):
+#   1. check photos, rotate, scale down to 2000 px, strip metadata
+#   2. COLMAP: find features -> match photos pairwise -> camera
+#      positions and sparse point cloud ("Structure from Motion")
+#   3. COLMAP: undistort photos
+#   4. OpenMVS: dense point cloud -> mesh -> texture from the real photos
+#   5. textured PLY -> GLB (preview) + OBJ ZIP (download) with trimesh
 #
-# Was das Verfahren kann (ehrlich): echte Form und echte Fototextur, wenn
-# 20-50 scharfe Fotos rundherum mit viel Überlappung vorliegen. Glänzende,
-# durchsichtige oder einfarbige Flächen und bewegte Objekte scheitern
-# typischerweise. Maßstab und "oben" sind willkürlich (keine Referenz).
-# Läuft auf dem Prozessor: Minuten, je nach Fotoanzahl.
+# What the method can do (honestly): real shape and real photo texture, given
+# 20-50 sharp photos all around with lots of overlap. Shiny,
+# transparent or single-colored surfaces and moving objects typically
+# fail. Scale and "up" are arbitrary (no reference).
+# Runs on the CPU: minutes, depending on the number of photos.
 # =============================================================================
 from __future__ import annotations
 
@@ -32,8 +32,8 @@ import prozess
 
 THREADS = str(int(os.environ.get("DREID_THREADS", "6")))
 MAX_SEITE = int(os.environ.get("DREID_GENAU_MAX_SEITE", "2000"))
-MIN_FOTOS = 8                 # darunter findet COLMAP kaum zusammenhängende Posen
-ZIEL_FLAECHEN = os.environ.get("DREID_GENAU_FLAECHEN", "300000")   # Netz verkleinern: GLB bleibt handlich
+MIN_FOTOS = 8                 # below this COLMAP hardly finds connected poses
+ZIEL_FLAECHEN = os.environ.get("DREID_GENAU_FLAECHEN", "300000")   # reduce the mesh: keeps the GLB manageable
 
 
 def dienst_info() -> dict:
@@ -61,7 +61,7 @@ def _bestes_modell(sparse: Path) -> tuple[Path, int]:
         datei = teil / "images.bin"
         if datei.exists():
             with datei.open("rb") as f:
-                n = struct.unpack("<Q", f.read(8))[0]   # erste 8 Byte: Anzahl Bilder
+                n = struct.unpack("<Q", f.read(8))[0]   # first 8 bytes: number of images
             if n > anzahl:
                 beste, anzahl = teil, n
     if beste is None:
@@ -82,14 +82,14 @@ def laufen(fotos, arbeit: Path, ergebnis: Path, auftrag) -> dict:
     sparse.mkdir(exist_ok=True)
     run = prozess.ausfuehren
 
-    # --- COLMAP: Posen ----------------------------------------------------
-    # Merkmale finden -- auf schwierige Objekte ausgelegt. estimate_affine_shape
-    # und domain_size_pooling sind COLMAPs Empfehlung für harte Datensätze
-    # (glatte, matte, einfarbige Flächen): sie liefern robustere Merkmale, die
-    # sich über verschiedene Blickwinkel besser wiederfinden. Beide erzwingen
-    # CPU (nutzen wir ohnehin) und sind deutlich langsamer -- bei einigen Dutzend
-    # Fotos vertretbar. Mehr Merkmale (16000 statt 8192) und eine niedrigere
-    # peak_threshold holen auch schwache Merkmale auf merkmalsarmen Flächen mit.
+    # --- COLMAP: poses ----------------------------------------------------
+    # Find features -- tuned for difficult objects. estimate_affine_shape
+    # and domain_size_pooling are COLMAP's recommendation for hard datasets
+    # (smooth, matte, single-colored surfaces): they give more robust features that
+    # are found again better across different viewing angles. Both force
+    # CPU (we use it anyway) and are much slower -- acceptable for a few dozen
+    # photos. More features (16000 instead of 8192) and a lower
+    # peak_threshold also pick up weak features on feature-poor surfaces.
     run(["colmap", "feature_extractor", "--database_path", db, "--image_path", bilder_dir,
          "--ImageReader.single_camera", "1", "--ImageReader.camera_model", "SIMPLE_RADIAL",
          "--SiftExtraction.use_gpu", "0", "--SiftExtraction.num_threads", THREADS,
@@ -98,18 +98,18 @@ def laufen(fotos, arbeit: Path, ergebnis: Path, auftrag) -> dict:
          "--SiftExtraction.domain_size_pooling", "1",
          "--SiftExtraction.peak_threshold", "0.004"],
         auftrag, cwd=arbeit, zeile=_fortschritt(auftrag, 5, 15, r"Processed file \[(\d+)/(\d+)\]", "Merkmale finden"))
-    # guided_matching holt zusätzliche Übereinstimmungen über die geschätzte
-    # Geometrie -- hilft, wenn es ohnehin wenige gibt.
+    # guided_matching finds additional matches via the estimated
+    # geometry -- helps when there are few anyway.
     run(["colmap", "exhaustive_matcher", "--database_path", db,
          "--SiftMatching.use_gpu", "0", "--SiftMatching.num_threads", THREADS,
          "--SiftMatching.guided_matching", "1"],
         auftrag, cwd=arbeit, zeile=_fortschritt(auftrag, 15, 25, r"Matching block \[(\d+)/(\d+)", "Fotos abgleichen"))
     auftrag.melden(schritt="Kamerapositionen berechnen", fortschritt=25)
-    # Großzügiger registrieren: bei viel Überlappung sind die Basislinien klein
-    # (kleiner Triangulationswinkel), und auf merkmalsarmen Flächen gibt es
-    # weniger Übereinstimmungen. Niedrigere Schwellen holen mehr Fotos ins
-    # Modell; saubere Datensätze überschreiten sie ohnehin locker, verlieren also
-    # nichts an Genauigkeit.
+    # Register more generously: with lots of overlap the baselines are small
+    # (small triangulation angle), and feature-poor surfaces give
+    # fewer matches. Lower thresholds bring more photos into the
+    # model; clean datasets exceed them easily anyway, so they lose
+    # no accuracy.
     run(["colmap", "mapper", "--database_path", db, "--image_path", bilder_dir, "--output_path", sparse,
          "--Mapper.num_threads", THREADS,
          "--Mapper.init_min_tri_angle", "4",
@@ -121,9 +121,9 @@ def laufen(fotos, arbeit: Path, ergebnis: Path, auftrag) -> dict:
     hinweise = []
     if registriert < len(sauber):
         hinweise.append(f"{registriert} von {len(sauber)} Fotos passten ins Modell.")
-    # Passten nur wenige Fotos zusammen, ist das Ergebnis fast sicher unbrauchbar.
-    # Das ehrlich kennzeichnen, statt es als sauberes Modell auszugeben -- der
-    # häufigste Grund sind glänzende/durchsichtige/einfarbige Flächen (z. B. Glas).
+    # If only a few photos matched, the result is almost certainly unusable.
+    # Mark that honestly instead of passing it off as a clean model -- the
+    # most common reason is shiny/transparent/single-colored surfaces (e.g. glass).
     if registriert < max(6, round(0.5 * len(sauber))):
         hinweise.append("Achtung: So wenige Fotos passten zusammen, dass das Modell "
                         "wahrscheinlich unbrauchbar ist -- meist glänzende, durchsichtige "
@@ -136,10 +136,10 @@ def laufen(fotos, arbeit: Path, ergebnis: Path, auftrag) -> dict:
     run(["colmap", "image_undistorter", "--image_path", bilder_dir, "--input_path", modell,
          "--output_path", dense, "--output_type", "COLMAP", "--max_image_size", str(MAX_SEITE)],
         auftrag, cwd=arbeit)
-    # Originale werden ab hier nicht mehr gebraucht -> früh löschen
+    # The originals are no longer needed from here -> delete early
     shutil.rmtree(bilder_dir, ignore_errors=True)
 
-    # --- OpenMVS: Dichte, Netz, Textur -------------------------------------
+    # --- OpenMVS: density, mesh, texture -----------------------------------
     auftrag.melden(schritt="Szene übernehmen", fortschritt=43)
     run(["InterfaceCOLMAP", "-w", dense, "-i", dense, "-o", dense / "szene.mvs",
          "--image-folder", dense / "images", "--max-threads", THREADS], auftrag, cwd=dense)
@@ -151,31 +151,31 @@ def laufen(fotos, arbeit: Path, ergebnis: Path, auftrag) -> dict:
          "--target-face-num", ZIEL_FLAECHEN, "--max-threads", THREADS],
         auftrag, cwd=dense, zeitlimit_s=2 * 3600)
     auftrag.melden(schritt="Textur aus den Fotos", fortschritt=82)
-    # Ausgabe als PLY (+ modell0.png): der OBJ-Export von TextureMesh v2.3.0
-    # stürzt nach fertiger Texturierung ab (Signal 11, getestet 18.11.2026);
-    # OBJ und GLB schreibt deshalb trimesh aus dem PLY.
-    # TextureMesh schreibt modell.ply fertig und segfaultet dann beim Aufräumen
-    # (Signal 11, auch mit PLY-Export). Absturz tolerieren, wenn die PLY da ist.
+    # Output as PLY (+ modell0.png): the OBJ export of TextureMesh v2.3.0
+    # crashes after texturing has finished (signal 11, tested 2026-11-18);
+    # so trimesh writes OBJ and GLB from the PLY.
+    # TextureMesh finishes writing modell.ply and then segfaults while cleaning up
+    # (signal 11, also with PLY export). Tolerate the crash if the PLY is there.
     run(["TextureMesh", "-w", dense, "szene_dense.mvs", "-m", "szene_dense_mesh.ply",
          "-o", "modell.mvs", "--export-type", "ply", "--max-threads", THREADS],
         auftrag, cwd=dense, zeitlimit_s=2 * 3600,
-        # PLY muss da UND nicht leer sein -- sonst wäre das Schreiben mitten im
-        # Absturz abgebrochen und das Ergebnis unbrauchbar. trimesh.load unten
-        # prüft es danach vollständig.
+        # The PLY must exist AND not be empty -- otherwise writing would have been cut off
+        # mid-crash and the result unusable. trimesh.load below
+        # then checks it completely.
         erfolg_wenn=lambda: (dense / "modell.ply").exists() and (dense / "modell.ply").stat().st_size > 2000)
 
-    # --- Ausgabe ----------------------------------------------------------
+    # --- Output -----------------------------------------------------------
     auftrag.melden(schritt="Speichern", fortschritt=95)
     import trimesh
     import ausgabe
     ply = dense / "modell.ply"
     if not ply.exists():
         raise prozess.SchrittFehler("OpenMVS hat kein texturiertes Netz erzeugt.")
-    netz = trimesh.load(ply, process=False)          # liest Texturkoordinaten + modell0.png
+    netz = trimesh.load(ply, process=False)          # reads texture coordinates + modell0.png
     zahlen = ausgabe.glb_schreiben(netz, ergebnis)
     obj_dir = arbeit / "obj"
     obj_dir.mkdir(exist_ok=True)
-    netz.export(obj_dir / "modell.obj", file_type="obj")   # schreibt auch .mtl und Texturbild
+    netz.export(obj_dir / "modell.obj", file_type="obj")   # also writes .mtl and the texture image
     ausgabe.obj_zip_schreiben(sorted(obj_dir.iterdir()), ergebnis)
     return {"verfahren": "COLMAP + OpenMVS", "geraet": "Prozessor", "fotos_genutzt": registriert,
             "hinweise": hinweise, **zahlen}

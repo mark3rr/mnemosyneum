@@ -26,8 +26,19 @@ DE = REPO / "docs" / "wiki"
 EN = REPO / "docs" / "en" / "wiki"
 # Wie INCLUDE in build-release.sh: nur diese Ordner sind öffentlich
 OEFFENTLICH = ("00-einstieg", "02-dienste", "03-wissenssystem", "04-betrieb", "06-mnemo", "07-sprache-ueberall")
-# Einzeldateien, die nicht übersetzt werden müssen (reine Vorlage)
-AUSNAHMEN = {"VORLAGE.md"}
+# Einzeldateien, die nicht übersetzt werden müssen: Vorlage und Artikel, die
+# build-release.sh ausschließt (EXCLUDE_RE dort)
+AUSNAHMEN = {"VORLAGE.md", "webspace-design.md"}
+PRIVAT_LISTE = REPO / "scripts" / "install" / "release-private.txt"
+
+
+def privat(relpfad: str) -> bool:
+    """Steht der Artikel auf der Liste privater Projekte (nicht im Paket)?"""
+    import re
+    if not PRIVAT_LISTE.exists():
+        return False
+    muster = [z.strip() for z in PRIVAT_LISTE.read_text().splitlines() if z.strip() and not z.startswith("#")]
+    return any(re.search(m, relpfad) for m in muster)
 
 
 def letzte_aenderung(pfad: Path) -> int:
@@ -41,7 +52,7 @@ def main(argv: list[str]) -> int:
     fehlend, veraltet, gesamt = [], [], 0
     dateien = [DE / "README.md"] + [f for o in OEFFENTLICH for f in sorted((DE / o).glob("*.md"))]
     for de in dateien:
-        if de.name in AUSNAHMEN:
+        if de.name in AUSNAHMEN or privat(str(de.relative_to(REPO))):
             continue
         gesamt += 1
         en = EN / de.relative_to(DE)

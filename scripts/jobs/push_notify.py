@@ -1,30 +1,30 @@
 #!/usr/bin/env python3
-"""Web Push für die Mnemosyneum-App (PWA, ADR-0105).
+"""Web Push for the Mnemosyneum app (PWA, ADR-0105).
 
-Grundgerüst ohne Fremddienst-Konto: Der Server signiert mit einem lokal
-erzeugten VAPID-Schlüsselpaar (RFC 8292) und verschlüsselt jede Nachricht
-Ende-zu-Ende für das jeweilige Gerät (RFC 8291, aes128gcm). Zugestellt wird
-über den Push-Dienst des Browsers (iPhone: web.push.apple.com, ab iOS 16.4
-und nur für zum Home-Bildschirm hinzugefügte Web-Apps).
+Skeleton without a third-party service account: the server signs with a locally
+generated VAPID key pair (RFC 8292) and encrypts every message
+end-to-end for the respective device (RFC 8291, aes128gcm). Delivery goes
+through the browser's push service (iPhone: web.push.apple.com, from iOS 16.4
+and only for web apps added to the home screen).
 
-Einzige Abhängigkeit: python3-cryptography (Debian-Paket). Bewusst kein
-pywebpush -- das zöge drei weitere, in Debian nicht paketierte Module nach
-(http_ece, py_vapid, requests-Varianten); die beiden RFCs sind klein.
+Only dependency: python3-cryptography (Debian package). Deliberately no
+pywebpush -- it would pull in three more modules not packaged in Debian
+(http_ece, py_vapid, requests variants); the two RFCs are small.
 
-Dateien (nicht in Git, siehe .gitignore):
-  config/mnemo/push/vapid.json          VAPID-Schlüsselpaar (0600)
-  config/mnemo/push/subscriptions.json  Geräte-Abos (Endpunkt + Geräteschlüssel)
-  generated/push/watch-state.json       was schon gemeldet wurde
+Files (not in Git, see .gitignore):
+  config/mnemo/push/vapid.json          VAPID key pair (0600)
+  config/mnemo/push/subscriptions.json  device subscriptions (endpoint + device key)
+  generated/push/watch-state.json       what has already been reported
 
-Benachrichtigt wird (Hintergrund-Thread in job_api.py, watch_loop()):
-  - Sprint/Task fertig oder fehlgeschlagen (generated/mnemo-jobs/*/status.json)
-  - Backup-Lauf fehlgeschlagen (generated/backup/state.json)
+Notifications are sent for (background thread in job_api.py, watch_loop()):
+  - sprint/task finished or failed (generated/mnemo-jobs/*/status.json)
+  - backup run failed (generated/backup/state.json)
 
 CLI:
-  push_notify.py genkeys        Schlüsselpaar erzeugen (falls noch keins da)
-  push_notify.py pubkey         öffentlichen Schlüssel ausgeben
-  push_notify.py list           Abos auflisten
-  push_notify.py test [Text]    Testnachricht an alle Abos
+  push_notify.py genkeys        generate a key pair (if none exists yet)
+  push_notify.py pubkey         print the public key
+  push_notify.py list           list subscriptions
+  push_notify.py test [Text]    test message to all subscriptions
 """
 from __future__ import annotations
 
@@ -48,8 +48,8 @@ STATE_FILE = REPO_ROOT / "generated" / "push" / "watch-state.json"
 JOBS_DIR = REPO_ROOT / "generated" / "mnemo-jobs"
 BACKUP_STATE_FILE = REPO_ROOT / "generated" / "backup" / "state.json"
 
-# "sub"-Angabe im VAPID-Token: Kontakt für den Push-Dienst. Apple verlangt
-# eine mailto:- oder https:-Adresse; bewusst keine echte Mailadresse.
+# "sub" claim in the VAPID token: contact for the push service. Apple requires
+# a mailto: or https: address; deliberately not a real email address.
 VAPID_SUBJECT = "https://mnemosyneum.fritz.box/"
 WATCH_INTERVAL_S = 20
 MAX_SUBSCRIPTIONS = 50
@@ -81,7 +81,7 @@ def _write_json(path: Path, data, mode: int = 0o600) -> None:
     tmp.replace(path)
 
 
-# --- Schlüssel ---------------------------------------------------------------
+# --- Keys --------------------------------------------------------------------
 def _ec():
     from cryptography.hazmat.primitives.asymmetric import ec
     return ec
@@ -119,7 +119,7 @@ def _private_key():
     return ec.derive_private_key(d, ec.SECP256R1())
 
 
-# --- Abos --------------------------------------------------------------------
+# --- Subscriptions -----------------------------------------------------------
 def load_subscriptions() -> list[dict]:
     return _read_json(SUBS_FILE, [])
 
@@ -205,7 +205,7 @@ def vapid_header(endpoint: str, exp_s: int = 12 * 3600) -> str:
     return f"vapid t={jwt}, k={public_key()}"
 
 
-# --- Senden ------------------------------------------------------------------
+# --- Sending -----------------------------------------------------------------
 def send_one(sub: dict, message: dict, ttl: int = 86400, urgency: str = "normal") -> int:
     """Eine Nachricht an ein Abo schicken; Rückgabe: HTTP-Status des Push-Dienstes."""
     body = encrypt(json.dumps(message, ensure_ascii=False).encode("utf-8"),
@@ -228,7 +228,7 @@ def send_all(title: str, body: str, url: str = "/", tag: str = "", urgency: str 
     for sub in load_subscriptions():
         try:
             status = send_one(sub, msg, urgency=urgency)
-        except Exception as exc:  # noqa: BLE001 -- ein kaputtes Abo darf die anderen nicht blockieren
+        except Exception as exc:  # noqa: BLE001 -- one broken subscription must not block the others
             sys.stderr.write(f"[push] {urlparse(sub.get('endpoint', '')).netloc}: {exc}\n")
             result["failed"] += 1
             continue
@@ -243,7 +243,7 @@ def send_all(title: str, body: str, url: str = "/", tag: str = "", urgency: str 
     return result
 
 
-# --- Beobachter --------------------------------------------------------------
+# --- Watcher -----------------------------------------------------------------
 def _job_events(seen: dict) -> list[tuple[str, dict]]:
     out = []
     for f in JOBS_DIR.glob("*/status.json"):

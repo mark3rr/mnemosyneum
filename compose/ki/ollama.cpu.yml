@@ -2,20 +2,20 @@
 # Mnemosyneum
 # -----------------------------------------------------------------------------
 # File        : compose/ki/ollama.cpu.yml
-# Purpose     : Ergänzung zu ollama.yml für Server OHNE NVIDIA-GPU (ADR-0110).
-#               Entfernt die GPU-Reservierung; Ollama rechnet dann auf dem
-#               Prozessor (langsamer, aber vollständig funktionsfähig).
+# Purpose     : overlay for ollama.yml on servers WITHOUT an NVIDIA GPU (ADR-0110).
+#               Removes the GPU reservation; Ollama then computes on the
+#               CPU (slower, but fully functional).
 #
-# Aufruf      : automatisch durch scripts/install/mnemosyneum-install.sh
-#               (Funktion compose), von Hand:
+# Usage       : automatically by scripts/install/mnemosyneum-install.sh
+#               (function compose), by hand:
 #                 docker compose -p ki -f compose/ki/ollama.yml \
 #                   -f compose/ki/ollama.cpu.yml up -d
 #
-# Warum nötig : ohne NVIDIA-Treiber/Container-Toolkit bricht "docker compose
-#               up" mit 'could not select device driver "nvidia"' ab -- auch
-#               Open WebUI, Qdrant und n8n starten dann nicht (gleiches
-#               Projekt). Gefunden beim Installer-Probelauf in der VM.
-# Voraussetzung: Docker Compose >= 2.24 (!reset), kommt aus Dockers Debian-Repo.
+# Why needed  : without NVIDIA driver/container toolkit "docker compose
+#               up" aborts with 'could not select device driver "nvidia"' -- then
+#               Open WebUI, Qdrant and n8n don't start either (same
+#               project). Found during the installer trial run in the VM.
+# Requirement : Docker Compose >= 2.24 (!reset), comes from Docker's Debian repo.
 # =============================================================================
 services:
   ollama:

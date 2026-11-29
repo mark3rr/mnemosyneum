@@ -1,24 +1,24 @@
 #!/usr/bin/env python3
 """Wissensobjekte in die Sammlung ihres Themas einsortieren (ADR-0106).
 
-Die Sammlung eines Wissensobjekts (Verzeichnis knowledge/<sammlung>/ und
-gleichnamige Qdrant-Collection) ergibt sich aus dem ersten Thema und
-dessen default_sammlung (ADR-0018). Aendert sich default_sammlung (z. B.
-"gesundheit": it -> health) oder das Thema einer Quelle, liegen die alten
-Objekte in der falschen Sammlung. Dieses Skript zieht sie um:
+The collection of a knowledge object (directory knowledge/<sammlung>/ and
+the Qdrant collection of the same name) results from the first topic and
+its default_sammlung (ADR-0018). If default_sammlung changes (e.g.
+"gesundheit": it -> health) or the topic of a source, the old
+objects lie in the wrong collection. This script moves them:
 
-  1. optional --retopic QUELLE=THEMA: Thema einer Quelle und aller ihrer
-     Wissensobjekte (aktiv + superseded, gleicher document_ref) aendern;
-  2. optional --public-for TAG: Quellen/Objekte mit diesem Tag bekommen
-     zusaetzlich "oeffentlich" (bleiben trotz privatem Thema oeffentlich);
-  3. jedes Objekt, dessen Sammlung nicht zur default_sammlung seines
-     ersten Themas passt: Datei nach knowledge/<neu>/ verschieben,
-     "sammlung" setzen, Qdrant-Punkte MIT Vektoren in die neue Collection
-     kopieren und aus der alten loeschen (kein Neu-Einbetten -- ein
-     langer Chat kostet sonst bis zu 45 min CPU, ADR-0089).
+  1. optionally --retopic QUELLE=THEMA: change the topic of a source and all its
+     knowledge objects (active + superseded, same document_ref);
+  2. optionally --public-for TAG: sources/objects with this tag additionally
+     get "oeffentlich" (stay public despite a private topic);
+  3. every object whose collection doesn't match the default_sammlung of its
+     first topic: move the file to knowledge/<neu>/, set
+     "sammlung", copy the Qdrant points WITH vectors into the new collection
+     and delete them from the old one (no re-embedding -- a
+     long chat otherwise costs up to 45 min of CPU, ADR-0089).
 
-Danach `scripts/privat-sync.py` und `scripts/rag/cli.py index` laufen
-lassen: setzt Tags/Payload ("privat") nach (nur Payload, kein Embedding).
+Afterwards run `scripts/privat-sync.py` and `scripts/rag/cli.py index`:
+they update tags/payload ("privat") (payload only, no embedding).
 
 Reihenfolge je Objekt: kopieren -> pruefen (Anzahl) -> alte loeschen ->
 Datei verschieben. Idempotent; --dry-run zeigt nur an.
@@ -52,7 +52,7 @@ def save(p: Path, d: dict, dry: bool) -> None:
         return
     st = p.stat() if p.exists() else None
     p.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n")
-    # Pipeline-Container laeuft als uid 1000 und muss weiter schreiben koennen.
+    # The pipeline container runs as uid 1000 and must still be able to write.
     subprocess.run(["chown", f"{st.st_uid}:{st.st_gid}" if st else "1000:1000", str(p)], check=False)
 
 

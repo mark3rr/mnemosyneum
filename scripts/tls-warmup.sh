@@ -30,8 +30,8 @@
 set -uo pipefail
 
 PORTS=(443 1443 2443 4443 5443 6443 7443)
-# Eigene IPv4 des Hosts (Schnittstelle der Standardroute) statt fest
-# eingetragener Adresse -- funktioniert so auch auf neuen Installationen.
+# The host's own IPv4 (interface of the default route) instead of a hard-coded
+# address -- this way it also works on new installations.
 HOST="${MNEMO_HOST_IP:-$(ip -4 route get 1.1.1.1 2>/dev/null | grep -oP 'src \K[\d.]+')}"
 
 HOSTNAMES=(
@@ -48,11 +48,11 @@ HOSTNAMES=(
   mnemo-knowledge.local
 )
 
-# 2026-11-28: Die Startseite (mnemo-start.*, Port 1443) fehlte hier -- ihre
-# Zertifikate lagen tagelang abgelaufen, App und Dashboard luden nicht.
-# Die .fritz.box-Namen (VPN-Weg) kennt nur der Pi-hole, nicht der lokale
-# Resolver; deshalb per --resolve direkt an die eigene Adresse schicken.
-# Jeder Name bekommt ein eigenes On-Demand-Zertifikat (SNI).
+# 2026-11-28: the start page (mnemo-start.*, port 1443) was missing here -- its
+# certificates lay expired for days, app and dashboard didn't load.
+# Only the Pi-hole knows the .fritz.box names (VPN path), not the local
+# resolver; so send them directly to our own address via --resolve.
+# Every name gets its own on-demand certificate (SNI).
 FRITZ_NAMES=(
   mnemosyneum
   mnemo-start mnemo-chat mnemo-fotos mnemo-musik mnemo-video

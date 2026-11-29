@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# Geplanter Host-Neustart mit automatischer Nachkontrolle (ADR-0104).
+# Planned host restart with automatic follow-up check (ADR-0104).
 #
-#   sudo scripts/reboot-with-check.sh [--after-unit <unit>] [--report <datei.md>]
+#   sudo scripts/reboot-with-check.sh [--after-unit <unit>] [--report <file.md>]
 #
-# 1. Legt eine einmalige Boot-Unit mnemosyneum-post-reboot-check.service an,
-#    die nach dem Start scripts/post-reboot-check.sh ausführt, das Ergebnis
-#    nach --report schreibt (Standard: /var/log/mnemosyneum-post-reboot-check.md)
-#    und sich danach selbst entfernt.
-# 2. Startet eine transiente Unit, die wartet, bis --after-unit (z. B. der
-#    laufende mnemo-Job, der diesen Neustart auslöst) beendet ist und keine
-#    Wissens-Pipeline mehr läuft (mnemo-wissen-*, mnemo-adr*, mnemo-wiki-pipeline-*, Knowledge-
-#    Pipeline) -- höchstens 3 h, sonst kein Neustart -- und dann rebootet.
+# 1. Creates a one-off boot unit mnemosyneum-post-reboot-check.service
+#    that runs scripts/post-reboot-check.sh after startup, writes the result
+#    to --report (default: /var/log/mnemosyneum-post-reboot-check.md)
+#    and then removes itself.
+# 2. Starts a transient unit that waits until --after-unit (e.g. the
+#    running mnemo job that triggers this restart) has finished and no
+#    knowledge pipeline is running any more (mnemo-wissen-*, mnemo-adr*, mnemo-wiki-pipeline-*, knowledge
+#    pipeline) -- at most 3 h, otherwise no restart -- and then reboots.
 #
-# So bricht der Neustart weder den auslösenden Job (Status CANCELLED) noch
-# eine Pipeline ab.
+# So the restart aborts neither the triggering job (status CANCELLED) nor
+# a pipeline.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 AFTER=""

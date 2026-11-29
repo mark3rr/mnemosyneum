@@ -1,18 +1,18 @@
 # =============================================================================
-# Mnemosyneum -- Ersatz für "torchmcubes" auf Basis von PyMCubes (ADR-0119)
+# Mnemosyneum -- replacement for "torchmcubes" based on PyMCubes (ADR-0119)
 # -----------------------------------------------------------------------------
-# Datei   : services/ki/3d-aus-fotos/worker/torchmcubes/__init__.py
-# Aufruf  : von TripoSR (tsr/models/isosurface.py: "from torchmcubes import
-#           marching_cubes"), weil /app im PYTHONPATH vor /opt/triposr liegt
+# File    : services/ki/3d-aus-fotos/worker/torchmcubes/__init__.py
+# Called by: TripoSR (tsr/models/isosurface.py: "from torchmcubes import
+#           marching_cubes"), because /app comes before /opt/triposr in PYTHONPATH
 #
-# Warum: torchmcubes gibt es nicht als fertiges Paket; es müsste mit dem
-# CUDA-Compiler gebaut werden (devel-Image, mehrere GB größer). PyMCubes ist
-# ein fertiges Paket und für ein 256er-Gitter auf dem Prozessor schnell genug.
+# Why: torchmcubes doesn't exist as a ready-made package; it would have to be built
+# with the CUDA compiler (devel image, several GB larger). PyMCubes is
+# a ready-made package and fast enough on the CPU for a 256 grid.
 #
-# Achsen: torchmcubes liefert Eckpunkte in umgekehrter Achsfolge (z, y, x) --
-# TripoSR dreht sie danach mit v_pos[..., [2, 1, 0]] zurück. PyMCubes liefert
-# (x, y, z) in Feldreihenfolge; deshalb hier umdrehen, damit TripoSRs eigene
-# Drehung wieder stimmt. Die Flächenorientierung prüft schnell.py (Volumen > 0).
+# Axes: torchmcubes returns vertices in reversed axis order (z, y, x) --
+# TripoSR then rotates them back with v_pos[..., [2, 1, 0]]. PyMCubes returns
+# (x, y, z) in array order; so flip here, so TripoSR's own
+# rotation is right again. schnell.py checks the face orientation (volume > 0).
 # =============================================================================
 import mcubes
 import numpy as np

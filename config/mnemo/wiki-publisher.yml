@@ -1,0 +1,16 @@
+# Wiki Publisher configuration (ADR-0026).
+#
+# Non-secret settings only -- credentials live in compose/wiki/.env
+# (gitignored), read directly by scripts/wiki-publish.py. Git remains the
+# single source of truth: this script only ever pushes docs/wiki/ content
+# outward to MediaWiki, never the other way around.
+
+mediawiki_url: "http://localhost:8090"
+source_dir: "docs/wiki"
+# Files under source_dir that are never published as wiki pages -- meta
+# documents about the wiki, not wiki content itself.
+excluded_files:
+  - "VORLAGE.md"
+# README.md is special-cased to MediaWiki's main page rather than a page
+# of its own -- see docs/architecture/WIKI-PUBLISHER.md.
+readme_target_page: "Hauptseite"

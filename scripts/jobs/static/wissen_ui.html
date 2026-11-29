@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wissen · Mnemosyneum</title>
+<!-- Wissen hinzufügen: Webseite (ADR-0075), Podcast/Audio, Video, Recherche (ADR-0102) -->
+<style>
+  :root { --bg:#060912; --fg:#e6ecff; --muted:#8593b8; --card:#101a30; --border:#2a3858; --accent:#48e0ff; --accent-fg:#04121a; --danger:#fb7185; --ok:#4ade80; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px 16px 72px; background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; max-width: 860px; margin-left: auto; margin-right: auto; }
+  h1 { font-size: 1.3rem; margin: 8px 0 4px; }
+  h2 { font-size: 1rem; margin: 0 0 6px; }
+  .sub { color: var(--muted); font-size: .85rem; margin: 0 0 16px; line-height: 1.45; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  label { display: block; font-size: .85rem; color: var(--muted); margin: 12px 0 4px; }
+  input[type=text], input[type=url], input[type=password], select, textarea { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font-size: 1rem; font-family: inherit; }
+  textarea { min-height: 60px; }
+  button { appearance: none; border: none; border-radius: 10px; padding: 11px 16px; font-size: .95rem; font-weight: 600; background: var(--accent); color: var(--accent-fg); cursor: pointer; margin-top: 12px; }
+  button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--border); font-weight: 500; }
+  button.danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
+  button:disabled { opacity: .5; }
+  .row { display: flex; gap: 8px; } .row > input, .row > select { flex: 1; } .row button { margin-top: 0; white-space: nowrap; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+  .tabs button { margin: 0; padding: 8px 12px; font-size: .85rem; background: transparent; color: var(--fg); border: 1px solid var(--border); font-weight: 500; }
+  .tabs button.on { outline: 2px solid var(--accent); outline-offset: 1px; color: var(--accent); }
+  .hint { font-size: .8rem; color: var(--muted); line-height: 1.5; margin-top: 10px; }
+  .warn { background: #2a2410; border: 1px solid #7a661f; border-radius: 10px; padding: 10px 12px; font-size: .85rem; margin-top: 10px; line-height: 1.45; }
+  .pill { font-size: .72rem; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+  .pill.ok { color: var(--ok); } .pill.run { color: var(--accent); } .pill.err { color: var(--danger); }
+  .slider { display: flex; align-items: center; gap: 12px; } .slider input { flex: 1; accent-color: var(--accent); } .slider b { min-width: 44px; text-align: right; font-family: ui-monospace, Menlo, monospace; }
+  .check { display: flex; gap: 8px; align-items: center; margin-top: 12px; font-size: .9rem; } .check input { width: 18px; height: 18px; accent-color: var(--accent); }
+  .radio { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 6px; font-size: .9rem; } .radio label { display: flex; gap: 6px; align-items: center; margin: 0; color: var(--fg); font-size: .9rem; }
+  .preview { margin-top: 12px; border: 1px solid var(--border); border-radius: 10px; padding: 12px; background: rgba(3,6,14,.45); font-size: .88rem; line-height: 1.45; }
+  .preview img { max-width: 140px; border-radius: 8px; float: right; margin-left: 10px; }
+  .eps { max-height: 320px; overflow-y: auto; margin-top: 8px; }
+  .ep { display: flex; gap: 8px; align-items: flex-start; padding: 8px 4px; border-bottom: 1px solid var(--border); font-size: .85rem; cursor: pointer; }
+  .ep input { margin-top: 3px; accent-color: var(--accent); } .ep small { color: var(--muted); display: block; }
+  .job { border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-top: 10px; background: rgba(3,6,14,.4); }
+  .job .t { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; font-size: .9rem; }
+  .job .meta { font-size: .78rem; color: var(--muted); margin-top: 4px; font-family: ui-monospace, Menlo, monospace; }
+  .bar { height: 6px; background: rgba(120,160,255,.15); border-radius: 6px; overflow: hidden; margin-top: 8px; }
+  .bar > div { height: 100%; background: var(--accent); width: 0; transition: width .4s; }
+  .job details summary { cursor: pointer; font-size: .78rem; color: var(--accent); margin-top: 6px; }
+  .job pre { white-space: pre-wrap; font-size: .72rem; color: var(--muted); margin: 6px 0 0; }
+  #newTopicBox { display: none; border: 1px dashed var(--border); border-radius: 10px; padding: 0 12px 12px; margin-top: 10px; }
+  [hidden] { display: none !important; }
+  /* Einheitliche Linien-Icons (gleiche Zeichnungen wie mnemo-icons.js) */
+  svg.ic { width: 1.1em; height: 1.1em; vertical-align: -.18em; margin-right: .35em; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+<link rel="stylesheet" href="/theme.css"><!-- HUD-Theme, ADR-0090 -->
+</head>
+<body>
+<h1>Wissen hinzufügen</h1>
+<p class="sub">Webseiten, Podcasts, Videos oder eine ganze Recherche zu einem Stichwort ins Mnemosyneum holen. Alles landet als Quelle in der Wissenspipeline (Zusammenfassung, Schlagworte, Suchindex) und ist danach im Chat abrufbar.</p>
+
+<div class="card">
+  <label for="apiKey" style="margin-top:0">API-Schlüssel</label>
+  <div class="row"><input type="password" id="apiKey" autocomplete="off" placeholder="X-Mnemo-Api-Key"><button class="secondary" id="saveKey" type="button">Merken</button></div>
+  <div class="warn" id="msg" hidden></div>
+</div>
+
+<div class="card">
+  <div class="tabs" id="tabs">
+    <button type="button" data-t="url" class="secondary on"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>Webseite</button>
+    <button type="button" data-t="audio" class="secondary"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>Podcast / Audio</button>
+    <button type="button" data-t="video" class="secondary"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg>Video</button>
+    <button type="button" data-t="crawl" class="secondary"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>Recherche</button>
+  </div>
+
+  <!-- gemeinsame Felder -->
+  <div id="srcBox">
+    <label for="src" id="srcLbl" style="margin-top:0">Adresse der Webseite</label>
+    <div class="row"><input type="url" id="src" placeholder="https://…" autocomplete="off" autocapitalize="none"><button type="button" class="secondary" id="previewBtn" hidden>Prüfen</button></div>
+    <div id="preview" class="preview" hidden></div>
+  </div>
+
+  <div id="crawlBox" hidden>
+    <label for="query" style="margin-top:0">Stichwort / Frage</label>
+    <input type="text" id="query" placeholder="z. B. Meniskus Belastung Wandern" autocomplete="off">
+    <label>Tiefe – wie weit Links von den Suchtreffern aus gefolgt wird</label>
+    <div class="slider"><input type="range" id="depth" min="0" max="6" value="1"><b id="depthV">1</b></div>
+    <div class="hint" id="depthHint" style="margin-top:2px"></div>
+    <label>Umfang – höchstens so viele Seiten speichern</label>
+    <div class="slider"><input type="range" id="maxPages" min="3" max="100" step="1" value="15"><b id="maxPagesV">15</b></div>
+    <label class="check"><input type="checkbox" id="sameDomain" checked> Links nur innerhalb derselben Website folgen</label>
+    <div class="hint">Gesucht wird über die eigene Suchmaschine (SearXNG) auf dem Mnemosyneum. Gespeichert werden nur Seiten mit genug Text, die das Stichwort wirklich behandeln; bereits vorhandene Adressen und doppelte Inhalte werden übersprungen, <code>robots.txt</code> wird beachtet.</div>
+  </div>
+
+  <div id="mediaOpts" hidden>
+    <label>Text gewinnen aus</label>
+    <div class="radio" id="preferBox">
+      <label><input type="radio" name="prefer" value="auto" checked> automatisch</label>
+      <label><input type="radio" name="prefer" value="subtitles"> nur Untertitel</label>
+      <label><input type="radio" name="prefer" value="whisper"> immer Spracherkennung</label>
+    </div>
+    <label for="model">Spracherkennung (Whisper, auf dem Prozessor)</label>
+    <select id="model">
+      <option value="small" selected>small – gut und zügig (≈ ⅓ der Spielzeit)</option>
+      <option value="medium">medium – genauer, deutlich langsamer (≈ Spielzeit)</option>
+      <option value="base">base – schnell, ungenauer</option>
+    </select>
+    <label for="lang">Sprache</label>
+    <select id="lang"><option value="">automatisch erkennen</option><option value="de">Deutsch</option><option value="en">Englisch</option></select>
+  </div>
+
+  <label for="topic">Thema</label>
+  <div class="row"><select id="topic"><option value="">↑ erst oben API-Schlüssel eintragen + „Merken“</option></select><button type="button" class="secondary" id="toggleNewTopic">＋ Neu</button></div>
+  <div id="newTopicBox">
+    <label for="newTopicName">Name</label><input type="text" id="newTopicName" placeholder="z. B. Elektronik">
+    <label for="newTopicDesc">Beschreibung (optional)</label><textarea id="newTopicDesc" placeholder="Wofür ist dieses Thema?"></textarea>
+    <label for="newTopicCategory">Kategorie</label><input type="text" id="newTopicCategory" value="Domain">
+    <button type="button" id="createTopicBtn" style="width:100%">Thema anlegen</button>
+    <div class="hint" id="topicMsg"></div>
+  </div>
+  <label for="tags">Schlagworte (optional, mit Komma getrennt)</label>
+  <input type="text" id="tags" placeholder="z. B. knie, wandern">
+  <label class="check"><input type="checkbox" id="privat"> privat (nur für mich – Schlagwort „privat“)</label>
+
+  <button type="button" id="go" style="width:100%">Hinzufügen</button>
+  <div class="hint" id="tabHint"></div>
+</div>
+
+<div class="card">
+  <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Aufträge</h2><button type="button" class="secondary" id="reload" style="margin:0;padding:6px 12px">Aktualisieren</button></div>
+  <div id="jobs"><p class="hint">Noch keine Aufträge.</p></div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  var key = $("apiKey"); key.value = lsGet("mnemoJobApiKey") || "";
+  function msg(t) { $("msg").textContent = t || ""; $("msg").hidden = !t; }
+  function api(method, path, body) {
+    var o = { method: method, headers: { "X-Mnemo-Api-Key": key.value.trim() }, cache: "no-store" };
+    if (body) { o.headers["Content-Type"] = "application/json"; o.body = JSON.stringify(body); }
+    return fetch("/v1" + path, o).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) {
+      if (!r.ok) throw new Error((j.error && j.error.message) || "HTTP " + r.status); return j; }); });
+  }
+  function esc(v) { var e = document.createElement("span"); e.textContent = v == null ? "" : String(v); return e.innerHTML; }
+  function hms(s) { s = Math.round(s || 0); var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ":" + (m < 10 ? "0" : "") : "") + m + ":" + (x < 10 ? "0" : "") + x; }
+  $("saveKey").onclick = function () { lsSet("mnemoJobApiKey", key.value.trim()); init(); };
+
+  /* --- Reiter --- */
+  var tab = lsGet("mnemoWissenTab") || "url", feedEp = null, previewData = null;
+  var HINTS = {
+    url: "Funktioniert für Wikipedia und die meisten normalen Webseiten – nicht bei Bot-/JavaScript-Schutz oder Paywall.",
+    audio: "Podcast-Feed (RSS), Folgen-Seite (z. B. Apple Podcasts, SoundCloud) oder direkte MP3-Adresse. Bei einem Feed die Folge auswählen. Spotify geht nicht (Kopierschutz).",
+    video: "YouTube, Vimeo, Mediatheken und viele weitere Seiten. Vorhandene Untertitel werden bevorzugt (Sekunden); sonst Spracherkennung.",
+    crawl: "Sucht im Netz, liest die besten Treffer und folgt ihren Links bis zur gewählten Tiefe. Jede Seite wird eine eigene Quelle mit dem Schlagwort „recherche:…“."
+  };
+  function setTab(t) {
+    tab = t; lsSet("mnemoWissenTab", t);
+    Array.prototype.forEach.call(document.querySelectorAll("#tabs button"), function (b) { b.classList.toggle("on", b.dataset.t === t); });
+    $("srcBox").hidden = t === "crawl"; $("crawlBox").hidden = t !== "crawl"; $("mediaOpts").hidden = !(t === "audio" || t === "video");
+    $("previewBtn").hidden = !(t === "audio" || t === "video");
+    $("srcLbl").textContent = { url: "Adresse der Webseite", audio: "Adresse des Podcasts / der Folge", video: "Adresse des Videos" }[t] || "";
+    $("src").placeholder = { url: "https://de.wikipedia.org/wiki/…", audio: "https://…/feed.xml oder Folgen-Link", video: "https://www.youtube.com/watch?v=…" }[t] || "";
+    $("preferBox").parentNode.querySelector("label").hidden = t === "audio"; $("preferBox").hidden = t === "audio";
+    $("go").textContent = { url: "Hinzufügen", audio: "Transkribieren & hinzufügen", video: "Text holen & hinzufügen", crawl: "Recherche starten" }[t];
+    $("tabHint").textContent = HINTS[t]; $("preview").hidden = true; feedEp = null; previewData = null;
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("#tabs button"), function (b) { b.onclick = function () { setTab(b.dataset.t); }; });
+
+  function depthHint() { var d = +$("depth").value; $("depthV").textContent = d;
+    $("depthHint").textContent = ["nur die Suchtreffer selbst", "Suchtreffer + Seiten, auf die sie verlinken", "zwei Link-Ebenen tief", "drei Ebenen – breit, dauert länger", "vier Ebenen – sehr breit", "fünf Ebenen – sehr breit, kann lange dauern", "sechs Ebenen – maximal, kann sehr lange dauern"][d]; }
+  $("depth").oninput = depthHint; $("maxPages").oninput = function () { $("maxPagesV").textContent = this.value; }; depthHint();
+
+  /* --- Themen --- */
+  function loadTopics(sel) {
+    return api("GET", "/topics").then(function (d) {
+      var s = $("topic"), keep = sel || s.value || lsGet("mnemoWissenTopic"); s.innerHTML = '<option value="">– Thema wählen –</option>';
+      (d.topics || []).forEach(function (t) { var o = document.createElement("option"); o.value = t.id; o.textContent = t.name + (t.category ? " (" + t.category + ")" : ""); s.appendChild(o); });
+      if (keep) s.value = keep;
+    }).catch(function (e) { $("topic").innerHTML = '<option value="">Fehler – API-Schlüssel prüfen</option>'; msg(e.message); });
+  }
+  $("topic").onchange = function () { lsSet("mnemoWissenTopic", this.value); };
+  $("toggleNewTopic").onclick = function () { var b = $("newTopicBox"), open = b.style.display !== "block";
+    b.style.display = open ? "block" : "none"; $("topicMsg").textContent = ""; if (open) $("newTopicName").focus(); };
+  function topicMsg(t, err) { var m = $("topicMsg"); m.textContent = t; m.style.color = err ? "var(--danger)" : "var(--ok)"; }
+  $("createTopicBtn").onclick = function () {
+    var name = $("newTopicName").value.trim(), desc = $("newTopicDesc").value.trim();
+    if (!name) { topicMsg("Bitte einen Namen eingeben.", true); return; }
+    if (!key.value.trim()) { topicMsg("Bitte zuerst oben den API-Schlüssel eintragen.", true); return; }
+    var b = this; b.disabled = true; topicMsg("Lege an …");
+    api("POST", "/topics", { name: name, description: desc || ("Wissen rund um " + name), category: $("newTopicCategory").value.trim() || "Domain" }).then(function (d) {
+      b.disabled = false; $("newTopicName").value = $("newTopicDesc").value = "";
+      lsSet("mnemoWissenTopic", d.topic.id);
+      loadTopics(d.topic.id).then(function () { topicMsg("Thema „" + d.topic.name + "“ angelegt und ausgewählt."); setTimeout(function () { $("newTopicBox").style.display = "none"; }, 1500); });
+    }).catch(function (e) {
+      b.disabled = false;
+      if (/existiert bereits/.test(e.message)) {   // gleiches Thema schon da -> einfach auswählen
+        var id = (e.message.match(/'([^']+)'/) || [])[1]; loadTopics(id); topicMsg("Das Thema gibt es schon – ist jetzt ausgewählt."); return; }
+      topicMsg(e.message, true);
+    });
+  };
+
+  /* --- Vorschau (Audio/Video) --- */
+  $("previewBtn").onclick = function () {
+    var url = $("src").value.trim(); if (!url) return; var b = this; b.disabled = true; b.textContent = "Prüfe …";
+    api("POST", "/knowledge/preview", { url: url }).then(function (p) {
+      b.disabled = false; b.textContent = "Prüfen"; previewData = p; var box = $("preview"); box.hidden = false; feedEp = null;
+      if (p.type === "feed") {
+        box.innerHTML = "<b>" + esc(p.title) + "</b> – Podcast mit " + p.episodes.length + " Folgen. Folge auswählen:<div class='eps'></div>";
+        var list = box.querySelector(".eps");
+        p.episodes.forEach(function (e, i) {
+          var row = document.createElement("label"); row.className = "ep";
+          row.innerHTML = "<input type='radio' name='ep'" + (i === 0 ? " checked" : "") + "><span>" + esc(e.title) + "<small>" + esc((e.published || "").slice(0, 16)) + (e.duration ? " · " + esc(e.duration) : "") + "</small></span>";
+          row.querySelector("input").onchange = function () { feedEp = e; }; list.appendChild(row);
+        });
+        feedEp = p.episodes[0]; feedEp._podcast = p.title;
+        p.episodes.forEach(function (e) { e._podcast = p.title; });
+      } else if (p.type === "media") {
+        box.innerHTML = (p.thumbnail ? "<img src='" + esc(p.thumbnail) + "' alt=''>" : "") + "<b>" + esc(p.title) + "</b><br>" + esc(p.uploader || "") +
+          (p.duration_s ? " · " + hms(p.duration_s) : "") + "<br>" +
+          (p.subtitles.length ? "Untertitel: " + esc(p.subtitles.slice(0, 8).join(", ")) : p.auto_captions.length ? "automatische Untertitel: " + esc(p.auto_captions.join(", ")) : "keine Untertitel – Spracherkennung") +
+          (p.duration_s && !p.subtitles.length && !p.auto_captions.length ? "<br><span class='hint'>Geschätzte Dauer mit Whisper small: ca. " + Math.max(1, Math.round(p.duration_s / 180)) + " Min.</span>" : "") + "<div style='clear:both'></div>";
+      } else if (p.type === "drm") {
+        // Spotify/Apple: kopiergeschützt, nicht ladbar -- auf den RSS-Feed verweisen
+        var h = esc(p.message);
+        if (p.vorschlag) {
+          h += "<br><br>Passender RSS-Feed gefunden: <b>" + esc(p.vorschlag.titel) + "</b><br>" +
+               "<button type='button' class='secondary' id='useFeed' style='margin-top:8px'>Diesen RSS-Feed verwenden</button>";
+        } else if (p.titel) {
+          h += "<br><br>Suche den Podcast „<b>" + esc(p.titel) + "</b>“ bei deinem Podcast-Anbieter und nutze dessen RSS-Feed.";
+        }
+        box.innerHTML = h;
+        if (p.vorschlag) $("useFeed").onclick = function () { $("src").value = p.vorschlag.feed_url; $("previewBtn").click(); };
+      } else {
+        box.innerHTML = "Keine Audio-/Videodatei erkannt. Für normale Texte den Reiter „Webseite“ nehmen.";
+      }
+    }).catch(function (e) { b.disabled = false; b.textContent = "Prüfen"; msg(e.message); });
+  };
+
+  /* --- Absenden --- */
+  function tags() { var t = $("tags").value.split(",").map(function (s) { return s.trim(); }).filter(Boolean); if ($("privat").checked && t.indexOf("privat") < 0) t.push("privat"); return t; }
+  $("go").onclick = function () {
+    msg(""); var topic = $("topic").value; if (!topic) { msg("Bitte ein Thema wählen oder neu anlegen."); return; }
+    var b = this; b.disabled = true; var p;
+    if (tab === "url") {
+      p = api("POST", "/knowledge/sources", { url: $("src").value.trim(), topic_id: topic, tags: tags() }).then(function (d) {
+        msg("Hinzugefügt: „" + d.title + "“ – wird im Hintergrund verarbeitet (Pipeline + Suchindex)."); $("src").value = ""; });
+    } else if (tab === "crawl") {
+      p = api("POST", "/knowledge/crawl", { query: $("query").value.trim(), depth: +$("depth").value, max_pages: +$("maxPages").value,
+        same_domain: $("sameDomain").checked, topic_id: topic, tags: tags(), language: "de" }).then(function () { $("query").value = ""; loadJobs(); });
+    } else {
+      var url = $("src").value.trim(), body = { url: url, kind: tab, model: $("model").value, language: $("lang").value || null, topic_id: topic, tags: tags(),
+        prefer: tab === "audio" ? "whisper" : (document.querySelector("input[name=prefer]:checked") || {}).value };
+      if (previewData && previewData.type === "feed") {
+        if (!feedEp) { msg("Bitte eine Folge auswählen."); b.disabled = false; return; }
+        body.url = feedEp.url; body.title = feedEp.title; body.podcast = feedEp._podcast; body.published = feedEp.published;
+      }
+      if (tab === "audio" && previewData && previewData.type === "media" && (previewData.subtitles.length || previewData.auto_captions.length)) body.prefer = "auto";
+      p = api("POST", "/knowledge/media", body).then(function () { $("src").value = ""; $("preview").hidden = true; previewData = null; loadJobs(); });
+    }
+    p.then(function () { b.disabled = false; }).catch(function (e) { b.disabled = false; msg(e.message); });
+  };
+
+  /* --- Aufträge --- */
+  var ST = { queued: ["run", "wartet"], running: ["run", "läuft"], importing: ["run", "wird übernommen"], done: ["ok", "fertig"], failed: ["err", "Fehler"], cancelled: ["", "abgebrochen"] };
+  var timer = null;
+  function loadJobs() {
+    if (!key.value.trim()) return;
+    api("GET", "/knowledge/jobs").then(function (d) {
+      var box = $("jobs"), busy = false; box.innerHTML = "";
+      // Stand der Nachbearbeitung (Einbettung ins durchsuchbare Wissen): ein
+      // "fertiger" Auftrag ist erst durchsuchbar, wenn diese Pipeline durch ist.
+      var p = d.pipeline;
+      if (p && p.offen > 0) {
+        busy = true;   // weiter abfragen, bis die Einbettung durch ist (offen -> 0)
+        // "offen > 0" heißt verlässlich: noch nicht vollständig durchsuchbar.
+        // Den Lauf-Zustand nennen wir nur als Zusatz (das Log schweigt beim
+        // Einbetten minutenlang, "läuft" wäre sonst oft falsch).
+        var pb = document.createElement("div"); pb.className = "hint"; pb.style.margin = "0 0 8px";
+        pb.innerHTML = "⏳ Nachbearbeitung" + (p.laeuft ? " läuft" : "") + " – noch " + p.offen +
+          " Eintrag(e) werden ins durchsuchbare Wissen eingebettet (kann einige Minuten dauern).";
+        box.appendChild(pb);
+      }
+      if (!d.jobs.length) { box.insertAdjacentHTML("beforeend", '<p class="hint">Noch keine Aufträge.</p>'); }
+      d.jobs.forEach(function (j) {
+        var st = ST[j.status] || ["", j.status]; if (/queued|running|importing/.test(j.status)) busy = true;
+        var el = document.createElement("div"); el.className = "job";
+        var pct = j.total ? Math.min(100, (j.done || 0) / j.total * 100) : (j.status === "done" ? 100 : 0);
+        var unit = j.kind === "crawl" ? (j.done || 0) + " / " + (j.total || "?") + " Seiten" : (j.total ? hms(j.done) + " / " + hms(j.total) : "");
+        el.innerHTML = '<div class="t"><span>' + (j.kind === "crawl" ? '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>' : '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>') + esc(j.label) + '</span><span class="pill ' + st[0] + '">' + st[1] + '</span></div>' +
+          '<div class="meta">' + new Date(j.created * 1000).toLocaleString("de-DE") + (j.step && /running/.test(j.status) ? " · " + esc(j.step) : "") + (unit && /running/.test(j.status) ? " · " + unit : "") +
+          (j.status === "done" ? " · " + (j.sources || []).length + " Quelle(n) übernommen – Pipeline läuft im Hintergrund" : "") + '</div>' +
+          // Transparenz: wie viele Seiten besucht und warum übersprungen wurden.
+          (j.kind === "crawl" && j.visited != null ?
+            '<div class="meta">' + (j.visited || 0) + ' besucht · ' + (j.done || 0) + ' gespeichert · übersprungen: ' +
+            (j.skipped_shop || 0) + ' Shop, ' + (j.skipped_pr || 0) + ' PR/Presse, ' + (j.skipped_known || 0) + ' bekannt</div>' : "") +
+          (/running|queued/.test(j.status) ? '<div class="bar"><div style="width:' + pct + '%"></div></div>' : "") +
+          (j.error ? '<div class="hint" style="color:var(--danger)">' + esc(j.error) + '</div>' : "") +
+          ((j.log && j.log.length) || (j.sources && j.sources.length) ? '<details><summary>Details</summary><pre>' + esc((j.log || []).join("\n")) + (j.sources && j.sources.length ? "\n\nQuellen:\n" + esc(j.sources.join("\n")) : "") + '</pre></details>' : "");
+        if (/queued|running/.test(j.status)) { var c = document.createElement("button"); c.type = "button"; c.className = "danger"; c.textContent = "Abbrechen"; c.style.padding = "5px 12px";
+          c.onclick = function () { api("POST", "/knowledge/jobs/" + j.id + "/cancel").then(loadJobs).catch(function (e) { msg(e.message); }); }; el.appendChild(c); }
+        box.appendChild(el);
+      });
+      clearTimeout(timer); if (busy) timer = setTimeout(loadJobs, 4000);
+    }).catch(function () {});
+  }
+  $("reload").onclick = loadJobs;
+
+  function init() { if (!key.value.trim()) { msg("Bitte zuerst den API-Schlüssel eintragen und „Merken“ tippen. In der installierten App einmalig nötig (eigener Speicher, getrennt von Safari) – gilt dann für alle App-Seiten."); try { key.scrollIntoView({ block: "center" }); key.style.outline = "2px solid #f5b942"; } catch (e) {} return; } msg(""); loadTopics(); loadJobs(); }
+  setTab(tab); init();
+})();
+</script>
+</body>
+</html>

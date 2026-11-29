@@ -1,0 +1,5 @@
+{
+  "_hinweis": "Vorlage fuer die gesprochene Alarm-Ansage (ADR-0123). Nach config/mnemo/zugaenge/alarme-stimme.json kopieren (nicht in Git) und bei 'ziel' den eigenen Sprach-Satelliten (assist_satellite.…) oder Lautsprecher (media_player.…) aus Home Assistant eintragen. 'tts' wird nur fuer Lautsprecher gebraucht.",
+  "ziel": "",
+  "tts": "tts.piper"
+}

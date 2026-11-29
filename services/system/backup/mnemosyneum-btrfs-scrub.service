@@ -1,0 +1,27 @@
+# /etc/systemd/system/mnemosyneum-btrfs-scrub.service
+# services/system/backup/mnemosyneum-btrfs-scrub.service
+#
+# Canonical, version-controlled copy. The active unit lives at
+# /etc/systemd/system/mnemosyneum-btrfs-scrub.service (host-level,
+# outside Git -- see developer-kit/OPERATIONS.md). Re-install after
+# editing this file:
+#
+#   cp services/system/backup/mnemosyneum-btrfs-scrub.service /etc/systemd/system/
+#   cp services/system/backup/mnemosyneum-btrfs-scrub.timer /etc/systemd/system/
+#   systemctl daemon-reload
+#   systemctl enable --now mnemosyneum-btrfs-scrub.timer
+#
+# Monthly Btrfs data-integrity scrub of both RAID1 pools (Archive,
+# Private/Public) -- recommended in docs/media/BACKUP_STRATEGY.md
+# (Sprint 021) but never actually automated until this audit
+# (Sprint 022, ADR-0058). Detects silent bit-rot proactively instead
+# of only at access time; RAID1 lets Btrfs repair a corrupt block from
+# the mirror automatically when scrub finds one.
+
+[Unit]
+Description=Monthly Btrfs scrub of Archive and Private/Public RAID1 pools (Sprint 022)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/btrfs scrub start -B /srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc
+ExecStart=/usr/bin/btrfs scrub start -B /srv/dev-disk-by-uuid-df7d1c6a-7302-4a90-b594-e33f89206066

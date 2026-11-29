@@ -1,0 +1,154 @@
+// Mnemosyneum-App: einheitliche Tab-Leiste unten (ADR-0105, mobil zuerst).
+//
+// Wird geladen vom Dashboard (index.html) und -- über den Start-Knopf-
+// Schnipsel services/system/mnemo-tools/shared/home-button.html -- von den
+// Seiten der Job API, sobald diese über den App-Ursprung laufen
+// (mnemo-start.local / mnemo-start.fritz.box / mnemosyneum.fritz.box:1443;
+// Caddy leitet dort /wissen, /gesundheit, /jobs, /backup, … und /v1/* an
+// die Job API weiter, siehe services/system/proxy/Caddyfile, "(dashboard)").
+// Eigene Seiten sind damit gleicher Ursprung = bleiben in der installierten
+// App; Chat, Wiki und Home Assistant sind eigene Anwendungen und öffnen
+// extern (iOS zeigt dort "Fertig" zum Zurückkehren).
+(function () {
+  "use strict";
+  if (window.__mnemoAppNav) return;
+  window.__mnemoAppNav = true;
+
+  /* --- Zieladressen je Zugangsweg (WLAN .local, VPN .fritz.box, Portadresse) --- */
+  var host = location.hostname;
+  var viaPort = /^mnemosyneum\.fritz\.box$/i.test(host) || /^\d+\.\d+\.\d+\.\d+$/.test(host);
+  var viaVpn = !viaPort && /\.fritz\.box$/i.test(host);
+  function ext(local, vpn, port) { return viaPort ? port.replace("mnemosyneum.fritz.box", host) : viaVpn ? vpn : local; }
+  var CHAT = ext("https://mnemo-chat.local/", "https://mnemo-chat.fritz.box/", "https://mnemosyneum.fritz.box/");
+  var WIKI = ext("https://mnemo-wiki.local/", "https://mnemo-wiki.fritz.box/", "https://mnemosyneum.fritz.box:8443/");
+  // Home Assistant läuft bewusst ohne Proxy/TLS direkt auf :8123 (SYSTEM_ATLAS);
+  // den Namen mnemosyneum.fritz.box kennt die FRITZ!Box in jedem Zugangsweg.
+  var HA = "http://" + (viaPort ? host : "mnemosyneum.fritz.box") + ":8123/";
+
+  /* --- Symbole (Inline-SVG, keine externen Dateien) --- */
+  var I = {
+    home: '<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
+    chat: '<path d="M4 5h16v10H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
+    brain: '<path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 3 3V4z"/><path d="M15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-3 3V4z"/>',
+    health: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
+    rocket: '<path d="M12 3c3 2 5 6 5 10l-2 3H9l-2-3c0-4 2-8 5-10z"/><circle cx="12" cy="10" r="1.6"/><path d="M9 16l-2 4M15 16l2 4"/>',
+    more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+    backup: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 4v5M12 15v5M4 12h5M15 12h5"/>',
+    house: '<path d="M3 12 12 4l9 8"/><path d="M6 10v10h12V10"/><circle cx="12" cy="14" r="2"/>',
+    imp: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/>',
+    cloud: '<path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 9.2 4.5 4.5 0 0 0 7 18z"/>',
+    wiki: '<path d="M4 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4z"/><path d="M20 4h-4a2 2 0 0 0-2 2"/><path d="M20 4v14h-6"/>',
+    bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  };
+  function svg(k) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + I[k] + "</svg>"; }
+
+  /* --- Tab-Leiste und Menü "Mehr" --- */
+  // Haupt-Tabs (max. 6 passen auch auf ein schmales iPhone); der Rest in "Mehr".
+  var TABS = [
+    { id: "start", label: "Start", icon: "home", href: "/", match: /^\/(index\.html)?$/ },
+    { id: "chat", label: "Chat", icon: "chat", href: CHAT, external: true },
+    { id: "wissen", label: "Wissen", icon: "brain", href: "/wissen", match: /^\/wissen/ },
+    { id: "gesundheit", label: "Gesundheit", icon: "health", href: "/gesundheit", match: /^\/gesundheit/ },
+    { id: "jobs", label: "Jobs", icon: "rocket", href: "/jobs", match: /^\/jobs/ },
+  ];
+  var MORE = [
+    { label: "Backup", icon: "backup", href: "/backup", match: /^\/backup/ },
+    { label: "Smart Home", icon: "house", href: HA, external: true, note: "Home Assistant" },
+    { label: "Chat-Import", icon: "imp", href: "/import", match: /^\/import/ },
+    { label: "iCloud", icon: "cloud", href: "/icloud", match: /^\/icloud/ },
+    { label: "Wiki", icon: "wiki", href: WIKI, external: true },
+    { label: "Benachrichtigungen", icon: "bell", href: "/app.html", match: /^\/app\.html/, note: "App & Push" },
+  ];
+  var path = location.pathname.replace(/\/+$/, "") || "/";
+  var moreActive = MORE.some(function (m) { return m.match && m.match.test(path); });
+
+  /* --- Darstellung (CSS) und Aufbau der Leiste --- */
+  // Safe-Area unten (Home-Indikator) nur mit viewport-fit=cover messbar.
+  var vp = document.querySelector('meta[name="viewport"]');
+  if (vp && !/viewport-fit/.test(vp.content)) vp.content += ", viewport-fit=cover";
+
+  var css = document.createElement("style");
+  css.textContent = [
+    "html body{padding-bottom:calc(78px + env(safe-area-inset-bottom))!important}",
+    "#mnemo-tabbar{position:fixed;z-index:2147483000;left:0;right:0;bottom:0;display:flex;justify-content:space-around;",
+    "padding:6px max(6px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));",
+    "background:rgba(8,12,24,.86);border-top:1px solid rgba(120,160,255,.22);backdrop-filter:blur(16px) saturate(1.4);-webkit-backdrop-filter:blur(16px) saturate(1.4);",
+    "font:500 10px/1.1 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}",
+    "#mnemo-tabbar::before{content:'';position:absolute;left:12%;right:12%;top:-1px;height:1px;background:linear-gradient(90deg,transparent,rgba(72,224,255,.6),rgba(155,123,255,.6),transparent)}",
+    // !important: das HUD-Theme der Job-API-Seiten (theme.css) gestaltet jedes <button>.
+    "#mnemo-tabbar a,#mnemo-tabbar button{flex:1 1 0;min-width:0;width:auto!important;min-height:0!important;margin:0!important;display:flex;flex-direction:column;align-items:center;gap:3px;",
+    "padding:4px 0!important;border:0!important;background:none!important;box-shadow:none!important;text-transform:none!important;letter-spacing:-.01em!important;",
+    "color:#7d8bb0!important;text-decoration:none!important;font:inherit!important;cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:10px}",
+    "#mnemo-tabbar span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+    "#mnemo-tabbar svg,#mnemo-more svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}",
+    "#mnemo-tabbar .on{color:#48e0ff!important}#mnemo-tabbar .on svg{filter:drop-shadow(0 0 5px rgba(72,224,255,.55))}",
+    "#mnemo-more-bg{position:fixed;inset:0;z-index:2147483001;background:rgba(2,4,10,.55);opacity:0;pointer-events:none;transition:opacity .2s}",
+    "#mnemo-more{position:fixed;z-index:2147483002;left:0;right:0;bottom:0;transform:translateY(calc(100% + 120px));visibility:hidden;transition:transform .25s cubic-bezier(.2,.8,.2,1),visibility 0s linear .25s;",
+    "background:rgba(12,18,34,.97);border-top:1px solid rgba(120,160,255,.3);border-radius:18px 18px 0 0;",
+    "padding:10px 14px calc(16px + env(safe-area-inset-bottom));font:15px/1.3 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#e6ecff}",
+    "#mnemo-more.open{transform:none;visibility:visible;transition:transform .25s cubic-bezier(.2,.8,.2,1)}#mnemo-more-bg.open{opacity:1;pointer-events:auto}",
+    "#mnemo-more .grip{width:38px;height:5px;border-radius:3px;background:rgba(120,160,255,.35);margin:0 auto 10px}",
+    "#mnemo-more a{display:flex;align-items:center;gap:12px;padding:12px 8px;border-radius:12px;color:#e6ecff!important;text-decoration:none!important}",
+    "#mnemo-more a+a{border-top:1px solid rgba(120,160,255,.10)}#mnemo-more a.on{color:#48e0ff!important}",
+    "#mnemo-more a svg{color:#48e0ff}#mnemo-more small{margin-left:auto;color:#7d8bb0;font-size:12px}",
+    "#mnemo-home{display:none!important}",
+    "@media (min-width:900px){#mnemo-tabbar{left:50%;right:auto;transform:translateX(-50%);width:640px;bottom:12px;border:1px solid rgba(120,160,255,.22);border-radius:18px;padding-bottom:6px}",
+    "#mnemo-more{left:50%;right:auto;width:420px;margin-left:-210px;bottom:84px;border-radius:18px;border:1px solid rgba(120,160,255,.3)}}",
+    "@media print{#mnemo-tabbar,#mnemo-more,#mnemo-more-bg{display:none}}",
+  ].join("");
+
+  function link(t, cls) {
+    var a = document.createElement("a");
+    a.href = t.href;
+    if (cls) a.className = cls;
+    if (t.external) { a.target = "_blank"; a.rel = "noopener"; }
+    return a;
+  }
+
+  function build() {
+    if (document.getElementById("mnemo-tabbar")) return;
+    document.head.appendChild(css);
+    var bar = document.createElement("nav");
+    bar.id = "mnemo-tabbar"; bar.setAttribute("aria-label", "App-Navigation");
+    TABS.forEach(function (t) {
+      var a = link(t, t.match && t.match.test(path) ? "on" : "");
+      if (a.className) a.setAttribute("aria-current", "page");
+      a.innerHTML = svg(t.icon) + "<span>" + t.label + "</span>";
+      bar.appendChild(a);
+    });
+    var mb = document.createElement("button");
+    mb.type = "button"; mb.className = moreActive ? "on" : ""; mb.setAttribute("aria-haspopup", "true");
+    mb.innerHTML = svg("more") + "<span>Mehr</span>";
+    bar.appendChild(mb);
+
+    var bg = document.createElement("div"); bg.id = "mnemo-more-bg";
+    var sheet = document.createElement("div"); sheet.id = "mnemo-more"; sheet.setAttribute("role", "dialog"); sheet.setAttribute("aria-label", "Weitere Bereiche");
+    sheet.innerHTML = '<div class="grip"></div>';
+    MORE.forEach(function (m) {
+      var a = link(m, m.match && m.match.test(path) ? "on" : "");
+      a.innerHTML = svg(m.icon) + "<span>" + m.label + "</span>" + (m.note || m.external ? "<small>" + (m.note || "extern") + (m.external ? " ↗" : "") + "</small>" : "");
+      sheet.appendChild(a);
+    });
+    function toggle(open) { sheet.classList.toggle("open", open); bg.classList.toggle("open", open); mb.setAttribute("aria-expanded", open ? "true" : "false"); }
+    mb.addEventListener("click", function () { toggle(!sheet.classList.contains("open")); });
+    bg.addEventListener("click", function () { toggle(false); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") toggle(false); });
+
+    document.body.appendChild(bg); document.body.appendChild(sheet); document.body.appendChild(bar);
+  }
+
+  /* --- App-Installation: Manifest, Icons, Service Worker --- */
+  // Manifest/Icons auch auf den eingebetteten Job-API-Seiten anmelden, damit
+  // "Zum Home-Bildschirm" von jeder App-Seite aus dieselbe App installiert.
+  function headLink(rel, href, extra) {
+    if (document.querySelector('link[rel="' + rel + '"]')) return;
+    var l = document.createElement("link"); l.rel = rel; l.href = href;
+    for (var k in (extra || {})) l.setAttribute(k, extra[k]);
+    document.head.appendChild(l);
+  }
+  headLink("manifest", "/manifest.webmanifest");
+  headLink("apple-touch-icon", "/apple-touch-icon.png");
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(function () {});
+
+  if (document.body) build(); else document.addEventListener("DOMContentLoaded", build);
+})();

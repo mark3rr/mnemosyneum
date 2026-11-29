@@ -1,0 +1,67 @@
+# =============================================================================
+# iCloud-Fotos -> Mnemosyneum (ADR-0092)
+#
+# icloudpd lädt die komplette iCloud-Fotomediathek (Originale, Live
+# Photos, Videos) einseitig nach Archive/media/photos/icloud/<Jahr>/<Monat>
+# und prüft alle 6 Stunden auf Neues. Nichts wird in der iCloud gelöscht
+# oder verändert; in der iCloud gelöschte Fotos bleiben hier erhalten
+# (kein --auto-delete -- Backup-Semantik).
+#
+# Anmeldung OHNE gespeichertes Apple-Passwort: --password-provider webui
+# und --mfa-provider webui -- Passwort und Zwei-Faktor-Code gibt man bei
+# Bedarf (Apple verlangt das etwa alle 2 Monate) in der eingebauten
+# Weboberfläche ein: https://mnemosyneum.fritz.box:10443/ (Caddy -> icloudpd:8080).
+# Gespeichert wird nur das Sitzungs-Cookie in services/medien/icloudpd/config.
+#
+# Apple-ID kommt aus compose/medien/icloudpd.env (gitignored), gesetzt von
+# der Seite /icloud der Job API, gestartet mit:
+#   docker compose -p medien-icloud --env-file compose/medien/icloudpd.env \
+#     -f compose/medien/icloudpd.yml up -d
+# Voraussetzung im iCloud-Konto: "Erweiterter Datenschutz" AUS,
+# "Auf iCloud-Daten im Web zugreifen" AN.
+# =============================================================================
+services:
+  icloudpd:
+    image: icloudpd/icloudpd@sha256:086e191b031bc779bcd9e698e6704264efab3bd5ee7bebd1ac029ea9899b6b38  # 1.33.0
+    container_name: icloudpd
+    restart: unless-stopped
+    user: "1000:100"   # NAS-Benutzer:users -- gleiche Eigentümer wie Archive/media/photos
+    environment:
+      - TZ=Europe/Berlin
+    # Kein Host-Port: Caddy (mnemo-proxy, ebenfalls im medien-network)
+    # erreicht die Anmeldeseite direkt als icloudpd:8080, von außen :10443.
+    networks:
+      - medien-network
+    volumes:
+      - /srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc/Archive/media/photos/icloud:/data
+      - ../../services/medien/icloudpd/config:/config
+    command:
+      - icloudpd
+      - --username
+      - ${ICLOUD_USERNAME:?ICLOUD_USERNAME fehlt -- Apple-ID auf der Seite /icloud eintragen}
+      - --directory
+      - /data
+      - --cookie-directory
+      - /config
+      - --password-provider
+      - webui
+      - --mfa-provider
+      - webui
+      - --watch-with-interval
+      - "21600"
+      - --folder-structure
+      - "{:%Y/%m}"
+      - --size
+      - original
+      - --live-photo-size
+      - original
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8080/ || exit 1"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+networks:
+  medien-network:
+    external: true

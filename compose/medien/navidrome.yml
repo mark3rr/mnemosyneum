@@ -1,0 +1,69 @@
+# =============================================================================
+# Mnemosyneum
+# -----------------------------------------------------------------------------
+# File        : compose/medien/navidrome.yml
+# Purpose     : Self-hosted music streaming (Navidrome), replacing
+#               iTunes/Apple Music for the migrated NAS music archive
+#               (Sprint 021, ADR-0057). Selected over Jellyfin for its
+#               lightweight footprint and full Subsonic API compatibility
+#               (iPhone/CarPlay clients) -- see
+#               docs/media/MEDIA_MIGRATION_PLAN.md Abschnitt 3.
+#
+# Storage layout deviates from the Repository = Runtime convention
+# (ADR-0012) deliberately -- see compose/medien/immich.yml for the
+# same rationale (large binary data, not Git-trackable). Both appdata
+# and the music library are bind-mounted directly from the Archive
+# HDD (Btrfs RAID1 pool).
+#
+# The music library is mounted read-only -- Navidrome only ever
+# reads/indexes it, never writes back (Sprintauftrag: "Keine
+# Originaldateien verändern").
+#
+# `/music` points at `Archive/media/music-merged`, NOT the raw
+# `Archive/media/music` tree directly: the raw tree contains two
+# near-complete, overlapping copies of the same iTunes library plus
+# Podcasts/Audiobooks/Movies/TV Shows/Home Videos that are out of this
+# sprint's scope. `media/music-merged` is a symlink tree built by
+# `scripts/build-merged-music-tree.py` (docs/media/MUSIC_DEDUP.md) --
+# every unique track from both copies, no duplicates, Music only. The
+# symlinks reference the original files via `/music-source`, mounted
+# separately so they resolve inside the container.
+#
+# Reached via mnemo-proxy on :4443 (TLS, see services/system/proxy/Caddyfile);
+# port 4533 itself is bound to localhost only, same pattern as Immich/
+# Open WebUI.
+#
+# Always started as Compose project "medien".
+# =============================================================================
+services:
+  navidrome:
+    # Pinned to the digest of the image actually running as of the
+    # Sprint 022 audit -- `:latest` gave no reproducibility guarantee
+    # against a silent version change on the next pull. Same image, no
+    # behavior change.
+    image: deluan/navidrome:0.64.2@sha256:38dc2727bfcfd5ede290f8ada114fc90368146f265ae4701ddddbcbe2a44ee52
+    container_name: navidrome
+    restart: unless-stopped
+    user: "1000:100"
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://localhost:4533/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    ports:
+      - "127.0.0.1:4533:4533"
+    environment:
+      - TZ=Europe/Berlin
+      - ND_SCANSCHEDULE=1h
+      - ND_LOGLEVEL=info
+    volumes:
+      - /srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc/Archive/appdata/navidrome/data:/data
+      - /srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc/Archive/media/music-merged:/music:ro
+      - /srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc/Archive/media/music:/music-source:ro
+    networks:
+      - medien-network
+
+networks:
+  medien-network:
+    external: true

@@ -1,0 +1,52 @@
+# =============================================================================
+# Mnemosyneum -- Matter-Server (Matter-Geräte für Home Assistant)
+# -----------------------------------------------------------------------------
+# Datei   : compose/smarthome/matter.yml
+# Start   : docker compose -p smarthome -f compose/smarthome/matter.yml up -d
+# Bezug   : ADR-0120 (Matter-Geräte ohne Cloud: eigener Matter-Server)
+#
+# Was das ist: Der Python-Matter-Server ist die Steuerzentrale ("Controller")
+# für Matter-Geräte. Home Assistant spricht ihn über die WebSocket-API
+# (ws://127.0.0.1:5580/ws) an -- die HA-Integration "Matter" selbst bringt
+# keinen eigenen Controller mit, sondern braucht genau diesen Dienst.
+#
+# Warum Host-Netzwerk: Matter nutzt mDNS (Dienst-Entdeckung im LAN) und
+# IPv6/Link-Local -- beides geht aus einem Docker-Bridge-Netz nicht
+# zuverlässig. So hält es auch Home Assistant und Music Assistant
+# (Nachbardateien). Der Server öffnet dann selbst Port 5580 auf dem Host.
+#
+# Kopplung neuer Geräte: läuft über die Home-Assistant-App am Handy (sie
+# scannt den QR-Code und übernimmt die Bluetooth-Erstkopplung). Der Server
+# braucht deshalb hier KEINEN Bluetooth-/BlueZ-Zugriff -- das hält ihn
+# schlank und ohne Host-D-Bus-Abhängigkeit. Siehe Wiki: "Matter".
+#
+# Betriebsdaten (Fabric-Zertifikate, Geräteschlüssel) liegen unter
+# services/smarthome/matter-server/data -- sensibel, daher gitignored und
+# NICHT im Installationspaket (wie bei den anderen Diensten).
+# =============================================================================
+services:
+  matter-server:
+    # Stabile Version mit Digest (wie alle Images im Repo). Der Tag :stable
+    # zeigte am 22.11.2026 auf 8.1.0 (geprüft: identischer Manifest-Digest).
+    # Vor einem Wechsel Release-Notes lesen und mit Trivy prüfen (ADR-0112).
+    image: ghcr.io/home-assistant-libs/python-matter-server:8.1.0@sha256:170aa093ce91c76cde4cc390918307590f0f5558fcec93f913af3cb019e6562a
+    container_name: matter-server
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      TZ: Europe/Berlin
+    volumes:
+      # Fabric-/Geräteschlüssel und Zustand -- Laufzeitdaten, nicht in Git/Paket.
+      - ../../services/smarthome/matter-server/data:/data
+    # --storage-path: Daten ins eingehängte Volume; --paa-root-cert-dir leer
+    # lassen (der Server lädt die Hersteller-Zertifikate selbst). Standardport
+    # 5580 wird beibehalten (HA-Integration erwartet ihn).
+    command: ["--storage-path", "/data"]
+    healthcheck:
+      # Der WebSocket-Port 5580 antwortet, sobald der Controller bereit ist.
+      # Das Image bringt kein curl mit -- Python-Einzeiler prüft den Port.
+      test: ["CMD-SHELL", "python3 -c \"import socket,sys; s=socket.socket(); s.settimeout(3); sys.exit(0 if s.connect_ex(('127.0.0.1',5580))==0 else 1)\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s

@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mnemosyneum.local/schema/curator.schema.json",
+  "title": "Mnemosyneum Curator Registry Entry",
+  "description": "Canonical schema for entries in the Curator Registry, stored at knowledge/curators/<id>.json. See docs/knowledge/CURATOR-REGISTRY.md and docs/knowledge/PIPELINE.md (ADR-0020) for the full model. The Pipeline Controller resolves which Curator handles a given source_type exclusively through this registry -- no curator-to-source_type mapping may be hardcoded in the Controller.",
+  "type": "object",
+  "required": [
+    "id",
+    "name",
+    "description",
+    "supported_source_types",
+    "active",
+    "workflow_id",
+    "version",
+    "created",
+    "modified",
+    "owner"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Stable identifier, also the filename stem (knowledge/curators/<id>.json).",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The Curator's own name as recorded on Wissensobjekte it produces (curator.name, knowledge-object.schema.json), e.g. \"Knowledge-Curator-Markdown-V1\"."
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "supported_source_types": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "knowledge-source.schema.json#/properties/source_type"
+      },
+      "description": "Which Knowledge Source Registry source_type value(s) this Curator can process. The Pipeline Controller's Curator Selection phase matches a due Source's source_type against this list across all registry entries."
+    },
+    "active": {
+      "type": "boolean",
+      "description": "Whether the Pipeline Controller may select this Curator. false means registered-but-not-yet-implemented (see workflow_id) -- a Source needing an inactive Curator fails Curator Selection cleanly (last_error), the same fail-closed pattern as an unknown Topic or unsupported source_type."
+    },
+    "workflow_id": {
+      "type": ["string", "null"],
+      "description": "The n8n workflow id the Pipeline Controller invokes (via Execute Workflow, dynamic id) to run this Curator's Content Extraction and Knowledge Object Generation phases. null for a registered-but-unimplemented Curator (active must then be false -- see docs/knowledge/CURATOR-REGISTRY.md validation notes). The target workflow must be published (`n8n publish:workflow --id=...` + restart) to be callable -- see developer-kit/N8N.md."
+    },
+    "version": {
+      "type": "string",
+      "description": "The Curator's own version, matching curator.version on Wissensobjekte it produces, e.g. \"1\"."
+    },
+    "created": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "modified": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "owner": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "additionalProperties": false
+}

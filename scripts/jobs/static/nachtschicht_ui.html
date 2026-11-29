@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nachtschicht · Mnemosyneum</title>
+<!--
+  =============================================================================
+  Nachtschicht -- Status und Einstellungen (ADR-0107) + Testdienst-Übersicht (ADR-0108)
+  =============================================================================
+  Ausgeliefert von der Job API (scripts/jobs/job_api.py) unter /nachtschicht,
+  auch auf dem App-Ursprung (Caddy leitet /nachtschicht weiter). Aufbau wie die
+  anderen Seiten (iCloud, Backup): seiteneigenes <style>, danach das gemeinsame
+  HUD-Theme /theme.css (ADR-0090). Jede Aktion braucht den API-Schlüssel, den
+  die Seite im Browser merkt (localStorage "mnemoJobApiKey", wie die anderen).
+
+  Abschnitte: API-Schlüssel · Status (läuft/pausiert/wartet, jetzt starten,
+  anhalten) · Aufgaben (an/aus, Reihenfolge, Budget, Wochentage, letzte Läufe)
+  · Zeitfenster & Pausen · RAG-Trend · Wochenbericht · Testdienst.
+  API: GET /v1/nachtschicht, POST /v1/nachtschicht/{konfiguration,start,stopp,
+  isolation}, GET /v1/nachtschicht/bericht
+  =============================================================================
+-->
+<style>
+  :root { --bg:#060912; --fg:#e6ecff; --muted:#8593b8; --card:#101a30; --border:#2a3858; --accent:#48e0ff; --accent-fg:#04121a; --danger:#fb7185; --warn-bg:#2a2410; --warn-border:#7a661f; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px 16px 48px; background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; max-width: 680px; margin-left: auto; margin-right: auto; }
+  h1 { font-size: 1.3rem; margin: 8px 0 4px; }
+  h2 { font-size: 1rem; margin: 0; }
+  .sub { color: var(--muted); font-size: .85rem; margin: 0 0 18px; line-height: 1.45; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  .head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+  label { display: block; font-size: .85rem; color: var(--muted); margin: 12px 0 4px; }
+  input[type=text], input[type=password], input[type=number], input[type=time] { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font-size: 1rem; font-family: inherit; }
+  button { appearance: none; border: none; border-radius: 10px; padding: 11px 16px; font-size: .95rem; font-weight: 600; background: var(--accent); color: var(--accent-fg); cursor: pointer; margin-top: 12px; }
+  button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--border); font-weight: 500; }
+  button.danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
+  button.mini { padding: 6px 10px; font-size: .8rem; margin: 0; }
+  button:disabled { opacity: .5; }
+  .row { display: flex; gap: 8px; } .row input { flex: 1; } .row button { margin-top: 0; white-space: nowrap; }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; } .btns button { flex: 1 1 auto; }
+  .pill { font-size: .75rem; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+  .pill.ok { color: #4ade80; } .pill.run { color: var(--accent); } .pill.err { color: var(--danger); } .pill.warn { color: #fbbf24; }
+  .hint { font-size: .8rem; color: var(--muted); line-height: 1.5; margin-top: 8px; }
+  .warn { background: var(--warn-bg); border: 1px solid var(--warn-border); border-radius: 10px; padding: 10px 12px; font-size: .85rem; margin-top: 10px; line-height: 1.45; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  .task { border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-top: 10px; background: rgba(3,6,14,.35); }
+  .task .top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .task .top b { flex: 1 1 160px; }
+  .task .desc { font-size: .8rem; color: var(--muted); margin: 6px 0 0; line-height: 1.4; }
+  .task .last { font-size: .78rem; color: var(--muted); margin-top: 8px; font-family: ui-monospace, Menlo, monospace; line-height: 1.5; }
+  .days { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; }
+  .days label, .switch { display: inline-flex; align-items: center; gap: 4px; margin: 0; font-size: .8rem; color: var(--fg); }
+  .extra { margin-top: 6px; }
+  pre.bericht { white-space: pre-wrap; word-break: break-word; font-size: .8rem; line-height: 1.5; max-height: 420px; overflow: auto; padding: 12px; margin: 10px 0 0; }
+  table { width: 100%; border-collapse: collapse; font-size: .8rem; margin-top: 8px; }
+  th, td { text-align: left; padding: 5px 6px; border-top: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 500; }
+  .spark { width: 100%; height: 46px; display: block; margin-top: 8px; }
+  .check { font-size: .8rem; line-height: 1.6; margin-top: 8px; }
+  a { color: var(--accent); }
+  [hidden] { display: none !important; }
+</style>
+<link rel="stylesheet" href="/theme.css"><!-- HUD-Theme, ADR-0090 -->
+</head>
+<body>
+  <h1>Nachtschicht</h1>
+  <p class="sub">Wenn niemand den Server braucht, erledigt er liegengebliebene Arbeit: eigene
+    Aufnahmen transkribieren, lange Quellen für die Suche aufbereiten, die Suchqualität prüfen und sonntags einen
+    Wochenbericht schreiben. Sobald jemand chattet oder ein Auftrag läuft, pausiert sie.</p>
+
+  <!-- API-Schlüssel (gleicher Speicher wie die anderen Seiten) -->
+  <div class="card">
+    <label for="apiKey" style="margin-top:0">API-Schlüssel</label>
+    <div class="row"><input type="password" id="apiKey" autocomplete="off" placeholder="X-Mnemo-Api-Key"><button type="button" class="secondary" id="saveKey">Merken</button></div>
+    <div class="warn" id="meldung" hidden></div>
+  </div>
+
+  <!-- Status -->
+  <div class="card">
+    <div class="head"><h2>Status</h2><span class="pill" id="statusPill">–</span></div>
+    <div id="statusText" class="hint" style="margin-top:0">Lädt …</div>
+    <div class="btns">
+      <button type="button" id="startAlle">Jetzt einmal starten</button>
+      <button type="button" class="danger" id="stopp">Anhalten</button>
+    </div>
+    <label class="switch" style="margin-top:10px"><input type="checkbox" id="ohneBed"> Bedingungen ignorieren (auch wenn jemand aktiv ist)</label>
+    <div class="hint">„Jetzt einmal starten“ läuft sofort, auch außerhalb des Zeitfensters. Manuelle Läufe zählen nicht gegen das Budget der Nacht.</div>
+  </div>
+
+  <!-- Hintergrund-Training (z. B. Weckwort), nur sichtbar, wenn vorhanden -->
+  <div class="card" id="trainCard" hidden>
+    <div class="head"><h2 id="trainTitel">Hintergrund-Training</h2><span class="pill" id="trainPill">–</span></div>
+    <div id="trainText" class="hint" style="margin-top:0">–</div>
+  </div>
+
+  <!-- Aufgaben -->
+  <div class="card">
+    <div class="head"><h2>Aufgaben</h2><span class="hint" style="margin:0">Reihenfolge = Ausführungsreihenfolge</span></div>
+    <div id="aufgaben"></div>
+  </div>
+
+  <!-- Zeitfenster und Pausen -->
+  <div class="card">
+    <div class="head"><h2>Zeitfenster &amp; Pausen</h2><label class="switch"><input type="checkbox" id="aktiv"> Nachtschicht an</label></div>
+    <div class="grid2">
+      <div><label for="fStart">Beginn</label><input type="time" id="fStart"></div>
+      <div><label for="fEnde">Ende</label><input type="time" id="fEnde"></div>
+    </div>
+    <div class="grid2">
+      <div><label for="pLast">max. Last je Kern beim Start</label><input type="number" id="pLast" step="0.05" min="0.05" max="4"></div>
+      <div><label for="pInaktiv">Chat-Pause (Minuten ohne Aktivität)</label><input type="number" id="pInaktiv" min="0" max="240"></div>
+    </div>
+    <label class="switch" style="margin-top:12px"><input type="checkbox" id="pAgent"> pausieren, solange Sprints/Tasks laufen</label>
+    <label class="switch" style="margin-top:6px"><input type="checkbox" id="pWissen"> pausieren, solange Wissens-Pipeline/-Aufträge laufen</label>
+    <label class="switch" style="margin-top:6px"><input type="checkbox" id="pModell"> pausieren, wenn jemand ein KI-Modell geladen hat</label>
+    <button type="button" id="speichern">Einstellungen speichern</button>
+  </div>
+
+  <!-- RAG-Trend -->
+  <div class="card">
+    <div class="head"><h2>Suchqualität (RAG-Prüfung)</h2><span class="pill" id="ragPill">–</span></div>
+    <svg class="spark" id="ragSpark" viewBox="0 0 300 46" preserveAspectRatio="none" aria-label="Verlauf der Trefferquote"></svg>
+    <div class="hint" id="ragText">Noch keine Messung.</div>
+  </div>
+
+  <!-- Wochenbericht -->
+  <div class="card" id="bericht">
+    <div class="head"><h2>Wochenbericht</h2><button type="button" class="secondary mini" id="berichtLaden">Anzeigen</button></div>
+    <div class="hint" id="berichtInfo" style="margin-top:0">Privat – enthält ggf. Gesundheitsdaten, geht nicht ins Wiki.</div>
+    <pre class="bericht" id="berichtText" hidden></pre>
+  </div>
+
+  <!-- Testdienst: nur sichtbar, wenn auf diesem System eingerichtet (gehört
+       nicht zum Installationspaket, siehe release-private.txt) -->
+  <div class="card" id="dienstKarte" hidden>
+    <div class="head"><h2>Testdienst (Website)</h2><span class="pill" id="dienstPill">–</span></div>
+    <div id="dienstText" class="hint" style="margin-top:0"></div>
+    <div class="btns"><button type="button" class="secondary" id="isolation">Isolation prüfen</button></div>
+    <div class="check" id="isolationText"></div>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* --- Grundlagen: API-Schlüssel, API-Aufrufe, Formatierung --- */
+  var $ = function (id) { return document.getElementById(id); };
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  var keyInput = $("apiKey");
+  keyInput.value = lsGet("mnemoJobApiKey") || "";
+  $("saveKey").onclick = function () { lsSet("mnemoJobApiKey", keyInput.value.trim()); laden(); };
+  function melden(text) { $("meldung").textContent = text || ""; $("meldung").hidden = !text; }
+  function api(method, path, body) {
+    var opt = { method: method, headers: { "X-Mnemo-Api-Key": keyInput.value.trim() }, cache: "no-store" };
+    if (body) { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
+    return fetch("/v1" + path, opt).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) throw new Error((j.error && j.error.message) || ("HTTP " + r.status));
+        return j;
+      });
+    });
+  }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function zeit(ts) { if (!ts) return "–"; var d = new Date(ts * 1000); return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }) + " " + d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }); }
+  function dauer(s) { s = Math.round(s || 0); return s < 90 ? s + " s" : s < 5400 ? Math.round(s / 60) + " min" : (s / 3600).toFixed(1) + " h"; }
+
+  var daten = null;        // letzter Stand von GET /v1/nachtschicht
+  var bearbeitet = false;  // Formular geändert -> nicht vom Poll überschreiben
+  var TAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+  var STATUS = { laeuft: ["läuft", "run"], pausiert: ["pausiert", "warn"], wartet: ["wartet", ""], fertig: ["fertig für heute", "ok"], aus: ["aus", "err"] };
+
+  /* --- Status-Karte --- */
+  function zeigeStatus(z) {
+    var s = z.laeuft_gerade ? "laeuft" : (z.status || "wartet");
+    var st = STATUS[s] || [s, ""];
+    $("statusPill").textContent = st[0];
+    $("statusPill").className = "pill " + st[1];
+    var t = [];
+    if (s === "laeuft" && z.aufgabe) t.push("Aufgabe: <b>" + esc(titel(z.aufgabe)) + "</b>" + (z.meldung ? " – " + esc(z.meldung) : ""));
+    if (z.grund && s !== "laeuft") t.push(esc(z.grund));
+    if (z.naechstes_fenster && s !== "laeuft") t.push("Nächstes Zeitfenster: " + zeit(z.naechstes_fenster));
+    $("statusText").innerHTML = t.join("<br>") || "–";
+  }
+  function titel(id) { return (daten && daten.aufgaben[id] && daten.aufgaben[id].titel) || id; }
+
+  /* --- Aufgabenliste (bearbeitbar) --- */
+  function zeigeAufgaben() {
+    var k = daten.konfiguration, z = daten.zustand.aufgaben || {};
+    $("aufgaben").innerHTML = k.aufgaben.map(function (a, i) {
+      var info = daten.aufgaben[a.id] || {}, felder = info.felder || {}, st = z[a.id] || {};
+      var tage = TAGE.map(function (n, t) {
+        return '<label><input type="checkbox" data-tag="' + (t + 1) + '"' + (a.wochentage.indexOf(t + 1) >= 0 ? " checked" : "") + "> " + n + "</label>";
+      }).join("");
+      var extra = Object.keys(felder).filter(function (f) { return f in a; }).map(function (f) {
+        var v = a[f];
+        if (typeof v === "boolean") return '<label class="switch extra"><input type="checkbox" data-feld="' + f + '"' + (v ? " checked" : "") + "> " + esc(felder[f]) + "</label>";
+        return '<label class="extra">' + esc(felder[f]) + '<input type="' + (typeof v === "number" ? "number" : "text") + '" data-feld="' + f + '" value="' + esc(v) + '"></label>';
+      }).join("");
+      var letzte = (st.letzte || []).slice(0, 3).map(function (l) {
+        return zeit(l.start) + " · " + esc(l.ergebnis) + " · " + dauer(l.dauer_s) + (l.meldung ? " · " + esc(l.meldung) : "");
+      }).join("<br>");
+      return '<div class="task" data-id="' + a.id + '">' +
+        '<div class="top"><label class="switch"><input type="checkbox" data-feld="aktiv"' + (a.aktiv ? " checked" : "") + "></label><b>" + esc(info.titel || a.id) + "</b>" +
+        '<button type="button" class="secondary mini" data-hoch' + (i === 0 ? " disabled" : "") + ' aria-label="nach oben">▲</button>' +
+        '<button type="button" class="secondary mini" data-runter' + (i === k.aufgaben.length - 1 ? " disabled" : "") + ' aria-label="nach unten">▼</button>' +
+        '<button type="button" class="mini" data-start>Starten</button></div>' +
+        '<p class="desc">' + esc(info.beschreibung || "") + "</p>" +
+        '<div class="days">' + tage + "</div>" +
+        '<label class="extra">Zeitbudget pro Nacht (Minuten)<input type="number" min="1" max="600" data-feld="budget_minuten" value="' + a.budget_minuten + '"></label>' +
+        extra + '<div class="last">' + (letzte || "noch kein Lauf") + "</div></div>";
+    }).join("");
+  }
+  $("aufgaben").addEventListener("change", function () { bearbeitet = true; });
+  $("aufgaben").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button"); if (!b) return;
+    var box = b.closest(".task"), liste = daten.konfiguration.aufgaben;
+    var i = liste.findIndex(function (a) { return a.id === box.getAttribute("data-id"); });
+    if (b.hasAttribute("data-start")) return starten(liste[i].id, b);
+    formularLesen();
+    var j = b.hasAttribute("data-hoch") ? i - 1 : i + 1;
+    var tmp = liste[i]; liste[i] = liste[j]; liste[j] = tmp;
+    bearbeitet = true; zeigeAufgaben();
+  });
+
+  /* --- Formular -> Konfiguration --- */
+  function formularLesen() {
+    var k = daten.konfiguration;
+    k.aktiv = $("aktiv").checked;
+    k.fenster = { start: $("fStart").value, ende: $("fEnde").value };
+    k.pausen.max_last_pro_kern = parseFloat($("pLast").value);
+    k.pausen.nutzer_inaktiv_minuten = parseInt($("pInaktiv").value, 10);
+    k.pausen.agent_jobs_blockieren = $("pAgent").checked;
+    k.pausen.wissen_jobs_blockieren = $("pWissen").checked;
+    k.pausen.fremde_modelle_blockieren = $("pModell").checked;
+    Array.prototype.forEach.call(document.querySelectorAll(".task"), function (box) {
+      var a = k.aufgaben.find(function (x) { return x.id === box.getAttribute("data-id"); });
+      a.wochentage = Array.prototype.filter.call(box.querySelectorAll("[data-tag]"), function (c) { return c.checked; })
+        .map(function (c) { return parseInt(c.getAttribute("data-tag"), 10); });
+      Array.prototype.forEach.call(box.querySelectorAll("[data-feld]"), function (el) {
+        var f = el.getAttribute("data-feld");
+        a[f] = el.type === "checkbox" ? el.checked : el.type === "number" ? parseFloat(el.value) : el.value;
+      });
+    });
+    return k;
+  }
+  function zeigeEinstellungen() {
+    var k = daten.konfiguration;
+    $("aktiv").checked = k.aktiv; $("fStart").value = k.fenster.start; $("fEnde").value = k.fenster.ende;
+    $("pLast").value = k.pausen.max_last_pro_kern; $("pInaktiv").value = k.pausen.nutzer_inaktiv_minuten;
+    $("pAgent").checked = k.pausen.agent_jobs_blockieren; $("pWissen").checked = k.pausen.wissen_jobs_blockieren;
+    $("pModell").checked = k.pausen.fremde_modelle_blockieren;
+  }
+  ["aktiv", "fStart", "fEnde", "pLast", "pInaktiv", "pAgent", "pWissen", "pModell"].forEach(function (id) {
+    $(id).addEventListener("change", function () { bearbeitet = true; });
+  });
+  $("speichern").onclick = function () {
+    var b = this; b.disabled = true;
+    api("POST", "/nachtschicht/konfiguration", formularLesen())
+      .then(function (j) { melden(j.message); bearbeitet = false; b.disabled = false; laden(); })
+      .catch(function (e) { melden(e.message); b.disabled = false; });
+  };
+
+  /* --- Aktionen --- */
+  function starten(aufgabe, btn) {
+    if (btn) btn.disabled = true;
+    api("POST", "/nachtschicht/start", { aufgabe: aufgabe || null, ohne_bedingungen: $("ohneBed").checked })
+      .then(function (j) { melden(j.message); setTimeout(laden, 1500); })
+      .catch(function (e) { melden(e.message); })
+      .then(function () { if (btn) btn.disabled = false; });
+  }
+  $("startAlle").onclick = function () { starten(null, this); };
+  $("stopp").onclick = function () { api("POST", "/nachtschicht/stopp").then(function (j) { melden(j.message); laden(); }).catch(function (e) { melden(e.message); }); };
+  $("berichtLaden").onclick = function () {
+    api("GET", "/nachtschicht/bericht").then(function (j) {
+      $("berichtText").hidden = false;
+      $("berichtText").textContent = j.text || "Noch kein Wochenbericht vorhanden.";
+      $("berichtInfo").textContent = j.name ? j.name + " – privat, geht nicht ins Wiki." : "Privat – enthält ggf. Gesundheitsdaten.";
+    }).catch(function (e) { melden(e.message); });
+  };
+  $("isolation").onclick = function () {
+    var b = this; b.disabled = true; $("isolationText").textContent = "Prüfe … (bis zu einer Minute)";
+    api("POST", "/nachtschicht/isolation").then(function (j) {
+      var fehl = j.pruefungen.filter(function (p) { return !p.ok; });
+      $("isolationText").innerHTML = (j.ok ? "✓ <b>Isolation grün</b>: " : "✗ <b>Nicht vollständig</b>: ") +
+        (j.pruefungen.length - fehl.length) + "/" + j.pruefungen.length + " Prüfungen bestanden" +
+        fehl.map(function (p) { return "<br>✗ " + esc(p.pruefung) + " " + esc(p.info); }).join("");
+    }).catch(function (e) { $("isolationText").textContent = e.message; }).then(function () { b.disabled = false; });
+  };
+
+  /* --- RAG-Trend (kleine Linie der Trefferquote) --- */
+  function zeigeRag(trend) {
+    if (!trend.length) return;
+    var l = trend[trend.length - 1];
+    $("ragPill").textContent = Math.round(l.trefferquote * 100) + " %";
+    $("ragPill").className = "pill " + (l.trefferquote >= 0.75 ? "ok" : l.trefferquote >= 0.5 ? "warn" : "err");
+    $("ragText").innerHTML = "Letzte Messung " + zeit(l.zeit) + ": Trefferquote " + Math.round(l.trefferquote * 100) +
+      " %, MRR " + l.mrr.toFixed(2) + ", Ähnlichkeit " + l.score.toFixed(2) + " (" + l.fragen + " Fragen)" +
+      (l.verfehlt && l.verfehlt.length ? "<br>Verfehlt: " + l.verfehlt.map(esc).join(" · ") : "");
+    var n = trend.length, pts = trend.map(function (t, i) {
+      return (n === 1 ? 150 : i * 300 / (n - 1)).toFixed(1) + "," + (44 - t.trefferquote * 40).toFixed(1);
+    });
+    $("ragSpark").innerHTML = '<polyline fill="none" stroke="#48e0ff" stroke-width="2" points="' + pts.join(" ") + '"/>';
+  }
+
+  /* --- Testdienst --- */
+  function zeigeDienst(d) {
+    $("dienstKarte").hidden = !d.eingerichtet;     // ohne Testdienst keine leere Karte
+    if (!d.eingerichtet) return;
+    var w = d.worker || {};
+    $("dienstPill").textContent = d.zahlung === "sandbox" ? "PayPal-Sandbox" : "Simulation";
+    $("dienstPill").className = "pill " + (w.erreichbar === false ? "err" : "ok");
+    $("dienstText").innerHTML = '<a href="' + esc(d.adresse) + '" target="_blank" rel="noopener">Website öffnen</a> · ' +
+      '<a href="' + esc(d.admin) + '" target="_blank" rel="noopener">Admin</a><br>' +
+      (w.letzter_lauf ? "Letzter Abruf " + zeit(w.letzter_lauf) + ": " + (w.verarbeitet || 0) + " ausgeliefert, " +
+        (w.fehler || 0) + " Fehler, " + (w.abholbereit || 0) + " abholbereit" + (w.erreichbar === false ? " – Webspace nicht erreichbar" : "")
+        : "Noch kein Abruf.") +
+      "<br>Kundendaten bleiben im abgeschotteten Bereich des Workers und werden spätestens nach 7 Tagen gelöscht.";
+  }
+
+  /* --- Laden und Poll (alle 5 s; Formular wird nur ohne ungespeicherte Änderungen neu gezeichnet) --- */
+  // Hintergrund-Training (Weckwort): Karte nur zeigen, wenn Daten vorhanden
+  function zeigeTraining(h) {
+    var card = $("trainCard");
+    if (!h) { card.hidden = true; return; }
+    card.hidden = false;
+    $("trainTitel").textContent = h.titel || "Hintergrund-Training";
+    var fertigVoll = h.fertig && h.fertig.length >= h.geplant;
+    var pill = $("trainPill");
+    pill.textContent = h.laeuft ? "läuft" : (fertigVoll ? "fertig" : "gestoppt");
+    pill.className = "pill " + (h.laeuft ? "run" : (fertigVoll ? "ok" : "err"));
+    var t = ["Fertig: " + ((h.fertig && h.fertig.length) ? h.fertig.join(", ") : "–") +
+             " (" + (h.fertig ? h.fertig.length : 0) + " von " + h.geplant + ")"];
+    if (h.laeuft && h.aktuell) {
+      var proz = h.schritt ? " – Schritt " + h.schritt + " von " + h.schritte_gesamt +
+                 " (" + Math.round(100 * h.schritt / h.schritte_gesamt) + " %)" : "";
+      t.push("Aktuell: " + h.aktuell + proz);
+    }
+    $("trainText").innerHTML = t.join("<br>");
+  }
+
+  function laden() {
+    if (!keyInput.value.trim()) { melden("Bitte API-Schlüssel eingeben."); return; }
+    api("GET", "/nachtschicht").then(function (j) {
+      daten = j; melden("");
+      zeigeStatus(j.zustand);
+      if (!bearbeitet) { zeigeEinstellungen(); zeigeAufgaben(); }
+      zeigeRag(j.rag_trend || []);
+      zeigeDienst(j.testdienst || {});
+      zeigeTraining(j.hintergrund_training);
+    }).catch(function (e) { melden(e.message); });
+  }
+  laden();
+  setInterval(function () { if (!document.hidden && daten) laden(); }, 5000);
+  if (location.hash === "#bericht") setTimeout(function () { $("berichtLaden").click(); }, 800);
+})();
+</script>
+</body>
+</html>

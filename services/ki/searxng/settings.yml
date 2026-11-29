@@ -1,0 +1,22 @@
+# SearXNG für den Mnemosyneum-Wissenscrawler (ADR-0102).
+# Nur intern erreichbar (127.0.0.1:8888) -- keine öffentliche Suchseite.
+use_default_settings: true
+general:
+  instance_name: "Mnemosyneum-Suche"
+  enable_metrics: false
+server:
+  # secret_key kommt aus der Umgebung (SEARXNG_SECRET, compose/ki/.env)
+  limiter: false          # nur der eigene Crawler fragt an
+  image_proxy: false
+  public_instance: false
+search:
+  safe_search: 0
+  default_lang: "de"
+  formats:
+    - html
+    - json
+ui:
+  default_locale: "de"
+outgoing:
+  request_timeout: 6.0
+  max_request_timeout: 12.0

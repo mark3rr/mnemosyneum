@@ -1,0 +1,53 @@
+# =============================================================================
+# Mnemosyneum -- Host-Transkript-Dienst (systemd-Unit)
+# -----------------------------------------------------------------------------
+# Datei : scripts/systemd/mnemo-transkript.service
+# Zweck : Startet services/ki/transkript/transkript_dienst.py als dauerhaften
+#         Host-Dienst. Liefert dem YouTube-Curator (n8n) Transkripte zu
+#         Medien-URLs (yt-dlp -> Whisper). Erreichbar unter 0.0.0.0:5072, aus
+#         n8n via host.docker.internal:5072 (extra_hosts in ollama.yml).
+# Install: ln/cp nach /etc/systemd/system/, `systemctl enable --now
+#          mnemo-transkript` -- macht der Installer (scripts/install/
+#          mnemosyneum-install.sh) automatisch. Siehe curatoren.md.
+#
+# Fremddaten-Kapselung (globale Regel): Der Dienst verarbeitet Drittinhalte
+# (fremdes Audio/Transkripte), darum eigener, unprivilegierter Benutzer und
+# eine gehaertete Ausfuehrung -- kein Schreibzugriff ausserhalb des eigenen
+# Zustandsverzeichnisses, keine neuen Privilegien, eigenes /tmp.
+# =============================================================================
+[Unit]
+Description=Mnemosyneum Transkript-Dienst (YouTube/Medien -> Text, Port 5072)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=mnemo-transkript
+Group=mnemo-transkript
+WorkingDirectory=/var/lib/mnemo-transkript
+# HF-Cache im eigenen Zustandsverzeichnis; offline, Modell wird vorab geseedet.
+Environment=HF_HOME=/var/lib/mnemo-transkript/.cache/huggingface
+Environment=HF_HUB_OFFLINE=1
+Environment=TRANSKRIPT_MODELL=small
+ExecStart=/usr/bin/python3 -I /Mnemosyneum/services/ki/transkript/transkript_dienst.py
+Restart=always
+RestartSec=5
+
+# --- Haertung ---------------------------------------------------------------
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/mnemo-transkript
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=false
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

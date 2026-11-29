@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mnemosyneum Job-Auslöser</title>
+<!-- Job-Auslöser (Sprint 035, ADR-0075): Sprints und Aufträge vom Handy
+     starten und verfolgen, ohne SSH. Ausgeliefert von scripts/jobs/job_api.py
+     unter "/" bzw. "/jobs" (gleicher Ursprung, deshalb keine CORS-Regeln);
+     spricht /v1/jobs an. Der API-Schlüssel bleibt im localStorage dieses
+     Geräts ("mnemoJobApiKey") und wird mit allen App-Seiten geteilt. -->
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f5f0;
+    --fg: #1a1a1a;
+    --muted: #666;
+    --card: #ffffff;
+    --border: #d8d8d0;
+    --accent: #2f6f4f;
+    --accent-fg: #ffffff;
+    --danger: #a33;
+    --warn-bg: #fff6e0;
+    --warn-border: #e0c060;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17181a;
+      --fg: #eceeec;
+      --muted: #9a9d9a;
+      --card: #202225;
+      --border: #3a3d3a;
+      --accent: #4ea37a;
+      --accent-fg: #0c140f;
+      --warn-bg: #2a2410;
+      --warn-border: #7a661f;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 16px 16px 48px;
+    background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+    max-width: 560px; margin-left: auto; margin-right: auto;
+  }
+  h1 { font-size: 1.3rem; margin: 8px 0 4px; }
+  h2 { font-size: 1rem; color: var(--muted); margin: 28px 0 10px; }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 16px; margin-bottom: 16px;
+  }
+  label { display: block; font-size: 0.85rem; color: var(--muted); margin: 12px 0 4px; }
+  label:first-child { margin-top: 0; }
+  input[type="text"], input[type="password"], textarea, select {
+    width: 100%; padding: 10px 12px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--bg); color: var(--fg);
+    font-size: 1rem; font-family: inherit;
+  }
+  textarea { min-height: 72px; resize: vertical; }
+  .mode-choice { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+  .mode-choice label {
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 12px; border: 1px solid var(--border); border-radius: 10px;
+    color: var(--fg); font-size: 0.95rem; margin: 0; cursor: pointer;
+  }
+  .mode-choice input { width: auto; margin-top: 3px; }
+  .mode-choice small { display: block; color: var(--muted); font-weight: normal; }
+  button {
+    appearance: none; border: none; border-radius: 10px;
+    padding: 13px 18px; font-size: 1rem; font-weight: 600;
+    background: var(--accent); color: var(--accent-fg);
+    width: 100%; margin-top: 16px; cursor: pointer;
+  }
+  button.secondary {
+    background: transparent; color: var(--fg); border: 1px solid var(--border);
+    font-weight: 500;
+  }
+  button:disabled { opacity: 0.5; }
+  .row { display: flex; gap: 8px; }
+  .row input { flex: 1; }
+  .row button { width: auto; margin-top: 0; white-space: nowrap; }
+  #keySaved { font-size: 0.8rem; color: var(--accent); margin-top: 6px; display: none; }
+  #result, #statusOutput, #doctorBox { margin-top: 14px; }
+  .pill {
+    display: inline-block; padding: 3px 10px; border-radius: 999px;
+    font-size: 0.8rem; font-weight: 600;
+  }
+  .pill.ok { background: var(--accent); color: var(--accent-fg); }
+  .pill.err { background: var(--danger); color: #fff; }
+  .pill.pending { background: var(--warn-border); color: #2a2410; }
+  pre {
+    white-space: pre-wrap; word-break: break-word; font-size: 0.82rem;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px; margin: 8px 0 0;
+  }
+  .doctor-box {
+    background: var(--warn-bg); border: 1px solid var(--warn-border);
+    border-radius: 10px; padding: 12px; margin-top: 12px;
+  }
+  .hint { font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
+  [hidden] { display: none !important; }
+</style>
+<link rel="stylesheet" href="/theme.css"><!-- HUD-Theme, ADR-0090 -->
+</head>
+<body>
+
+<h1>Mnemosyneum: Sprint/Task starten</h1>
+<p class="hint">Löst denselben Mechanismus aus wie <code>mnemo sprint</code>/<code>task</code> im Terminal — über die Job API (ADR-0075).</p>
+
+<div class="card">
+  <label for="apiKey">API-Schlüssel</label>
+  <div class="row">
+    <input type="password" id="apiKey" autocomplete="off" placeholder="X-Mnemo-Api-Key">
+    <button class="secondary" id="saveKey" type="button">Merken</button>
+  </div>
+  <div id="keySaved">✓ in diesem Browser gespeichert (nur lokal, nicht gesendet außer bei Anfragen)</div>
+</div>
+
+<div class="card">
+  <form id="jobForm">
+    <label for="kind">Art</label>
+    <select id="kind">
+      <option value="task">Task (kleinere Aufgabe)</option>
+      <option value="sprint">Sprint (größerer Auftrag)</option>
+    </select>
+
+    <label for="title">Titel</label>
+    <input type="text" id="title" required placeholder="Kurzer Titel">
+
+    <label for="description">Beschreibung</label>
+    <textarea id="description" required placeholder="Was soll gemacht werden?"></textarea>
+
+    <label for="hints">Hinweise (optional)</label>
+    <textarea id="hints" placeholder="Zusätzliche Hinweise, falls nötig"></textarea>
+
+    <h2>Berechtigungsmodus — bitte jedes Mal bewusst wählen</h2>
+    <div class="mode-choice">
+      <label>
+        <input type="radio" name="mode" value="supervised">
+        <span><strong>Supervised</strong><small>Dateien/Bash-Befehle ohne Rückfrage erlaubt, aber nicht der volle Freifahrtschein.</small></span>
+      </label>
+      <label>
+        <input type="radio" name="mode" value="autonomous">
+        <span><strong>Autonomous</strong><small>Vollständige Freigabe, jede Berechtigungsprüfung übersprungen.</small></span>
+      </label>
+    </div>
+
+    <button type="submit" id="submitBtn">Auftrag starten</button>
+  </form>
+
+  <div id="doctorBox" class="doctor-box" hidden>
+    <strong>⚠️ mnemo doctor hat Probleme gefunden</strong>
+    <pre id="doctorOutput"></pre>
+    <button class="secondary" id="forceBtn" type="button">Trotzdem starten</button>
+  </div>
+
+  <div id="result" hidden></div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Status abrufen</h2>
+  <div class="row">
+    <input type="text" id="jobIdInput" placeholder="Job-ID">
+    <button class="secondary" id="checkStatusBtn" type="button">Prüfen</button>
+  </div>
+  <pre id="statusOutput" hidden></pre>
+  <button class="secondary" id="cancelBtn" type="button" hidden>Auftrag abbrechen</button>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* --- API-Schlüssel (geteilt mit allen App-Seiten) --- */
+  var apiKeyInput = document.getElementById("apiKey");
+  var saved = localStorage.getItem("mnemoJobApiKey");
+  if (saved) apiKeyInput.value = saved;
+
+  document.getElementById("saveKey").addEventListener("click", function () {
+    localStorage.setItem("mnemoJobApiKey", apiKeyInput.value);
+    var el = document.getElementById("keySaved");
+    el.style.display = "block";
+    setTimeout(function () { el.style.display = "none"; }, 2500);
+  });
+
+  function apiKey() { return apiKeyInput.value.trim(); }
+
+  /* --- Statusanzeige und Polling --- */
+  function pillHtml(status) {
+    var cls = status === "FINISHED" ? "ok" : (status === "FAILED" || status === "CANCELLED") ? "err" : "pending";
+    return '<span class="pill ' + cls + '">' + status + "</span>";
+  }
+
+  var pollTimer = null;
+  function stopPolling() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+
+  function isDone(status) { return status !== "RUNNING" && status !== "WAITING"; }
+
+  var cancelBtn = document.getElementById("cancelBtn");
+  var shownJobId = null;
+
+  function renderStatus(targetEl, data) {
+    var html = pillHtml(data.status) + " &nbsp; <code>" + data.id + "</code>";
+    if (data.phase) html += "<br>Phase: " + data.phase;
+    shownJobId = data.id;
+    cancelBtn.hidden = isDone(data.status);
+    if (data.status === "FINISHED" || data.status === "FAILED") {
+      html += "<br>Bericht: <code>" + data.report_file + "</code>";
+      html += "<br>Log: <code>" + data.log_file + "</code>";
+    }
+    targetEl.innerHTML = html;
+  }
+
+  function fetchStatus(jobId, targetEl, autoPoll) {
+    fetch("/v1/jobs/" + encodeURIComponent(jobId), {
+      headers: { "X-Mnemo-Api-Key": apiKey() }
+    }).then(function (r) {
+      return r.json().then(function (data) { return { ok: r.ok, data: data }; });
+    }).then(function (res) {
+      if (!res.ok) {
+        targetEl.innerHTML = '<span class="pill err">Fehler</span> ' + (res.data.error ? res.data.error.message : "unbekannt");
+        stopPolling();
+        return;
+      }
+      renderStatus(targetEl, res.data);
+      if (autoPoll && isDone(res.data.status)) {
+        stopPolling();
+      }
+    }).catch(function (err) {
+      targetEl.innerHTML = '<span class="pill err">Netzwerkfehler</span> ' + err;
+      stopPolling();
+    });
+  }
+
+  document.getElementById("checkStatusBtn").addEventListener("click", function () {
+    var jobId = document.getElementById("jobIdInput").value.trim();
+    if (!jobId) return;
+    var out = document.getElementById("statusOutput");
+    out.hidden = false;
+    stopPolling();
+    fetchStatus(jobId, out, false);
+  });
+
+  cancelBtn.addEventListener("click", function () {
+    if (!shownJobId || !confirm("Auftrag " + shownJobId + " wirklich abbrechen?")) return;
+    var out = document.getElementById("statusOutput");
+    cancelBtn.disabled = true;
+    fetch("/v1/jobs/" + encodeURIComponent(shownJobId) + "/cancel", {
+      method: "POST",
+      headers: { "X-Mnemo-Api-Key": apiKey() }
+    }).then(function (r) {
+      return r.json().then(function (data) { return { ok: r.ok, data: data }; });
+    }).then(function (res) {
+      cancelBtn.disabled = false;
+      stopPolling();
+      if (!res.ok) {
+        out.innerHTML = '<span class="pill err">Fehler</span> ' + (res.data.error ? res.data.error.message : "unbekannt");
+        cancelBtn.hidden = true;
+        return;
+      }
+      renderStatus(out, res.data);
+    }).catch(function (err) {
+      cancelBtn.disabled = false;
+      out.innerHTML = '<span class="pill err">Netzwerkfehler</span> ' + err;
+    });
+  });
+
+  /* --- Auftrag absenden (force: Sperre durch "mnemo doctor" übergehen) --- */
+  function submitJob(force) {
+    var mode = document.querySelector('input[name="mode"]:checked');
+    if (!mode) {
+      alert("Bitte einen Berechtigungsmodus auswählen (Supervised oder Autonomous).");
+      return;
+    }
+    if (!apiKey()) {
+      alert("Bitte zuerst den API-Schlüssel eintragen.");
+      return;
+    }
+    var body = {
+      kind: document.getElementById("kind").value,
+      title: document.getElementById("title").value,
+      description: document.getElementById("description").value,
+      hints: document.getElementById("hints").value,
+      autonomy_mode: mode.value,
+      force: !!force
+    };
+
+    var submitBtn = document.getElementById("submitBtn");
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Wird gestartet …";
+    document.getElementById("doctorBox").hidden = true;
+
+    fetch("/v1/jobs", {
+      method: "POST",
+      headers: { "X-Mnemo-Api-Key": apiKey(), "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    }).then(function (r) {
+      return r.json().then(function (data) { return { status: r.status, data: data }; });
+    }).then(function (res) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Auftrag starten";
+
+      if (res.status === 409 && res.data.error && res.data.error.code === "doctor_blocked") {
+        document.getElementById("doctorOutput").textContent = res.data.error.doctor_output || res.data.error.message;
+        var box = document.getElementById("doctorBox");
+        box.hidden = false;
+        document.getElementById("forceBtn").onclick = function () { submitJob(true); };
+        return;
+      }
+      if (res.status !== 202) {
+        var msg = (res.data.error && res.data.error.message) || "unbekannter Fehler";
+        document.getElementById("result").hidden = false;
+        document.getElementById("result").innerHTML = '<span class="pill err">Fehler</span> ' + msg;
+        return;
+      }
+
+      var result = document.getElementById("result");
+      result.hidden = false;
+      result.innerHTML = '<span class="pill ok">Gestartet</span> Job-ID: <code>' + res.data.job_id + "</code>";
+      document.getElementById("jobIdInput").value = res.data.job_id;
+
+      var out = document.getElementById("statusOutput");
+      out.hidden = false;
+      stopPolling();
+      fetchStatus(res.data.job_id, out, true);
+      pollTimer = setInterval(function () { fetchStatus(res.data.job_id, out, true); }, 4000);
+    }).catch(function (err) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Auftrag starten";
+      document.getElementById("result").hidden = false;
+      document.getElementById("result").innerHTML = '<span class="pill err">Netzwerkfehler</span> ' + err;
+    });
+  }
+
+  document.getElementById("jobForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    submitJob(false);
+  });
+})();
+</script>
+</body>
+</html>

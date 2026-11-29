@@ -1,0 +1,13 @@
+[Unit]
+Description=Mnemosyneum Ask API (Universal Interface Layer, ADR-0042)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/Mnemosyneum
+ExecStart=/usr/bin/python3 /Mnemosyneum/scripts/rag/api_server.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

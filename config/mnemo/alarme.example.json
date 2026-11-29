@@ -1,0 +1,64 @@
+{
+  "_hinweis": "Vorlage fuer den Alarm-Agenten (ADR-0123). Der Installer kopiert diese Datei nach config/mnemo/alarme.json (NICHT in Git), falls dort noch keine liegt. Bearbeitet wird sie ueber die Dashboard-Kachel 'Alarme'. Typen: preis | dienst_offline | ressource | systemd_fehler. Felder je Waechter: id, typ, titel, aktiv, intervall_sek, schwelle (Preis in Euro bzw. Auslastung in Prozent), entprellung (Treffer in Folge bis zur Meldung), kanaele (push und/oder voice), parameter{...}; nur Preis: ki_gegenpruefung, bei_tipp_link_oeffnen. Laufzeitwerte stehen getrennt in generated/alarme/state.json.",
+  "waechter": [
+    {
+      "id": "gpu-rtx5060ti-16gb",
+      "typ": "preis",
+      "titel": "RTX 5060 Ti 16GB",
+      "aktiv": true,
+      "schwelle": 600,
+      "bei_tipp_link_oeffnen": true,
+      "parameter": {
+        "suchbegriff": "RTX 5060 Ti 16GB",
+        "url": "",
+        "quellen": [
+          "amazon",
+          "geizhals"
+        ],
+        "titel_muss_enthalten": [
+          "5060",
+          "ti",
+          "16gb"
+        ],
+        "preis_min": 450,
+        "preis_max": 1500,
+        "waehrung": "EUR"
+      },
+      "intervall_sek": 10800,
+      "kanaele": [
+        "push"
+      ],
+      "ki_gegenpruefung": true
+    },
+    {
+      "id": "platte-fast-voll",
+      "typ": "ressource",
+      "titel": "Systemplatte fast voll",
+      "aktiv": true,
+      "intervall_sek": 300,
+      "schwelle": 90,
+      "entprellung": 3,
+      "kanaele": [
+        "push"
+      ],
+      "parameter": {
+        "messwert": "platte",
+        "ziel": "/"
+      }
+    },
+    {
+      "id": "dienste-fehlgeschlagen",
+      "typ": "systemd_fehler",
+      "titel": "Fehlgeschlagene Dienste",
+      "aktiv": true,
+      "intervall_sek": 60,
+      "entprellung": 2,
+      "kanaele": [
+        "push"
+      ],
+      "parameter": {
+        "ignoriere": []
+      }
+    }
+  ]
+}

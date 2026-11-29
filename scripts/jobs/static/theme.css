@@ -1,0 +1,137 @@
+/* Mnemosyneum HUD-Theme (ADR-0090) -- gemeinsames Aussehen für alle
+   Oberflächen der Job API (Sprint/Task, Wissen per URL, Chat-Import,
+   Backup), passend zum Dashboard (services/system/mnemo-tools/dashboard).
+   Wird NACH dem seiteneigenen <style> geladen und überschreibt dessen
+   Variablen und Grundbausteine; die Seitenlogik bleibt unberührt. */
+
+html:root {
+  color-scheme: dark;
+  --bg: #060912;
+  --fg: #e6ecff;
+  --muted: #8593b8;
+  --card: rgba(16, 24, 44, .66);
+  --border: rgba(120, 160, 255, .20);
+  --accent: #48e0ff;
+  --accent-fg: #04121a;
+  --danger: #fb7185;
+  --warn-bg: rgba(251, 191, 36, .10);
+  --warn-border: rgba(251, 191, 36, .45);
+  --hud-cyan: #48e0ff;
+  --hud-violet: #9b7bff;
+  --hud-ok: #4ade80;
+  --hud-line: rgba(120, 160, 255, .14);
+  --hud-mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
+}
+
+html { background: var(--bg); }
+body {
+  background: transparent !important;
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
+  position: relative;
+}
+/* Hintergrund: Perspektiv-Gitter + Leuchten (wie Dashboard) */
+body::before, body::after {
+  content: ""; position: fixed; z-index: -1; pointer-events: none;
+}
+body::before {
+  inset: -50% -50% 0; transform-origin: 50% 100%;
+  background-image:
+    linear-gradient(var(--hud-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--hud-line) 1px, transparent 1px);
+  background-size: 46px 46px;
+  transform: perspective(600px) rotateX(62deg) translateY(30%);
+  -webkit-mask-image: linear-gradient(to top, rgba(0,0,0,.85), transparent 70%);
+  mask-image: linear-gradient(to top, rgba(0,0,0,.85), transparent 70%);
+  animation: hud-drift 9s linear infinite;
+}
+body::after {
+  inset: 0;
+  background:
+    radial-gradient(800px 420px at 10% -10%, rgba(72, 224, 255, .14), transparent 60%),
+    radial-gradient(700px 480px at 100% 0%, rgba(155, 123, 255, .14), transparent 60%);
+}
+@keyframes hud-drift { to { background-position: 0 46px, 0 0; } }
+
+h1 {
+  letter-spacing: .12em; text-transform: uppercase; font-weight: 700 !important;
+  background: linear-gradient(90deg, var(--fg), var(--hud-cyan) 50%, var(--hud-violet));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+h2, h3 {
+  font-family: var(--hud-mono); font-size: .74rem !important; font-weight: 500 !important;
+  letter-spacing: .18em; text-transform: uppercase; color: var(--muted) !important;
+}
+a { color: var(--hud-cyan); }
+
+.card, fieldset, dialog {
+  position: relative;
+  background: var(--card) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 16px !important;
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+}
+.card::before {
+  content: ""; position: absolute; left: 16px; right: 16px; top: 0; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(72,224,255,.55), rgba(155,123,255,.55), transparent);
+}
+dialog { color: var(--fg); }
+dialog::backdrop { background: rgba(3, 6, 14, .7); backdrop-filter: blur(4px); }
+
+label, legend, .hint, .meta { color: var(--muted); }
+input[type=text], input[type=password], input[type=number], input[type=url], input[type=email],
+input[type=time], input[type=date], textarea, select {
+  background: rgba(6, 10, 22, .7) !important;
+  border: 1px solid var(--border) !important;
+  color: var(--fg) !important;
+  border-radius: 10px !important;
+  transition: border-color .2s, box-shadow .2s;
+}
+input:focus, textarea:focus, select:focus {
+  outline: none; border-color: var(--hud-cyan) !important;
+  box-shadow: 0 0 0 3px rgba(72, 224, 255, .18), 0 0 18px rgba(72, 224, 255, .12);
+}
+input[type=checkbox], input[type=radio] { accent-color: var(--hud-cyan); }
+
+button {
+  background: linear-gradient(135deg, var(--hud-cyan), var(--hud-violet)) !important;
+  color: var(--accent-fg) !important;
+  border: none !important;
+  letter-spacing: .02em;
+  box-shadow: 0 6px 22px rgba(72, 224, 255, .18);
+  transition: transform .15s, box-shadow .2s, filter .2s;
+}
+button:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 8px 28px rgba(155, 123, 255, .3); filter: brightness(1.08); }
+button:active:not(:disabled) { transform: translateY(0); }
+button.secondary {
+  background: rgba(8, 14, 28, .6) !important; color: var(--fg) !important;
+  border: 1px solid var(--border) !important; box-shadow: none;
+}
+button.secondary:hover:not(:disabled) { border-color: var(--hud-cyan) !important; box-shadow: 0 0 16px rgba(72,224,255,.15); }
+button.danger {
+  background: rgba(251, 113, 133, .12) !important; color: var(--danger) !important;
+  border: 1px solid rgba(251, 113, 133, .5) !important; box-shadow: none;
+}
+
+pre, code, .pill, .count, pre.log, #result, #statusOutput {
+  font-family: var(--hud-mono) !important;
+}
+pre, pre.log {
+  background: rgba(3, 6, 14, .75) !important; border: 1px solid var(--border) !important;
+  border-radius: 10px; color: #c9d6ff;
+}
+.pill { border-radius: 999px !important; letter-spacing: .04em; font-size: .72rem !important; }
+.pill.ok { color: var(--hud-ok) !important; border-color: rgba(74, 222, 128, .45) !important; background: rgba(74, 222, 128, .08) !important; }
+.pill.err { color: var(--danger) !important; border-color: rgba(251, 113, 133, .45) !important; background: rgba(251, 113, 133, .08) !important; }
+.pill.run, .pill.pending, .pill.ai { color: var(--hud-cyan) !important; border-color: rgba(72, 224, 255, .45) !important; background: rgba(72, 224, 255, .08) !important; }
+
+.bar { background: rgba(120, 160, 255, .12) !important; border-radius: 6px !important; overflow: hidden; }
+.bar > div { background: linear-gradient(90deg, var(--hud-cyan), var(--hud-violet)) !important; }
+
+.warn { background: var(--warn-bg) !important; border-color: var(--warn-border) !important; }
+.item, .group { border-color: var(--border) !important; }
+.browser div:hover { background: rgba(72, 224, 255, .08) !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  body::before { animation: none; }
+  button { transition: none; }
+}

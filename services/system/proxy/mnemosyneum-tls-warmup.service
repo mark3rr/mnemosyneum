@@ -1,0 +1,37 @@
+# /etc/systemd/system/mnemosyneum-tls-warmup.service
+# services/system/proxy/mnemosyneum-tls-warmup.service
+#
+# Canonical, version-controlled copy. The active unit lives at
+# /etc/systemd/system/mnemosyneum-tls-warmup.service (host-level,
+# outside Git -- see developer-kit/OPERATIONS.md). Install/update:
+#
+#   cp services/system/proxy/mnemosyneum-tls-warmup.service /etc/systemd/system/
+#   cp services/system/proxy/mnemosyneum-tls-warmup.timer /etc/systemd/system/
+#   systemctl daemon-reload
+#   systemctl enable --now mnemosyneum-tls-warmup.timer
+#
+# Hourly touch of every mnemo-proxy HTTPS endpoint so Caddy's on-demand
+# TLS certificates never sit expired for an extended period (Sprint
+# 023, ADR-0059) -- see scripts/tls-warmup.sh and
+# docs/architecture/TLS_ARCHITECTURE.md for the full incident this
+# fixes and why switching off on-demand TLS entirely was tried and
+# reverted instead.
+#
+# Second ExecStart= added Sprint 030 (ADR-0070): scripts/tls-check.sh
+# runs immediately after the warmup touch, every same hourly cycle --
+# verifies the Root/Intermediate CA and every leaf certificate/endpoint
+# actually renewed and is reachable, logs a clear pass/fail summary to
+# the journal, and fails the unit (visible via `systemctl --failed`,
+# journalctl -p err) if anything is genuinely broken. Deliberately one
+# unit/one timer, not a second one -- the check only makes sense
+# right after a warmup touch, same schedule either way. tls-warmup.sh
+# itself is unchanged.
+
+[Unit]
+Description=Keep mnemo-proxy on-demand TLS certificates warm and verify their health (Sprint 023/030)
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/Mnemosyneum/scripts/tls-warmup.sh
+ExecStart=/Mnemosyneum/scripts/tls-check.sh

@@ -1,0 +1,14 @@
+{
+  "id": "video-curator",
+  "name": "Knowledge-Curator-Video-V1",
+  "description": "Planned Curator for video files (transcription of the audio track, then LLM curation). Not implemented yet -- infrastructure prepared (Sprint 008, Aufgabe 4), registered so Curator Selection has real data to look up and fails cleanly rather than needing a hardcoded exception.",
+  "supported_source_types": [
+    "video"
+  ],
+  "active": false,
+  "workflow_id": null,
+  "version": "0",
+  "created": "2026-07-15T00:00:00.000Z",
+  "modified": "2026-07-15T00:00:00.000Z",
+  "owner": "admin"
+}

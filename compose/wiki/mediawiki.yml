@@ -1,0 +1,85 @@
+# =============================================================================
+# Mnemosyneum
+# -----------------------------------------------------------------------------
+# File        : compose/wiki/mediawiki.yml
+# Purpose     : Docker Compose stack for the official MediaWiki User Wiki
+#               (ADR-0025). The published, browsable view of docs/wiki/ --
+#               Git remains the single source of truth (ADR-0026, Wiki
+#               Publisher); nothing is ever authored directly in MediaWiki.
+#
+# Components
+#   - MariaDB    : MediaWiki's database backend
+#   - MediaWiki  : the wiki application itself
+#
+# All runtime data is bind-mounted from services/wiki/ (see ADR-0025,
+# following the same Repository = Runtime convention as ADR-0012). Always
+# started as Compose project "wiki".
+# =============================================================================
+services:
+  mariadb:
+    # Pinned Sprint 031 (Revisionssprint): was `:11` (rolling within the
+    # 11.x line). Now the exact digest already running and verified
+    # healthy at pin time -- same digest-pinning pattern as
+    # compose/ki/ollama.yml. Same image, no behavior change; re-pin
+    # deliberately when a MariaDB update is wanted (a `:11` minor bump
+    # under a live wiki DB is exactly the kind of surprise this avoids).
+    image: mariadb:11.8.9@sha256:c4124d1afa875e47f2892edf26b482fa54f796e2f342d3717a04ca091a22a9bd
+    container_name: mediawiki-db
+    restart: unless-stopped
+    environment:
+      - MARIADB_DATABASE=${MEDIAWIKI_DB_NAME}
+      - MARIADB_USER=${MEDIAWIKI_DB_USER}
+      - MARIADB_PASSWORD=${MEDIAWIKI_DB_PASSWORD}
+      - MARIADB_ROOT_PASSWORD=${MEDIAWIKI_DB_ROOT_PASSWORD}
+    volumes:
+      - ../../services/wiki/mariadb/data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mariadb-admin ping -h localhost -uroot -p${MEDIAWIKI_DB_ROOT_PASSWORD} || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    networks:
+      - wiki-network
+
+  mediawiki:
+    # Pinned Sprint 031 (Revisionssprint): was `:1.41` (rolling within
+    # the 1.41.x LTS line). Now the exact digest already running and
+    # verified healthy at pin time -- same digest-pinning pattern as
+    # compose/ki/ollama.yml. Same image, no behavior change; re-pin
+    # deliberately when a MediaWiki update is wanted. Wiki *content* is
+    # regenerable from docs/wiki/ (ADR-0026); this pin protects the
+    # running install/schema from an unplanned point-release swap.
+    # Sicherheitsupdate 2026-11-14 (ADR-0112): vorab mit Trivy geprüft, Tag + Digest
+    image: mediawiki:1.43.11@sha256:324da5c8abe249bf7229ca6a4e0e689fab06b028eaa9f3a3820cce375611cf83
+    container_name: mediawiki
+    restart: unless-stopped
+    ports:
+      - "8090:80"
+    depends_on:
+      - mariadb
+    volumes:
+      - ../../services/wiki/mediawiki/images:/var/www/html/images
+      - ../../services/wiki/mediawiki/LocalSettings.php:/var/www/html/LocalSettings.php
+      # ADR-0090: HUD-Theme (passend zu Dashboard/Job-API-Seiten), geladen per Hook in LocalSettings
+      - ../../services/wiki/mediawiki/mnemo-theme.css:/var/www/html/mnemo-theme.css:ro
+      - ../../services/wiki/mediawiki/mnemo-logo.svg:/var/www/html/mnemo-logo.svg:ro
+      - ../../services/system/mnemo-tools/shared/home-button.html:/var/www/html/mnemo-home-button.html:ro
+      - ../../services/wiki/mediawiki/MnemosyneumSettings.php:/var/www/html/MnemosyneumSettings.php:ro
+      # CVE-2026-109618/109619 (PHP2Shell, ADR-0074). Image upgraded
+      # 2026-10-22 to mediawiki:1.43 / PHP 8.3.36 (officially patched,
+      # docs/TODO.md item closed) -- kept as defense-in-depth, harmless
+      # either way since upload_progress isn't used here.
+      - ../../services/wiki/mediawiki/php-security-override.ini:/usr/local/etc/php/conf.d/zz-security-override.ini:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost/ -o /dev/null || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    networks:
+      - wiki-network
+
+networks:
+  wiki-network:
+    external: true

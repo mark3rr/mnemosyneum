@@ -1,0 +1,96 @@
+# =============================================================================
+# Mnemosyneum -- 3D aus Fotos, Verfahren "Genau" (Photogrammetrie), ADR-0119
+# -----------------------------------------------------------------------------
+# Datei   : services/ki/3d-aus-fotos/Dockerfile.genau
+# Bau     : über compose/ki/3d-aus-fotos.yml (scripts/3d-aus-fotos/einrichten.sh)
+# Inhalt  : COLMAP (Kameraposen, BSD-3) aus Ubuntu + OpenMVS v2.3.0
+#           (dichte Wolke, Netz, Textur; AGPL-3.0, unverändert) aus dem Quelltext
+#
+# Warum selbst bauen: Es gibt kein aktuelles, gepflegtes OpenMVS-Image (das
+# offizielle "openmvs/openmvs-ubuntu" ist von 2019). Das Rezept folgt dem
+# Docker-Bauskript des Projekts (docker/buildInDocker.sh, v2.3.0) -- nur fest
+# auf Release-Tag und VCG-Commit gepinnt statt "develop".
+#
+# Warum v2.3.0 und nicht v2.4.0: v2.4.0 braucht OpenCV >= 4.11 (JPEG-XL),
+# Ubuntu 24.04 hat 4.6. Statt OpenCV selbst zu kompilieren oder OpenMVS zu
+# verändern, die Vorversion unverändert -- sie ist für genau diese
+# Bibliotheksstände geschrieben (Projekt-Image damals: Ubuntu 22.04).
+#
+# Warum nur Prozessor (kein CUDA): Die GTX 1660 gehört dem Chat-Modell
+# (Ollama); der Treiber 535 kann zudem nur CUDA <= 12.2, aktuelle
+# COLMAP-CUDA-Images brauchen 12.9. COLMAP (SIFT, Abgleich, Posen) und
+# OpenMVS (Dichte, Netz, Textur) laufen auf dem Prozessor zuverlässig --
+# dauert Minuten statt Sekunden, was für dieses Verfahren ehrlich benannt ist.
+#
+# Zwei Stufen: "bau" kompiliert, das Laufzeit-Image enthält nur Programme
+# und Laufzeitbibliotheken (kleiner, weniger Angriffsfläche, Trivy-geprüft).
+# =============================================================================
+
+# --- Stufe 1: OpenMVS kompilieren --------------------------------------------
+FROM ubuntu:24.04@sha256:68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff33ac AS bau
+
+ARG DEBIAN_FRONTEND=noninteractive
+# Fest gepinnte Quellstände (reproduzierbar): OpenMVS-Release v2.3.0
+# (07.01.2024) und der damals aktuelle VCG-Commit; CGAL aus Ubuntu
+ARG OPENMVS_COMMIT=ce03889e2055a3d6cbcae9dd5a93b5eeea94b909
+ARG VCG_COMMIT=10d73fc962f99bf5e3ca2c26ee1c8d417b0c3c9a
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential git cmake pkg-config ca-certificates \
+        libpng-dev libjpeg-dev libtiff-dev libeigen3-dev \
+        libboost-iostreams-dev libboost-program-options-dev libboost-system-dev \
+        libboost-serialization-dev libboost-thread-dev \
+        libopencv-dev libcgal-dev libgmp-dev libmpfr-dev zlib1g-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN git clone https://github.com/cdcseacave/VCG.git /src/vcglib \
+    && git -C /src/vcglib checkout -q ${VCG_COMMIT}
+
+RUN git clone --recurse-submodules https://github.com/cdcseacave/openMVS.git /src/openMVS \
+    && git -C /src/openMVS checkout -q ${OPENMVS_COMMIT} \
+    && git -C /src/openMVS submodule update --init --recursive
+
+# Ohne CUDA, ohne Python-Anbindung, ohne Viewer (kein Bildschirm im Container),
+# ohne Tests und Absturzberichte (BreakPad) -- nur die Kommandozeilenprogramme.
+# _FORTIFY_SOURCE=2 statt Ubuntu-24.04-Vorgabe 3: mit Stufe 3 bricht
+# DensifyPointCloud v2.3.0 nach der ersten Tiefenkarte mit "buffer overflow
+# detected" ab (getestet 18.11.2026, Middlebury-Datensatz); Stufe 2 ist die
+# Vorgabe von Ubuntu 22.04, für das v2.3.0 gebaut und getestet wurde.
+RUN cmake -S /src/openMVS -B /src/openMVS-bau -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_CXX_FLAGS="-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2" \
+        -DCMAKE_C_FLAGS="-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2" \
+        -DVCG_ROOT=/src/vcglib -DOpenMVS_USE_CUDA=OFF -DOpenMVS_USE_PYTHON=OFF \
+        -DOpenMVS_BUILD_VIEWER=OFF -DOpenMVS_ENABLE_TESTS=OFF -DOpenMVS_USE_BREAKPAD=OFF \
+        -DCMAKE_INSTALL_PREFIX=/opt/openmvs \
+    && cmake --build /src/openMVS-bau -j"$(nproc)" \
+    && cmake --install /src/openMVS-bau
+
+# --- Stufe 2: Laufzeit -------------------------------------------------------
+FROM ubuntu:24.04@sha256:68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff33ac
+
+ARG DEBIAN_FRONTEND=noninteractive
+# colmap: Ubuntu-Paket (ohne CUDA). Laufzeitbibliotheken für OpenMVS.
+# python3-pil/-numpy + trimesh: Arbeitsprozess (Bilder prüfen, OBJ -> GLB).
+RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends \
+        colmap \
+        libopencv-core406t64 libopencv-imgproc406t64 libopencv-imgcodecs406t64 \
+        libopencv-calib3d406t64 libopencv-features2d406t64 libopencv-flann406t64 \
+        libboost-iostreams1.83.0 libboost-program-options1.83.0 \
+        libboost-serialization1.83.0 libboost-system1.83.0 libboost-thread1.83.0 \
+        libgmp10 libmpfr6 libpng16-16t64 libjpeg-turbo8 libtiff6 libgomp1 \
+        python3 python3-pil python3-numpy python3-pip \
+    && pip3 install --no-cache-dir --break-system-packages trimesh==4.5.3 \
+    && apt-get purge -y python3-pip && apt-get autoremove -y \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=bau /opt/openmvs /opt/openmvs
+ENV PATH=/opt/openmvs/bin/OpenMVS:/opt/openmvs/bin:$PATH \
+    QT_QPA_PLATFORM=offscreen \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+# Arbeitsprozess kommt schreibgeschützt aus dem Repo (Compose-Mount /app);
+# Benutzer setzt Compose (unprivilegierter Systembenutzer mnemo-3d)
+WORKDIR /app
+CMD ["python3", "/app/dreid_worker.py"]

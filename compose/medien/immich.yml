@@ -1,0 +1,119 @@
+# =============================================================================
+# Mnemosyneum
+# -----------------------------------------------------------------------------
+# File        : compose/medien/immich.yml
+# Purpose     : Self-hosted photo/video management (Immich), replacing
+#               Apple Photos for the migrated NAS photo archive
+#               (Sprint 021, ADR-0057). Selected over PhotoPrism/Ente/
+#               Nextcloud Memories for native iPhone auto-backup and
+#               Live Photo support -- see docs/media/MEDIA_MIGRATION_PLAN.md
+#               Abschnitt 3.
+#
+# Components
+#   - immich-server            : API + web UI
+#   - immich-machine-learning  : face/object detection, smart search
+#   - immich-redis (Valkey)    : job queue / cache
+#   - immich-postgres          : metadata DB with vector search
+#
+# Storage layout deviates from the Repository = Runtime convention
+# (ADR-0012) deliberately: appdata and the media library are hundreds
+# of GB of binary data that must never live inside the Git-tracked
+# repo tree. Both are bind-mounted directly from the Archive HDD
+# (Btrfs RAID1 pool, see inventory/storage.md) instead of through
+# services/medien/ -- see docs/media/MEDIA_ARCHITECTURE.md for the
+# full target structure and rationale.
+#
+# The photo library itself (Archive/media/photos) is mounted
+# read-only and added inside Immich as an "External Library" rather
+# than uploaded/copied -- Immich indexes it in place, the originals
+# on disk are never modified (Sprintauftrag: "Keine Originaldateien
+# verändern").
+#
+# Reached via mnemo-proxy on :2443 (TLS, see services/system/proxy/Caddyfile);
+# port 2283 itself is bound to localhost only, same pattern as Open WebUI.
+#
+# Always started as Compose project "medien".
+# =============================================================================
+services:
+  immich-server:
+    # Pinned Sprint 031 (Revisionssprint): was `:release` (rolling).
+    # Now the exact digest already running and verified healthy at pin
+    # time (Immich v3.0.3) -- same digest-pinning pattern as
+    # compose/ki/ollama.yml. immich-server / immich-machine-learning /
+    # immich-postgres MUST move together and match the app version, and
+    # an Immich upgrade can run irreversible DB migrations -- pinning all
+    # four here makes the next update a deliberate, release-notes-read
+    # step (see docs/TODO.md) instead of a `docker compose pull` surprise.
+    # Sicherheitsupdate 2026-11-14 (ADR-0112): vorab mit Trivy geprüft, Tag + Digest
+    image: ghcr.io/immich-app/immich-server:v3.4.1@sha256:7c489add298fc2f92cda4c777de6462aa206877e04087b815f62c7664af0b53b
+    container_name: immich-server
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:2283:2283"
+    environment:
+      - TZ=Europe/Berlin
+      - DB_HOSTNAME=immich-postgres
+      - DB_USERNAME=immich
+      - DB_PASSWORD=${IMMICH_DB_PASSWORD}
+      - DB_DATABASE_NAME=immich
+      - REDIS_HOSTNAME=immich-redis
+    volumes:
+      - /srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc/Archive/appdata/immich/upload:/data
+      - /srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc/Archive/media/photos:/mnt/media/photos:ro
+      - /etc/localtime:/etc/localtime:ro
+    depends_on:
+      - immich-redis
+      - immich-postgres
+    networks:
+      - medien-network
+
+  immich-machine-learning:
+    # Pinned Sprint 031 -- see the immich-server comment above; this
+    # image's version must match immich-server.
+    # Sicherheitsupdate 2026-11-14 (ADR-0112): vorab mit Trivy geprüft, Tag + Digest
+    image: ghcr.io/immich-app/immich-machine-learning:v3.4.1@sha256:8adebf414256f6e4f837bfbb66fa94f14f4da7260e3a1d65cbba49e4e35d8764
+    container_name: immich-machine-learning
+    restart: unless-stopped
+    volumes:
+      - /srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc/Archive/appdata/immich/model-cache:/cache
+    networks:
+      - medien-network
+
+  immich-redis:
+    # Pinned Sprint 031 (Revisionssprint): was `:9` (rolling within the
+    # 9.x line). Now the exact digest already running and verified
+    # healthy at pin time. Same image, no behavior change.
+    image: docker.io/valkey/valkey@sha256:8e8d64b405ce18f41b8e5ee20aa4687a8ed0022d1298f2ce31cdcf3a76e09411
+    container_name: immich-redis
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli ping | grep -q PONG || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - medien-network
+
+  immich-postgres:
+    # Pinned Sprint 031 -- see the immich-server comment above. The tag
+    # already encodes the pgvecto.rs/vectorchord versions; this pins the
+    # exact build. A DB image change here is the highest-risk part of any
+    # Immich upgrade and must follow Immich's DB migration guidance.
+    image: ghcr.io/immich-app/postgres@sha256:bcf63357191b76a916ae5eb93464d65c07511da41e3bf7a8416db519b40b1c23
+    container_name: immich-postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_PASSWORD=${IMMICH_DB_PASSWORD}
+      - POSTGRES_USER=immich
+      - POSTGRES_DB=immich
+      - POSTGRES_INITDB_ARGS=--data-checksums
+    volumes:
+      - /srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc/Archive/appdata/immich/postgres:/var/lib/postgresql/data
+    shm_size: "128mb"
+    networks:
+      - medien-network
+
+networks:
+  medien-network:
+    external: true

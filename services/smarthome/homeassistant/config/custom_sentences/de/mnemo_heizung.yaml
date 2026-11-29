@@ -1,0 +1,109 @@
+# =============================================================================
+# Heizung per Sprache: an, aus, auf Temperatur (ADR-0115-Nachtrag, 15.11.2026)
+# =============================================================================
+# Warum: Assist erkennt "Schalte die Heizung im Badezimmer ein" zwar als
+# "einschalten", ordnet das Wort "Heizung" aber keinem Gerät zu -- es passiert
+# nichts. "Stelle die Heizung auf 22 Grad" setzt nur den Sollwert; steht die
+# Heizung im Modus "nur Lüfter", heizt sie trotzdem nicht. Diese Sätze leiten
+# an eigene Intents (intent_script.yaml), die alle Heizungen (climate.*) des
+# genannten Bereichs bedienen und dabei den Modus setzen (heizen bzw. nur
+# lüften). Die Zeitroutinen in automations.yaml bleiben davon unberührt.
+# Eigene Sätze haben Vorrang vor den eingebauten. {area}: Bereiche aus HA.
+# =============================================================================
+language: "de"
+intents:
+  MnemoHeizungEin:
+    data:
+      - sentences:
+          - "[kannst du] [bitte] (schalte|mach|mache|stell|stelle) (die heizung|das heizgerät|den heizkörper|die heizungen) (im|in der|in dem|in) {area} (ein|an)"
+          - "[kannst du] [bitte] (die heizung|das heizgerät|den heizkörper|die heizungen) (im|in der|in dem|in) {area} (einschalten|anschalten|anmachen)"
+          - "(heizung|heizgerät|heizkörper) (im|in der|in dem|in) {area} (ein|an)"
+  MnemoHeizungAus:
+    data:
+      - sentences:
+          - "[kannst du] [bitte] (schalte|mach|mache|stell|stelle) (die heizung|das heizgerät|den heizkörper|die heizungen) (im|in der|in dem|in) {area} aus"
+          - "[kannst du] [bitte] (die heizung|das heizgerät|den heizkörper|die heizungen) (im|in der|in dem|in) {area} (ausschalten|ausmachen)"
+          - "(heizung|heizgerät|heizkörper) (im|in der|in dem|in) {area} aus"
+  MnemoHeizungTemperatur:
+    data:
+      - sentences:
+          - "[kannst du] [bitte] (stell|stelle|setz|setze|mach|mache) (die heizung|das heizgerät|den heizkörper|die heizungen) (im|in der|in dem|in) {area} auf {temperatur} [grad]"
+          - "[kannst du] [bitte] (die heizung|das heizgerät|den heizkörper|die heizungen) (im|in der|in dem|in) {area} auf {temperatur} [grad] (stellen|setzen)"
+          - "(heizung|heizgerät|heizkörper) (im|in der|in dem|in) {area} auf {temperatur} [grad]"
+  # Nur lüften (Modus "fan_only"): ausdrücklich gewünscht, darf von "Heizung
+  # an" nicht verdrängt werden -- deshalb eigene Sätze mit "Lüfter/Lüften"
+  MnemoHeizungLueften:
+    data:
+      - sentences:
+          - "[kannst du] [bitte] (stell|stelle|setz|setze|schalte|mach|mache) (die heizung|das heizgerät|den heizkörper|die heizungen) (im|in der|in dem|in) {area} auf (lüften|lüfter|nur lüften|lüftung)"
+          - "[kannst du] [bitte] (schalte|mach|mache) den lüfter [der heizung] (im|in der|in dem|in) {area} (ein|an)"
+          - "[kannst du] [bitte] den lüfter [der heizung] (im|in der|in dem|in) {area} (einschalten|anschalten|anmachen)"
+          - "[nur] lüften (im|in der|in dem|in) {area}"
+  MnemoLuefterAus:
+    data:
+      - sentences:
+          - "[kannst du] [bitte] (schalte|mach|mache) den lüfter [der heizung] (im|in der|in dem|in) {area} aus"
+          - "[kannst du] [bitte] den lüfter [der heizung] (im|in der|in dem|in) {area} (ausschalten|ausmachen)"
+  # Lüften auf Zeit: Skript script.mnemo_lueften_zeitweise (packages/mnemo_lueften.yaml).
+  # Je Zeitangabe dieselben vier Satzmuster; "eine (halbe) Stunde" hat keine Zahl,
+  # dort steht die Dauer fest unter "slots".
+  MnemoLueftenZeit:
+    data:
+      - sentences:
+          - "[kannst du] [bitte] (lüfte|lüften) (das|die|den|im|in der|in dem) {area} [für] {minuten} minute[n]"
+          - "[kannst du] [bitte] (stell|stelle|setz|setze|schalte|mach|mache) (die heizung|das heizgerät|den heizkörper|die heizungen) (im|in der|in dem|in) {area} [für] {minuten} minute[n] auf (lüften|lüfter|nur lüften|lüftung)"
+          - "[kannst du] [bitte] (schalte|mach|mache) den lüfter [der heizung] (im|in der|in dem|in) {area} [für] {minuten} minute[n] (ein|an)"
+          - "[nur] lüften (im|in der|in dem|in) {area} [für] {minuten} minute[n]"
+          - "[kannst du] [bitte] (das|die|den) {area} [für] {minuten} minute[n] (lüften|belüften)"
+      - sentences:
+          - "[kannst du] [bitte] (lüfte|lüften) (das|die|den|im|in der|in dem) {area} [für] {stunden} stunde[n]"
+          - "[kannst du] [bitte] (stell|stelle|setz|setze|schalte|mach|mache) (die heizung|das heizgerät|den heizkörper|die heizungen) (im|in der|in dem|in) {area} [für] {stunden} stunde[n] auf (lüften|lüfter|nur lüften|lüftung)"
+          - "[kannst du] [bitte] (schalte|mach|mache) den lüfter [der heizung] (im|in der|in dem|in) {area} [für] {stunden} stunde[n] (ein|an)"
+          - "[nur] lüften (im|in der|in dem|in) {area} [für] {stunden} stunde[n]"
+          - "[kannst du] [bitte] (das|die|den) {area} [für] {stunden} stunde[n] (lüften|belüften)"
+      - sentences:
+          - "[kannst du] [bitte] (lüfte|lüften) (das|die|den|im|in der|in dem) {area} [für] eine halbe stunde"
+          - "[kannst du] [bitte] (stell|stelle|setz|setze|schalte|mach|mache) (die heizung|das heizgerät|den heizkörper|die heizungen) (im|in der|in dem|in) {area} [für] eine halbe stunde auf (lüften|lüfter|nur lüften|lüftung)"
+          - "[kannst du] [bitte] (schalte|mach|mache) den lüfter [der heizung] (im|in der|in dem|in) {area} [für] eine halbe stunde (ein|an)"
+          - "[nur] lüften (im|in der|in dem|in) {area} [für] eine halbe stunde"
+          - "[kannst du] [bitte] (das|die|den) {area} [für] eine halbe stunde (lüften|belüften)"
+        slots:
+          minuten: 30
+      - sentences:
+          - "[kannst du] [bitte] (lüfte|lüften) (das|die|den|im|in der|in dem) {area} [für] eine stunde"
+          - "[kannst du] [bitte] (stell|stelle|setz|setze|schalte|mach|mache) (die heizung|das heizgerät|den heizkörper|die heizungen) (im|in der|in dem|in) {area} [für] eine stunde auf (lüften|lüfter|nur lüften|lüftung)"
+          - "[kannst du] [bitte] (schalte|mach|mache) den lüfter [der heizung] (im|in der|in dem|in) {area} [für] eine stunde (ein|an)"
+          - "[nur] lüften (im|in der|in dem|in) {area} [für] eine stunde"
+          - "[kannst du] [bitte] (das|die|den) {area} [für] eine stunde (lüften|belüften)"
+        slots:
+          minuten: 60
+      - sentences:
+          - "[kannst du] [bitte] (stell|stelle|setz|setze|schalte|mach|mache) (die heizung|das heizgerät|den heizkörper|den lüfter) (im|in der|in dem|in) {area} auf (lüften|lüfter|nur lüften|lüftung) [für] {minuten} minute[n]"
+          - "[kannst du] [bitte] (schalte|mach|mache) den lüfter [der heizung] (im|in der|in dem|in) {area} (ein|an) [für] {minuten} minute[n]"
+      - sentences:
+          - "[kannst du] [bitte] (stell|stelle|setz|setze|schalte|mach|mache) (die heizung|das heizgerät|den heizkörper|den lüfter) (im|in der|in dem|in) {area} auf (lüften|lüfter|nur lüften|lüftung) [für] {stunden} stunde[n]"
+          - "[kannst du] [bitte] (schalte|mach|mache) den lüfter [der heizung] (im|in der|in dem|in) {area} (ein|an) [für] {stunden} stunde[n]"
+      - sentences:
+          - "[kannst du] [bitte] (stell|stelle|setz|setze|schalte|mach|mache) (die heizung|das heizgerät|den heizkörper|den lüfter) (im|in der|in dem|in) {area} auf (lüften|lüfter|nur lüften|lüftung) [für] eine halbe stunde"
+          - "[kannst du] [bitte] (schalte|mach|mache) den lüfter [der heizung] (im|in der|in dem|in) {area} (ein|an) [für] eine halbe stunde"
+        slots:
+          minuten: 30
+      - sentences:
+          - "[kannst du] [bitte] (stell|stelle|setz|setze|schalte|mach|mache) (die heizung|das heizgerät|den heizkörper|den lüfter) (im|in der|in dem|in) {area} auf (lüften|lüfter|nur lüften|lüftung) [für] eine stunde"
+          - "[kannst du] [bitte] (schalte|mach|mache) den lüfter [der heizung] (im|in der|in dem|in) {area} (ein|an) [für] eine stunde"
+        slots:
+          minuten: 60
+lists:
+  # Zahlwörter ("zweiundzwanzig") wandelt Home Assistant selbst in Zahlen um
+  temperatur:
+    range:
+      from: 5
+      to: 30
+  minuten:
+    range:
+      from: 1
+      to: 240
+  stunden:
+    range:
+      from: 1
+      to: 12

@@ -1,0 +1,19 @@
+# =============================================================================
+# Mnemosyneum -- 3D aus Fotos ohne NVIDIA-Grafikkarte (ADR-0119)
+# -----------------------------------------------------------------------------
+# Ergänzung zu compose/ki/3d-aus-fotos.yml für Server ohne NVIDIA-GPU: nimmt
+# die GPU-Reservierung heraus, an der "docker compose up" sonst mit
+# 'could not select device driver "nvidia"' scheitert. Der Installer und
+# scripts/3d-aus-fotos/einrichten.sh hängen sie automatisch an (gleiches
+# Muster wie compose/ki/ollama.cpu.yml). "Schnell" rechnet dann immer auf
+# dem Prozessor (gemessen: siehe ADR-0119), "Genau" ist ohnehin CPU-only.
+# =============================================================================
+services:
+  3d-schnell:
+    deploy: !override
+      resources:
+        limits:
+          cpus: "6"
+          memory: 10g
+    environment:
+      DREID_GPU: aus

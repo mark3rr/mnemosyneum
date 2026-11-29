@@ -1,0 +1,372 @@
+<!doctype html>
+<!--
+  =============================================================================
+  Mnemosyneum -- VPN einrichten: Profil-Generator (.mobileconfig) + Anleitung
+  =============================================================================
+  Zweck:
+    Erzeugt für iPhone, iPad und Mac ein Konfigurationsprofil für das IPSec-VPN
+    der FRITZ!Box -- wahlweise "bei Bedarf", "immer, außer im Heim-WLAN"
+    (praktisch Always-on) oder "immer". Darunter: Anleitung für WireGuard und
+    für iOS-Kurzbefehle-Automationen (Heim-WLAN -> VPN trennen usw.).
+
+  Sicherheit:
+    Das Profil entsteht komplett in diesem Browser (Blob + Download-Link).
+    Es gibt bewusst KEIN Backend: Shared Secret und Passwort verlassen das
+    Gerät nie. Nach dem Erzeugen werden die Geheimnis-Felder geleert.
+
+  Wo es läuft:
+    - Dashboard:  https://<server>/vpn-profil/  (Caddy, handle_path /vpn-profil/*)
+    - Webspace:   <versteckter Ordner>/vpn-profil/ (publish-webspace.py)
+    - im Installationspaket (keine festen Adressen mehr: DNS-Server, WLAN-Namen
+      usw. trägt jeder selbst ein)
+
+  Hintergrund "Always-on": Das echte Apple-"Always On VPN" gibt es nur für
+  betreute (supervised) Firmengeräte mit IKEv2. Für private Geräte erreicht man
+  dasselbe mit On-Demand-Regeln: in jedem Netz verbinden, im Heim-WLAN trennen.
+
+  Verwandt: ADR-0075/0076/0080, Wiki "Von unterwegs zugreifen (VPN)" und
+  "VPN immer an (Always-on) und iOS-Automationen".
+  =============================================================================
+-->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#060912">
+<title>VPN einrichten · Mnemosyneum</title>
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<style>
+  /* ---------------------------------------------------------------------------
+     Farben & Schriften -- wie Dashboard und Flyer
+     --------------------------------------------------------------------------- */
+  :root {
+    --bg: #060912; --panel: rgba(16, 24, 44, .72); --line: rgba(120, 160, 255, .14); --line2: rgba(120, 160, 255, .28);
+    --fg: #e6ecff; --muted: #9aa7cc; --cyan: #48e0ff; --violet: #9b7bff; --ok: #4ade80; --warn: #fbbf24;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); }            /* Farbe nur am <html>, sonst verdeckt <body> die Hintergrund-Ebene */
+  body { margin: 0; color: var(--fg); font-family: var(--sans); line-height: 1.5; }
+
+  /* Hintergrund: Gitterfläche + zwei Lichtflecken (gleiches Motiv wie das Dashboard) */
+  .bg { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+  .bg::before { content: ""; position: absolute; inset: -50% -50% 0; transform-origin: 50% 100%;
+    background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size: 46px 46px; transform: perspective(600px) rotateX(62deg) translateY(30%);
+    -webkit-mask-image: linear-gradient(to top, rgba(0,0,0,.9), transparent 70%); mask-image: linear-gradient(to top, rgba(0,0,0,.9), transparent 70%);
+    animation: drift 9s linear infinite; }
+  .bg::after { content: ""; position: absolute; inset: 0;
+    background: radial-gradient(800px 420px at 15% -10%, rgba(72,224,255,.16), transparent 60%), radial-gradient(700px 480px at 95% 10%, rgba(155,123,255,.16), transparent 60%); }
+  @keyframes drift { to { background-position: 0 46px, 0 0; } }
+
+  /* ---------------------------------------------------------------------------
+     Layout, Überschriften, Karten
+     --------------------------------------------------------------------------- */
+  .page { max-width: 720px; margin: 0 auto; padding: 28px 16px 56px; }
+  .back { font-family: var(--mono); font-size: .78rem; color: var(--muted); text-decoration: none; }
+  h1 { margin: 14px 0 6px; font-size: clamp(1.5rem, 5.5vw, 2.1rem); letter-spacing: .08em;
+    background: linear-gradient(90deg, var(--fg), var(--cyan) 50%, var(--violet)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  h2 { font-family: var(--mono); font-weight: 400; font-size: .74rem; letter-spacing: .18em; text-transform: uppercase; color: var(--muted);
+    display: flex; align-items: center; gap: 10px; margin: 36px 0 12px; }
+  h2::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--line2), transparent); }
+  h3 { margin: 0 0 6px; font-size: 1rem; }
+  p { margin: 8px 0; } .muted { color: var(--muted); font-size: .9rem; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; backdrop-filter: blur(8px); margin-bottom: 12px; }
+  .note { border-color: rgba(74,222,128,.35); }                          /* grüner Rand: Sicherheitshinweis */
+  .tip { border-color: rgba(72,224,255,.4); }                            /* cyan: Empfehlung */
+  code { font-family: var(--mono); font-size: .84em; color: #cfe6ff; background: rgba(4,8,18,.7); border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; }
+  a { color: var(--cyan); }
+
+  /* ---------------------------------------------------------------------------
+     Formular
+     --------------------------------------------------------------------------- */
+  label { display: block; font-size: .85rem; color: var(--muted); margin: 14px 0 5px; }
+  input[type=text], input[type=password] { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line2);
+    background: rgba(4,8,18,.75); color: var(--fg); font: 1rem var(--sans); }
+  input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+  .hint { font-size: .8rem; color: var(--muted); margin: 4px 0 0; }
+  fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 4px 14px 12px; margin: 16px 0 0; }
+  legend { font-size: .85rem; color: var(--muted); padding: 0 6px; }
+  .mode { display: flex; gap: 10px; align-items: flex-start; margin-top: 10px; cursor: pointer; }
+  .mode input { margin-top: 4px; accent-color: var(--cyan); }
+  .mode b { display: block; } .mode span { color: var(--muted); font-size: .86rem; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row input { flex: 1; }
+  button { cursor: pointer; font: 600 1rem var(--sans); border: 0; border-radius: 12px; }
+  .primary { width: 100%; margin-top: 20px; padding: 14px 18px; color: #04101c; background: linear-gradient(90deg, var(--cyan), var(--violet)); box-shadow: 0 0 28px rgba(72,224,255,.25); }
+  .secondary { padding: 10px 12px; font-size: .85rem; font-weight: 500; color: var(--fg); background: transparent; border: 1px solid var(--line2); }
+  #result a.download { display: block; text-align: center; margin-top: 12px; padding: 14px; border-radius: 12px; font-weight: 600; text-decoration: none; color: #04101c; background: var(--ok); }
+  [hidden] { display: none !important; }
+
+  /* ---------------------------------------------------------------------------
+     Anleitungen: nummerierte Schritte (Nummer per CSS-Zähler)
+     --------------------------------------------------------------------------- */
+  ol.steps { list-style: none; counter-reset: s; padding: 0; margin: 10px 0 0; display: grid; gap: 8px; }
+  ol.steps li { counter-increment: s; position: relative; padding: 2px 0 2px 40px; min-height: 28px; }
+  ol.steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center;
+    font: 700 .85rem var(--mono); color: #04101c; background: linear-gradient(135deg, var(--cyan), var(--violet)); }
+
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }
+  @media print { .bg, form, #result { display: none; } html, body { background: #fff; color: #111; } .card { background: #fff; color: #111; } }
+</style>
+</head>
+<body>
+<div class="bg" aria-hidden="true"></div>
+<main class="page">
+  <a class="back" href="../">← Übersicht</a>
+  <h1>VPN einrichten</h1>
+  <p class="muted">Damit Dashboard, App, Fotos-Backup und Sprachbefehle auch unterwegs funktionieren –
+    so, als wärst du zu Hause. Der Server bleibt dabei von außen unsichtbar.</p>
+
+  <!-- ===================================================================== -->
+  <h2>Profil-Generator (IPSec, iPhone · iPad · Mac)</h2>
+  <div class="card note">🔒 Das Profil wird <b>direkt in diesem Browser</b> erzeugt. Shared Secret und Passwort
+    werden nirgendwohin gesendet – diese Seite hat keinen Server-Teil.</div>
+
+  <div class="card">
+    <form id="profileForm" autocomplete="off">
+      <label for="server">Adresse deiner FRITZ!Box aus dem Internet</label>
+      <input type="text" id="server" required placeholder="z. B. abcdef123.myfritz.net" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <p class="hint">FRITZ!Box: Internet → MyFRITZ!-Konto (MyFRITZ!-Adresse) bzw. eigene DynDNS-Adresse.</p>
+
+      <label for="username">Benutzername (VPN-Benutzer der FRITZ!Box)</label>
+      <input type="text" id="username" required autocapitalize="off" autocorrect="off" spellcheck="false">
+
+      <label for="secret">Shared Secret (gemeinsamer Schlüssel)</label>
+      <div class="row"><input type="password" id="secret" required autocapitalize="off" autocorrect="off" spellcheck="false">
+        <button type="button" class="secondary" data-toggle="secret">Anzeigen</button></div>
+      <p class="hint">FRITZ!Box: System → FRITZ!Box-Benutzer → Benutzer → „VPN-Einstellungen anzeigen“.</p>
+
+      <label for="password">Passwort des Benutzers (optional)</label>
+      <div class="row"><input type="password" id="password" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <button type="button" class="secondary" data-toggle="password">Anzeigen</button></div>
+      <p class="hint">Leer lassen = iOS fragt beim ersten Verbinden einmal danach. Wird es eingetragen, steht es im Profil.</p>
+
+      <fieldset>
+        <legend>Wann soll das VPN verbinden?</legend>
+        <label class="mode"><input type="radio" name="mode" value="home" checked>
+          <span><b>Immer, außer im Heim-WLAN (empfohlen)</b>
+          <span>Praktisch „Always-on“: in jedem fremden WLAN und im Mobilfunk automatisch verbunden, zu Hause automatisch getrennt. Kein Kurzbefehl nötig.</span></span></label>
+        <label class="mode"><input type="radio" name="mode" value="domain">
+          <span><b>Nur bei Bedarf</b>
+          <span>Verbindet erst, wenn eine Adresse aus deinem Heimnetz aufgerufen wird (z. B. <code>fritz.box</code>). Spart Akku, ist aber nicht in jedem Netz zuverlässig.</span></span></label>
+        <label class="mode"><input type="radio" name="mode" value="always">
+          <span><b>Immer, überall</b>
+          <span>Auch zu Hause. Sämtlicher Verkehr läuft dauerhaft über die Heimleitung (deren Upload bremst dann auch normales Surfen).</span></span></label>
+      </fieldset>
+
+      <div id="homeBox">
+        <label for="ssids">Name(n) deines Heim-WLANs</label>
+        <input type="text" id="ssids" placeholder="z. B. MeinWLAN, MeinWLAN-5G" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <p class="hint">Genau wie in den WLAN-Einstellungen, mehrere durch Komma trennen (auch Mesh-/Gast-Namen, wenn du dort ohne VPN sein willst).</p>
+      </div>
+      <div id="domainBox" hidden>
+        <label for="domains">Adressen, bei denen verbunden wird</label>
+        <input type="text" id="domains" value="fritz.box" autocapitalize="off" autocorrect="off" spellcheck="false">
+      </div>
+
+      <label for="dns">DNS-Server im Heimnetz (optional)</label>
+      <input type="text" id="dns" placeholder="z. B. 192.168.178.2, 192.168.178.3 (Pi-hole)" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <p class="hint">Leer = die FRITZ!Box löst auf. Eintragen, wenn Namen wie <code>mnemo-start.fritz.box</code> nur dein Pi-hole kennt.</p>
+
+      <label for="name">Name des VPN auf dem Gerät</label>
+      <input type="text" id="name" value="Heim-VPN">
+
+      <button type="submit" class="primary">Profil erzeugen</button>
+    </form>
+    <div id="result" role="status" aria-live="polite" hidden></div>
+  </div>
+
+  <div class="card">
+    <h3>Profil installieren</h3>
+    <ol class="steps">
+      <li>Am iPhone/iPad „Profil herunterladen“ antippen → „Zulassen“.</li>
+      <li>Einstellungen öffnen → oben „Profil geladen“ → „Installieren“ (Gerätecode). Die Warnung „Nicht verifiziert“ ist bei selbst erzeugten Profilen normal.</li>
+      <li>Am Mac: Datei doppelklicken → Systemeinstellungen → Allgemein → Geräteverwaltung → Profil installieren.</li>
+      <li>Testen: WLAN aus, mit Mobilfunk das Dashboard öffnen – oben erscheint das VPN-Symbol.</li>
+    </ol>
+  </div>
+
+  <!-- ===================================================================== -->
+  <h2>Alternative: WireGuard</h2>
+  <div class="card tip">
+    <p>WireGuard ist schneller und stabiler als IPSec (FRITZ!OS ab 7.50). Die WireGuard-App kann selbst „immer, außer im Heim-WLAN“:</p>
+    <ol class="steps">
+      <li>FRITZ!Box: Internet → Freigaben → VPN (WireGuard) → „Verbindung hinzufügen“ → „Einzelnes Gerät verbinden“.</li>
+      <li>App „WireGuard“ (App Store) → „+“ → „Aus QR-Code erstellen“ → den QR-Code der FRITZ!Box scannen.</li>
+      <li>Tunnel antippen → „Bearbeiten“ → „Bei Bedarf aktivieren“: <b>WLAN</b> und <b>Mobilfunk</b> einschalten → bei WLAN „Außer diesen SSIDs“ → dein Heim-WLAN eintragen → Sichern.</li>
+    </ol>
+  </div>
+
+  <!-- ===================================================================== -->
+  <h2>iOS-Automationen (Kurzbefehle)</h2>
+  <div class="card">
+    <p>Nur nötig, wenn dein VPN die Regeln oben <b>nicht</b> selbst kann (z. B. von Hand angelegt) oder wenn du zusätzlich etwas
+      auslösen möchtest. App <b>Kurzbefehle</b> → unten <b>Automation</b> → <b>+</b>.</p>
+
+    <h3 style="margin-top:14px">1 · Heim-WLAN verbunden → VPN aus</h3>
+    <ol class="steps">
+      <li>Auslöser <b>WLAN</b> → „Netzwerk“: dein Heim-WLAN → „Verbindet“ anhaken.</li>
+      <li>„Sofort ausführen“ wählen, „Bei Ausführung benachrichtigen“ aus → Weiter.</li>
+      <li>„Neue leere Automation“ → Aktion <b>VPN festlegen</b> hinzufügen → auf „Verbinden“ tippen und
+        <b>„Bei Bedarf deaktivieren“</b> wählen (bei einem VPN ohne On-Demand: „Verbindung trennen“) → VPN auswählen.</li>
+    </ol>
+
+    <h3 style="margin-top:14px">2 · Heim-WLAN verlassen → VPN an</h3>
+    <ol class="steps">
+      <li>Auslöser <b>WLAN</b> → Heim-WLAN → <b>„Trennt“</b> anhaken → „Sofort ausführen“.</li>
+      <li>Aktion <b>VPN festlegen</b> → <b>„Bei Bedarf aktivieren“</b> (bzw. „Verbinden“) → VPN auswählen.</li>
+    </ol>
+
+    <h3 style="margin-top:14px">Weitere Ideen</h3>
+    <ul class="muted" style="padding-left:18px;margin:6px 0 0">
+      <li><b>Ankommen/Verlassen</b> (Standort „Zuhause“) statt WLAN – greift auch, bevor das WLAN verbunden ist.</li>
+      <li><b>App öffnen</b> (z. B. Immich, Mnemosyneum-App) → „VPN festlegen: Verbinden“ – damit Fotos sofort hochladen.</li>
+      <li><b>Laden beginnt</b> zu Hause → Kurzbefehl „Immich öffnen“, damit das Foto-Backup über Nacht läuft.</li>
+    </ul>
+    <p class="hint">Bezeichnungen können je nach iOS-Version leicht abweichen („VPN festlegen“ heißt englisch „Set VPN“).
+      Automationen mit „Sofort ausführen“ laufen ohne Rückfrage.</p>
+  </div>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---------------------------------------------------------------------------
+  // Kleine Helfer
+  // ---------------------------------------------------------------------------
+  var $ = function (id) { return document.getElementById(id); };
+  var uuid = function () { return crypto.randomUUID().toUpperCase(); };
+  // XML-sicher machen (Werte landen in einer plist)
+  var esc = function (s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); };
+  // Kommaliste -> bereinigtes Array
+  var list = function (s) { return s.split(",").map(function (x) { return x.trim(); }).filter(Boolean); };
+  // UTF-8-sicheres Base64 (Shared Secret wird in der plist als <data> erwartet)
+  function base64Utf8(str) {
+    var bytes = new TextEncoder().encode(str), bin = "";
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+  var strArray = function (arr, indent) {
+    return arr.map(function (x) { return indent + "<string>" + esc(x) + "</string>\n"; }).join("");
+  };
+
+  // ---------------------------------------------------------------------------
+  // "Anzeigen"-Knöpfe für die Geheimnis-Felder
+  // ---------------------------------------------------------------------------
+  document.querySelectorAll("[data-toggle]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var input = $(btn.getAttribute("data-toggle")), show = input.type === "password";
+      input.type = show ? "text" : "password";
+      btn.textContent = show ? "Verbergen" : "Anzeigen";
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Je nach Modus nur die passenden Zusatzfelder zeigen
+  // ---------------------------------------------------------------------------
+  function mode() { return document.querySelector("input[name=mode]:checked").value; }
+  function updateMode() { $("homeBox").hidden = mode() !== "home"; $("domainBox").hidden = mode() !== "domain"; }
+  document.querySelectorAll("input[name=mode]").forEach(function (r) { r.addEventListener("change", updateMode); });
+  updateMode();
+
+  // ---------------------------------------------------------------------------
+  // On-Demand-Regeln je Modus (Apple: VPN-Payload, OnDemandRules)
+  //   home   : im Heim-WLAN trennen, sonst in WLAN und Mobilfunk verbinden
+  //   always : immer verbinden
+  //   domain : bisheriges, bewährtes Verhalten -- verbinden bei Zugriff auf die Domains
+  // ---------------------------------------------------------------------------
+  function onDemandBlock(m, ssids, domains) {
+    var I = "                ";
+    if (m === "domain") {
+      return I + "<key>OnDemandMatchDomainsAlways</key>\n" + I + "<array>\n" + strArray(domains, I + "    ") + I + "</array>\n";
+    }
+    var rules = [];
+    if (m === "home" && ssids.length) {
+      rules.push(I + "    <dict>\n" + I + "        <key>Action</key><string>Disconnect</string>\n" +
+                 I + "        <key>InterfaceTypeMatch</key><string>WiFi</string>\n" +
+                 I + "        <key>SSIDMatch</key>\n" + I + "        <array>\n" + strArray(ssids, I + "            ") + I + "        </array>\n" +
+                 I + "    </dict>\n");
+    }
+    rules.push(I + "    <dict>\n" + I + "        <key>Action</key><string>Connect</string>\n" + I + "    </dict>\n");
+    return I + "<key>OnDemandRules</key>\n" + I + "<array>\n" + rules.join("") + I + "</array>\n";
+  }
+
+  // ---------------------------------------------------------------------------
+  // Profil zusammenbauen (Apple Configuration Profile, XML-plist, VPNType IPSec
+  // mit XAuth -- passt zum IPSec-Zugang der FRITZ!Box)
+  // ---------------------------------------------------------------------------
+  function buildProfile(o) {
+    var vpnId = uuid(), profId = uuid();
+    var dnsBlock = o.dns.length
+      ? "            <key>DNS</key>\n            <dict>\n                <key>ServerAddresses</key>\n                <array>\n" +
+        strArray(o.dns, "                    ") + "                </array>\n            </dict>\n"
+      : "";
+    var pwBlock = o.password ? "                <key>XAuthPassword</key>\n                <string>" + esc(o.password) + "</string>\n" : "";
+    var desc = { home: "VPN immer an, außer im Heim-WLAN", domain: "VPN bei Bedarf", always: "VPN immer an" }[o.mode];
+    return '<?xml version="1.0" encoding="UTF-8"?>\n' +
+      '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n' +
+      '<plist version="1.0">\n<dict>\n' +
+      "    <key>PayloadContent</key>\n    <array>\n        <dict>\n" +
+      "            <key>IPSec</key>\n            <dict>\n" +
+      "                <key>AuthenticationMethod</key>\n                <string>SharedSecret</string>\n" +
+      "                <key>LocalIdentifier</key>\n                <string>" + esc(o.username) + "</string>\n" +
+      "                <key>LocalIdentifierType</key>\n                <string>KeyID</string>\n" +
+      "                <key>RemoteAddress</key>\n                <string>" + esc(o.server) + "</string>\n" +
+      "                <key>SharedSecret</key>\n                <data>" + base64Utf8(o.secret) + "</data>\n" +
+      "                <key>XAuthEnabled</key>\n                <integer>1</integer>\n" +
+      "                <key>XAuthName</key>\n                <string>" + esc(o.username) + "</string>\n" + pwBlock +
+      "                <key>OnDemandEnabled</key>\n                <integer>1</integer>\n" +
+      onDemandBlock(o.mode, o.ssids, o.domains) +
+      "            </dict>\n" +
+      "            <key>IPv4</key>\n            <dict>\n                <key>OverridePrimary</key>\n                <integer>1</integer>\n            </dict>\n" +
+      dnsBlock +
+      "            <key>PayloadDescription</key>\n            <string>" + esc(desc) + "</string>\n" +
+      "            <key>PayloadDisplayName</key>\n            <string>" + esc(o.name) + "</string>\n" +
+      "            <key>PayloadIdentifier</key>\n            <string>local.mnemosyneum.vpn." + vpnId + "</string>\n" +
+      "            <key>PayloadType</key>\n            <string>com.apple.vpn.managed</string>\n" +
+      "            <key>PayloadUUID</key>\n            <string>" + vpnId + "</string>\n" +
+      "            <key>PayloadVersion</key>\n            <integer>1</integer>\n" +
+      "            <key>UserDefinedName</key>\n            <string>" + esc(o.name) + "</string>\n" +
+      "            <key>VPNType</key>\n            <string>IPSec</string>\n" +
+      "        </dict>\n    </array>\n" +
+      "    <key>PayloadDisplayName</key>\n    <string>" + esc(o.name) + " (" + esc(desc) + ")</string>\n" +
+      "    <key>PayloadIdentifier</key>\n    <string>local.mnemosyneum.vpnprofile." + profId + "</string>\n" +
+      "    <key>PayloadRemovalDisallowed</key>\n    <false/>\n" +
+      "    <key>PayloadType</key>\n    <string>Configuration</string>\n" +
+      "    <key>PayloadUUID</key>\n    <string>" + profId + "</string>\n" +
+      "    <key>PayloadVersion</key>\n    <integer>1</integer>\n" +
+      "</dict>\n</plist>\n";
+  }
+
+  // ---------------------------------------------------------------------------
+  // Formular: Profil erzeugen, als Datei anbieten, Geheimnisse sofort leeren
+  // ---------------------------------------------------------------------------
+  $("profileForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var o = {
+      server: $("server").value.trim(), username: $("username").value.trim(),
+      secret: $("secret").value, password: $("password").value,
+      mode: mode(), ssids: list($("ssids").value), domains: list($("domains").value || "fritz.box"),
+      dns: list($("dns").value), name: $("name").value.trim() || "Heim-VPN"
+    };
+    if (!o.server || !o.username || !o.secret) return;
+    var result = $("result");
+    if (o.mode === "home" && !o.ssids.length) {
+      result.hidden = false;
+      result.innerHTML = '<p style="color:var(--warn)">Bitte den Namen deines Heim-WLANs eintragen – sonst wäre das VPN auch zu Hause immer an.</p>';
+      $("ssids").focus();
+      return;
+    }
+    var blob = new Blob([buildProfile(o)], { type: "application/x-apple-aspen-config" });
+    result.hidden = false;
+    result.innerHTML = '<p>✅ Profil für <code>' + esc(o.server) + '</code> erzeugt.</p>' +
+      '<a class="download" href="' + URL.createObjectURL(blob) + '" download="' + esc(o.name.replace(/[^\w.-]+/g, "-")) + '.mobileconfig">Profil herunterladen</a>';
+    $("secret").value = ""; $("password").value = "";   // stecken jetzt nur noch in der Datei
+  });
+})();
+</script>
+</body>
+</html>

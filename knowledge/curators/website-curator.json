@@ -1,0 +1,14 @@
+{
+  "id": "website-curator",
+  "name": "Knowledge-Curator-Website-V1",
+  "description": "Curator fuer Webseiten: laedt die Seite, loest den Haupttext 'readability'-artig heraus (ohne Navigation/Boilerplate), filtert PR/Pressemitteilungen aus und kuratiert per LLM (qwen3:8b ueber Ollama). Laeuft vollstaendig im n8n-Container (kein Host-Werkzeug noetig). Workflow: Knowledge-Curator-Website-V1 (Sprint 039).",
+  "supported_source_types": [
+    "website"
+  ],
+  "active": true,
+  "workflow_id": "curatorWebsiteV1",
+  "version": "1",
+  "created": "2026-07-15T00:00:00.000Z",
+  "modified": "2026-11-22T15:52:40.000Z",
+  "owner": "admin"
+}

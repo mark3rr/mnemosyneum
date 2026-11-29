@@ -1,0 +1,183 @@
+{
+  "name": "Knowledge-Curator-V2",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "trigger",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst crypto = require('crypto');\nconst path = require('path');\n\nconst SOURCES_DIR = '/home/node/knowledge/sources';\nconst DOCS_ROOT = '/home/node/.n8n-files/docs';\nconst SUPPORTED_TYPES = ['markdown'];\n\nfunction nowIso() { return new Date().toISOString(); }\n\nfunction resolveUri(uri) {\n  if (uri.startsWith('docs/')) {\n    return path.join(DOCS_ROOT, uri.slice('docs/'.length));\n  }\n  return null;\n}\n\nfunction updateSourceFile(sourcePath, updates) {\n  const entry = JSON.parse(fs.readFileSync(sourcePath, 'utf-8'));\n  Object.assign(entry, updates);\n  fs.writeFileSync(sourcePath, JSON.stringify(entry, null, 2) + '\\n', 'utf-8');\n}\n\nconst files = fs.existsSync(SOURCES_DIR)\n  ? fs.readdirSync(SOURCES_DIR).filter((f) => f.endsWith('.json'))\n  : [];\nconst results = [];\n\nfor (const file of files) {\n  const sourcePath = path.join(SOURCES_DIR, file);\n  const source = JSON.parse(fs.readFileSync(sourcePath, 'utf-8'));\n\n  if (!source.active) {\n    results.push({ json: { source, status: 'inactive_skipped' } });\n    continue;\n  }\n\n  if (!SUPPORTED_TYPES.includes(source.source_type)) {\n    updateSourceFile(sourcePath, {\n      last_error: {\n        message: \"source_type '\" + source.source_type + \"' has no working Curator implementation yet\",\n        occurred_at: nowIso(),\n      },\n    });\n    results.push({ json: { source, status: 'failed_unsupported_type' } });\n    continue;\n  }\n\n  const resolvedPath = resolveUri(source.uri);\n  if (!resolvedPath || !fs.existsSync(resolvedPath)) {\n    updateSourceFile(sourcePath, {\n      last_error: {\n        message: \"source content not found at resolved path for uri '\" + source.uri + \"'\",\n        occurred_at: nowIso(),\n      },\n    });\n    results.push({ json: { source, status: 'failed_unreadable' } });\n    continue;\n  }\n\n  const documentText = fs.readFileSync(resolvedPath, 'utf-8');\n  const currentChecksum = crypto.createHash('sha256').update(documentText).digest('hex');\n\n  if (source.last_known_checksum === currentChecksum) {\n    updateSourceFile(sourcePath, {\n      last_successful_run: nowIso(),\n      last_error: null,\n    });\n    results.push({ json: { source, status: 'skipped_unchanged', current_checksum: currentChecksum } });\n    continue;\n  }\n\n  results.push({\n    json: {\n      source,\n      status: 'needs_processing',\n      current_checksum: currentChecksum,\n      document_text: documentText,\n    },\n  });\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "id": "discoverSources",
+      "name": "Discover Sources & Check Changes"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nreturn items.filter((item) => item.json.status === 'needs_processing');"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "id": "filterNeedsProcessing",
+      "name": "Filter: Needs Processing"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.document_text }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are the Mnemosyneum Knowledge Curator.\n\nYour task is to analyze a document and return ONLY valid JSON.\n\nDo not write explanations.\nDo not use Markdown.\nDo not wrap the JSON in code blocks.\n\nReturn exactly this schema:\n\n{\n  \"title\": \"\",\n  \"summary\": \"\",\n  \"keywords\": [],\n  \"importance\": \"low|medium|high\"\n}\n\nRules:\n- title: short descriptive title\n- summary: maximum 150 words\n- keywords: 3-8 important keywords\n- importance: low, medium or high\n\nDo not invent a category or sammlung field -- classification is handled by the Knowledge Source Registry, not by you."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        660,
+        0
+      ],
+      "id": "aiAgent",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": "qwen3:8b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        660,
+        240
+      ],
+      "id": "ollamaChatModel",
+      "name": "Ollama Chat Model",
+      "credentials": {
+        "ollamaApi": {
+          "id": "VqblAFMoInFrkc65",
+          "name": "Ollama account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"title\": \"Mnemosyneum Charta\",\n  \"summary\": \"Short summary of the document.\",\n  \"keywords\": [\n    \"Knowledge Management\",\n    \"Open Source\",\n    \"AI\"\n  ],\n  \"importance\": \"high\"\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        800,
+        240
+      ],
+      "id": "structuredOutputParser",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst path = require('path');\n\nconst KNOWLEDGE_ROOT = '/home/node/knowledge';\nconst SOURCES_DIR = path.join(KNOWLEDGE_ROOT, 'sources');\nconst CURATOR_NAME = 'Knowledge-Curator-V2';\nconst CURATOR_VERSION = '2';\nconst VALID_SAMMLUNGEN = ['tech','health','recipes','outdoor','bikepacking','cycling','it','homeautomation','general'];\n\nfunction nowIso() { return new Date().toISOString(); }\n\nfunction slugify(title) {\n  return title\n    .toLowerCase()\n    .normalize('NFKD').replace(/[̀-ͯ]/g, '')\n    .replace(/[^a-z0-9]+/g, '-')\n    .replace(/^-+|-+$/g, '');\n}\n\nfunction validateWissensobjekt(obj) {\n  const errors = [];\n  if (typeof obj.id !== 'string' || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(obj.id)) errors.push('id missing or does not match slug pattern');\n  if (typeof obj.title !== 'string' || obj.title.length === 0) errors.push('title missing or empty');\n  if (typeof obj.summary !== 'string' || obj.summary.length === 0) errors.push('summary missing or empty');\n  if (!Array.isArray(obj.keywords) || obj.keywords.length < 1) errors.push('keywords must be a non-empty array');\n  if (!['low','medium','high'].includes(obj.importance)) errors.push('importance must be low|medium|high');\n  if (!VALID_SAMMLUNGEN.includes(obj.sammlung)) errors.push('sammlung not in allowed set: ' + obj.sammlung);\n  if (typeof obj.kategorie !== 'string' || obj.kategorie.length === 0) errors.push('kategorie missing or empty');\n  if (!Array.isArray(obj.tags)) errors.push('tags must be an array');\n  if (!obj.source || typeof obj.source !== 'object') errors.push('source object missing');\n  else {\n    if (!obj.source.type) errors.push('source.type missing');\n    if (!obj.source.uri) errors.push('source.uri missing');\n    if (!obj.source.retrieved_at) errors.push('source.retrieved_at missing');\n  }\n  if (!obj.curator || !obj.curator.name || !obj.curator.version) errors.push('curator object incomplete');\n  if (typeof obj.version !== 'number' || obj.version < 1) errors.push('version must be an integer >= 1');\n  if (!['active','superseded'].includes(obj.status)) errors.push('status must be active|superseded');\n  if (typeof obj.created_at !== 'string' || obj.created_at.length === 0) errors.push('created_at missing');\n  return errors;\n}\n\nfunction updateSourceFile(sourceId, updates) {\n  const sourcePath = path.join(SOURCES_DIR, sourceId + '.json');\n  const entry = JSON.parse(fs.readFileSync(sourcePath, 'utf-8'));\n  Object.assign(entry, updates);\n  fs.writeFileSync(sourcePath, JSON.stringify(entry, null, 2) + '\\n', 'utf-8');\n}\n\nconst discovery = $('Discover Sources & Check Changes').item.json;\nconst source = discovery.source;\nconst llmOutput = $json.output;\n\nconst wissensobjekt = {\n  id: slugify((llmOutput && llmOutput.title) || source.id),\n  title: llmOutput ? llmOutput.title : undefined,\n  summary: llmOutput ? llmOutput.summary : undefined,\n  keywords: llmOutput ? llmOutput.keywords : undefined,\n  importance: llmOutput ? llmOutput.importance : undefined,\n  sammlung: source.sammlung,\n  kategorie: source.kategorie,\n  tags: source.tags || [],\n  source: {\n    type: source.source_type,\n    uri: source.uri,\n    retrieved_at: nowIso(),\n    checksum: discovery.current_checksum,\n  },\n  document_ref: source.uri,\n  curator: { name: CURATOR_NAME, version: CURATOR_VERSION },\n  chunks: [],\n  relations: [],\n  version: 1,\n  status: 'active',\n  superseded_by: null,\n  created_at: nowIso(),\n};\n\nconst errors = validateWissensobjekt(wissensobjekt);\n\nif (errors.length > 0) {\n  updateSourceFile(source.id, {\n    last_error: { message: 'schema validation failed: ' + errors.join('; '), occurred_at: nowIso() },\n  });\n  return { json: { status: 'failed_schema_validation', source_id: source.id, errors: errors } };\n}\n\nconst sammlungDir = path.join(KNOWLEDGE_ROOT, wissensobjekt.sammlung);\nif (!fs.existsSync(sammlungDir)) fs.mkdirSync(sammlungDir, { recursive: true });\nconst targetPath = path.join(sammlungDir, wissensobjekt.id + '.json');\nfs.writeFileSync(targetPath, JSON.stringify(wissensobjekt, null, 2) + '\\n', 'utf-8');\n\nupdateSourceFile(source.id, {\n  last_successful_run: nowIso(),\n  last_known_checksum: discovery.current_checksum,\n  last_error: null,\n});\n\nreturn { json: { status: 'success', wissensobjekt_id: wissensobjekt.id, path: targetPath } };"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ],
+      "id": "validateWrite",
+      "name": "Validate & Write Wissensobjekt"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Discover Sources & Check Changes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Discover Sources & Check Changes": {
+      "main": [
+        [
+          {
+            "node": "Filter: Needs Processing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter: Needs Processing": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Validate & Write Wissensobjekt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "7d81eae6-8376-47ca-950e-57561150cd7b",
+  "meta": null,
+  "id": "knowledgeCuratorV2",
+  "tags": []
+}

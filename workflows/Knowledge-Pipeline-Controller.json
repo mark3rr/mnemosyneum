@@ -1,0 +1,155 @@
+{
+  "name": "Knowledge-Pipeline-Controller",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "trigger",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst crypto = require('crypto');\nconst path = require('path');\n\nconst SOURCES_DIR = '/home/node/knowledge/sources';\nconst DOCS_ROOT = '/home/node/.n8n-files/docs';\n\nfunction nowIso() { return new Date().toISOString(); }\n\n// Entfernte Quelle? Webseiten (http/https) und YouTube (youtube:<id>) haben\n// keine lokale Datei -- der zustaendige Curator holt den Inhalt selbst.\nfunction istEntfernt(uri) { return /^https?:\\/\\//i.test(uri) || uri.startsWith('youtube:'); }\n\nfunction resolveUri(uri) {\n  if (uri.startsWith('docs/')) {\n    return path.join(DOCS_ROOT, uri.slice('docs/'.length));\n  }\n  return null;\n}\n\nfunction updateSourceFile(sourcePath, updates) {\n  const entry = JSON.parse(fs.readFileSync(sourcePath, 'utf-8'));\n  Object.assign(entry, updates);\n  fs.writeFileSync(sourcePath, JSON.stringify(entry, null, 2) + '\\n', 'utf-8');\n}\n\nfunction logPhase(phase, sourceId, message) {\n  console.log('[Pipeline] [' + phase + '] [' + sourceId + '] ' + message);\n}\n\n// Phase 1: Source Discovery\nconst files = fs.existsSync(SOURCES_DIR)\n  ? fs.readdirSync(SOURCES_DIR).filter((f) => f.endsWith('.json'))\n  : [];\nlogPhase('1-source-discovery', '-', 'found ' + files.length + ' registry entries');\n\nconst results = [];\n\nfor (const file of files) {\n  const sourcePath = path.join(SOURCES_DIR, file);\n  const source = JSON.parse(fs.readFileSync(sourcePath, 'utf-8'));\n\n  if (!source.active) {\n    logPhase('1-source-discovery', source.id, 'inactive, skipping');\n    results.push({ json: { source: source, status: 'inactive_skipped' } });\n    continue;\n  }\n\n  // Phase 2: Source Validation\n  const requiredFields = ['id', 'source_type', 'uri', 'topics'];\n  const missing = requiredFields.filter((f) => !source[f] || (Array.isArray(source[f]) && source[f].length === 0));\n  if (missing.length > 0) {\n    updateSourceFile(sourcePath, {\n      last_error: { message: 'source validation failed: missing/empty field(s) ' + missing.join(', '), occurred_at: nowIso() },\n    });\n    logPhase('2-source-validation', source.id, 'FAILED: missing ' + missing.join(', '));\n    results.push({ json: { source: source, status: 'failed_validation' } });\n    continue;\n  }\n\n  // Entfernte Quellen: keine lokale Datei zum Pruefen/Checksummen. Validierung\n  // und Change-Detection koennen den Inhalt hier nicht sehen, ohne ihn zu laden\n  // -- das bleibt bewusst dem Curator ueberlassen (nichts Curator-Spezifisches\n  // im Controller). Verhalten: einmal verarbeiten, danach nicht automatisch\n  // erneut laden (schont Netz/Whisper). Erneute Kuratierung = in der Quelle\n  // last_known_checksum leeren. resolved_path = die URL selbst.\n  if (istEntfernt(source.uri)) {\n    if (source.last_known_checksum) {\n      updateSourceFile(sourcePath, { last_successful_run: nowIso(), last_error: null });\n      logPhase('3-change-detection', source.id, 'entfernt, bereits verarbeitet -> uebersprungen');\n      results.push({ json: { source: source, status: 'skipped_unchanged', current_checksum: source.last_known_checksum } });\n      continue;\n    }\n    logPhase('2-source-validation', source.id, 'OK (entfernt)');\n    results.push({ json: { source: source, status: 'needs_processing', current_checksum: null, resolved_path: source.uri } });\n    continue;\n  }\n\n  const resolvedPath = resolveUri(source.uri);\n  if (!resolvedPath) {\n    updateSourceFile(sourcePath, {\n      last_error: { message: \"source validation failed: uri '\" + source.uri + \"' is not resolvable from this container\", occurred_at: nowIso() },\n    });\n    logPhase('2-source-validation', source.id, 'FAILED: unresolvable uri');\n    results.push({ json: { source: source, status: 'failed_validation' } });\n    continue;\n  }\n  if (!fs.existsSync(resolvedPath)) {\n    updateSourceFile(sourcePath, {\n      last_error: { message: \"source content not found at resolved path for uri '\" + source.uri + \"'\", occurred_at: nowIso() },\n    });\n    logPhase('2-source-validation', source.id, 'FAILED: content not found');\n    results.push({ json: { source: source, status: 'failed_unreadable' } });\n    continue;\n  }\n  logPhase('2-source-validation', source.id, 'OK');\n\n  // Phase 3: Change Detection\n  const rawBytes = fs.readFileSync(resolvedPath);\n  const currentChecksum = crypto.createHash('sha256').update(rawBytes).digest('hex');\n\n  if (source.last_known_checksum === currentChecksum) {\n    updateSourceFile(sourcePath, { last_successful_run: nowIso(), last_error: null });\n    logPhase('3-change-detection', source.id, 'unchanged, skipping');\n    results.push({ json: { source: source, status: 'skipped_unchanged', current_checksum: currentChecksum } });\n    continue;\n  }\n  logPhase('3-change-detection', source.id, 'changed or new, needs processing');\n\n  results.push({\n    json: {\n      source: source,\n      status: 'needs_processing',\n      current_checksum: currentChecksum,\n      resolved_path: resolvedPath,\n    },\n  });\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "id": "discoveryValidationChange",
+      "name": "Phase 1-3: Discovery, Validation, Change Detection"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ADR-0082: n8n runs each node for ALL items before the next node, so\n// the store step (Phase 8-14) only ran after every curation finished --\n// a crash late in a big run (848 imported chats, ~3 h) lost everything.\n// Process at most MAX_BATCH sources per run; scripts/knowledge-pipeline-run.sh\n// calls the controller repeatedly until nothing is left (or no progress).\n// Sources that failed before (last_error set) go last, so one stubborn\n// source can never block the queue.\nconst MAX_BATCH = 20;\nconst pending = $input.all().filter((item) => item.json.status === 'needs_processing');\npending.sort((a, b) => (a.json.source.last_error ? 1 : 0) - (b.json.source.last_error ? 1 : 0));\nconsole.log('[Pipeline] [filter] ' + pending.length + ' source(s) need processing, this run takes ' + Math.min(pending.length, MAX_BATCH));\nreturn pending.slice(0, MAX_BATCH);"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "id": "filterNeedsProcessing",
+      "name": "Filter: Needs Processing"
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst path = require('path');\n\nconst TOPICS_DIR = '/home/node/knowledge/topics';\nconst CURATORS_DIR = '/home/node/knowledge/curators';\nconst SOURCES_DIR = '/home/node/knowledge/sources';\n\nconst DEFAULT_PROMPT = [\n  'You are the Mnemosyneum Knowledge Curator.',\n  '',\n  'Your task is to analyze the given document and describe it using the',\n  'fields you have been given a tool for -- call that tool with your',\n  'analysis, do not write your analysis as plain text.',\n  '',\n  'Field meanings:',\n  '- title: short descriptive title',\n  '- summary: maximum 150 words',\n  '- keywords: 3-8 important keywords',\n  '- importance: low, medium or high',\n  '',\n  // ADR-0088: summaries feed the German RAG context (ADR-0086) and German\n  // answers; English summaries of German chats retrieved and read worse.\n  'Write title, summary and keywords in German (Deutsch), even if the document itself is in English.',\n  '',\n  'Do not invent a category, sammlung or topic -- classification is handled entirely by the Knowledge Source Registry and Topic Registry, not by you.',\n].join('\\n');\n\nfunction nowIso() { return new Date().toISOString(); }\n\nfunction updateSourceFile(sourceId, updates) {\n  const sourcePath = path.join(SOURCES_DIR, sourceId + '.json');\n  const entry = JSON.parse(fs.readFileSync(sourcePath, 'utf-8'));\n  Object.assign(entry, updates);\n  fs.writeFileSync(sourcePath, JSON.stringify(entry, null, 2) + '\\n', 'utf-8');\n}\n\nfunction logPhase(phase, sourceId, message) {\n  console.log('[Pipeline] [' + phase + '] [' + sourceId + '] ' + message);\n}\n\nconst items = $input.all();\nconst results = [];\n\nfor (const item of items) {\n  const source = item.json.source;\n\n  // Phase 4: Topic Resolution\n  const topicIds = source.topics || [];\n  const resolvedTopics = [];\n  let error = null;\n\n  if (topicIds.length === 0) {\n    error = 'source has no topics assigned';\n  }\n  for (const tid of topicIds) {\n    const tp = path.join(TOPICS_DIR, tid + '.json');\n    if (!fs.existsSync(tp)) { error = \"references unknown topic '\" + tid + \"'\"; break; }\n    const topic = JSON.parse(fs.readFileSync(tp, 'utf-8'));\n    if (!topic.active) { error = \"references inactive topic '\" + tid + \"'\"; break; }\n    resolvedTopics.push(topic);\n  }\n  if (error) {\n    updateSourceFile(source.id, { last_error: { message: 'topic resolution failed: ' + error, occurred_at: nowIso() } });\n    logPhase('4-topic-resolution', source.id, 'FAILED: ' + error);\n    continue;\n  }\n  const primaryTopic = resolvedTopics[0];\n  logPhase('4-topic-resolution', source.id, 'resolved topics: ' + topicIds.join(', '));\n\n  // Phase 5: Curator Selection\n  const curatorFiles = fs.existsSync(CURATORS_DIR)\n    ? fs.readdirSync(CURATORS_DIR).filter((f) => f.endsWith('.json'))\n    : [];\n  let selectedCurator = null;\n  for (const cf of curatorFiles) {\n    const curator = JSON.parse(fs.readFileSync(path.join(CURATORS_DIR, cf), 'utf-8'));\n    if (curator.active && curator.supported_source_types.includes(source.source_type)) {\n      selectedCurator = curator;\n      break;\n    }\n  }\n  if (!selectedCurator) {\n    updateSourceFile(source.id, {\n      last_error: {\n        message: \"curator selection failed: no active curator registered for source_type '\" + source.source_type + \"'\",\n        occurred_at: nowIso(),\n      },\n    });\n    logPhase('5-curator-selection', source.id, \"FAILED: no active curator for source_type '\" + source.source_type + \"'\");\n    continue;\n  }\n  logPhase('5-curator-selection', source.id, 'selected ' + selectedCurator.name + ' (workflow ' + selectedCurator.workflow_id + ')');\n\n  results.push({\n    json: {\n      source: source,\n      current_checksum: item.json.current_checksum,\n      resolved_path: item.json.resolved_path,\n      sammlung: primaryTopic.default_sammlung,\n      topics: topicIds,\n      effective_prompt: primaryTopic.default_prompt || DEFAULT_PROMPT,\n      curator_workflow_id: selectedCurator.workflow_id,\n      curator_name: selectedCurator.name,\n      curator_version: selectedCurator.version,\n    },\n  });\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "id": "topicCuratorSelection",
+      "name": "Phase 4-5: Topic Resolution & Curator Selection"
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.curator_workflow_id }}"
+        },
+        "options": {},
+        "mode": "each"
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        0
+      ],
+      "id": "executeSelectedCurator",
+      "name": "Phase 6-7: Execute Selected Curator"
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst path = require('path');\n\nconst KNOWLEDGE_ROOT = '/home/node/knowledge';\nconst SOURCES_DIR = path.join(KNOWLEDGE_ROOT, 'sources');\nconst TOPICS_DIR = path.join(KNOWLEDGE_ROOT, 'topics');\nconst GENERATED_DIR = '/home/node/generated';\nconst VALID_SAMMLUNGEN = ['tech','health','recipes','outdoor','bikepacking','cycling','it','homeautomation','general'];\nconst ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;\n\nfunction nowIso() { return new Date().toISOString(); }\n\nfunction slugify(title) {\n  return title\n    .toLowerCase()\n    .normalize('NFKD').replace(/[̀-ͯ]/g, '')\n    .replace(/[^a-z0-9]+/g, '-')\n    .replace(/^-+|-+$/g, '');\n}\n\nfunction logPhase(phase, sourceId, message) {\n  console.log('[Pipeline] [' + phase + '] [' + sourceId + '] ' + message);\n}\n\nfunction updateSourceFile(sourceId, updates) {\n  const sourcePath = path.join(SOURCES_DIR, sourceId + '.json');\n  const entry = JSON.parse(fs.readFileSync(sourcePath, 'utf-8'));\n  Object.assign(entry, updates);\n  fs.writeFileSync(sourcePath, JSON.stringify(entry, null, 2) + '\\n', 'utf-8');\n}\n\nfunction findWissensobjektPath(objectId) {\n  for (const s of VALID_SAMMLUNGEN) {\n    const p = path.join(KNOWLEDGE_ROOT, s, objectId + '.json');\n    if (fs.existsSync(p)) return p;\n  }\n  return null;\n}\n\n// Sprint 013 (ADR-0044): the prior versioning scheme keyed identity off\n// source.last_wissensobjekt_id -- a single pointer to \"whatever was\n// curated last time.\" A curator-generated title (and therefore the\n// slugified id) can differ between re-curations of the SAME source, so\n// if a source was re-curated more than once, only the *immediately\n// preceding* object in that pointer chain ever got marked superseded --\n// an older object from an earlier re-curation, under yet another\n// generated title, could be silently left status:\"active\" forever, even\n// though it no longer reflects the source. Found for real:\n// arbeiten-mit-mnemo.md had three Wissensobjekte with three different\n// generated titles, two of them still \"active\" (Sprint 012, fixed by\n// hand for that one instance; this is the root-cause fix). Identity for\n// versioning purposes must be the source itself (document_ref), not a\n// generated title -- this scans every Sammlung for every object still\n// claiming to be the active representation of this source, regardless\n// of which pointer chain it came from.\nfunction findAllActiveWissensobjekteForSource(sourceUri) {\n  const found = [];\n  for (const s of VALID_SAMMLUNGEN) {\n    const dir = path.join(KNOWLEDGE_ROOT, s);\n    if (!fs.existsSync(dir)) continue;\n    for (const f of fs.readdirSync(dir).filter((f) => f.endsWith('.json'))) {\n      const p = path.join(dir, f);\n      const obj = JSON.parse(fs.readFileSync(p, 'utf-8'));\n      if (obj.document_ref === sourceUri && obj.status === 'active') {\n        found.push({ path: p, obj: obj });\n      }\n    }\n  }\n  return found;\n}\n\nfunction validateWissensobjekt(obj) {\n  const errors = [];\n  if (typeof obj.id !== 'string' || !ID_PATTERN.test(obj.id)) errors.push('id missing or does not match slug pattern');\n  if (typeof obj.title !== 'string' || obj.title.length === 0) errors.push('title missing or empty');\n  if (typeof obj.summary !== 'string' || obj.summary.length === 0) errors.push('summary missing or empty');\n  if (!Array.isArray(obj.keywords) || obj.keywords.length < 1) errors.push('keywords must be a non-empty array');\n  if (!['low','medium','high'].includes(obj.importance)) errors.push('importance must be low|medium|high');\n  if (!VALID_SAMMLUNGEN.includes(obj.sammlung)) errors.push('sammlung not in allowed set: ' + obj.sammlung);\n  if (!Array.isArray(obj.topics) || obj.topics.length < 1) errors.push('topics must be a non-empty array');\n  else if (!obj.topics.every(function (t) { return ID_PATTERN.test(t); })) errors.push('topics contains an entry that is not a valid topic id');\n  if (!Array.isArray(obj.tags)) errors.push('tags must be an array');\n  if (!obj.source || typeof obj.source !== 'object') errors.push('source object missing');\n  else {\n    if (!obj.source.type) errors.push('source.type missing');\n    if (!obj.source.uri) errors.push('source.uri missing');\n    if (!obj.source.retrieved_at) errors.push('source.retrieved_at missing');\n  }\n  if (!obj.curator || !obj.curator.name || !obj.curator.version) errors.push('curator object incomplete');\n  if (typeof obj.version !== 'number' || obj.version < 1) errors.push('version must be an integer >= 1');\n  if (!['active','superseded'].includes(obj.status)) errors.push('status must be active|superseded');\n  if (typeof obj.created_at !== 'string' || obj.created_at.length === 0) errors.push('created_at missing');\n  return errors;\n}\n\nfunction prepareChunks(text, wissensobjektId) {\n  if (!text) return [];\n  const paragraphs = text.split(/\\n{2,}/).map(function (p) { return p.trim(); }).filter(function (p) { return p.length > 0; });\n  return paragraphs.map(function (p, i) {\n    return { id: wissensobjektId + '-chunk-' + i, sequence: i, token_count: Math.ceil(p.length / 4) };\n  });\n}\n\nconst item = $json;\nconst source = item.source;\n\n// Entfernte Quellen (Webseite/YouTube) liefern keinen Datei-Checksum; ihr\n// Curator berechnet einen Inhalts-Checksum und gibt ihn als content_checksum\n// zurueck. Lokale Quellen (Markdown) nutzen weiter den Datei-Checksum des\n// Controllers -- content_checksum ist dort undefined, Fallback greift.\nconst effectiveChecksum = item.content_checksum || item.current_checksum;\n\n// Phase 7 (result check): did the Curator sub-workflow actually succeed?\nif (item.status !== 'success') {\n  updateSourceFile(source.id, {\n    last_error: { message: 'curator failed: ' + (item.error || 'unknown error'), occurred_at: nowIso() },\n  });\n  logPhase('7-knowledge-object-generation', source.id, 'FAILED: ' + (item.error || 'unknown error'));\n  return { json: { status: 'failed_curator', source_id: source.id, error: item.error } };\n}\nlogPhase('7-knowledge-object-generation', source.id, 'curator produced content');\n\n// Phase 9: Versioning -- find EVERY active Wissensobjekt for this\n// source (not just the one tracked by last_wissensobjekt_id), so a\n// re-curation under a new generated title still correctly supersedes\n// all of them, not just the most recent pointer.\nconst priorActive = findAllActiveWissensobjekteForSource(source.uri);\nconst newVersion = priorActive.length > 0\n  ? Math.max(...priorActive.map((p) => p.obj.version || 1)) + 1\n  : 1;\n// ADR-0085: the id is derived from the curator-generated title, so two\n// DIFFERENT sources can get the same id (real: 4 of 848 imported chats,\n// e.g. two chats both titled \"Powershell Skript erstellen\") -- the second\n// silently overwrote the first's object. If the id is already taken by an\n// object of another source, make it unique with a short hash of the\n// source id (stable across re-curations of the same source).\nlet wissensobjektId = slugify(item.title || source.id);\nconst takenPath = findWissensobjektPath(wissensobjektId);\nif (takenPath && JSON.parse(fs.readFileSync(takenPath, 'utf-8')).document_ref !== source.uri) {\n  const suffix = require('crypto').createHash('sha1').update(source.id).digest('hex').slice(0, 6);\n  logPhase('9-versioning', source.id, 'id ' + wissensobjektId + ' belongs to another source, using suffix ' + suffix);\n  wissensobjektId = wissensobjektId + '-' + suffix;\n}\n// ADR-0085: a re-curation that yields the SAME id rewrites the object in\n// place -- it must not \"supersede\" itself (the old loop below overwrote the\n// fresh object with the old one marked superseded_by itself, dropping it\n// from search; real: 13 chats + 8 wiki/doc objects).\nconst supersedesIds = priorActive.map((p) => p.obj.id).filter((id) => id !== wissensobjektId);\nlogPhase('9-versioning', source.id, 'version=' + newVersion + (supersedesIds.length ? ' supersedes ' + supersedesIds.join(', ') : ''));\n\n// Phase 10: Chunk Preparation\nconst chunks = prepareChunks(item.document_text, wissensobjektId);\nlogPhase('10-chunk-preparation', source.id, 'prepared ' + chunks.length + ' chunk(s)');\n\n// Phase 11: Embedding Preparation (build the request that WOULD be sent; no model is called)\nconst primaryTopicId = item.topics[0];\nconst primaryTopic = JSON.parse(fs.readFileSync(path.join(TOPICS_DIR, primaryTopicId + '.json'), 'utf-8'));\nconst embeddingModel = primaryTopic.default_embedding_model;\nlogPhase('11-embedding-preparation', source.id, 'prepared ' + chunks.length + ' embedding request(s) for model ' + embeddingModel + ' (not executed)');\n\nconst wissensobjekt = {\n  id: wissensobjektId,\n  title: item.title,\n  summary: item.summary,\n  keywords: item.keywords,\n  importance: item.importance,\n  sammlung: item.sammlung,\n  topics: item.topics,\n  tags: source.tags || [],\n  source: {\n    type: source.source_type,\n    uri: source.uri,\n    retrieved_at: nowIso(),\n    checksum: effectiveChecksum,\n  },\n  document_ref: source.uri,\n  curator: { name: item.curator_name, version: item.curator_version },\n  chunks: chunks,\n  relations: supersedesIds.map((id) => ({ type: 'supersedes', target_id: id })),\n  version: newVersion,\n  status: 'active',\n  superseded_by: null,\n  created_at: nowIso(),\n};\n\n// Phase 8: Schema Validation\nconst errors = validateWissensobjekt(wissensobjekt);\nif (errors.length > 0) {\n  updateSourceFile(source.id, {\n    last_error: { message: 'schema validation failed: ' + errors.join('; '), occurred_at: nowIso() },\n  });\n  logPhase('8-schema-validation', source.id, 'FAILED: ' + errors.join('; '));\n  return { json: { status: 'failed_schema_validation', source_id: source.id, errors: errors } };\n}\nlogPhase('8-schema-validation', source.id, 'OK');\n\n// Phase 12: Storage Preparation (target path/directory + the actual write)\nconst sammlungDir = path.join(KNOWLEDGE_ROOT, wissensobjekt.sammlung);\nif (!fs.existsSync(sammlungDir)) fs.mkdirSync(sammlungDir, { recursive: true });\nconst targetPath = path.join(sammlungDir, wissensobjekt.id + '.json');\nfs.writeFileSync(targetPath, JSON.stringify(wissensobjekt, null, 2) + '\\n', 'utf-8');\nlogPhase('12-storage-preparation', source.id, 'written to ' + targetPath);\n\ntry {\n  const embeddingPreviewPath = path.join(GENERATED_DIR, 'embedding-request-preview-' + wissensobjekt.id + '.json');\n  fs.writeFileSync(embeddingPreviewPath, JSON.stringify({\n    wissensobjekt_id: wissensobjekt.id,\n    sammlung: wissensobjekt.sammlung,\n    embedding_model: embeddingModel,\n    chunks: chunks.map(function (c) { return { id: c.id, sequence: c.sequence, token_count: c.token_count }; }),\n    prepared_at: nowIso(),\n    note: 'Prepared only -- no embedding model was called, no vector was computed (Sprint 008, Aufgabe 5).',\n  }, null, 2), 'utf-8');\n} catch (e) {\n  // generated/ is ephemeral scratch space; a failure to write a preview here must never fail the pipeline.\n}\n\nfor (const prior of priorActive) {\n  if (prior.obj.id === wissensobjektId) continue; // rewritten in place above (ADR-0085)\n  prior.obj.status = 'superseded';\n  prior.obj.superseded_by = wissensobjekt.id;\n  fs.writeFileSync(prior.path, JSON.stringify(prior.obj, null, 2) + '\\n', 'utf-8');\n}\n\n// Phase 13: Status Update\nupdateSourceFile(source.id, {\n  last_successful_run: nowIso(),\n  last_known_checksum: item.current_checksum,\n  last_wissensobjekt_id: wissensobjekt.id,\n  last_error: null,\n});\nlogPhase('13-status-update', source.id, 'registry updated');\n\n// Phase 14: Logging (final summary -- earlier phases already logged their own outcome)\nlogPhase('14-logging', source.id, 'pipeline run complete: status=success, wissensobjekt=' + wissensobjekt.id);\n\nreturn {\n  json: {\n    status: 'success',\n    wissensobjekt_id: wissensobjekt.id,\n    path: targetPath,\n    supersedes: supersedesIds,\n    chunks_prepared: chunks.length,\n    embedding_model: embeddingModel,\n  },\n};",
+        "mode": "runOnceForEachItem"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ],
+      "id": "finalize",
+      "name": "Phase 8-14: Validate, Version, Prepare, Store, Update, Log"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Phase 1-3: Discovery, Validation, Change Detection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Phase 1-3: Discovery, Validation, Change Detection": {
+      "main": [
+        [
+          {
+            "node": "Filter: Needs Processing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter: Needs Processing": {
+      "main": [
+        [
+          {
+            "node": "Phase 4-5: Topic Resolution & Curator Selection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Phase 4-5: Topic Resolution & Curator Selection": {
+      "main": [
+        [
+          {
+            "node": "Phase 6-7: Execute Selected Curator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Phase 6-7: Execute Selected Curator": {
+      "main": [
+        [
+          {
+            "node": "Phase 8-14: Validate, Version, Prepare, Store, Update, Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "08654255-e2b9-4822-8cc8-1f9450f90199",
+  "meta": null,
+  "id": "knowledgePipelineController",
+  "tags": []
+}

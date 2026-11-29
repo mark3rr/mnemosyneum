@@ -1,0 +1,113 @@
+# =============================================================================
+# Mnemosyneum
+# -----------------------------------------------------------------------------
+# File        : compose/medien/jellyfin.yml
+# Purpose     : Self-hosted media server (Jellyfin) for video content
+#               (Filme/Serien/Kurse) that Immich (Fotos/persönliche Videos)
+#               and Navidrome (Musik) don't cover -- installed as pure
+#               infrastructure in Sprint 022 (ADR-0058: reverse proxy,
+#               TLS, healthcheck, hardware transcoding, empty read-only
+#               mount points, no media, no library, explicit
+#               Sprintauftrag constraint). Sprint 023 (ADR-0059) then
+#               populated all four libraries (Movies/TV/Home Videos/
+#               Courses) from the Sprint-021-era iTunes import -- see
+#               docs/architecture/JELLYFIN_MEDIENMIGRATION.md for the
+#               full inventory, categorization decisions and role split
+#               vs. Immich/Navidrome.
+#
+# Hardware acceleration: the host's only GPU is an NVIDIA GeForce GTX 1660
+# (Turing, confirmed via `docker exec ollama nvidia-smi -L`), already used
+# by Ollama (compose/ki/ollama.yml) via the same `nvidia` Docker runtime
+# (developer-kit/DOCKER.md, "GPU Access") -- no separate driver/toolkit
+# install needed. NVENC/NVDEC is pre-enabled in the seeded
+# encoding.xml (services/medien/jellyfin-config-seed/encoding.xml, copied
+# into appdata on first start only, see "Storage" below) so an
+# administrator doesn't have to find the right checkbox in Dashboard ->
+# Playback by hand -- this is configuration, not personal/library data,
+# so seeding it now (same pattern as ADR-0053's openwebui_seed_config.py)
+# is in scope for a "produktionsreif" install.
+#
+# Storage layout deviates from the Repository = Runtime convention
+# (ADR-0012) deliberately -- same rationale as compose/medien/immich.yml
+# and navidrome.yml: appdata (config/metadata cache) and the media
+# libraries are bind-mounted directly from the Archive HDD (Btrfs RAID1
+# pool), covered by the existing daily snapshot
+# (scripts/btrfs-snapshot.sh). The four library-root mounts
+# (Archive/media/movies, tv, home-videos, courses) are read-only --
+# Jellyfin, once an administrator adds a library pointing at one, only
+# ever reads/indexes them, never writes back, same guarantee as
+# Navidrome's music mount.
+#
+# Sprint 023: movies/tv/home-videos/courses are populated via a
+# deduplicated symlink tree (scripts/build-jellyfin-library-tree.py),
+# same "merged tree" pattern as compose/medien/navidrome.yml's
+# music-merged (ADR-0057) -- no video files are physically copied, only
+# linked, so the original iTunes import at Archive/media/music/
+# <itunes-import>/ remains completely untouched (Sprintauftrag: "Entferne
+# keine Originaldaten"). Because the symlinks live in one bind mount
+# (e.g. movies) but point at files under a different host path (the
+# iTunes import), their targets must resolve *inside the container's own
+# mount namespace* -- so the iTunes source tree is separately bind-mounted
+# read-only at /video-source, exactly mirroring how navidrome.yml mounts
+# Archive/media/music at /music-source for its own merged-tree symlinks
+# to resolve. See docs/architecture/JELLYFIN_MEDIENMIGRATION.md.
+#
+# Reached via mnemo-proxy on :7443 (TLS, see
+# services/system/proxy/Caddyfile); port 8096 itself is bound to
+# localhost only, same pattern as Immich/Navidrome/Open WebUI.
+#
+# Always started as Compose project "medien" (same project as
+# immich.yml/navidrome.yml -- one video/photo/music-adjacent stack).
+# =============================================================================
+services:
+  jellyfin:
+    # Pinned Sprint 029 (Revisionssprint): was `:latest`, unpinned since
+    # Sprint 022 -- same digest-pinning pattern as vaultwarden.yml/
+    # navidrome.yml/compose/ki/ollama.yml. Pinned to the image that was
+    # actually running and verified healthy at pin time.
+    # Sicherheitsupdate 2026-11-14 (ADR-0112): vorab mit Trivy geprüft, Tag + Digest
+    image: jellyfin/jellyfin:12.4.20261026-211555@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771
+    container_name: jellyfin
+    restart: unless-stopped
+    user: "1000:100"
+    ports:
+      - "127.0.0.1:8096:8096"
+    environment:
+      - TZ=Europe/Berlin
+      - JELLYFIN_PublishedServerUrl=https://${MNEMO_HOST_IP:?MNEMO_HOST_IP in compose/medien/.env setzen}:7443
+    volumes:
+      - /srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc/Archive/appdata/jellyfin/config:/config
+      - /srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc/Archive/appdata/jellyfin/cache:/cache
+      - /srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc/Archive/media/movies:/media/movies:ro
+      - /srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc/Archive/media/tv:/media/tv:ro
+      - /srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc/Archive/media/home-videos:/media/home-videos:ro
+      - /srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc/Archive/media/courses:/media/courses:ro
+      - /srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc/Archive/media/music-videos:/video-source:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8096/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              # "gpu" alone (the capability set compose/ki/ollama.yml
+              # uses) only mounts the compute/utility driver libraries,
+              # not libnvidia-encode.so.1/libnvidia-decode.so.1 --
+              # confirmed this sprint: `ffmpeg -c:v h264_nvenc` failed
+              # with "Cannot load libnvidia-encode.so.1" even though
+              # `nvidia-smi` worked fine inside the same container.
+              # "video" is the NVIDIA Container Toolkit's own capability
+              # name for the transcoding libraries; a real
+              # h264_nvenc encode succeeded once this was added.
+              capabilities: [gpu, video, utility, compute]
+    networks:
+      - medien-network
+
+networks:
+  medien-network:
+    external: true

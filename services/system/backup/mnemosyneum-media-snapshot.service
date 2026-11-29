@@ -1,0 +1,23 @@
+# /etc/systemd/system/mnemosyneum-media-snapshot.service
+# services/system/backup/mnemosyneum-media-snapshot.service
+#
+# Canonical, version-controlled copy. The active unit lives at
+# /etc/systemd/system/mnemosyneum-media-snapshot.service (host-level,
+# outside Git -- see developer-kit/OPERATIONS.md). Re-install after
+# editing this file:
+#
+#   cp services/system/backup/mnemosyneum-media-snapshot.service /etc/systemd/system/
+#   cp services/system/backup/mnemosyneum-media-snapshot.timer /etc/systemd/system/
+#   systemctl daemon-reload
+#   systemctl enable --now mnemosyneum-media-snapshot.timer
+#
+# Daily read-only Btrfs snapshots of the Archive and Private pools
+# (Sprint 021, docs/media/BACKUP_STRATEGY.md, Stufe 1). See
+# ADR-0057/ADR-0058 for rationale.
+
+[Unit]
+Description=Daily Btrfs snapshots of Archive/Private pools (Backup Stufe 1, Sprint 021)
+
+[Service]
+Type=oneshot
+ExecStart=/Mnemosyneum/scripts/btrfs-snapshot.sh

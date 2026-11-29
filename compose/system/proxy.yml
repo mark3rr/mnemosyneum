@@ -1,0 +1,113 @@
+# =============================================================================
+# Mnemosyneum
+# -----------------------------------------------------------------------------
+# File        : compose/system/proxy.yml
+# Purpose     : HTTPS reverse proxy in front of Open WebUI (ADR-0042,
+#               Sprint 012, Aufgabe 2) -- Safari on iOS (and most modern
+#               browsers) refuse microphone access outside a secure
+#               context (HTTPS or localhost). This server has no public
+#               domain, so Caddy's `tls internal` self-signed local CA is
+#               used instead of a public CA -- see Caddyfile for the
+#               client-trust implication.
+#
+# Components
+#   - Caddy : reverse proxy + local TLS termination
+#
+# Always started as Compose project "system".
+# =============================================================================
+services:
+  proxy:
+    # Pinned Sprint 031 (Revisionssprint): was `:2` (rolling within the
+    # 2.x line). Now the exact digest that was already running and
+    # verified healthy at pin time (Caddy 2.11.4) -- same digest-pinning
+    # pattern as compose/ki/ollama.yml and compose/security/vaultwarden.yml.
+    # Same image, no behavior change; re-pin deliberately when a Caddy
+    # update is actually wanted. TLS automation (ADR-0070) depends on this
+    # container staying up, so a controlled update is preferable to a
+    # surprise one from `:2` moving under us.
+    # Sicherheitsupdate 2026-11-14 (ADR-0112): vorab mit Trivy geprüft, Tag + Digest
+    image: caddy:2.11.9@sha256:4e2425f6009577e7c651010f16679c28f7d12df3e7b1914f941a7a3370746b3c
+    container_name: mnemo-proxy
+    restart: unless-stopped
+    # Geheimnisse für den Proxy (nicht in Git), erzeugt vom Installer
+    # (Phase secrets): MNEMO_OLLAMA_KEY = Schlüssel für /ollama/ (Editoren).
+    # required: false -- ohne Datei startet der Proxy trotzdem, /ollama/
+    # antwortet dann nur mit 401.
+    env_file:
+      - path: ../../config/mnemo/proxy.env
+        required: false
+    healthcheck:
+      # Caddy's local admin API (2019, container-internal only, not
+      # published) always answers once the process is up and has
+      # loaded a config -- a simpler and more reliable signal than
+      # probing any one of the proxied :443/:2443/etc. vhosts.
+      # 127.0.0.1, not localhost: the admin endpoint only binds IPv4,
+      # but wget in this image resolves "localhost" to ::1 first and
+      # gets a connection refused, making the container report
+      # unhealthy despite serving traffic correctly (found this sprint,
+      # ADR-0058).
+      test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:2019/config/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    ports:
+      # Sprint 025 (ADR-0063): OpenMediaVault's own nginx used to own
+      # host port 80 (its admin web UI), so a bare "http://mnemo-
+      # chat.local/" (no scheme typed) silently landed on OMV instead
+      # of failing obviously -- found for real when a user hit exactly
+      # this. OMV's web UI was moved to :880 (`WebGui.setSettings`,
+      # applied via `omv-salt deploy run nginx`) to free :80 for Caddy,
+      # which now redirects any plain-HTTP request for a known
+      # hostname straight to HTTPS instead of serving the wrong thing.
+      - "80:80"
+      - "443:443"
+      - "5443:5443"
+      - "2443:2443"
+      - "4443:4443"
+      - "6443:6443"
+      - "7443:7443"
+      - "9443:9443"
+      # ADR-0080: Portadressen fuer Wiki, n8n, Startseite (VPN ohne Pi-hole-DNS)
+      - "8443:8443"
+      - "3443:3443"
+      - "1443:1443"
+      - "10443:10443"  # iCloud-Fotos-Anmeldung (ADR-0092)
+      - "11443:11443"  # Music Assistant (ADR-0116)
+    volumes:
+      - ../../services/system/proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../../services/system/proxy/data:/data
+      # Sprint 035: read-only access to the "extra projects" download
+      # archive (Archive pool, not in Git -- see Caddyfile's
+      # /extra-projekte/ handler and docs/wiki/11-extra-projekte/).
+      - /srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc/Archive/extra-projekte:/srv/extra-projekte:ro
+      # Sprint 035 follow-up (2026-10-22): read-only access to small,
+      # pure client-side static tools (Archive pool, not in Git -- see
+      # Caddyfile's /vpn-profil/ handler).
+      # ADR-0080: Startseite + VPN-Profil-Generator jetzt in Git (vorher nur
+      # auf dem Archive-Pool unter mnemo-tools/, nie versioniert).
+      - ../../services/system/mnemo-tools:/srv/mnemo-tools:ro
+    extra_hosts:
+      # Reaches the host-level mnemo-ask-api.service (ADR-0042).
+      - "host.docker.internal:host-gateway"
+    networks:
+      - ai-network
+      # Reaches immich-server/navidrome/jellyfin (Sprint 021 ADR-0057,
+      # Sprint 022 ADR-0058).
+      - medien-network
+      # Reaches vaultwarden (Sprint 022, ADR-0058).
+      - security-network
+      # Reaches mediawiki (Sprint 025, ADR-0063 -- new mnemo-wiki.local
+      # HTTPS front, see Caddyfile). n8n needs no new network entry:
+      # mnemo-proxy is already on ai-network, where n8n itself lives.
+      - wiki-network
+
+networks:
+  ai-network:
+    external: true
+  medien-network:
+    external: true
+  security-network:
+    external: true
+  wiki-network:
+    external: true

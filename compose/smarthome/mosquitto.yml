@@ -1,0 +1,43 @@
+# Mosquitto -- MQTT-Broker für Zigbee2MQTT und Home Assistant.
+# Start: docker compose -p smarthome -f compose/smarthome/mosquitto.yml up -d
+# Host-Netzwerk (Port 1883), damit HA und Zigbee2MQTT -- beide ebenfalls
+# im Host-Netz -- ihn unter localhost erreichen. Konfiguration, Daten und
+# Log liegen im Repo unter services/smarthome/mosquitto/.
+# Anmeldung (ADR-0112): Benutzer/Passwortdatei erzeugt scripts/mqtt-zugang.sh.
+services:
+  mosquitto:
+    # Pinned Sprint 031 (Revisionssprint): was `:2` (rolling within the
+    # 2.x line). Now the exact digest that was already running and
+    # verified healthy at pin time -- same digest-pinning pattern as
+    # compose/ki/ollama.yml and compose/security/vaultwarden.yml. Same
+    # image, no behavior change; re-pin deliberately when a Mosquitto
+    # update is actually wanted.
+    # Sicherheitsupdate 2026-11-14 (ADR-0112): vorab mit Trivy geprüft, Tag + Digest
+    image: eclipse-mosquitto:2.1.2-alpine@sha256:75d6662dee52c947dc9dd9c29f1d8d7ffef78ddaf38001caa09755681e8bbc98
+    container_name: mosquitto
+    restart: unless-stopped
+
+    network_mode: host
+
+    volumes:
+      - ../../services/smarthome/mosquitto/config:/mosquitto/config
+      - ../../services/smarthome/mosquitto/data:/mosquitto/data
+      - ../../services/smarthome/mosquitto/log:/mosquitto/log
+
+    environment:
+      TZ: Europe/Berlin
+
+    # Added Sprint 029 (Revisionssprint): no healthcheck existed before.
+    # `mosquitto_pub` doing a real connect+publish is a stronger signal
+    # than just checking the process is alive -- proves the broker is
+    # actually accepting client connections. Since ADR-0112 port 1883
+    # requires a login; the check uses the local-only listener 1884
+    # (anonymous, but write access to topic "healthcheck" only).
+    healthcheck:
+      # Lokaler Listener 1884: anonym, aber nur Thema "healthcheck" (ADR-0112) --
+      # 1883 verlangt seither eine Anmeldung.
+      test: ["CMD-SHELL", "mosquitto_pub -h 127.0.0.1 -p 1884 -t healthcheck -m ok -q 0 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

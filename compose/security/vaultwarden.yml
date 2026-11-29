@@ -1,0 +1,96 @@
+# =============================================================================
+# Mnemosyneum
+# -----------------------------------------------------------------------------
+# File        : compose/security/vaultwarden.yml
+# Purpose     : Self-hosted password manager (Vaultwarden, a Rust
+#               reimplementation of the Bitwarden server API), installed as
+#               pure infrastructure (Sprint 022, ADR-0058) -- no users,
+#               passwords or personal vault data created or imported by that
+#               sprint (explicit Sprintauftrag constraint). SIGNUPS_ALLOWED
+#               defaults to false: an administrator flips
+#               VAULTWARDEN_SIGNUPS_ALLOWED=true in compose/security/.env,
+#               restarts, creates the one real account through the web UI,
+#               then flips it back and restarts again -- see
+#               docs/wiki/02-dienste/vaultwarden.md.
+#
+#               Bug found and fixed in Sprint 023: this value was
+#               previously hardcoded to `false` directly in this file
+#               (`SIGNUPS_ALLOWED=false`, not `${...}`) even though every
+#               piece of documentation told the administrator to flip it
+#               in `.env` -- that instruction had no effect whatsoever,
+#               since Compose only substitutes `.env` values into
+#               `${VAR}` references, never auto-injects unrelated `.env`
+#               keys into a container's environment. Two real
+#               registration attempts failed against this exact bug
+#               (Vaultwarden's own anti-enumeration wording, "Registration
+#               not allowed or user already exists", made the failure read
+#               as if an account already existed, when actually zero users
+#               were ever created -- see ADR-0059 for the full
+#               investigation). Now genuinely parameterized below.
+#
+# Components
+#   - vaultwarden : API + web vault (Bitwarden-compatible clients), own
+#                   embedded SQLite database -- same "no separate DB
+#                   password" pattern as Navidrome (developer-kit/
+#                   SECRETS.md), no Postgres/MariaDB needed.
+#
+# New domain, same reasoning as "medien" (Sprint 021) and "system"
+# (Sprint 012): a logical grouping that didn't exist yet gets its own
+# compose/<domain>/ directory rather than being force-fit into an existing
+# one (developer-kit/DOCKER.md).
+#
+# Storage layout deviates from the Repository = Runtime convention
+# (ADR-0012) deliberately, same rationale as compose/medien/*.yml: vault
+# data is credential-bearing runtime state, not something Git should ever
+# see, bind-mounted from the Archive HDD (Btrfs RAID1 pool) so it's
+# automatically covered by the existing daily snapshot
+# (scripts/btrfs-snapshot.sh, services/system/backup/
+# mnemosyneum-media-snapshot.timer already snapshots the whole Archive
+# subvolume, no new backup automation needed).
+#
+# Reached via mnemo-proxy on :6443 (TLS, see
+# services/system/proxy/Caddyfile); port 80 itself is bound to localhost
+# only, same pattern as every other proxied service.
+#
+# Always started as Compose project "security".
+# =============================================================================
+services:
+  vaultwarden:
+    # Pinned Sprint 029 (Revisionssprint): was `:latest`, unpinned since
+    # Sprint 022 -- same digest-pinning pattern as compose/ki/ollama.yml
+    # and navidrome.yml. Pinned to the image that was actually running
+    # and verified healthy at pin time, not to "whatever :latest resolves
+    # to right now" -- update deliberately, not implicitly on every pull.
+    image: vaultwarden/server:1.37.5@sha256:4fe17f415f90087377d37c755e0ea3cf189dcc6794e49cdd2a9adbb4937d9e1f
+    container_name: vaultwarden
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8222:80"
+    environment:
+      - DOMAIN=${VAULTWARDEN_DOMAIN}
+      - ADMIN_TOKEN=${VAULTWARDEN_ADMIN_TOKEN}
+      # Genuinely parameterized (Sprint 023 fix, see file header) --
+      # defaults to false, controlled by VAULTWARDEN_SIGNUPS_ALLOWED in
+      # compose/security/.env. Flip to true, restart, create the one
+      # real account by hand, flip back to false, restart again -- see
+      # docs/wiki/02-dienste/vaultwarden.md.
+      - SIGNUPS_ALLOWED=${VAULTWARDEN_SIGNUPS_ALLOWED:-false}
+      - WEBSOCKET_ENABLED=true
+      - TZ=Europe/Berlin
+    volumes:
+      - /srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc/Archive/appdata/vaultwarden/data:/data
+    healthcheck:
+      # curl, not wget -- unlike Caddy's image, this one doesn't ship
+      # wget at all (verified this sprint: `docker exec vaultwarden
+      # which wget` fails, `which curl` succeeds).
+      test: ["CMD", "curl", "-sf", "http://localhost:80/alive"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks:
+      - security-network
+
+networks:
+  security-network:
+    external: true

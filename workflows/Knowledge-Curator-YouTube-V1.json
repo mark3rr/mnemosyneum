@@ -1,0 +1,165 @@
+{
+  "name": "Knowledge-Curator-YouTube-V1",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "trigger",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "// =============================================================================\n// YouTube-Curator -- Transkript holen (Sprint 040, ADR-0020/0021)\n// -----------------------------------------------------------------------------\n// Pendant zum 'Extract Content'-Schritt der anderen Curatoren, holt den Text\n// aber als Whisper-Transkript ueber den Host-Transkript-Dienst\n// (mnemo-transkript.service, services/ki/transkript/transkript_dienst.py).\n// Der n8n-Container hat weder yt-dlp noch Whisper; er erreicht den Dienst unter\n// host.docker.internal:5072 (extra_hosts in compose/ki/ollama.yml).\n//\n// Der Pipeline Controller reicht fuer entfernte Quellen resolved_path = die URL\n// durch (neutral, kein Curator-Wissen im Controller). Downstream identisch zu\n// Website/Markdown: document_text (voll, fuers Chunking), curation_text\n// (gekuerzt fuer die KI), content_checksum.\n//\n// Fremddaten-Kapselung: Das Roh-Audio existiert nur kurz im Host-Dienst und\n// wird dort sofort geloescht; hier fliesst nur Text. Nichts Rohes auf Platte.\n// =============================================================================\n\n// Dieselbe Grenze wie bei den anderen Curatoren (ADR-0044): qwen3:8b liefert bis\n// ~8000 Zeichen zuverlaessig strukturiertes JSON; 6000 haelt Sicherheitsabstand.\nconst MAX_CURATION_CHARS = 6000;\nconst crypto = require('crypto');\nconst input = $input.all()[0].json;\n\n// Transkription dauert je nach Laenge Minuten -> grosszuegiger Timeout.\nconst DIENST = 'http://host.docker.internal:5072/transkript';\n\nreturn (async () => {\n  try {\n    const antwort = await this.helpers.httpRequest({\n      method: 'GET', url: DIENST,\n      qs: { url: input.resolved_path },\n      timeout: 1800000, json: true, returnFullResponse: false,\n    });\n    const text = (antwort && antwort.text) ? String(antwort.text).trim() : '';\n    if (!text || text.length < 40) {\n      const grund = (antwort && antwort.fehler) ? antwort.fehler\n        : 'kein verwertbares Transkript (Video stumm oder gesperrt?)';\n      return [{ json: { ...input, extraction_status: 'failed', extraction_error: grund } }];\n    }\n    const curationText = text.length > MAX_CURATION_CHARS ? text.slice(0, MAX_CURATION_CHARS) : text;\n    const contentChecksum = crypto.createHash('sha256').update(text, 'utf-8').digest('hex');\n    return [{ json: { ...input,\n      document_text: text, curation_text: curationText,\n      content_checksum: contentChecksum, extraction_status: 'success',\n      transkript_meta: { sprache: antwort.sprache, dauer: antwort.dauer, methode: antwort.methode } } }];\n  } catch (e) {\n    return [{ json: { ...input, extraction_status: 'failed',\n      extraction_error: 'Transkript-Dienst nicht erreichbar/fehlgeschlagen: ' + (e.message || String(e)) } }];\n  }\n})()\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "id": "extractContent",
+      "name": "Fetch Transcript"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.curation_text }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "={{ $json.effective_prompt }}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        440,
+        0
+      ],
+      "id": "aiAgent",
+      "name": "AI Agent",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "model": "qwen3:8b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        440,
+        240
+      ],
+      "id": "ollamaChatModel",
+      "name": "Ollama Chat Model",
+      "credentials": {
+        "ollamaApi": {
+          "id": "VqblAFMoInFrkc65",
+          "name": "Ollama account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"title\": \"Mnemosyneum Charta\",\n  \"summary\": \"Short summary of the document.\",\n  \"keywords\": [\n    \"Knowledge Management\",\n    \"Open Source\",\n    \"AI\"\n  ],\n  \"importance\": \"high\"\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        580,
+        240
+      ],
+      "id": "structuredOutputParser",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Finalize Output -- identisch zum Markdown-Curator, plus content_checksum.\n// Der Controller nutzt content_checksum als Ersatz fuer den Datei-Checksum,\n// den es bei entfernten Quellen nicht gibt (siehe Controller, Finalize).\nconst trigger = $('When Executed by Another Workflow').item.json;\nconst extraction = $('Fetch Transcript').item.json;\n\nconst passthrough = {\n  source: trigger.source,\n  sammlung: trigger.sammlung,\n  topics: trigger.topics,\n  current_checksum: trigger.current_checksum,\n  content_checksum: extraction.content_checksum,\n  curator_name: trigger.curator_name,\n  curator_version: trigger.curator_version,\n  document_text: extraction.document_text,\n};\n\nif (extraction.extraction_status !== 'success') {\n  return [{ json: { ...passthrough, status: 'failed', error: 'content extraction failed: ' + extraction.extraction_error } }];\n}\n\n// Wie beim Markdown-Curator (ADR-0082): bleibt die KI-Ausgabe trotz Retries\n// ungueltig, scheitert nur diese Quelle, nicht der ganze Lauf.\nconst llmOutput = $json.output;\nif (!llmOutput) {\n  const reason = $json.error ? (typeof $json.error === 'string' ? $json.error : ($json.error.message || JSON.stringify($json.error))) : 'no output';\n  return [{ json: { ...passthrough, status: 'failed', error: 'LLM did not return structured output: ' + reason } }];\n}\n\nreturn [{\n  json: {\n    ...passthrough,\n    status: 'success',\n    title: llmOutput.title,\n    summary: llmOutput.summary,\n    keywords: llmOutput.keywords,\n    importance: llmOutput.importance,\n  },\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "id": "finalizeOutput",
+      "name": "Finalize Output"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Fetch Transcript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Finalize Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Transcript": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "a1b2c3d4-e5f6-4a1b-9c2d-websitecur01v1",
+  "meta": null,
+  "id": "curatorYouTubeV1",
+  "tags": []
+}

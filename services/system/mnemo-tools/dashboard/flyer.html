@@ -1,0 +1,737 @@
+<!doctype html>
+<!--
+  =============================================================================
+  Mnemosyneum -- Flyer mit Installationsanleitung und Download
+  =============================================================================
+  Wo er läuft:
+    - auf dem Dashboard:   https://<server>:1443/flyer.html
+    - auf dem Webspace:    versteckter Ordner, hochgeladen von
+                           scripts/install/publish-webspace.py (setzt dort noch
+                           "noindex" und ggf. den Passwort-Hinweis ein)
+
+  Design: dieselbe Optik wie das Dashboard (index.html) -- dunkler Hintergrund,
+  wandernde Perspektiv-Gitterfläche, Cyan->Violett-Verlauf, Schreibmaschinen-
+  Zeile mit blinkendem Cursor, Karten die nacheinander einblenden und beim
+  Darüberfahren einen umlaufenden Neon-Rand bekommen.
+
+  Barrierefreiheit:
+    - "Bewegung reduzieren" im System -> keine Animationen (prefers-reduced-motion)
+    - Leiste oben rechts: Vorlesen (Web Speech API, deutsche Stimme),
+      Animation an/aus, größere Schrift, hoher Kontrast -- Auswahl wird im
+      Browser gemerkt (localStorage, nur Komfort)
+    - Sprunglink "Zum Inhalt", echte Überschriften (h1/h2), Tabellen-
+      Kopfzellen, Textalternative für das Schaubild, sichtbarer Tastaturfokus
+  Hintergrund: Gitterfläche + "Code-Regen" (Canvas) -- Zeichenketten treiben
+  ganz schwach diagonal von links oben nach rechts unten.
+  Druck: eigenes helles Layout (@media print), z. B. "Als PDF sichern".
+
+  Abhängigkeiten: keine -- eine einzige Datei, nur Systemschriften, das Logo
+  kommt als favicon.svg aus demselben Ordner (relativer Pfad, damit es auch
+  im Webspace-Unterordner funktioniert).
+
+  Download-Daten (Dateiname, Größe, Datum, Prüfsumme) liest das Skript am Ende
+  aus download/release.json, geschrieben von build-release.sh --publish.
+  WICHTIG: publish-webspace.py ersetzt beim Hochladen (nur im <body>) den
+  Abruf der Download-Daten und ergänzt am Download-Knopf (id="dl") einen
+  Passwort-Hinweis -- beim Umbauen Knopf-Markup und fetch-Aufruf beibehalten.
+  =============================================================================
+-->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#060912">
+<title>Mnemosyneum · Flyer</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+  /* ---------------------------------------------------------------------------
+     Farben & Schriften -- identisch zu den Variablen in index.html
+     --------------------------------------------------------------------------- */
+  :root {
+    --bg: #060912;                       /* Seitenhintergrund (fast schwarz, leicht blau) */
+    --panel: rgba(16, 24, 44, .62);      /* halbtransparente Kartenfläche */
+    --line: rgba(120, 160, 255, .14);    /* feine Linien, Gitter */
+    --line2: rgba(120, 160, 255, .28);   /* etwas kräftigere Linien, Ränder */
+    --fg: #e6ecff; --muted: #7d8bb0;     /* Text hell / gedämpft */
+    --cyan: #48e0ff; --violet: #9b7bff;  /* die beiden Markenfarben */
+    --ok: #4ade80;                       /* Grün für "läuft"-Punkte */
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  /* Hintergrundfarbe NUR am <html>: hätte <body> eine eigene Farbe, würde sie
+     die Hintergrund-Ebenen mit z-index:-1 (Gitter, Code-Regen) überdecken. */
+  html { background: var(--bg); }
+  body { margin: 0; color: var(--fg); font-family: var(--sans); }
+
+  /* ---------------------------------------------------------------------------
+     Hintergrund: Gitterfläche in Perspektive, die langsam auf den Betrachter
+     zuwandert (wie ein Boden, der nach hinten verläuft), plus zwei farbige
+     Lichtflecken oben. Liegt fest hinter dem Inhalt und fängt keine Klicks ab.
+     --------------------------------------------------------------------------- */
+  .bg { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+  .bg::before {
+    content: ""; position: absolute; inset: -50% -50% 0; transform-origin: 50% 100%;
+    background-image:
+      linear-gradient(var(--line) 1px, transparent 1px),          /* waagerechte Linien */
+      linear-gradient(90deg, var(--line) 1px, transparent 1px);   /* senkrechte Linien */
+    background-size: 46px 46px;
+    transform: perspective(600px) rotateX(62deg) translateY(30%); /* "Boden"-Neigung */
+    mask-image: linear-gradient(to top, rgba(0,0,0,.9), transparent 70%);   /* nach hinten ausblenden */
+    -webkit-mask-image: linear-gradient(to top, rgba(0,0,0,.9), transparent 70%);
+    animation: drift 9s linear infinite;
+  }
+  .bg::after {
+    content: ""; position: absolute; inset: 0;
+    background:
+      radial-gradient(800px 420px at 15% -10%, rgba(72, 224, 255, .16), transparent 60%),
+      radial-gradient(700px 480px at 95% 10%, rgba(155, 123, 255, .16), transparent 60%);
+  }
+  /* Eine Gitterzeile weiterschieben -> nahtlose Endlosschleife */
+  @keyframes drift { to { background-position: 0 46px, 0 0; } }
+
+  /* ---------------------------------------------------------------------------
+     Seitenrahmen und Kopf
+     --------------------------------------------------------------------------- */
+  .page { position: relative; max-width: 760px; margin: 0 auto; padding: 40px 16px 56px; }
+  /* Logo mit pulsierendem Leuchten: der Schein wird alle 3,2 s stärker und
+     wandert dabei leicht von Cyan ins Violette -- wie ein ruhiger Herzschlag. */
+  .logo { width: 64px; height: 64px; filter: drop-shadow(0 0 10px rgba(72,224,255,.30)); animation: logo-pulse 3.2s ease-in-out infinite; }
+  @keyframes logo-pulse {
+    50% { filter: drop-shadow(0 0 22px rgba(72,224,255,.65)) drop-shadow(0 0 34px rgba(155,123,255,.30)); }
+  }
+  h1 {                                   /* Schriftzug mit Farbverlauf wie im Dashboard */
+    margin: 14px 0 4px; font-size: clamp(1.9rem, 7vw, 3rem); letter-spacing: .3em; font-weight: 700;
+    background: linear-gradient(90deg, var(--fg), var(--cyan) 45%, var(--violet));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  /* Schreibmaschinen-Zeile unter dem Titel (Text setzt das Skript unten) */
+  .typed { font-family: var(--mono); color: var(--muted); font-size: .85rem; letter-spacing: .06em; min-height: 1.3em; }
+  .cursor {                              /* blinkender Block-Cursor */
+    display: inline-block; width: .55em; height: 1em; vertical-align: -2px;
+    background: var(--cyan); margin-left: 3px; animation: blink 1.1s steps(1) infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+  .tag { font-family: var(--mono); color: var(--muted); font-size: .85rem; letter-spacing: .06em; }
+  .lead { font-size: 1.15rem; line-height: 1.55; margin: 26px 0 8px; max-width: 60ch; }
+
+  /* Abschnittsüberschrift: kleine Versalien + auslaufende Linie (wie "TELEMETRIE") */
+  .label {
+    font-family: var(--mono); font-size: .72rem; letter-spacing: .18em; text-transform: uppercase; color: var(--muted);
+    display: flex; align-items: center; gap: 10px; margin: 34px 0 12px;
+  }
+  .label::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--line2), transparent); }
+
+  /* ---------------------------------------------------------------------------
+     Karten "Was drin ist": blenden nacheinander von unten ein (rise, Verzögerung
+     setzt das Skript je Karte), beim Darüberfahren läuft ein Neon-Rand um.
+     --------------------------------------------------------------------------- */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+  .card {
+    --a: 0deg;                           /* Drehwinkel des Neon-Rands (animierbar über @property) */
+    position: relative; isolation: isolate;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; backdrop-filter: blur(8px);
+    transition: transform .25s, border-color .25s;
+  }
+  .rise { opacity: 0; transform: translateY(8px); animation: rise .5s forwards; }
+  @keyframes rise { to { opacity: 1; transform: none; } }
+  .card::before {                        /* umlaufender Neon-Rand, nur bei Hover sichtbar */
+    content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; z-index: -1;
+    background: conic-gradient(from var(--a), transparent 0 60%, var(--cyan), var(--violet), transparent 95%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);   /* nur den Rand-Ring zeigen */
+    -webkit-mask-composite: xor; mask-composite: exclude; opacity: 0; transition: opacity .3s;
+  }
+  .card:hover { transform: translateY(-3px); border-color: transparent; }
+  .card:hover::before { opacity: 1; animation: spin 2.4s linear infinite; }
+  @property --a { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+  @keyframes spin { to { --a: 360deg; } }
+  .card b { display: block; margin-bottom: 4px; }
+  .card span { color: var(--muted); font-size: .9rem; line-height: 1.4; }
+  .card .ic {                            /* Liniensymbol, gleiche Zeichnungen wie die Dashboard-Kacheln */
+    width: 26px; height: 26px; margin-bottom: 10px; display: block; fill: none; stroke: var(--cyan);
+    stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 4px rgba(72,224,255,.45));
+  }
+
+  /* Prinzipien als Chips mit pulsierendem grünen Punkt (wie die "live"-Anzeige) */
+  .principles { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { display: inline-flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: .78rem; padding: 6px 12px;
+    border-radius: 999px; border: 1px solid var(--line2); color: var(--fg); background: rgba(10,16,30,.6); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 0 rgba(74,222,128,.6); animation: pulse 2s infinite; }
+  @keyframes pulse { 70% { box-shadow: 0 0 0 7px rgba(74,222,128,0); } 100% { box-shadow: 0 0 0 0 rgba(74,222,128,0); } }
+
+  /* ---------------------------------------------------------------------------
+     Mindestvoraussetzungen (Tabelle) und Schritt-für-Schritt-Liste
+     --------------------------------------------------------------------------- */
+  .req { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .req th, .req td { text-align: left; vertical-align: top; padding: 10px 14px; font-size: .9rem; line-height: 1.45; border-top: 1px solid var(--line); }
+  .req tr:first-child th, .req tr:first-child td { border-top: 0; }
+  .req th { font-family: var(--mono); font-weight: 500; font-size: .75rem; letter-spacing: .06em; color: var(--cyan); white-space: nowrap; width: 1%; }
+  /* minmax(0, 1fr): erlaubt den Schritten, schmaler als lange Befehle zu werden (kein Überlaufen am Handy) */
+  .steps { list-style: none; counter-reset: s; padding: 0; margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .steps li { counter-increment: s; position: relative; min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px 14px 60px; }
+  .steps li::before {                    /* Schrittnummer als leuchtendes Quadrat */
+    content: counter(s); position: absolute; left: 14px; top: 13px; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center;
+    font-family: var(--mono); font-weight: 700; color: #04101c; background: linear-gradient(135deg, var(--cyan), var(--violet));
+    box-shadow: 0 0 14px rgba(72,224,255,.25);
+  }
+  .steps b { display: block; margin-bottom: 3px; }
+  .steps span { display: block; color: var(--muted); font-size: .9rem; line-height: 1.45; overflow-wrap: anywhere; }
+  pre { font-family: var(--mono); font-size: .8rem; line-height: 1.6; background: rgba(4,8,18,.8); border: 1px solid var(--line); border-radius: 12px;
+    padding: 14px; overflow-x: auto; color: #cfe6ff; margin: 0; }
+  .steps pre { margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }   /* Befehle umbrechen statt seitlich scrollen */
+  code { font-family: var(--mono); font-size: .82em; color: #cfe6ff; background: rgba(4,8,18,.7); border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; word-break: break-all; }
+
+  /* ---------------------------------------------------------------------------
+     Download-Knopf (Verlauf + Leuchten) und Metadaten darunter
+     --------------------------------------------------------------------------- */
+  .dl { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 14px; }
+  .btn { display: inline-flex; align-items: center; gap: 10px; padding: 14px 22px; border-radius: 14px; font-weight: 600; text-decoration: none;
+    color: #04101c; background: linear-gradient(90deg, var(--cyan), var(--violet)); box-shadow: 0 0 28px rgba(72,224,255,.25); transition: transform .2s, box-shadow .2s; }
+  .btn:hover { transform: translateY(-2px); box-shadow: 0 0 40px rgba(72,224,255,.4); }
+  .btn[aria-disabled="true"] { opacity: .45; pointer-events: none; }   /* solange release.json fehlt */
+  .meta { font-family: var(--mono); font-size: .75rem; color: var(--muted); word-break: break-all; }
+  /* ---------------------------------------------------------------------------
+     Funktionsschaubild (Inline-SVG): Geräte -> Always-on-VPN -> Router ->
+     Mnemosyneum-Server (Proxy, Dienste, Speicher) -> Offsite-Backup.
+     Hochformat (viewBox 360 x 620), damit es am Handy ohne Zoom lesbar ist;
+     auf breiten Bildschirmen begrenzt auf 560 px Breite.
+     --------------------------------------------------------------------------- */
+  .diagram { max-width: 560px; margin: 0 auto; }
+  .diagram svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .diagram .box { fill: rgba(16, 24, 44, .75); stroke: var(--line2); stroke-width: 1; }
+  .diagram .server { fill: rgba(10, 16, 32, .55); stroke: url(#edge); stroke-width: 1.4; }
+  .diagram .accent { fill: rgba(72, 224, 255, .08); stroke: var(--cyan); stroke-width: 1; }
+  .diagram .t  { fill: var(--fg); font: 600 11px var(--sans); text-anchor: middle; }
+  .diagram .s  { fill: var(--muted); font: 9.5px var(--sans); text-anchor: middle; }
+  .diagram .m  { fill: var(--muted); font: 9px var(--mono); letter-spacing: .14em; text-anchor: middle; }
+  .diagram .ic { fill: none; stroke: var(--cyan); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  /* Verbindungen: gestrichelte Linien, deren Striche entlang des Weges
+     "fließen" (stroke-dashoffset wandert) -- zeigt die Datenrichtung. */
+  .diagram .flow { fill: none; stroke: var(--cyan); stroke-width: 1.3; stroke-dasharray: 4 6; opacity: .8; animation: flow 1.2s linear infinite; }
+  .diagram .flow.v { stroke: var(--violet); }
+  .diagram .flow.off { stroke: var(--muted); opacity: .6; animation-duration: 2.4s; }
+  @keyframes flow { to { stroke-dashoffset: -20; } }
+  /* Das VPN-Band "atmet" leicht -- der dauerhaft offene Tunnel */
+  .diagram .vpn { animation: glow 3s ease-in-out infinite; }
+  @keyframes glow { 50% { filter: drop-shadow(0 0 8px rgba(72, 224, 255, .55)); } }
+  .diagram-note { color: var(--muted); font-size: .9rem; line-height: 1.5; margin: 12px 0 0; }
+  /* Links im Fließtext (z. B. zum VPN-Generator) in Markenfarbe statt Browser-Blau */
+  .steps a, .diagram-note a { color: var(--cyan); }
+  /* ---------------------------------------------------------------------------
+     Code-Regen: Canvas hinter dem Inhalt (über der Gitterfläche). Gezeichnet
+     vom Skript unten; hier nur Lage und eine zusätzliche Abschwächung.
+     --------------------------------------------------------------------------- */
+  #rain { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; opacity: .55; }
+
+  /* ---------------------------------------------------------------------------
+     Barrierefreiheit
+     --------------------------------------------------------------------------- */
+  /* Nur für Screenreader sichtbar */
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  /* Sprunglink: erscheint erst bei Tastaturfokus oben links */
+  .skip { position: absolute; left: 12px; top: -60px; z-index: 10; padding: 10px 14px; border-radius: 10px; background: var(--cyan); color: #04101c; font-weight: 600; text-decoration: none; }
+  .skip:focus { top: 12px; }
+  /* Deutlicher Fokusrahmen für Tastaturbedienung */
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; border-radius: 10px; }
+  /* Leiste: oben rechts, am Handy oben über die volle Breite */
+  .a11y { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; padding: 10px 16px 0; max-width: 760px; margin: 0 auto; }
+  .a11y button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+    font: 500 .78rem var(--sans); color: var(--fg); background: rgba(10,16,30,.82); border: 1px solid var(--line2); backdrop-filter: blur(8px); }
+  .a11y button svg { width: 16px; height: 16px; fill: none; stroke: var(--cyan); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .a11y button[aria-pressed="true"] { border-color: var(--cyan); background: rgba(72,224,255,.14); }
+  /* Gerade vorgelesener Abschnitt wird hervorgehoben */
+  .reading { outline: 2px solid var(--violet); outline-offset: 4px; border-radius: 12px; background-color: rgba(155,123,255,.08); }
+  /* Größere Schrift (Schalter "Schrift") -- alles ist in rem/em, skaliert also mit */
+  html.large { font-size: 118%; }
+  html.large .diagram .t { font-size: 12.5px; } html.large .diagram .s { font-size: 11px; }
+  /* Hoher Kontrast (Schalter "Kontrast"): hellere Nebentexte, deckende Flächen, kein Hintergrund */
+  html.contrast { --muted: #c9d3f2; --line: rgba(160, 190, 255, .45); --line2: rgba(160, 190, 255, .7); --panel: #0b1122; }
+  html.contrast .bg, html.contrast #rain { display: none; }
+  html.contrast footer { color: #aab6da; }
+  /* Animation aus (Schalter oder System-Einstellung): wie prefers-reduced-motion */
+  html.still *, html.still *::before, html.still *::after { animation: none !important; transition: none !important; }
+  html.still .rise { opacity: 1; transform: none; }
+  h2.label { font-weight: 400; }   /* Abschnittsköpfe sind echte Überschriften, sehen aber aus wie im Dashboard */
+
+  footer { margin-top: 40px; font-family: var(--mono); font-size: .7rem; letter-spacing: .2em; color: #4a5677; text-align: center; }
+
+  @media (max-width: 520px) { .req th { white-space: normal; width: 34%; } .steps li { padding-left: 54px; } }
+
+  /* Bewegung reduzieren: alles sofort sichtbar, keine Animationen */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .rise { opacity: 1; transform: none; }
+  }
+
+  /* Druck / PDF: helles, ruhiges Layout ohne Hintergrundeffekte */
+  @media print {
+    .bg, #rain, .a11y, .skip, .cursor, .btn { display: none; }
+    html, body { background: #fff; color: #111; }
+    h1 { color: #111; background: none; -webkit-text-fill-color: #111; }
+    .card, pre, .chip, .req, .steps li, code { background: #fff; border-color: #ccc; color: #111; backdrop-filter: none; }
+    .card span, .tag, .typed, .label, .meta, .steps span { color: #444; }
+    .req th { color: #0a6; } .steps li::before { color: #fff; }
+    .rise { opacity: 1; transform: none; }
+    .diagram .t { fill: #111; } .diagram .box, .diagram .server, .diagram .accent { fill: #fff; }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#inhalt">Zum Inhalt springen</a>
+<div class="bg" aria-hidden="true"></div>
+<canvas id="rain" aria-hidden="true"></canvas>
+
+<!-- Barrierefreiheit: alle Schalter sind echte Buttons mit aria-pressed -->
+<nav class="a11y" aria-label="Barrierefreiheit">
+  <button type="button" id="btn-read" aria-pressed="false" title="Seite vorlesen">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg><span>Vorlesen</span></button>
+  <button type="button" id="btn-still" aria-pressed="false" title="Animationen anhalten">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg><span>Animation aus</span></button>
+  <button type="button" id="btn-large" aria-pressed="false" title="Schrift vergrößern">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18l5-12 5 12M6 14h6M16 10h6M19 7v6"/></svg><span>Schrift</span></button>
+  <button type="button" id="btn-contrast" aria-pressed="false" title="Hoher Kontrast">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4v16a8 8 0 0 0 0-16z" fill="currentColor"/></svg><span>Kontrast</span></button>
+</nav>
+<div id="a11y-status" class="sr-only" aria-live="polite"></div>
+
+<main class="page" id="inhalt" tabindex="-1">
+
+  <!-- Kopf: Logo, Verlaufs-Schriftzug, Schreibmaschinen-Zeile -->
+  <img class="logo" src="favicon.svg" alt="">
+  <h1>MNEMOSYNEUM</h1>
+  <!-- Die getippte Zeile wechselt ständig -> für Screenreader ausgeblendet, statt dessen fester Text -->
+  <p class="typed" style="margin:0"><span class="sr-only">Lokal, dokumentiert, portabel.</span><span id="typed" aria-hidden="true">lokal · dokumentiert · portabel</span><span class="cursor" aria-hidden="true"></span></p>
+
+  <p class="lead">Dein eigenes digitales Gedächtnis – auf einem Server bei dir zu Hause.
+    Chatten mit lokaler KI über dein Wissen, Fotos, Musik, Filme, Passwörter und
+    Smart Home, alles unter einer Oberfläche und ohne Cloud-Zwang.</p>
+
+  <!-- Funktionen; Symbole = dieselben Linienzeichnungen wie auf dem Dashboard -->
+  <h2 class="label">Was drin ist</h2>
+  <div class="grid">
+    <div class="card rise"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v10H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg><b>KI-Chat mit Quellen</b><span>Lokale Modelle (Ollama, Open WebUI) antworten aus deiner Wissensbasis, mit Original-Links.</span></div>
+    <!-- ADR-0121: externes LLM optional per API-Key (OpenAI-kompatibel) -->
+    <div class="card rise"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/><rect x="10" y="10" width="4" height="4"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/></svg><b>Externes Modell anbinden</b><span>Optional lässt sich ein externes KI-Modell per API-Key einbinden (OpenAI-kompatibel, z. B. OpenAI, OpenRouter, Mistral) – für Wissens-Chat, Nemo und Open WebUI. Lokal bleibt Standard, extern nur zuschaltbar.</span></div>
+    <div class="card rise"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/></svg><b>Coding-Assistent</b><span>Lokales Coding-Modell im Chat und in VS Code – mit Autovervollständigung, offline.</span></div>
+    <div class="card rise"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 3 3V4z"/><path d="M15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-3 3V4z"/></svg><b>Wissen sammeln</b><span>Webseiten, Videos, Podcasts, Recherchen und Chat-Exporte werden durchsuchbares Wissen.</span></div>
+    <div class="card rise"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-8 8"/></svg><b>Fotos &amp; Medien</b><span>Immich, Navidrome, Jellyfin – deine Mediathek auf eigener Hardware; Music Assistant spielt die Musik auf allen Lautsprechern im Haus.</span></div>
+    <div class="card rise"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg><b>Smart Home</b><span>Home Assistant, Zigbee2MQTT &amp; Matter, lokale Sprachsteuerung ohne Cloud – mit eigenem Weckwort „Nemo“, per App, Apple Watch oder Sprach-Satellit.</span></div>
+    <!-- ADR-0119: 3D aus Fotos, lokal (TripoSR bzw. COLMAP + OpenMVS) -->
+    <div class="card rise"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg><b>3D aus Fotos</b><span>Aus Fotos eines Gegenstands ein 3D-Modell: schnell per KI aus einem Bild oder genau per Photogrammetrie aus vielen – lokal, mit 3D-Vorschau und Download.</span></div>
+    <div class="card rise"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15" r="1.4"/></svg><b>Privat bleibt privat</b><span>Vaultwarden für Passwörter, private Inhalte sieht nur der Eigentümer.</span></div>
+    <div class="card rise"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg><b>Als App</b><span>Installierbare Web-App mit Live-Telemetrie, Jobs, Backups und Push-Mitteilungen – dazu native Apps für iPhone und Apple Watch.</span></div>
+    <!-- ADR-0107: Nachtschicht (Mond-Symbol wie die Dashboard-Kachel) -->
+    <div class="card rise"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/><path d="M16 4v3M14.5 5.5h3"/></svg><b>Nachtschicht</b><span>Nachts, wenn niemand ihn braucht, pflegt der Server dein Wissen, prüft die Suche und schreibt einen Wochenbericht.</span></div>
+    <!-- ADR-0079/0081: Anbindung an einen vorhandenen Webspace (Backup-Manager,
+         "Seiten veröffentlichen"). Eine fertige eigene Website gehört bewusst
+         nicht zum Paket -- nur die Anbindung, wenn man sie braucht. -->
+    <div class="card rise"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><b>Webspace anbinden</b><span>Bei Bedarf: den eigenen Webspace per SFTP, FTP oder WebDAV verbinden – sichern und Seiten veröffentlichen, mit Vorschau und „Rückgängig“.</span></div>
+  </div>
+
+  <!-- Funktionsschaubild: Aufbau und Verbindungswege (Erklärung im CSS-Block "Funktionsschaubild") -->
+  <h2 class="label">So hängt alles zusammen</h2>
+  <figure class="diagram" role="img" aria-label="Schaubild: iPhone, Mac, Apple Watch und Sprach-Satelliten verbinden sich unterwegs über ein dauerhaft aktives VPN, zu Hause direkt, über den Router mit dem Mnemosyneum-Server. Dort verteilt ein HTTPS-Proxy auf KI-Chat, Wissen, Fotos und Medien, Smart Home, Passwörter und Wiki; die Daten liegen auf den eigenen Platten, ein verschlüsseltes Backup geht optional auf einen Webspace.">
+    <svg viewBox="0 0 360 620" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <!-- Verlauf für den Server-Rahmen (Cyan -> Violett, wie der Schriftzug) -->
+        <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#48e0ff"/><stop offset="1" stop-color="#9b7bff"/>
+        </linearGradient>
+      </defs>
+
+      <!-- Ebene 1: Geräte (je 78 px breit, Mitten bei x = 45 / 135 / 225 / 315) -->
+      <g>
+        <rect class="box" x="6" y="8" width="78" height="58" rx="12"/>
+        <path class="ic" transform="translate(36 15) scale(.75)" d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2"/>
+        <text class="t" x="45" y="56">iPhone</text>
+        <rect class="box" x="96" y="8" width="78" height="58" rx="12"/>
+        <path class="ic" transform="translate(126 15) scale(.75)" d="M4 5h16v10H4zM2 19h20"/>
+        <text class="t" x="135" y="56">Mac</text>
+        <rect class="box" x="186" y="8" width="78" height="58" rx="12"/>
+        <path class="ic" transform="translate(216 15) scale(.75)" d="M8 6h8v12H8zM9 6l1-4h4l1 4M9 18l1 4h4l1-4"/>
+        <text class="t" x="225" y="56">Watch</text>
+        <rect class="box" x="276" y="8" width="78" height="58" rx="12"/>
+        <path class="ic" transform="translate(306 15) scale(.75)" d="M7 3h10v18H7zM12 8.5a1 1 0 1 0 0 .1M12 17a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/>
+        <!-- Sprach-Satellit statt Alexa (ADR-0115): lokale Sprachsteuerung über Home Assistant Assist -->
+        <text class="t" x="315" y="56">Satellit</text>
+      </g>
+
+      <!-- Geräte -> VPN-Band: vier Linien laufen zur Mitte zusammen -->
+      <path class="flow" d="M45 66 C45 92 150 92 150 110"/>
+      <path class="flow" d="M135 66 C135 90 170 92 170 110"/>
+      <path class="flow" d="M225 66 C225 90 190 92 190 110"/>
+      <path class="flow" d="M315 66 C315 92 210 92 210 110"/>
+
+      <!-- Ebene 2: dauerhaft aktives VPN (z. B. WireGuard mit "On-Demand") -->
+      <g class="vpn">
+        <rect class="accent" x="50" y="110" width="260" height="42" rx="21"/>
+        <path class="ic" transform="translate(66 119) scale(.75)" d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z M8.5 12l2.5 2.5 4.5-5"/>
+        <text class="t" x="190" y="128">Always-on VPN · WireGuard / IPSec</text>
+        <text class="s" x="190" y="142">unterwegs immer verbunden</text>
+      </g>
+
+      <!-- VPN -> Router; links ein Zweig für "zu Hause direkt im WLAN" -->
+      <path class="flow" d="M180 152 V182"/>
+      <path class="flow v" d="M18 66 V197 H108"/>
+      <text class="s" x="40" y="192" style="text-anchor:start">WLAN</text>
+
+      <!-- Ebene 3: Router -->
+      <rect class="box" x="108" y="182" width="144" height="32" rx="10"/>
+      <text class="t" x="180" y="202">Router · VPN-Server</text>
+      <path class="flow" d="M180 214 V246"/>
+
+      <!-- Ebene 4: der Mnemosyneum-Server -->
+      <rect class="server" x="6" y="246" width="348" height="300" rx="18"/>
+      <text class="m" x="180" y="268">MNEMOSYNEUM · SERVER</text>
+
+      <!-- HTTPS-Proxy: einziger Eingang, verteilt auf alle Dienste -->
+      <rect class="accent" x="22" y="280" width="316" height="30" rx="9"/>
+      <text class="t" x="180" y="299">HTTPS-Proxy · Dashboard &amp; App</text>
+      <path class="flow" d="M72 310 V326"/><path class="flow" d="M180 310 V326"/><path class="flow" d="M288 310 V326"/>
+
+      <!-- Dienste, Reihe 1 (Spalten-Mitten x = 72 / 180 / 288) -->
+      <rect class="box" x="22" y="326" width="100" height="56" rx="10"/>
+      <text class="t" x="72" y="350">KI-Chat</text><text class="s" x="72" y="365">Ollama · WebUI</text>
+      <rect class="box" x="130" y="326" width="100" height="56" rx="10"/>
+      <text class="t" x="180" y="350">Wissen</text><text class="s" x="180" y="365">Qdrant · n8n</text>
+      <rect class="box" x="238" y="326" width="100" height="56" rx="10"/>
+      <text class="t" x="288" y="350">Fotos &amp; Medien</text><text class="s" x="288" y="365">Immich · Jellyfin</text>
+      <path class="flow v" d="M72 382 V392"/><path class="flow v" d="M180 382 V392"/><path class="flow v" d="M288 382 V392"/>
+
+      <!-- Dienste, Reihe 2 -->
+      <rect class="box" x="22" y="392" width="100" height="56" rx="10"/>
+      <text class="t" x="72" y="416">Smart Home</text><text class="s" x="72" y="431">Home Assistant</text>
+      <rect class="box" x="130" y="392" width="100" height="56" rx="10"/>
+      <text class="t" x="180" y="416">Passwörter</text><text class="s" x="180" y="431">Vaultwarden</text>
+      <rect class="box" x="238" y="392" width="100" height="56" rx="10"/>
+      <text class="t" x="288" y="416">Wiki &amp; Doku</text><text class="s" x="288" y="431">MediaWiki</text>
+      <path class="flow v" d="M72 448 V464"/><path class="flow v" d="M180 448 V464"/><path class="flow v" d="M288 448 V464"/>
+
+      <!-- Speicher: eigene Platten, optional mit OpenMediaVault verwaltet -->
+      <rect class="accent" x="22" y="464" width="316" height="34" rx="9"/>
+      <text class="t" x="180" y="480">Archive · Private · Public</text>
+      <text class="s" x="180" y="492">eigene Platten · optional OpenMediaVault</text>
+      <text class="m" x="180" y="530">LOKAL · DOKUMENTIERT · PORTABEL</text>
+
+      <!-- Ebene 5: optionales, verschlüsseltes Backup nach außen -->
+      <path class="flow off" d="M180 546 V578"/>
+      <rect class="box" x="70" y="578" width="220" height="36" rx="10" stroke-dasharray="4 4"/>
+      <text class="t" x="180" y="594">Backup · Webspace / Cloud</text>
+      <text class="s" x="180" y="607">optional · verschlüsselt (rclone)</text>
+    </svg>
+  </figure>
+  <p class="diagram-note">Zu Hause verbinden sich die Geräte direkt über das WLAN. Unterwegs hält ein
+    <b>dauerhaft aktives VPN</b> (WireGuard oder IPSec über deinen Router – Profil per <a href="vpn-profil/">Generator</a>, „immer außer im Heim-WLAN“)
+    die Verbindung – Dashboard, App, Fotos-Backup und Sprachbefehle funktionieren überall so,
+    als wärst du daheim. Von außen ist der Server nicht offen erreichbar.</p>
+
+  <h2 class="label">Prinzipien</h2>
+  <div class="principles">
+    <span class="chip"><span class="dot"></span>läuft komplett lokal</span>
+    <span class="chip"><span class="dot"></span>alles kann, nichts muss</span>
+    <span class="chip"><span class="dot"></span>jede Entscheidung dokumentiert</span>
+    <span class="chip"><span class="dot"></span>Installer mit Probelauf</span>
+    <span class="chip"><span class="dot"></span>deine Daten bleiben bei dir</span>
+  </div>
+
+  <!-- Werte entsprechen den Prüfungen in scripts/install/mnemosyneum-install.sh (Phase check) -->
+  <h2 class="label">Mindestvoraussetzungen</h2>
+  <table class="req">
+    <tr><th scope="row">Betriebssystem</th><td>Debian 12 „Bookworm“, 64 Bit (x86_64) · OpenMediaVault 7 wird auf Wunsch mitinstalliert</td></tr>
+    <tr><th scope="row">Prozessor</th><td>4 Kerne (empfohlen: 6+ Kerne, z. B. Ryzen 5)</td></tr>
+    <tr><th scope="row">Arbeitsspeicher</th><td>16 GB (empfohlen: 32 GB)</td></tr>
+    <tr><th scope="row">Systemplatte</th><td>SSD mit mind. 60 GB frei für Programme und KI-Modelle</td></tr>
+    <tr><th scope="row">Datenplatten</th><td>Platz für Fotos, Musik, Filme und Wissen – Ordner „Archive“, „Private“, „Public“ (auch auf einer Platte möglich)</td></tr>
+    <tr><th scope="row">Grafikkarte</th><td>optional: NVIDIA mit 6 GB+ VRAM für schnelle KI · ohne GPU läuft die KI auf dem Prozessor (langsamer)</td></tr>
+    <tr><th scope="row">Netzwerk</th><td>Kabel-LAN, feste IP-Adresse im Router, Internet während der Installation</td></tr>
+    <tr><th scope="row">Zugang</th><td>root bzw. sudo per SSH</td></tr>
+  </table>
+
+  <!-- Schritt für Schritt; Nummern erzeugt CSS (counter), nicht von Hand pflegen -->
+  <h2 class="label">Schritt für Schritt</h2>
+  <ol class="steps">
+    <li><b>Debian 12 installieren</b><span>Minimal-Installation mit SSH-Server. Im Router dem Server eine feste IP-Adresse geben.</span></li>
+    <!-- Holen per Git (Adresse aus release.json, Skript unten); ohne
+         veröffentlichtes Repo bleibt nur der Paket-Weg sichtbar (ADR-0130). -->
+    <li id="schritt-git" hidden><b>Mnemosyneum holen</b><pre>apt install -y git
+git clone <span id="repo-url">&lt;repository&gt;</span> /Mnemosyneum
+cd /Mnemosyneum</pre><span>Updates später einfach mit <code>git pull</code>. Alternativ das Paket unten herunterladen und entpacken.</span></li>
+    <li id="schritt-paket"><b>Paket auf den Server holen</b><span>Unten herunterladen, kopieren und entpacken:</span><pre>scp mnemosyneum-*.tar.gz root@&lt;server-ip&gt;:/tmp/
+cd /tmp &amp;&amp; tar xzf mnemosyneum-*.tar.gz
+mv mnemosyneum-*/ /Mnemosyneum &amp;&amp; cd /Mnemosyneum</pre></li>
+    <li><b>Voraussetzungen prüfen</b><pre>scripts/install/mnemosyneum-install.sh --check</pre><span>Rot = muss behoben werden, Gelb = Hinweis.</span></li>
+    <li><b>Probelauf</b><span>Zeigt nur, was passieren würde – ändert nichts.</span><pre>scripts/install/mnemosyneum-install.sh --all --dry-run \
+  --archive /srv/&lt;platte1&gt;/Archive \
+  --private /srv/&lt;platte2&gt;/Private \
+  --public  /srv/&lt;platte2&gt;/Public</pre></li>
+    <li><b>Installieren</b><span>Gleicher Befehl ohne <code>--dry-run</code>. Mit <code>--with-omv</code> kommt OpenMediaVault (NAS-Oberfläche, Platten, SMB-Freigaben) gleich mit – Oberfläche danach unter <code>http://&lt;server-ip&gt;:880/</code>. Dauert je nach Internet 30–90 Minuten. Jede Phase ist wiederholbar.</span></li>
+    <li><b>Zertifikat vertrauen</b><span>Auf jedem Gerät <code>https://&lt;server-ip&gt;/downloads/root.crt</code> öffnen und als vertrauenswürdig installieren.</span></li>
+    <li><b>Dashboard öffnen</b><span><code>https://&lt;server-ip&gt;:1443/</code> – am iPhone „Teilen → Zum Home-Bildschirm“ für die App.</span></li>
+    <li><b>Unterwegs verbinden (Always-on-VPN)</b><span><b>WireGuard</b> (im Router einrichten, QR-Code in die WireGuard-App, „Bei Bedarf“ an) <b>oder IPSec</b> mit dem <a href="vpn-profil/">Profil-Generator</a>: Modus „immer, außer im Heim-WLAN“ – unterwegs automatisch verbunden, zu Hause automatisch getrennt. Dort auch: iOS-Automationen (Heim-WLAN → VPN aus usw.).</span></li>
+    <li><b>Konten anlegen</b><span>Open WebUI (erstes Konto = Admin), danach <code>scripts/install/mnemosyneum-install.sh --phase ai</code>; Home Assistant unter <code>http://&lt;server-ip&gt;:8123</code>; Vaultwarden.</span></li>
+    <li><b>Loslegen</b><span>Wissen hinzufügen, Fotos per Immich-App sichern, eigene Kacheln in <code>dashboard-custom.js</code>. Hilfe: Wiki im Dashboard.</span></li>
+  </ol>
+
+  <!-- Download; ausgegraut, bis das Skript unten release.json geladen hat -->
+  <div class="dl">
+    <a class="btn" id="dl" href="#" aria-disabled="true">Installationspaket herunterladen</a>
+    <div class="meta" id="meta" aria-live="polite">wird geladen …</div>
+  </div>
+
+  <!-- Spenden: nur sichtbar, wenn release.json Spendenwege nennt (ADR-0130) -->
+  <section id="spenden" hidden>
+    <h2 class="label">Unterstützen</h2>
+    <p class="lead">Mnemosyneum ist kostenlos und quelloffen (AGPL-3.0). Wenn es dir nützt, freue ich mich über eine Spende.</p>
+    <div class="dl" id="spenden-wege"></div>
+  </section>
+
+  <footer>MNEMOSYNEUM · LOKAL · DOKUMENTIERT · PORTABEL<br>ENTWICKELT MIT CLAUDE CODE (ANTHROPIC)</footer>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  var root = document.documentElement;
+  var systemReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var status = document.getElementById("a11y-status");   // Ansagen für Screenreader
+
+  // ===========================================================================
+  // 1. Einstellungen (Animation aus, Schrift, Kontrast)
+  //    Gemerkt im localStorage dieses Browsers -- reiner Komfort; ist der
+  //    Speicher gesperrt (privates Fenster), funktionieren die Schalter trotzdem.
+  // ===========================================================================
+  function load(key) { try { return localStorage.getItem("flyer." + key) === "1"; } catch (e) { return false; } }
+  function save(key, on) { try { localStorage.setItem("flyer." + key, on ? "1" : "0"); } catch (e) { /* egal */ } }
+
+  // Schalter verbinden: setzt Klasse an <html>, aria-pressed am Knopf, merkt die Wahl.
+  function bindToggle(id, cls, key, labelOn, labelOff, initial) {
+    var btn = document.getElementById(id);
+    function apply(on, announce) {
+      root.classList.toggle(cls, on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+      if (announce) status.textContent = on ? labelOn : labelOff;
+      document.dispatchEvent(new CustomEvent("flyer:settings"));
+    }
+    apply(initial, false);
+    btn.addEventListener("click", function () {
+      var on = btn.getAttribute("aria-pressed") !== "true";
+      save(key, on); apply(on, true);
+    });
+  }
+  // Animation ist aus, wenn das System es verlangt ODER der Nutzer es gewählt hat
+  bindToggle("btn-still", "still", "still", "Animationen angehalten", "Animationen an", systemReduced || load("still"));
+  bindToggle("btn-large", "large", "large", "Große Schrift an", "Große Schrift aus", load("large"));
+  bindToggle("btn-contrast", "contrast", "contrast", "Hoher Kontrast an", "Hoher Kontrast aus", load("contrast"));
+  function still() { return root.classList.contains("still"); }
+
+  // ===========================================================================
+  // 2. Karten nacheinander einblenden (60 ms Versatz, wie auf dem Dashboard)
+  // ===========================================================================
+  Array.prototype.forEach.call(document.querySelectorAll(".rise"), function (el, i) {
+    el.style.animationDelay = (i * 60) + "ms";
+  });
+
+  // ===========================================================================
+  // 3. Schreibmaschinen-Zeile: tippt die Sätze nacheinander, löscht sie wieder.
+  //    Bei "Animation aus" bleibt der erste Satz fest stehen.
+  // ===========================================================================
+  var LINES = [
+    "lokal · dokumentiert · portabel",
+    "node mnemosyneum · bereit zur installation",
+    "ki · wissen · fotos · musik · smart home",
+    "keine cloud · deine daten bleiben bei dir"
+  ];
+  var typedEl = document.getElementById("typed");
+  var line = 0, pos = LINES[0].length, deleting = true;
+  (function step() {
+    if (still()) { typedEl.textContent = LINES[0]; line = 0; pos = LINES[0].length; deleting = true; return setTimeout(step, 500); }
+    var text = LINES[line];
+    pos += deleting ? -1 : 1;
+    typedEl.textContent = text.slice(0, pos);
+    var delay = deleting ? 14 : 34;                                              // löschen schneller als tippen
+    if (!deleting && pos === text.length) { deleting = true; delay = 2600; }      // fertigen Satz stehen lassen
+    else if (deleting && pos === 0) { deleting = false; line = (line + 1) % LINES.length; delay = 400; }
+    setTimeout(step, delay);
+  })();
+
+  // ===========================================================================
+  // 4. Code-Regen im Hintergrund (Canvas)
+  //    Kurze Zeichenketten ("Ströme") treiben diagonal von links oben nach
+  //    rechts unten. Sehr leise: geringe Deckkraft, ~30 Bilder/s, Dichte nach
+  //    Fenstergröße begrenzt, Pause bei verstecktem Tab oder "Animation aus".
+  //    Farbe verläuft mit der Position von Cyan (oben links) nach Violett.
+  // ===========================================================================
+  var canvas = document.getElementById("rain");
+  var ctx = canvas.getContext("2d");
+  var GLYPHS = "01{}[]<>/=+*;:#$&λΣΔ∴abcdef0123456789".split("");
+  var DIR = { x: 0.85, y: 0.53 };          // Richtung: nach rechts unten (normiert ≈ 1)
+  var STEP = 15;                            // Abstand der Zeichen innerhalb eines Stroms (px)
+  var streams = [], W = 0, H = 0, dpr = 1, running = false;
+  var last = -1e9;                          // erstes Bild sofort zeichnen, nicht erst nach 33 ms
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.font = "12px ui-monospace, Menlo, Consolas, monospace";
+    var target = Math.min(70, Math.round(W * H / 16000));   // Dichte: wenige Ströme
+    while (streams.length < target) streams.push(spawn(true));
+    streams.length = target;
+  }
+  // Neuer Strom: startet am linken oder oberen Rand (beim ersten Füllen irgendwo)
+  function spawn(anywhere) {
+    var s = { len: 4 + Math.floor(Math.random() * 8), speed: 0.35 + Math.random() * 0.75,
+              alpha: 0.05 + Math.random() * 0.11, chars: [] };
+    for (var i = 0; i < s.len; i++) s.chars.push(GLYPHS[Math.floor(Math.random() * GLYPHS.length)]);
+    if (anywhere) { s.x = Math.random() * W; s.y = Math.random() * H; }
+    else if (Math.random() < W / (W + H)) { s.x = Math.random() * W - H * 0.3; s.y = -20; }   // oben
+    else { s.x = -20; s.y = Math.random() * H - W * 0.2; }                                   // links
+    return s;
+  }
+  function frame(ts) {
+    if (!running) return;
+    requestAnimationFrame(frame);
+    if (ts - last < 33) return;              // ~30 Bilder/s genügen und schonen den Akku
+    last = ts;
+    ctx.clearRect(0, 0, W, H);
+    for (var i = 0; i < streams.length; i++) {
+      var s = streams[i];
+      s.x += DIR.x * s.speed; s.y += DIR.y * s.speed;
+      if (Math.random() < 0.02) s.chars[Math.floor(Math.random() * s.len)] = GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
+      var mix = Math.max(0, Math.min(1, (s.x / W + s.y / H) / 2));    // 0 = oben links, 1 = unten rechts
+      var r = Math.round(72 + (155 - 72) * mix), g = Math.round(224 + (123 - 224) * mix);
+      for (var k = 0; k < s.len; k++) {      // Kopf hell, Schweif läuft aus
+        var a = s.alpha * (1 - k / s.len);
+        ctx.fillStyle = "rgba(" + r + "," + g + ",255," + a.toFixed(3) + ")";
+        ctx.fillText(s.chars[k], s.x - DIR.x * STEP * k, s.y - DIR.y * STEP * k);
+      }
+      if (s.x - DIR.x * STEP * s.len > W || s.y - DIR.y * STEP * s.len > H) streams[i] = spawn(false);
+    }
+  }
+  function updateRain() {
+    var shouldRun = !still() && !document.hidden && !root.classList.contains("contrast");
+    if (shouldRun && !running) { running = true; requestAnimationFrame(frame); }
+    if (!shouldRun) { running = false; ctx.clearRect(0, 0, W, H); }
+  }
+  window.addEventListener("resize", resize);
+  document.addEventListener("visibilitychange", updateRain);
+  document.addEventListener("flyer:settings", updateRain);
+  resize(); updateRain();
+
+  // ===========================================================================
+  // 5. Vorlesen (Web Speech API, im Browser eingebaut, kein Server nötig)
+  //    Liest die Seite abschnittsweise in Lesereihenfolge vor und hebt den
+  //    jeweiligen Abschnitt hervor. Befehle in Codeblöcken werden nicht
+  //    buchstabiert, sondern als "Befehl siehe Bildschirm" angesagt.
+  //    Kurze Abschnitte statt eines langen Texts: Chrome bricht sehr lange
+  //    Vorlesetexte sonst nach ~15 s ab.
+  // ===========================================================================
+  var readBtn = document.getElementById("btn-read");
+  var synth = window.speechSynthesis;
+  if (!synth || typeof SpeechSynthesisUtterance === "undefined") {
+    readBtn.hidden = true;                    // Browser ohne Sprachausgabe: Knopf ausblenden
+  } else {
+    var queue = [], current = null, reading = false;
+
+    // Text eines Elements, Codeblöcke ersetzt durch einen kurzen Hinweis
+    function speakable(el) {
+      var c = el.cloneNode(true);
+      Array.prototype.forEach.call(c.querySelectorAll("pre"), function (p) { p.textContent = " Befehl siehe Bildschirm. "; });
+      Array.prototype.forEach.call(c.querySelectorAll("[aria-hidden=true], .sr-only"), function (x) { x.remove(); });
+      return c.textContent.replace(/\s+/g, " ").replace(/·/g, ",").trim();
+    }
+    // Reihenfolge der vorzulesenden Stücke aufbauen
+    function buildQueue() {
+      var q = [], main = document.getElementById("inhalt");
+      q.push({ el: main.querySelector("h1"), text: "Mnemosyneum. Lokal, dokumentiert, portabel." });
+      main.querySelectorAll(".lead, h2.label, .card, .diagram, .diagram-note, .principles, .req tr, .steps li, .dl")
+        .forEach(function (el, i) {
+          var text;
+          if (el.classList.contains("diagram")) text = el.getAttribute("aria-label");
+          else if (el.matches(".steps li")) text = "Schritt " + (Array.prototype.indexOf.call(el.parentNode.children, el) + 1) + ": " + speakable(el);
+          else if (el.matches(".req tr")) text = speakable(el.querySelector("th")) + ": " + speakable(el.querySelector("td"));
+          else if (el.classList.contains("dl")) text = "Unten findest du den Knopf zum Herunterladen des Installationspakets.";
+          else text = speakable(el);
+          if (text) q.push({ el: el, text: text });
+        });
+      return q;
+    }
+    // Deutsche Stimme wählen (die Liste lädt in manchen Browsern verzögert)
+    function germanVoice() {
+      var v = synth.getVoices();
+      return v.find(function (x) { return /^de(-|_|$)/i.test(x.lang) && /premium|enhanced|neural/i.test(x.name); })
+          || v.find(function (x) { return /^de(-|_|$)/i.test(x.lang); }) || null;
+    }
+    function highlight(el) {
+      if (current) current.classList.remove("reading");
+      current = el;
+      if (el) { el.classList.add("reading"); el.scrollIntoView({ block: "center", behavior: still() ? "auto" : "smooth" }); }
+    }
+    function next() {
+      if (!reading) return;
+      var item = queue.shift();
+      if (!item) return stop("Vorlesen beendet");
+      highlight(item.el);
+      var u = new SpeechSynthesisUtterance(item.text);
+      u.lang = "de-DE"; u.rate = 1; var v = germanVoice(); if (v) u.voice = v;
+      u.onend = next; u.onerror = function () { stop(); };
+      synth.speak(u);
+    }
+    function start() {
+      synth.cancel(); queue = buildQueue(); reading = true;
+      readBtn.setAttribute("aria-pressed", "true");
+      readBtn.querySelector("span").textContent = "Stopp";
+      next();
+    }
+    function stop(msg) {
+      reading = false; synth.cancel(); highlight(null);
+      readBtn.setAttribute("aria-pressed", "false");
+      readBtn.querySelector("span").textContent = "Vorlesen";
+      if (msg) status.textContent = msg;
+    }
+    readBtn.addEventListener("click", function () { reading ? stop("Vorlesen gestoppt") : start(); });
+    window.addEventListener("pagehide", function () { stop(); });   // beim Verlassen nicht weiterreden
+  }
+
+  // ===========================================================================
+  // 6. Download-Daten laden (geschrieben von build-release.sh --publish):
+  //    { name, file, sha256, size, date, repo_url?, spenden? } -> Knopf
+  //    freischalten, Metadaten zeigen, Git-Schritt und Spenden einblenden.
+  // ===========================================================================
+  fetch("download/release.json", { cache: "no-store" })
+    .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+    .then(function (rel) {
+      var a = document.getElementById("dl");
+      a.href = "download/" + rel.file;
+      a.setAttribute("download", rel.file);
+      a.removeAttribute("aria-disabled");
+      document.getElementById("meta").innerHTML =
+        rel.file + " · " + (rel.size / 1048576).toFixed(1) + " MB · " + rel.date + "<br>SHA-256: " + rel.sha256;
+      // Git-Weg als erster Schritt, sobald ein öffentliches Repo bekannt ist;
+      // der Paket-Schritt bleibt als Alternative stehen.
+      if (rel.repo_url) {
+        document.getElementById("repo-url").textContent = rel.repo_url;
+        document.getElementById("schritt-git").hidden = false;
+        var r = document.createElement("a");
+        r.className = "btn"; r.href = rel.repo_url; r.rel = "noopener"; r.textContent = "Auf GitHub ansehen";
+        a.parentNode.insertBefore(r, a);
+      }
+      var sp = rel.spenden || {}, wege = document.getElementById("spenden-wege");
+      function spendeKnopf(href, text) {
+        var b = document.createElement("a");
+        b.className = "btn"; b.href = href; b.rel = "noopener"; b.target = "_blank"; b.textContent = text;
+        wege.appendChild(b);
+      }
+      if (sp.github_sponsors) spendeKnopf("https://github.com/sponsors/" + encodeURIComponent(sp.github_sponsors), "GitHub Sponsors");
+      if (sp.paypal) spendeKnopf("https://paypal.me/" + encodeURIComponent(sp.paypal), "Per PayPal spenden");
+      if (wege.children.length) document.getElementById("spenden").hidden = false;
+    })
+    .catch(function () {
+      document.getElementById("meta").textContent =
+        "Noch kein Paket bereitgestellt (scripts/install/build-release.sh --publish).";
+    });
+})();
+</script>
+</body>
+</html>

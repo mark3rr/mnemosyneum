@@ -1,0 +1,12 @@
+{
+  "_hinweis": "Vorlage (ADR-0130). Kopie als config/mnemo/veroeffentlichung.json (privat, nicht im Paket). Leere Werte = nicht anzeigen.",
+  "github": {
+    "owner": "",
+    "repo": "mnemosyneum",
+    "push": false
+  },
+  "spenden": {
+    "github_sponsors": "",
+    "paypal": ""
+  }
+}

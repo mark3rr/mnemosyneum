@@ -1,0 +1,21 @@
+# /etc/systemd/system/mnemosyneum-tls-warmup.timer
+# services/system/proxy/mnemosyneum-tls-warmup.timer
+#
+# Canonical, version-controlled copy -- see the .service file in this
+# directory for installation instructions and
+# docs/architecture/TLS_ARCHITECTURE.md for rationale.
+#
+# Hourly is far more frequent than the ~12h on-demand leaf certificate
+# lifetime requires -- deliberately generous margin, the request itself
+# is a handful of bytes against localhost, not worth tuning tighter.
+
+[Unit]
+Description=Hourly timer to keep mnemo-proxy on-demand TLS certificates warm (Sprint 023)
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=5m
+
+[Install]
+WantedBy=timers.target

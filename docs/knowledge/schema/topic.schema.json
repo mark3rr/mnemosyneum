@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mnemosyneum.local/schema/topic.schema.json",
+  "title": "Mnemosyneum Topic Registry Entry",
+  "description": "Canonical schema for entries in the central Topic Registry, stored at knowledge/topics/<id>.json. See docs/knowledge/TOPIC-REGISTRY.md (ADR-0018) for the full model and rationale. Topics are the sole subject-matter classification for Knowledge Sources and Wissensobjekte -- no topic may be hardcoded in a Curator, and no source/object may classify itself by any other means (kategorie is superseded by this, see ADR-0018).",
+  "type": "object",
+  "required": [
+    "id",
+    "name",
+    "description",
+    "category",
+    "parent_topic",
+    "child_topics",
+    "active",
+    "tags",
+    "priority",
+    "version",
+    "created",
+    "modified",
+    "owner",
+    "default_sammlung",
+    "default_embedding_model",
+    "default_prompt",
+    "default_llm_model"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Stable identifier, also the filename stem (knowledge/topics/<id>.json).",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "category": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A coarse, free-text grouping label for organizing/browsing Topics themselves (e.g. \"Domain\", \"Governance\", \"Project\") -- distinct from default_sammlung (which Qdrant collection) and from parent_topic (hierarchy). Not a fixed enum: like Kategorie was in ADR-0014, a controlled vocabulary can be introduced once real usage shows patterns."
+    },
+    "parent_topic": {
+      "type": ["string", "null"],
+      "description": "id of this Topic's parent, or null for a top-level Topic. Authored by whoever creates the Topic. The single source of truth for hierarchy -- child_topics (below) is derived from this, never authored independently."
+    },
+    "child_topics": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Machine-maintained reverse index: ids of all Topics whose parent_topic is this Topic's id. Recomputed by scripts/topic-relations.py -- do not hand-edit; a hand-edit will be overwritten (and, if inconsistent with actual parent_topic references at the time, flagged by that script as a referential-integrity error)."
+    },
+    "active": {
+      "type": "boolean",
+      "description": "Whether this Topic may currently be referenced by new Source Registry entries or Wissensobjekte. An inactive Topic already referenced by existing data is not retroactively invalidated, but a Curator must refuse to resolve a source referencing an inactive Topic for new curation (see CURATOR-FRAMEWORK.md)."
+    },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "priority": {
+      "type": "string",
+      "enum": ["low", "medium", "high"]
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Config version of this Topic entry, incremented on meaningful edits -- same living-configuration model as a Source Registry entry's version (ADR-0016), not the immutable Wissensobjekt model (ADR-0014)."
+    },
+    "created": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "modified": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "owner": {
+      "type": "string",
+      "minLength": 1
+    },
+    "default_sammlung": {
+      "$ref": "knowledge-object.schema.json#/properties/sammlung"
+    },
+    "default_embedding_model": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The embedding model this Topic's content should be embedded with once the chunking/embedding stage exists (prepared interface, not yet implemented -- see CURATOR-FRAMEWORK.md, \"Chunking & Embedding Interface\"). Different Topics may specify different models."
+    },
+    "default_prompt": {
+      "type": ["string", "null"],
+      "description": "Optional Curator system-prompt override for content under this Topic. Null means \"use the Curator's own default prompt\" (see CURATOR-FRAMEWORK.md). Lets e.g. a \"recipes\" Topic ask for different curation emphasis than an \"it\" Topic, without forking the Curator."
+    },
+    "default_llm_model": {
+      "type": ["string", "null"],
+      "description": "Optional LLM override for content under this Topic (prepared for future multi-LLM support, ADR-0018 Aufgabe 4 -- not consumed by any Curator yet; Knowledge-Curator-V3 still always uses qwen3:8b). Null means \"use the Curator's own default model.\""
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060912">
+<meta name="apple-mobile-web-app-title" content="Mnemosyneum">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Mnemosyneum – App & Benachrichtigungen</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<!-- App & Benachrichtigungen (ADR-0105): Installationshinweis und Web-Push-
+     Anmeldung dieses Geräts. API über denselben Ursprung (/v1/push/* ->
+     Job API, Caddy-Snippet "(dashboard)"). Der API-Schlüssel ist derselbe
+     wie auf den anderen App-Seiten (localStorage "mnemoJobApiKey"). -->
+<style>
+  :root { --bg: #060912; --fg: #e6ecff; --muted: #8593b8; --card: rgba(16,24,44,.66); --border: rgba(120,160,255,.2); --accent: #48e0ff; --accent-fg: #04121a; --danger: #fb7185; }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 560px; padding: max(16px, env(safe-area-inset-top)) 16px 48px; color: var(--fg);
+         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  h1 { font-size: 1.3rem; margin: 8px 0 4px; }
+  h2 { margin: 0 0 10px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin: 16px 0; }
+  .hint { font-size: .82rem; color: var(--muted); margin: 6px 0; line-height: 1.45; }
+  label { display: block; font-size: .85rem; color: var(--muted); margin: 0 0 4px; }
+  input { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font-size: 1rem; }
+  .row { display: flex; gap: 8px; } .row input { flex: 1; }
+  button { padding: 11px 14px; border-radius: 10px; border: 0; font-family: inherit; font-size: .95rem; font-weight: 600; background: var(--accent); color: var(--accent-fg); cursor: pointer; }
+  button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--border); }
+  button:disabled { opacity: .5; cursor: default; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .status { display: flex; align-items: center; gap: 8px; font-size: .95rem; margin: 4px 0; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #4a5677; flex: none; }
+  .dot.ok { background: #4ade80; } .dot.bad { background: var(--danger); } .dot.warn { background: #fbbf24; }
+  ol { margin: 6px 0 0; padding-left: 20px; } li { margin: 5px 0; font-size: .92rem; }
+  #msg { margin-top: 10px; font-size: .88rem; min-height: 1.2em; }
+  #msg.err { color: var(--danger); }
+  ul.devs { list-style: none; padding: 0; margin: 8px 0 0; font-size: .85rem; }
+  ul.devs li { padding: 6px 0; border-top: 1px solid rgba(120,160,255,.1); color: var(--muted); }
+  ul.devs b { color: var(--fg); font-weight: 600; }
+  [hidden] { display: none !important; }
+</style>
+<link rel="stylesheet" href="/theme.css"><!-- HUD-Theme der Job-API-Seiten, ADR-0090 -->
+</head>
+<body>
+<h1>App &amp; Benachrichtigungen</h1>
+<p class="hint">Mnemosyneum als App auf dem Home-Bildschirm und Push-Mitteilungen bei fertigen/fehlgeschlagenen Jobs und Backup-Fehlern.</p>
+
+<div class="card">
+  <h2>App</h2>
+  <div class="status"><span class="dot" id="appDot"></span><span id="appText">…</span></div>
+  <div id="installHelp" hidden>
+    <p class="hint">So installierst du sie auf dem iPhone (Safari):</p>
+    <ol>
+      <li>Unten auf <strong>Teilen</strong> (Quadrat mit Pfeil) tippen.</li>
+      <li><strong>Zum Home-Bildschirm</strong> wählen, Name „Mnemosyneum“ lassen, <strong>Hinzufügen</strong>.</li>
+      <li>Die App vom Home-Bildschirm aus öffnen und hier Benachrichtigungen aktivieren.</li>
+    </ol>
+  </div>
+</div>
+
+<div class="card">
+  <label for="apiKey">API-Schlüssel (Verwalter)</label>
+  <div class="row">
+    <input type="password" id="apiKey" autocomplete="off" placeholder="X-Mnemo-Api-Key">
+    <button class="secondary" id="saveKey" type="button">Merken</button>
+  </div>
+  <p class="hint">Derselbe Schlüssel wie auf den Seiten Jobs/Wissen/Backup. In der installierten App einmal neu eingeben – iOS trennt deren Speicher von Safari.</p>
+</div>
+
+<div class="card">
+  <h2>Benachrichtigungen</h2>
+  <div class="status"><span class="dot" id="pushDot"></span><span id="pushText">…</span></div>
+  <div class="buttons">
+    <button id="enable" type="button">Aktivieren</button>
+    <button id="test" type="button" class="secondary">Testnachricht</button>
+    <button id="disable" type="button" class="secondary">Auf diesem Gerät abmelden</button>
+  </div>
+  <div id="msg"></div>
+  <p class="hint">Gemeldet wird: Sprint/Task fertig oder fehlgeschlagen, fehlgeschlagener Backup-Lauf. Tipp auf die Mitteilung öffnet die passende Seite.</p>
+  <h2 style="margin-top:16px">Angemeldete Geräte</h2>
+  <ul class="devs" id="devs"><li>–</li></ul>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  var key = $("apiKey"); key.value = lsGet("mnemoJobApiKey") || "";
+  $("saveKey").onclick = function () { lsSet("mnemoJobApiKey", key.value.trim()); say("Schlüssel gespeichert."); refreshDevices(); };
+
+  function say(text, err) { var m = $("msg"); m.textContent = text || ""; m.className = err ? "err" : ""; }
+  function api(method, path, body) {
+    return fetch("/v1" + path, {
+      method: method, cache: "no-store",
+      headers: { "Content-Type": "application/json", "X-Mnemo-Api-Key": key.value.trim() },
+      body: body ? JSON.stringify(body) : undefined,
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) throw new Error((j.error && j.error.message) || ("HTTP " + r.status));
+        return j;
+      });
+    });
+  }
+  function b64ToBytes(s) {
+    s = s.replace(/-/g, "+").replace(/_/g, "/"); s += "===".slice((s.length + 3) % 4);
+    var raw = atob(s), out = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+    return out;
+  }
+
+  // ---- App-Status
+  var standalone = window.navigator.standalone === true || (window.matchMedia && matchMedia("(display-mode: standalone)").matches);
+  var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  $("appDot").className = "dot " + (standalone ? "ok" : "warn");
+  $("appText").textContent = standalone ? "Läuft als installierte App." : "Läuft im Browser.";
+  $("installHelp").hidden = standalone || !ios;
+
+  // ---- Push-Status
+  var supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  var reg = null, sub = null;
+  function setPush(state, text) { $("pushDot").className = "dot " + state; $("pushText").textContent = text; }
+  function render() {
+    $("enable").disabled = !supported || !!sub;
+    $("disable").disabled = !sub;
+    $("test").disabled = !supported;
+    if (!supported) {
+      setPush("bad", ios && !standalone ? "Auf dem iPhone nur in der installierten App möglich (iOS 16.4+)." : "Dieser Browser unterstützt keine Web-Push-Mitteilungen.");
+    } else if (Notification.permission === "denied") {
+      setPush("bad", "Mitteilungen sind blockiert – in den iOS-Einstellungen → Mitteilungen → Mnemosyneum erlauben.");
+    } else if (sub) {
+      setPush("ok", "Aktiv auf diesem Gerät.");
+    } else {
+      setPush("", "Auf diesem Gerät nicht aktiviert.");
+    }
+  }
+  if (supported) {
+    navigator.serviceWorker.register("/sw.js").then(function () { return navigator.serviceWorker.ready; })
+      .then(function (r) { reg = r; return r.pushManager.getSubscription(); })
+      .then(function (s) { sub = s; render(); })
+      .catch(function (e) { say("Service Worker: " + e.message, true); render(); });
+  }
+  render();
+
+  function deviceLabel() {
+    var ua = navigator.userAgent;
+    return (/iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) || ios ? "iPad" : /Android/.test(ua) ? "Android" : /Mac/.test(ua) ? "Mac" : "Browser") +
+      (standalone ? " (App)" : "") + " · " + new Date().toLocaleDateString("de-DE");
+  }
+
+  $("enable").onclick = function () {
+    if (!key.value.trim()) { say("Bitte zuerst den API-Schlüssel eingeben.", true); return; }
+    var btn = this; btn.disabled = true; say("Frage Erlaubnis an …");
+    // requestPermission muss direkt aus dem Tipp heraus kommen (iOS).
+    Notification.requestPermission().then(function (perm) {
+      if (perm !== "granted") throw new Error("Keine Erlaubnis für Mitteilungen erteilt.");
+      return api("GET", "/push/key");
+    }).then(function (j) {
+      return (reg ? Promise.resolve(reg) : navigator.serviceWorker.ready).then(function (r) {
+        reg = r;
+        return r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(j.public_key) });
+      });
+    }).then(function (s) {
+      sub = s;
+      return api("POST", "/push/subscribe", { subscription: s.toJSON(), label: deviceLabel() });
+    }).then(function () {
+      say("Aktiviert. Tipp auf „Testnachricht“ zum Prüfen.");
+      lsSet("mnemoJobApiKey", key.value.trim());
+      refreshDevices();
+    }).catch(function (e) { say(e.message, true); }).then(render);
+  };
+
+  $("test").onclick = function () {
+    api("POST", "/push/test").then(function (j) {
+      say(j.sent ? "Gesendet an " + j.sent + " Gerät(e)." + (j.failed ? " " + j.failed + " fehlgeschlagen." : "") : "Kein Gerät erreicht (noch keins angemeldet?).", !j.sent);
+      refreshDevices();
+    }).catch(function (e) { say(e.message, true); });
+  };
+
+  $("disable").onclick = function () {
+    if (!sub) return;
+    var endpoint = sub.endpoint;
+    sub.unsubscribe().then(function () {
+      sub = null; render();
+      return api("POST", "/push/unsubscribe", { endpoint: endpoint });
+    }).then(function () { say("Auf diesem Gerät abgemeldet."); refreshDevices(); })
+      .catch(function (e) { say(e.message, true); });
+  };
+
+  function refreshDevices() {
+    if (!key.value.trim()) return;
+    api("GET", "/push/subscriptions").then(function (j) {
+      var list = j.subscriptions || [];
+      $("devs").innerHTML = "";
+      if (!list.length) { $("devs").innerHTML = "<li>noch keine</li>"; return; }
+      list.forEach(function (s) {
+        var li = document.createElement("li");
+        var b = document.createElement("b"); b.textContent = s.label || "Gerät";
+        li.appendChild(b); li.appendChild(document.createTextNode(" · " + s.host + " · seit " + (s.created || "").slice(0, 10)));
+        $("devs").appendChild(li);
+      });
+    }).catch(function (e) { $("devs").innerHTML = ""; var li = document.createElement("li"); li.textContent = e.message; $("devs").appendChild(li); });
+  }
+  refreshDevices();
+})();
+</script>
+<script src="/app-nav.js"></script>
+</body>
+</html>

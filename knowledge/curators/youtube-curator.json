@@ -1,0 +1,14 @@
+{
+  "id": "youtube-curator",
+  "name": "Knowledge-Curator-YouTube-V1",
+  "description": "Curator fuer YouTube/Medien: holt ein Transkript ueber den Host-Transkript-Dienst (mnemo-transkript.service, yt-dlp -> Whisper 'small') und kuratiert den Text per LLM (qwen3:8b ueber Ollama), downstream identisch zu Website/Markdown. n8n erreicht den Dienst via host.docker.internal:5072 (extra_hosts in compose/ki/ollama.yml). Workflow: Knowledge-Curator-YouTube-V1 (Sprint 040).",
+  "supported_source_types": [
+    "youtube"
+  ],
+  "active": true,
+  "workflow_id": "curatorYouTubeV1",
+  "version": "1",
+  "created": "2026-07-15T00:00:00.000Z",
+  "modified": "2026-11-22T17:10:00.000Z",
+  "owner": "admin"
+}

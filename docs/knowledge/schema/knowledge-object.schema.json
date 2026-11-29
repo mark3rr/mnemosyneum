@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mnemosyneum.local/schema/knowledge-object.schema.json",
+  "title": "Mnemosyneum Wissensobjekt (Knowledge Object)",
+  "description": "Canonical schema for objects stored under knowledge/<sammlung>/<id>.json. See docs/knowledge/ARCHITECTURE.md (ADR-0014) for the full entity model and rationale.",
+  "type": "object",
+  "required": [
+    "id",
+    "title",
+    "summary",
+    "keywords",
+    "importance",
+    "sammlung",
+    "topics",
+    "tags",
+    "source",
+    "curator",
+    "version",
+    "status",
+    "created_at"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Stable identifier, also the filename stem (knowledge/<sammlung>/<id>.json).",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "title": {
+      "type": "string",
+      "description": "Short descriptive title, curator-produced."
+    },
+    "summary": {
+      "type": "string",
+      "description": "Curator-produced summary, target max ~150 words (see Curator V1 prompt in workflows/Knowledge-Curator-V1.json)."
+    },
+    "keywords": {
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 1,
+      "description": "3-8 curator-selected keywords, per existing Curator V1 convention."
+    },
+    "importance": {
+      "type": "string",
+      "enum": ["low", "medium", "high"]
+    },
+    "sammlung": {
+      "type": "string",
+      "description": "Exactly one retrieval domain, 1:1 with a Qdrant collection under services/ki/qdrant/storage/. Since ADR-0018, resolved by a Curator from the first (primary) entry in topics via that Topic's default_sammlung -- not chosen directly by the Curator or carried over from the source.",
+      "enum": ["tech", "health", "recipes", "outdoor", "bikepacking", "cycling", "it", "homeautomation", "general"]
+    },
+    "topics": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+      },
+      "minItems": 1,
+      "description": "id(s) of the Topic(s) (knowledge/topics/<id>.json, ADR-0018) this Wissensobjekt belongs to -- an object may belong to more than one. Supersedes the original single-valued, curator-assigned kategorie field (ADR-0014): classification is now entirely delegated to the Topic Registry, inherited from the originating Source Registry entry's own topics field. topics[0] is the primary Topic, whose default_sammlung determined this object's sammlung."
+    },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Free-form, cross-cutting labels. May be empty."
+    },
+    "source": {
+      "type": "object",
+      "required": ["type", "uri", "retrieved_at"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["markdown", "pdf", "website", "podcast", "youtube", "office", "image", "audio", "video"]
+        },
+        "uri": {
+          "type": "string",
+          "description": "Local path or URL the content was retrieved from."
+        },
+        "retrieved_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "checksum": {
+          "type": "string",
+          "description": "SHA-256 of the raw source content, where feasible (e.g. local files). Used to detect changed sources without re-reading unchanged ones."
+        }
+      }
+    },
+    "document_ref": {
+      "type": "string",
+      "description": "Reference to the extracted Dokument text this object was curated from (path, or a content-addressed identifier), for traceability. Not the text itself."
+    },
+    "curator": {
+      "type": "object",
+      "required": ["name", "version"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "e.g. \"Knowledge-Curator-V3\" (see workflows/)."
+        },
+        "version": {
+          "type": "string"
+        }
+      }
+    },
+    "chunks": {
+      "type": "array",
+      "description": "References to this object's Chunks. Chunks themselves are derived/regenerable and not stored here (see ARCHITECTURE.md).",
+      "items": {
+        "type": "object",
+        "required": ["id", "sequence"],
+        "properties": {
+          "id": { "type": "string" },
+          "sequence": { "type": "integer", "minimum": 0 },
+          "token_count": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "relations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["type", "target_id"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["supersedes", "references", "part_of", "related_to"]
+          },
+          "target_id": { "type": "string" }
+        }
+      }
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Wissensobjekt version. A re-curation of a changed source produces a new object (new id) with an incremented version and a supersedes relation, never an in-place edit."
+    },
+    "status": {
+      "type": "string",
+      "enum": ["active", "superseded"]
+    },
+    "superseded_by": {
+      "type": ["string", "null"],
+      "description": "id of the Wissensobjekt that superseded this one, if status is \"superseded\"."
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "additionalProperties": false
+}

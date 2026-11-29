@@ -1,0 +1,48 @@
+# =============================================================================
+# Mnemosyneum -- Music Assistant (Musiksteuerung für Home Assistant)
+# -----------------------------------------------------------------------------
+# Datei   : compose/smarthome/musik.yml
+# Start   : docker compose -p smarthome -f compose/smarthome/musik.yml up -d
+# Bezug   : ADR-0116 (Musik im Haus: Music Assistant + Navidrome, ohne Cloud)
+#
+# Music Assistant verbindet Musikquellen (hier: Navidrome über die
+# Subsonic-Schnittstelle, optional Spotify) mit Lautsprechern im Heimnetz
+# und meldet diese als Media Player an Home Assistant (Integration
+# "Music Assistant"). Navidrome bleibt die Bibliothek; Music Assistant
+# liest nur mit einem eigenen Lesebenutzer.
+#
+# Warum Host-Netzwerk: Music Assistant findet Lautsprecher per mDNS/SSDP
+# (DLNA, AirPlay, Chromecast, ESPHome-Satelliten) und diese holen den
+# Audiostrom selbst vom Server ab (Port 8097) -- beides geht aus einem
+# Docker-Bridge-Netz nicht zuverlässig. So hält es auch Home Assistant
+# (compose/smarthome/homeassistant.yml). Navidrome ist damit direkt über
+# 127.0.0.1:4533 erreichbar.
+#
+# Ports (vom Container selbst geöffnet, Host-Netz):
+#   8095  Weboberfläche und API (Home Assistant verbindet sich hierher)
+#   8097  Audiostrom für die Lautsprecher
+# =============================================================================
+services:
+  music-assistant:
+    # Stabile Version mit Digest (wie alle Images im Repo). Vor einem
+    # Wechsel Release-Notes lesen und mit Trivy prüfen (ADR-0112).
+    image: ghcr.io/music-assistant/server:2.10.12@sha256:7eb272e2e13da9a5d61dcbc4e1fcfc734776222b23f2825a9b5690d4427cfafb
+    container_name: music-assistant
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      TZ: Europe/Berlin
+      LOG_LEVEL: info
+    volumes:
+      # Einstellungen, Bibliotheks-Datenbank, Cover-Zwischenspeicher.
+      # Laufzeitdaten -> nicht in Git und nicht im Installationspaket.
+      - ../../services/smarthome/music-assistant:/data
+    healthcheck:
+      # /info antwortet ohne Anmeldung, sobald der Server läuft. Das Image
+      # bringt kein curl mit, nur wget (wie Navidrome) -- curl gab dauerhaft
+      # "unhealthy" trotz laufendem Dienst (15.11.2026).
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8095/info || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s

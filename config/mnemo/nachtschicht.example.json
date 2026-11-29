@@ -1,0 +1,90 @@
+{
+ "aktiv": true,
+ "fenster": {
+  "start": "01:00",
+  "ende": "06:00"
+ },
+ "pausen": {
+  "max_last_pro_kern": 0.6,
+  "nutzer_inaktiv_minuten": 20,
+  "agent_jobs_blockieren": true,
+  "wissen_jobs_blockieren": true,
+  "fremde_modelle_blockieren": true
+ },
+ "aufgaben": [
+  {
+   "id": "dienst_auftraege",
+   "aktiv": true,
+   "wochentage": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "budget_minuten": 90,
+   "textmodell": "qwen3:8b"
+  },
+  {
+   "id": "transkription_eingang",
+   "aktiv": true,
+   "wochentage": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "budget_minuten": 120,
+   "ordner": "",
+   "thema": "alltag-und-allgemeinwissen",
+   "privat": true,
+   "modell": "small"
+  },
+  {
+   "id": "wissen_aufwerten",
+   "aktiv": true,
+   "wochentage": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "budget_minuten": 150,
+   "min_absaetze": 300,
+   "absaetze_pro_abschnitt": 40,
+   "modell": "qwen3:8b"
+  },
+  {
+   "id": "rag_pruefung",
+   "aktiv": true,
+   "wochentage": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "budget_minuten": 15,
+   "top_k": 5
+  },
+  {
+   "id": "wochenbericht",
+   "aktiv": true,
+   "wochentage": [
+    7
+   ],
+   "budget_minuten": 10,
+   "gesundheit": true
+  }
+ ]
+}

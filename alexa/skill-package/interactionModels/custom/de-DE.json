@@ -1,0 +1,445 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "mnemo",
+      "intents": [
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NavigateHomeIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.YesIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NoIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        },
+        {
+          "name": "WeiterIntent",
+          "slots": [],
+          "samples": [
+            "weiter",
+            "und",
+            "sag es mir",
+            "erz\u00e4hl",
+            "los",
+            "fertig",
+            "und jetzt",
+            "ich h\u00f6re"
+          ]
+        },
+        {
+          "name": "Frage_was",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "was {frage}"
+          ]
+        },
+        {
+          "name": "Frage_wie",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "wie {frage}"
+          ]
+        },
+        {
+          "name": "Frage_wer",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "wer {frage}"
+          ]
+        },
+        {
+          "name": "Frage_wo",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "wo {frage}"
+          ]
+        },
+        {
+          "name": "Frage_wann",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "wann {frage}"
+          ]
+        },
+        {
+          "name": "Frage_warum",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "warum {frage}"
+          ]
+        },
+        {
+          "name": "Frage_wieso",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "wieso {frage}"
+          ]
+        },
+        {
+          "name": "Frage_weshalb",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "weshalb {frage}"
+          ]
+        },
+        {
+          "name": "Frage_welche",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "welche {frage}"
+          ]
+        },
+        {
+          "name": "Frage_welcher",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "welcher {frage}"
+          ]
+        },
+        {
+          "name": "Frage_welches",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "welches {frage}"
+          ]
+        },
+        {
+          "name": "Frage_wieviel",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "wie viel {frage}"
+          ]
+        },
+        {
+          "name": "Frage_erzaehl",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "erz\u00e4hl {frage}"
+          ]
+        },
+        {
+          "name": "Frage_erklaer",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "erkl\u00e4r {frage}"
+          ]
+        },
+        {
+          "name": "Frage_kannst",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "kannst {frage}"
+          ]
+        },
+        {
+          "name": "Frage_gibt",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "gibt {frage}"
+          ]
+        },
+        {
+          "name": "Frage_ist",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "ist {frage}"
+          ]
+        },
+        {
+          "name": "Frage_sind",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "sind {frage}"
+          ]
+        },
+        {
+          "name": "Frage_hat",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "hat {frage}"
+          ]
+        },
+        {
+          "name": "Frage_habe",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "habe {frage}"
+          ]
+        },
+        {
+          "name": "Frage_frage",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "frage {frage}",
+            "frag {frage}",
+            "sag mir {frage}",
+            "ich m\u00f6chte wissen {frage}",
+            "suche {frage}",
+            "such nach {frage}"
+          ]
+        },
+        {
+          "name": "Frage_nach",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "nach {frage}"
+          ]
+        },
+        {
+          "name": "Frage_artikel",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "der {frage}",
+            "die {frage}",
+            "das {frage}",
+            "den {frage}",
+            "dem {frage}"
+          ]
+        },
+        {
+          "name": "Frage_schalte",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "schalte {frage}"
+          ]
+        },
+        {
+          "name": "Frage_mach",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "mach {frage}"
+          ]
+        },
+        {
+          "name": "Frage_stelle",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "stelle {frage}"
+          ]
+        },
+        {
+          "name": "Frage_dimme",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "dimme {frage}"
+          ]
+        },
+        {
+          "name": "Frage_setze",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "setze {frage}"
+          ]
+        },
+        {
+          "name": "Frage_aktiviere",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "aktiviere {frage}"
+          ]
+        },
+        {
+          "name": "Frage_deaktiviere",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "deaktiviere {frage}"
+          ]
+        },
+        {
+          "name": "Frage_drucke",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "drucke {frage}"
+          ]
+        },
+        {
+          "name": "Frage_druck",
+          "slots": [
+            {
+              "name": "frage",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "druck {frage}"
+          ]
+        }
+      ],
+      "types": []
+    }
+  }
+}

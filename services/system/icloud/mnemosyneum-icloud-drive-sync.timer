@@ -1,0 +1,11 @@
+# Täglich 03:30 (ADR-0092); verpasste Läufe werden nachgeholt.
+[Unit]
+Description=Mnemosyneum: iCloud Drive täglich abgleichen
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

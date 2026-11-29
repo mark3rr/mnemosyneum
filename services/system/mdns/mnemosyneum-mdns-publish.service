@@ -1,0 +1,37 @@
+# /etc/systemd/system/mnemosyneum-mdns-publish.service
+# services/system/mdns/mnemosyneum-mdns-publish.service
+#
+# Canonical, version-controlled copy. The active unit lives at
+# /etc/systemd/system/mnemosyneum-mdns-publish.service (host-level,
+# outside Git -- see developer-kit/OPERATIONS.md). Install/update:
+#
+#   cp services/system/mdns/mnemosyneum-mdns-publish.service /etc/systemd/system/
+#   systemctl daemon-reload
+#   systemctl enable --now mnemosyneum-mdns-publish.service
+#
+# Publishes one mDNS (.local) alias per productive service (Sprint 025,
+# ADR-0063) so each has its own real, LAN-resolvable hostname instead
+# of one shared host with a numbered port -- see
+# scripts/mnemo-mdns-publish.sh and
+# docs/architecture/URL_DNS_ARCHITECTURE.md for the full design and
+# why single-label names were chosen.
+#
+# Type=simple + Restart=always: the script's own children
+# (avahi-publish, one per hostname) run in the foreground for the
+# lifetime of the unit; if avahi-daemon restarts and drops them, or the
+# script itself exits for any reason, systemd brings the whole group
+# back rather than leaving hostnames silently unresolvable.
+
+[Unit]
+Description=Publish Mnemosyneum service hostname aliases via mDNS (Sprint 025)
+After=avahi-daemon.service network-online.target
+Wants=avahi-daemon.service network-online.target
+
+[Service]
+Type=simple
+ExecStart=/Mnemosyneum/scripts/mnemo-mdns-publish.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

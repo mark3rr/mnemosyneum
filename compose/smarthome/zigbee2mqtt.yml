@@ -1,0 +1,42 @@
+# Zigbee2MQTT -- Brücke zwischen dem Zigbee-USB-Stick und MQTT (Mosquitto).
+# Start: docker compose -p smarthome -f compose/smarthome/zigbee2mqtt.yml up -d
+# Abhängigkeiten: Mosquitto (compose/smarthome/mosquitto.yml) und der
+# Zigbee-Koordinator als USB-Gerät. Der Gerätepfad unter /dev/serial/by-id/
+# ist referenzsystem-spezifisch (stabil über Neustarts, anders als ttyUSBx)
+# und muss auf anderer Hardware angepasst werden.
+services:
+  zigbee2mqtt:
+    # Pinned Sprint 031 (Revisionssprint): was `:latest`. Now the exact
+    # digest that was already running and verified healthy at pin time
+    # (Zigbee2MQTT 2.12.1) -- same digest-pinning pattern as
+    # compose/ki/ollama.yml and compose/security/vaultwarden.yml. Same
+    # image, no behavior change; re-pin deliberately when a Zigbee2MQTT
+    # update is actually wanted -- and read the Z2M changelog first,
+    # 2.x has had breaking configuration.yaml changes between minors.
+    # Sicherheitsupdate 2026-11-14 (ADR-0112): vorab mit Trivy geprüft, Tag + Digest
+    image: koenkk/zigbee2mqtt:2.14.3@sha256:fb4a6b0f6868ad1cd6a9996479802b2420e599c3463b62bbff8c8cd9a908f43a
+    container_name: zigbee2mqtt
+    restart: unless-stopped
+
+    volumes:
+      - ../../services/smarthome/zigbee2mqtt/data:/app/data
+
+    devices:
+      - /dev/serial/by-id/usb-Itead_Sonoff_Zigbee_3.0_USB_Dongle_Plus_V2_f0a03627e5f3ef118bf2bd1b6d9880ab-if00-port0:/dev/ttyUSB0
+
+    environment:
+      TZ: Europe/Berlin
+
+    network_mode: host
+
+    # Added Sprint 029 (Revisionssprint): no healthcheck existed before.
+    # `frontend.enabled: true` in data/configuration.yaml already exposes
+    # the web frontend on :8080 (host network) -- reusing it here instead
+    # of adding a new dependency. Only proves the Node process/HTTP
+    # server is up, not that the Zigbee network itself is healthy.
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "-T", "3", "http://localhost:8080", "-O", "/dev/null"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s

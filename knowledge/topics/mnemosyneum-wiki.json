@@ -1,0 +1,19 @@
+{
+  "id": "mnemosyneum-wiki",
+  "name": "Mnemosyneum User Wiki",
+  "description": "The User Wiki itself (docs/wiki/, ADR-0022) as knowledge content -- how to operate and administer the Mnemosyneum, for non-developers.",
+  "category": "Domain",
+  "parent_topic": "technology",
+  "child_topics": [],
+  "active": true,
+  "tags": ["wiki", "documentation", "mnemosyneum"],
+  "priority": "medium",
+  "version": 1,
+  "created": "2026-07-16T00:00:00.000Z",
+  "modified": "2026-07-16T00:00:00.000Z",
+  "owner": "admin",
+  "default_sammlung": "it",
+  "default_embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+  "default_prompt": null,
+  "default_llm_model": null
+}

@@ -1,0 +1,185 @@
+# Music Assistant
+
+Music Assistant spielt deine Musik aus [Navidrome](navidrome.md) auf
+Lautsprechern im ganzen Haus ab und macht sie in
+[Home Assistant](home-assistant.md) steuerbar – über das Dashboard, in
+Automationen und per Sprache. Alles läuft auf dem eigenen Server.
+
+---
+
+## Zweck
+
+- **Eine Steuerung für alle Lautsprecher:** Fernseher, Chromecast-,
+  AirPlay- und DLNA-Geräte, später die Sprach-Satelliten, dazu der
+  Browser als Abspielgerät.
+- **Deine Musik bleibt in Navidrome:** Music Assistant liest die
+  Bibliothek nur, mit einem eigenen Navidrome-Benutzer ohne
+  Administratorrechte.
+- **In Home Assistant** erscheint jeder Lautsprecher als „Media Player“
+  – damit gehen Automationen („morgens leise Musik im Bad“) und
+  Sprachbefehle.
+- **Optional Spotify:** Music Assistant kann zusätzlich Spotify einbinden
+  (nur mit Spotify Premium). Ohne Spotify bleibt alles lokal.
+
+## Architektur und Einordnung
+
+```
+Navidrome (Bibliothek, Port 4533)
+   ↓ Subsonic-Schnittstelle, eigener Lesebenutzer
+Music Assistant (Port 8095 Oberfläche/API, 8097 Audiostrom)
+   ↓ Integration „Music Assistant“         ↓ Audiostrom im Heimnetz
+Home Assistant (Media Player)            Lautsprecher (DLNA, AirPlay, Chromecast …)
+```
+
+Music Assistant läuft im **Host-Netz** des Servers, wie Home Assistant:
+Es findet Lautsprecher per Netzwerkerkennung, und die Lautsprecher holen
+den Audiostrom selbst vom Server ab. Begründung: ADR-0116 in
+`docs/DECISIONS.md`.
+
+## Steckbrief
+
+| Feld | Wert |
+|---|---|
+| URL | `https://<server>:11443/` (über den Proxy, verschlüsselt); intern `http://127.0.0.1:8095` |
+| Ports | 8095 (Oberfläche/API), 8097 (Audiostrom an die Lautsprecher) |
+| Compose-Datei | `compose/smarthome/musik.yml` (Projekt `smarthome`) |
+| Containername | `music-assistant` |
+| Image | `ghcr.io/music-assistant/server` (Version und Digest in der Compose-Datei) |
+| Netzwerke | Host-Netz |
+| Datenverzeichnisse | `services/smarthome/music-assistant/` (Einstellungen, Bibliotheks-Datenbank, Cover) |
+| Bind Mounts / Volumes | `services/smarthome/music-assistant` → `/data` |
+| Einrichtung | `scripts/musik-einrichten.py` |
+
+## Einrichtung
+
+Der Installer startet Music Assistant und erledigt sofort die
+**Ersteinrichtung**: Er legt den Administrator `admin` mit einem
+Zufallspasswort an und schaltet Zusatzdienste ab, die Künstler- und
+Albumnamen an fremde Server schicken würden (Apple, TheAudioDB,
+fanart.tv, Last.fm, Wikipedia). Die freien Dienste MusicBrainz, Cover Art
+Archive und LRCLIB (Liedtexte) bleiben an.
+
+**Achtung:** Bis zur Ersteinrichtung könnte jedes Gerät im Heimnetz den
+Administrator anlegen. Startest du Music Assistant von Hand, führe
+danach sofort `sudo python3 scripts/musik-einrichten.py` aus.
+
+Danach einmalig:
+
+1. **Navidrome-Benutzer anlegen:** In Navidrome als Administrator
+   anmelden → oben rechts Profil → **Benutzer** → **+**. Name z. B.
+   `music-assistant`, ein langes Zufallspasswort, **kein** Administrator.
+2. Das Passwort in eine Datei legen, die nur root lesen darf, z. B.
+   `config/mnemo/zugaenge/navidrome-music-assistant.secret` (`chmod 600`).
+3. Für Home Assistant einen **langlebigen Zugangs-Token** erzeugen (Profil
+   → Sicherheit → „Langlebige Zugangs-Token“) und ebenso in eine Datei
+   legen.
+4. Einrichten:
+   ```
+   sudo python3 scripts/musik-einrichten.py \
+     --navidrome-benutzer music-assistant \
+     --navidrome-passwort-datei config/mnemo/zugaenge/navidrome-music-assistant.secret \
+     --ha-token-datei <token-datei>
+   ```
+   Mehrfach ausführbar; erst testen mit `--probelauf`.
+
+## Benutzen
+
+- **Weboberfläche:** Dashboard → Kachel **Music Assistant** (oder
+  `https://<server>:11443/`). Anmelden mit dem Administrator-Zugang.
+  Unten wählst du den Lautsprecher, oben suchst du Musik.
+- **Home Assistant:** Jeder Lautsprecher ist ein Media Player. In einer
+  Automation: Aktion `music_assistant.play_media` mit Lautsprecher und
+  z. B. Album oder Playlist.
+- **Lautsprecher** erscheinen von selbst, sobald sie eingeschaltet und
+  im selben Netz sind. Was nicht auftaucht: Weboberfläche →
+  Einstellungen → Lautsprecher-Anbieter prüfen (DLNA, AirPlay,
+  Chromecast sind an).
+
+## Backup und Wiederherstellung
+
+Die Bibliothek selbst liegt in Navidrome (siehe dort). In
+`services/smarthome/music-assistant/` stehen nur Einstellungen und ein
+Zwischenspeicher; nach einem Verlust einfach neu einrichten
+(`musik-einrichten.py`), die Bibliothek wird neu eingelesen.
+
+## Benutzerverwaltung
+
+Eigene Benutzer in Music Assistant (Weboberfläche → Einstellungen →
+Benutzer). Der Administrator legt sie an. Home Assistant meldet sich mit
+einem eigenen Token an.
+
+## Passwortverwaltung
+
+Der Administrator-Zugang liegt in
+`config/mnemo/zugaenge/music-assistant.json` (nur root lesbar, nicht in
+Git, nicht im Installationspaket). Zusätzlich in
+[Vaultwarden](vaultwarden.md) ablegen.
+
+## API-Keys
+
+Home Assistant nutzt einen langlebigen Music-Assistant-Token, gespeichert
+in der Integration selbst. **Er läuft nach einem Jahr ab.** Danach meldet
+Home Assistant „Neu authentifizieren“: Meldung bestätigen und anmelden,
+oder `musik-einrichten.py --ha-token-datei …` erneut ausführen, nachdem
+die alte Integration gelöscht wurde.
+
+## Reverse-Proxy- und TLS-Konfiguration
+
+Caddy-Block `:11443` in `services/system/proxy/Caddyfile` →
+`host.docker.internal:8095`. Der Audiostrom (Port 8097) geht direkt vom
+Server an die Lautsprecher, unverschlüsselt im Heimnetz – die meisten
+Lautsprecher können kein TLS mit der eigenen Zertifizierungsstelle.
+
+## Abhängigkeiten
+
+- [Navidrome](navidrome.md) als Musikquelle (`127.0.0.1:4533`)
+- [Home Assistant](home-assistant.md) für Steuerung und Automationen
+
+## Healthcheck
+
+```
+curl -s http://127.0.0.1:8095/info     # "status": "running"
+docker ps --filter name=music-assistant  # (healthy)
+```
+
+## Updateprozess
+
+Version und Digest in `compose/smarthome/musik.yml` anpassen, vorher die
+Release-Notes lesen und das neue Image mit Trivy prüfen, dann
+`docker compose -p smarthome -f compose/smarthome/musik.yml up -d`.
+
+## Wartungsaufgaben
+
+- Einmal im Jahr: Token von Home Assistant erneuern (siehe API-Keys).
+- Der [Sicherheitscheck](../04-betrieb/sicherheitschecks.md) prüft das
+  Image automatisch mit Trivy.
+
+## Troubleshooting
+
+| Beobachtung | Ursache | Lösung |
+|---|---|---|
+| Lautsprecher fehlt | ausgeschaltet, anderes Netz, oder Anbieter aus | Gerät einschalten; Einstellungen → Anbieter prüfen |
+| Musik startet nicht auf einem Lautsprecher | Lautsprecher erreicht Port 8097 des Servers nicht | Firewall/Gastnetz prüfen; Server und Lautsprecher müssen im selben Netz sein |
+| Home Assistant meldet „Neu authentifizieren“ | Token nach einem Jahr abgelaufen | siehe API-Keys |
+| Navidrome-Musik fehlt | Musikquelle nicht angelegt oder falsches Passwort | `musik-einrichten.py` mit `--navidrome-…` erneut ausführen |
+| Fehler „Smart Fades“ im Protokoll | Zusatzfunktion lädt ein KI-Modell aus dem Netz | abgeschaltet lassen (macht `musik-einrichten.py`) |
+
+## Bekannte Einschränkungen
+
+- **Echo-Geräte:** Music Assistant hat zwar einen Anschluss „Alexa“, der
+  ist aber als experimentell markiert und braucht dein Amazon-Konto
+  (inoffizielle Anmeldung), einen zusätzlichen, aus dem Internet
+  erreichbaren Hilfsdienst und einen Alexa-Skill – der Audiostrom ginge
+  über Amazon. Bewusst nicht eingerichtet (Ziel: weg von der Cloud). Ersatz
+  sind die geplanten Sprach-Satelliten.
+- Sprachbefehle zum Abspielen („Spiele … im Wohnzimmer“) sind noch nicht
+  eingerichtet.
+- Ohne Spotify Premium keine Spotify-Anbindung.
+
+
+## Weiterführende Artikel
+
+- [Navidrome](navidrome.md) – die Musikbibliothek
+- [Home Assistant](home-assistant.md)
+- [Sprache über Home Assistant](../07-sprache-ueberall/sprache-home-assistant.md)
+- Architekturentscheidung: ADR-0116 in `docs/DECISIONS.md`

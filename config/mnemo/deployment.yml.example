@@ -1,0 +1,17 @@
+# Mnemosyneum -- deployment-specific configuration.
+#
+# Copy this file to deployment.yml and fill in your own values before
+# first use. deployment.yml itself is gitignored -- not secret, just
+# specific to your install.
+#
+# Read by scripts/mnemo and scripts/jobs/job_api.py at startup; both
+# fail fast with a clear error if this file is missing, rather than
+# silently falling back to a guessed value.
+
+# The non-root user that actual Coding Agent jobs (mnemo sprint/task)
+# and the "add a URL to the Knowledge Base" fetch both run as -- never
+# root, see docs/architecture/AGENT-INTERFACE.md for why. Needs:
+# passwordless sudo for this one purpose (NOPASSWD in /etc/sudoers.d/,
+# scoped as narrowly as you're comfortable with), a real home
+# directory (not just a passwd entry), and group-write on this repo.
+service_user: "your-service-user"

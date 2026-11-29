@@ -1,0 +1,69 @@
+# =============================================================================
+# Mnemosyneum -- 3D aus Fotos, Verfahren "Schnell (KI)" mit TripoSR, ADR-0119
+# -----------------------------------------------------------------------------
+# Datei   : services/ki/3d-aus-fotos/Dockerfile.schnell
+# Bau     : über compose/ki/3d-aus-fotos.yml (scripts/3d-aus-fotos/einrichten.sh)
+# Inhalt  : PyTorch 2.4.1 (CUDA 12.1 -- passt zum Treiber 535, der höchstens
+#           CUDA 12.2 kann), TripoSR-Code (MIT, Tripo AI & Stability AI) auf
+#           festem Commit, rembg (Hintergrund entfernen, MIT) und Hilfspakete
+#
+# Keine Modellgewichte im Image: Die lädt einmalig der Dienst "3d-modelle"
+# (Profil "einrichten") nach /var/lib/mnemo-3d/modelle; die Arbeitsdienste
+# laufen danach OHNE Netzwerk (Fotos können den Container nicht verlassen).
+#
+# Warum PyMCubes statt torchmcubes: TripoSR verlangt torchmcubes, das nur
+# aus dem Quelltext mit CUDA-Compiler baut (devel-Image, mehrere GB mehr).
+# Das Gitter-zu-Netz ("marching cubes") ist ein kleiner Schritt; die
+# fertige Bibliothek PyMCubes macht ihn auf dem Prozessor in ~1 s. Ein
+# kleiner Ersatz-Baustein (worker/torchmcubes/) übersetzt die Aufrufe.
+# =============================================================================
+FROM pytorch/pytorch:2.4.1-cuda12.1-cudnn9-runtime@sha256:ac7c098a81512e719afa5d2d497f812d7db3498f340a4b819c69cb7b3b257126
+
+ARG DEBIAN_FRONTEND=noninteractive
+
+# Sicherheitsupdates des Basis-Images einspielen und die Kernel-Header
+# (linux-libc-dev) entfernen: Trivy zählte dort ~1800 "hohe" Befunde, die
+# im Container nie ausgeführt werden (der Kernel ist der des Servers) und
+# nur zum Kompilieren gebraucht würden (ADR-0112, ADR-0119).
+RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+    && apt-get purge -y --auto-remove linux-libc-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Python-Pakete fest gepinnt (Versionen aus TripoSRs requirements.txt, wo
+# vorhanden; gradio/xatlas/moderngl entfallen: keine Web-Demo, kein
+# Textur-Backen mit OpenGL im Container -- Farbe kommt als Vertexfarben).
+# huggingface-hub 0.17.3: transformers 4.35 -> tokenizers 0.14 verlangt < 0.18.
+# numpy 1.26 + die großen Folgepakete von rembg ebenfalls fest: PyTorch 2.4
+# und PyMCubes sind gegen numpy 1.x gebaut, ungepinnt käme numpy 2.
+# Bis zu 5 Versuche mit Download-Zwischenspeicher (BuildKit-Cache, nicht im
+# Image): PyPI brach beim Einrichten große Downloads mittendrin ab
+# ("Read timed out"); schon geladene Pakete bleiben so beim nächsten Versuch.
+RUN --mount=type=cache,target=/root/.cache/pip \
+    for versuch in 1 2 3 4 5; do \
+      pip install --retries 10 --timeout 120 \
+        omegaconf==2.3.0 einops==0.7.0 transformers==4.35.0 \
+        huggingface-hub==0.17.3 trimesh==4.0.5 PyMCubes==0.1.6 \
+        Pillow==11.3.0 urllib3==2.5.0 rembg==2.0.59 onnxruntime==1.19.2 \
+        numpy==1.26.4 opencv-python-headless==4.10.0.84 scikit-image==0.24.0 scipy==1.14.1 \
+      && exit 0; echo "Versuch $versuch fehlgeschlagen"; sleep 10; \
+    done; exit 1
+
+# TripoSR-Quelltext auf festem Commit (Prüfsumme sichert den Inhalt)
+ADD --checksum=sha256:bcb414550dcfcb9f5ea6a7b9c12f2bbff889f5b4a564a493178393360d9034ec \
+    https://github.com/VAST-AI-Research/TripoSR/archive/107cefdc244c39106fa830359024f6a2f1c78871.tar.gz /tmp/triposr.tar.gz
+RUN mkdir -p /opt/triposr \
+    && tar -xzf /tmp/triposr.tar.gz -C /opt/triposr --strip-components=1 \
+    && rm -rf /tmp/triposr.tar.gz /opt/triposr/examples /opt/triposr/figures
+
+# Modelle nur aus dem eingebundenen Ordner, niemals aus dem Netz nachladen
+ENV PYTHONPATH=/app:/opt/triposr \
+    HF_HOME=/modelle/hf \
+    HF_HUB_OFFLINE=1 \
+    TRANSFORMERS_OFFLINE=1 \
+    U2NET_HOME=/modelle/u2net \
+    NUMBA_CACHE_DIR=/tmp/numba \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /app
+CMD ["python3", "/app/dreid_worker.py"]

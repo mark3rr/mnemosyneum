@@ -1,0 +1,16 @@
+# /etc/systemd/system/mnemosyneum-btrfs-scrub.timer
+# services/system/backup/mnemosyneum-btrfs-scrub.timer
+#
+# Canonical, version-controlled copy -- see the .service file in this
+# directory for installation instructions and rationale.
+
+[Unit]
+Description=Monthly timer for Btrfs scrub (Sprint 022)
+
+[Timer]
+OnCalendar=monthly
+Persistent=true
+RandomizedDelaySec=2h
+
+[Install]
+WantedBy=timers.target

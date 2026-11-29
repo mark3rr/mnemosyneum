@@ -1,0 +1,243 @@
+{
+  "name": "Session-003 Knowledge Curator V1",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -752,
+        -288
+      ],
+      "id": "9cb95d9a-fabc-4c80-8c0c-30a9dbeb03d2",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "fileSelector": "/home/node/.n8n-files/docs/architecture/Mnemosyneum-Charta.md",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        -544,
+        -288
+      ],
+      "id": "30934e5f-5339-46d5-a3a9-25414ed4e9c6",
+      "name": "Read/Write Files from Disk"
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        -336,
+        -288
+      ],
+      "id": "f3c2778f-f772-429e-aa42-f08b9d0a75d4",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{$json}}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are the Mnemosyneum Knowledge Curator.\n\nYour task is to analyze a document and return ONLY valid JSON.\n\nDo not write explanations.\nDo not use Markdown.\nDo not wrap the JSON in code blocks.\n\nReturn exactly this schema:\n\n{\n  \"title\": \"\",\n  \"summary\": \"\",\n  \"keywords\": [],\n  \"category\": \"\",\n  \"importance\": \"low|medium|high\"\n}\n\nRules:\n- title: short descriptive title\n- summary: maximum 150 words\n- keywords: 3-8 important keywords\n- category: choose one category only\n- importance: low, medium or high"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -128,
+        -288
+      ],
+      "id": "44ccadd6-0332-4537-87a1-1e7f6cffe914",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": "qwen3:8b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        -128,
+        -48
+      ],
+      "id": "12ca810b-dcba-46c5-a1be-32ffdc1e30ba",
+      "name": "Ollama Chat Model",
+      "credentials": {
+        "ollamaApi": {
+          "id": "PAvNjx8gPuh90jjL",
+          "name": "Ollama account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"title\": \"Mnemosyneum Charta\",\n  \"summary\": \"Short summary of the document.\",\n  \"keywords\": [\n    \"Knowledge Management\",\n    \"Open Source\",\n    \"AI\"\n  ],\n  \"category\": \"Architecture\",\n  \"source_type\": \"Markdown\",\n  \"importance\": \"high\"\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        16,
+        -64
+      ],
+      "id": "5d04a454-de9d-462b-b9ca-f0faf9fc8497",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nreturn items.map(item => {\n  return {\n    json: item.json.output\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        160,
+        -288
+      ],
+      "id": "36754496-938c-45c3-9514-c93b92b2a2c2",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "operation": "toJson",
+        "options": {
+          "fileName": "mnemosyneum-charta.json"
+        }
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        368,
+        -288
+      ],
+      "id": "ba9a0683-51f9-4127-9540-c1c49f0ed796",
+      "name": "Convert to File"
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "/home/node/generated/test123456.json",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        576,
+        -288
+      ],
+      "id": "118b1ee6-0746-4a0b-a408-7d17cd5c19ba",
+      "name": "Read/Write Files from Disk1"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Read/Write Files from Disk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read/Write Files from Disk": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Convert to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to File": {
+      "main": [
+        [
+          {
+            "node": "Read/Write Files from Disk1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "ecbb7b7b-d538-4bbe-9e7d-9d6694e3c498",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "a818eed26a5b18c3f8b0312a1931733b32171dd15b37132cbf16d1bac4559771"
+  },
+  "id": "OXOLTLYuMwnnuxMG",
+  "tags": []
+}

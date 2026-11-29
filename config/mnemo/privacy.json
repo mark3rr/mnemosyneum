@@ -1,0 +1,4 @@
+{
+  "_comment": "ADR-0106: E-Mail-Adressen der Open-WebUI-Konten, die private Wissensobjekte sehen dürfen. Leer = niemand.",
+  "openwebui_owner_emails": []
+}

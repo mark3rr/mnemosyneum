@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# Mnemosyneum Apple Connector -- main entry point.
+#
+# One small dispatcher over lib/*.sh. This is what the LaunchAgent
+# calls on its timer (`sync`), and what you can call by hand for any
+# of the other commands. See ../README.md for setup.
+
+set -euo pipefail
+
+SCRIPT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# shellcheck source=../lib/config.sh
+source "$SCRIPT_ROOT/lib/config.sh"
+# shellcheck source=../lib/log.sh
+source "$SCRIPT_ROOT/lib/log.sh"
+# shellcheck source=../lib/keychain.sh
+source "$SCRIPT_ROOT/lib/keychain.sh"
+# shellcheck source=../lib/transfer.sh
+source "$SCRIPT_ROOT/lib/transfer.sh"
+# shellcheck source=../lib/immich.sh
+source "$SCRIPT_ROOT/lib/immich.sh"
+# shellcheck source=../lib/photos-sync.sh
+source "$SCRIPT_ROOT/lib/photos-sync.sh"
+# shellcheck source=../lib/icloud-drive-sync.sh
+source "$SCRIPT_ROOT/lib/icloud-drive-sync.sh"
+
+usage() {
+    cat <<'EOF'
+Usage: mnemo-connector <command>
+
+Commands:
+  sync              Run one full sync pass (photos + iCloud Drive) and exit.
+                     This is what the LaunchAgent calls on its timer.
+  sync-photos       Sync only Apple Photos.
+  sync-icloud       Sync only iCloud Drive.
+  status            Show the last successful photos sync time.
+  test-connection   Check SSH and Immich reachability, without syncing anything.
+  set-immich-key    Store the Immich API key in the macOS Keychain.
+                     Usage: mnemo-connector set-immich-key <api-key>
+EOF
+}
+
+connector_status() {
+    local staging_dir state_file
+    staging_dir="$(config_scalar photos staging_dir)"; staging_dir="${staging_dir/#\~/$HOME}"
+    state_file="$staging_dir/.last_sync"
+    if [ -f "$state_file" ]; then
+        echo "Photos: last synced $(cat "$state_file")"
+    else
+        echo "Photos: never synced"
+    fi
+    echo "iCloud Drive: see $LOG_DIR/connector.log (per-folder, no single timestamp)"
+}
+
+connector_test_connection() {
+    local ssh_user ssh_host identity_file
+    ssh_user="$(config_nested_scalar mnemosyneum ssh user)"
+    ssh_host="$(config_nested_scalar mnemosyneum ssh host)"
+    identity_file="$(config_nested_scalar mnemosyneum ssh identity_file)"
+    identity_file="${identity_file/#\~/$HOME}"
+
+    printf 'SSH to %s@%s: ' "$ssh_user" "$ssh_host"
+    if ssh -i "$identity_file" -o StrictHostKeyChecking=accept-new -o BatchMode=yes \
+            -o ConnectTimeout=5 "${ssh_user}@${ssh_host}" true 2>/dev/null; then
+        echo "OK"
+    else
+        echo "FAILED"
+    fi
+
+    printf 'Immich API at https://%s: ' "$(config_scalar mnemosyneum host)"
+    if immich_ping; then echo "OK"; else echo "FAILED"; fi
+}
+
+cmd="${1:-}"
+log_init
+
+case "$cmd" in
+    sync)
+        photos_sync
+        icloud_drive_sync
+        ;;
+    sync-photos) photos_sync ;;
+    sync-icloud) icloud_drive_sync ;;
+    status) connector_status ;;
+    test-connection) connector_test_connection ;;
+    set-immich-key)
+        service="$(config_scalar photos immich_api_key_keychain_service)"
+        keychain_set "$service" "${2:?Usage: mnemo-connector set-immich-key <api-key>}"
+        echo "Stored in Keychain as '$service'."
+        ;;
+    *)
+        usage
+        exit 1
+        ;;
+esac

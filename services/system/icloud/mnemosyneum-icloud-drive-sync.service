@@ -1,0 +1,11 @@
+# iCloud Drive -> Archive/documents/iCloud-Drive (ADR-0092)
+[Unit]
+Description=Mnemosyneum: iCloud Drive einseitig abgleichen
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/Mnemosyneum/scripts/icloud-drive-sync.sh
+Nice=10
+IOSchedulingClass=idle

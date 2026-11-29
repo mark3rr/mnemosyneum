@@ -1,0 +1,479 @@
+# Mnemosyneum reverse proxy (ADR-0042, Sprint 012).
+#
+# Provides HTTPS for Open WebUI on the LAN -- Safari (and most modern
+# browsers) refuse microphone access (getUserMedia) outside a "secure
+# context" (HTTPS or localhost). This server has no public domain, so
+# `tls internal` is used: Caddy generates and manages its own local CA
+# and issues a leaf certificate for whatever host/IP is used to reach
+# it. The CA itself must be trusted once per client device (iPhone:
+# install the CA profile then enable full trust in Settings -- see
+# docs/wiki/07-sprache-ueberall/sprache-iphone.md) -- this is a real,
+# one-time manual step, not something that can be automated from the
+# server side.
+#
+# The CA's public certificate (never the private key) is served below
+# at a fixed URL so a client can fetch it directly instead of relying
+# on someone to copy the file over manually (ADR-0050). It is read
+# live from Caddy's own PKI storage, so a future root rotation (a new
+# `tls internal` CA, e.g. after the current root's ~10 year validity
+# runs out) is picked up automatically -- nothing to update here.
+
+# --- Globale Optionen ---------------------------------------------------------
+# Aufruf per IP-Adresse (https://192.168.x.y:1443/): Browser schicken bei IPs
+# KEINEN Servernamen (SNI). Ohne default_sni stellte Caddy dann ein Zertifikat
+# fuer seine interne Docker-Adresse (172.18.0.x) aus -- dem vertraut kein Gerat,
+# auch mit installiertem Root-Zertifikat nicht (gefunden 2026-11-29, Rueck-
+# meldung eines Testers + eigene Messung; ADR-0128). Die Host-IP kommt aus
+# config/mnemo/proxy.env (Installer, Phase secrets); fehlt sie, gilt
+# "localhost" -- so bleibt die Konfiguration immer gueltig.
+{
+	default_sni {$MNEMO_HOST_IP:localhost}
+}
+
+# --- Snippets (per "import" in mehrere Site-Blöcke eingebunden) --------------
+# Start-Knopf in Mnemo-Chat: Open WebUI lädt /static/loader.js (leer) -- hier
+# durch die eigene Datei ersetzt (services/system/mnemo-tools/shared/openwebui-loader.js).
+(chat_home) {
+	handle /static/loader.js {
+		root * /srv/mnemo-tools/shared
+		rewrite * /openwebui-loader.js
+		header Cache-Control "no-cache"
+		file_server
+	}
+}
+
+# ADR-0089: Dashboard = statische Dateien + Live-Werte unter /api/stats
+# (gleiche Herkunft, kein CORS) aus der Job API (system_stats.py).
+(dashboard) {
+	# Ollama-API für Editoren (z. B. Continue in VS Code), 2026-11-12.
+	# Nur mit "Authorization: Bearer <MNEMO_OLLAMA_KEY>" (config/mnemo/
+	# proxy.env); ist kein Schlüssel gesetzt, ist der Ausdruck nie wahr
+	# (leerer Schlüssel wird ausdrücklich abgelehnt) -> immer 401.
+	# Der Pfad-Präfix /ollama wird entfernt: /ollama/api/chat -> /api/chat.
+	@ollama_ok expression `{http.request.header.Authorization} == "Bearer {$MNEMO_OLLAMA_KEY}" && "{$MNEMO_OLLAMA_KEY}" != ""`
+	handle_path /ollama/* {
+		handle @ollama_ok {
+			reverse_proxy ollama:11434 {
+				# Ollama prüft den Host-Header nicht, aber Antworten sollen
+				# nicht gepuffert werden (Streaming der Token im Editor).
+				flush_interval -1
+			}
+		}
+		respond "Schlüssel fehlt oder ist falsch" 401
+	}
+	# VPN-Profil-Generator auch unter dem Dashboard-Ursprung (2026-11-12):
+	# der Flyer verlinkt relativ auf vpn-profil/, damit es auf dem Dashboard
+	# und im Webspace-Ordner gleich funktioniert.
+	handle_path /vpn-profil/* {
+		root * /srv/mnemo-tools/vpn-profil
+		file_server
+	}
+	# Wake-Word-Aufnahmeseite (generated/wakeword/recorder.py auf dem Host,
+	# Port 5071): Familie spricht "Nemo" per Handy/Browser ein, die Clips
+	# landen als 16-kHz-WAV im Training. HTTPS noetig fuers Mikrofon -> laeuft
+	# ueber diesen Proxy. Nur Heimnetz/VPN. handle_path entfernt den Praefix,
+	# der Dienst sieht /, /upload, /status.
+	handle_path /nemo-sammeln/* {
+		reverse_proxy host.docker.internal:5071
+	}
+	handle /api/stats {
+		rewrite * /v1/stats
+		reverse_proxy host.docker.internal:5070
+	}
+	# ADR-0105 (Mnemosyneum-App/PWA): die eigenen Seiten der Job API und
+	# ihre API zusaetzlich unter dem Dashboard-Ursprung -- gleicher
+	# Ursprung = sie bleiben in der installierten iPhone-App (Tab-Leiste,
+	# Service Worker, Web Push). Die bisherigen Adressen (:9443,
+	# mnemo-jobs.*, mnemo-knowledge.*) bleiben unveraendert bestehen.
+	# Die Job-Seite heisst hier /jobs, weil "/" das Dashboard ist.
+	# /3d + /vendor/*: Seite "3D aus Fotos" und ihre lokal eingebundene
+	# 3D-Vorschau <model-viewer> (ADR-0119).
+	@jobapi path /v1/* /theme.css /jobs /wissen /import /gesundheit /icloud /backup /nachtschicht /kameras /3d /alarme /externes-llm /vendor/* /health/strava/callback
+	handle @jobapi {
+		reverse_proxy host.docker.internal:5070
+	}
+	handle {
+		# Browser (v. a. Safari) sollen Seite und dashboard-config.js immer
+		# neu prüfen -- sonst fehlen neue Kacheln tagelang (Sprint 036).
+		header Cache-Control "no-cache"
+		root * /srv/mnemo-tools/dashboard
+		file_server
+	}
+}
+
+# --- Portadressen: https://<host>:<port>/ ------------------------------------
+:443 {
+	tls internal {
+		on_demand
+	}
+
+	handle /downloads/root.crt {
+		root * /data/caddy/pki/authorities/local
+		rewrite * /root.crt
+		header Content-Type "application/x-x509-ca-cert"
+		file_server
+	}
+
+	# Sprint 035: direct download of the small "extra projects" (own
+	# hardware hobby projects, see the owner's wiki) project
+	# archives -- these used to live only on the user's Mac; now the
+	# authoritative copy is here, downloadable so no device-specific
+	# local copy has to be kept anywhere. Read-only bind mount from the
+	# Archive pool, see compose/system/proxy.yml. `browse` lists the
+	# directory (no index.html of its own needed) -- no secrets in
+	# these archives (checked before upload), fine to be world-readable
+	# on the LAN like the rest of this site.
+	handle_path /extra-projekte/* {
+		root * /srv/extra-projekte
+		file_server browse
+	}
+
+	# Nachbearbeitung Sprint 035/ADR-0075 (2026-10-22): kleine, reine
+	# Client-Seite-Werkzeuge ohne eigenen Backend-Dienst -- erste:
+	# VPN-.mobileconfig-Generator (erzeugt das Profil komplett im
+	# Browser per JS, das Shared Secret verlaesst das Geraet nie).
+	# Siehe docs/wiki/04-betrieb/vpn-zugriff.md.
+	handle_path /vpn-profil/* {
+		root * /srv/mnemo-tools/vpn-profil
+		file_server
+	}
+
+	import chat_home
+	handle {
+		reverse_proxy openwebui:8080
+	}
+}
+
+# Sprint 036 (ADR-0075): Job API -- HTTP wrapper around "mnemo sprint"/
+# "task" so a Sprint/Task can be triggered without an SSH/Termius
+# session. Deliberately its own port/service, not folded into the Ask
+# API above (:5443) -- that one is read-only retrieval, this one can
+# trigger real, repo-modifying Coding Agent jobs, a materially higher
+# trust tier. Same host.docker.internal reachability as the Ask API
+# (see extra_hosts in compose/system/proxy.yml).
+:9443 {
+	tls internal {
+		on_demand
+	}
+
+	reverse_proxy host.docker.internal:5070
+}
+
+# 2026-11-04 (ADR-0080): Portadressen auch fuer Wiki, n8n und die
+# Startseite. Hintergrund: iOS benutzt bei der IPSec-VPN-Verbindung im
+# Mobilfunk real die FRITZ!Box als DNS-Server statt der Pi-holes aus dem
+# Profil -- die FRITZ!Box kennt nur "mnemosyneum.fritz.box", keinen
+# einzigen mnemo-*.fritz.box-Namen. Mit diesen drei Bloecken ist jeder
+# browsbare Dienst ueber mnemosyneum.fritz.box:<port> erreichbar
+# (Startseite :1443 verlinkt dann automatisch alles so).
+:8443 {
+	tls internal {
+		on_demand
+	}
+	reverse_proxy mediawiki:80
+}
+
+:3443 {
+	tls internal {
+		on_demand
+	}
+	reverse_proxy n8n:5678
+}
+
+:10443 {
+	# ADR-0092: Anmeldeseite von icloudpd (Apple-Passwort + Zwei-Faktor-Code
+	# fuer die iCloud-Fotos). Container icloudpd im medien-network.
+	tls internal {
+		on_demand
+	}
+	reverse_proxy icloudpd:8080
+}
+
+:11443 {
+	# ADR-0116: Music Assistant (Host-Netz, Port 8095) verschlüsselt im
+	# Heimnetz/VPN. Der Audiostrom (Port 8097) läuft weiter direkt zwischen
+	# Server und Lautsprecher -- Lautsprecher können kein internes TLS.
+	tls internal {
+		on_demand
+	}
+	reverse_proxy host.docker.internal:8095
+}
+
+:1443 {
+	tls internal {
+		on_demand
+	}
+	import dashboard
+}
+
+# --- Namensadressen mnemo-*.local (mDNS, im WLAN) ----------------------------
+# Sprint 025 (ADR-0063): one real hostname per service, all on the
+# standard HTTPS port (:443), instead of one shared hostname
+# differentiated only by port number. Root problem this solves: Apple
+# Passwords/most password managers key saved credentials by hostname
+# (and treat host:port combinations inconsistently across apps/OSes),
+# so "the same host, six different ports" made autofill unreliable and
+# confusing. Each block below is matched by SNI/Host header, sharing
+# the same physical :443 the existing catch-all block above already
+# uses -- Caddy's normal name-based virtual hosting, nothing new.
+#
+# Hostnames resolve via mDNS (mnemo-mdns-publish.service, single-label
+# "mnemo-<service>.local" -- see docs/architecture/
+# URL_DNS_ARCHITECTURE.md for why single-label, not a longer
+# "<service>.mnemosyneum.local" scheme).
+#
+# Deliberately additive: every existing numbered-port block below is
+# left completely unchanged, so any bookmark/saved shortcut using the
+# old https://<ip>:<port>/ form keeps working exactly as before -- see
+# the sprint's explicit "old URLs keep working" requirement.
+mnemo-chat.local {
+	tls internal {
+		on_demand
+	}
+	import chat_home
+	handle {
+		reverse_proxy openwebui:8080
+	}
+}
+
+mnemo-fotos.local {
+	tls internal {
+		on_demand
+	}
+	reverse_proxy immich-server:2283
+}
+
+mnemo-musik.local {
+	tls internal {
+		on_demand
+	}
+	reverse_proxy navidrome:4533
+}
+
+mnemo-video.local {
+	tls internal {
+		on_demand
+	}
+	reverse_proxy jellyfin:8096
+}
+
+mnemo-vault.local {
+	tls internal {
+		on_demand
+	}
+	reverse_proxy vaultwarden:80
+}
+
+mnemo-ask.local {
+	tls internal {
+		on_demand
+	}
+	reverse_proxy host.docker.internal:5060
+}
+
+# New TLS front for MediaWiki (previously plain HTTP only, 0.0.0.0:8090
+# -- see docs/TODO.md, "0.0.0.0-Exposition ... MediaWiki"). The old
+# plain-HTTP port is left running unchanged for the same backward-
+# compatibility reason as above; this just adds an encrypted,
+# properly-named alternative.
+mnemo-wiki.local {
+	tls internal {
+		on_demand
+	}
+	reverse_proxy mediawiki:80
+}
+
+# New TLS front for n8n (previously plain HTTP only, 0.0.0.0:5678 --
+# same docs/TODO.md item). Existing webhook URLs on the old plain-HTTP
+# port are untouched -- this sprint doesn't know which external callers
+# might depend on them (same reasoning the TODO item already
+# documented), so nothing about the old port changes.
+mnemo-n8n.local {
+	tls internal {
+		on_demand
+	}
+	reverse_proxy n8n:5678
+}
+
+# --- Weitere Portadressen: Ask API, Immich, Navidrome, Vaultwarden, Jellyfin ---
+# HTTPS front for the Ask API (ADR-0042) -- callers reaching it over the
+# actual LAN (Apple Watch Shortcuts, a future Alexa Lambda) would
+# otherwise send the shared-secret header in cleartext HTTP. Home
+# Assistant does not go through this: it shares the host's network
+# namespace directly (network_mode: host) and calls localhost:5060
+# host-to-host, never touching the physical LAN.
+:5443 {
+	tls internal {
+		on_demand
+	}
+
+	reverse_proxy host.docker.internal:5060
+}
+
+# HTTPS front for Immich (Sprint 021, ADR-0057) -- same secure-context
+# requirement as Open WebUI above (Immich's PWA/mobile-app upload flow
+# also relies on HTTPS). Own port rather than sharing :443's catch-all
+# handle, since that block already routes everything to openwebui.
+:2443 {
+	tls internal {
+		on_demand
+	}
+
+	reverse_proxy immich-server:2283
+}
+
+# HTTPS front for Navidrome (Sprint 021, ADR-0057) -- same reasoning
+# as the Immich block above.
+:4443 {
+	tls internal {
+		on_demand
+	}
+
+	reverse_proxy navidrome:4533
+}
+
+# HTTPS front for Vaultwarden (Sprint 022, ADR-0058) -- a password
+# manager over plain HTTP would defeat its own purpose, so this is not
+# optional the way it arguably is for a read-only media server.
+# WebSocket upgrade (`reverse_proxy` handles this automatically) is
+# required for Bitwarden clients' live sync notifications.
+:6443 {
+	tls internal {
+		on_demand
+	}
+
+	reverse_proxy vaultwarden:80
+}
+
+# HTTPS front for Jellyfin (Sprint 022, ADR-0058) -- same reasoning as
+# the Immich/Navidrome blocks above (secure-context requirement for the
+# web client and mobile apps' casting/PWA features).
+:7443 {
+	tls internal {
+		on_demand
+	}
+
+	reverse_proxy jellyfin:8096
+}
+
+# --- Namensadressen mnemo-*.fritz.box (Pi-hole, auch per VPN) ----------------
+# ADR-0076 (2026-10-22): mnemo-*.local (above) never resolves over VPN
+# -- mDNS is link-local multicast, doesn't cross a routed tunnel, and
+# iOS handles .local exclusively via Bonjour regardless of any DNS
+# server. Pi-hole now answers these same eight names under .fritz.box
+# (Local DNS Record, both redundant instances) and the VPN profile
+# pushes Pi-hole as DNS server -- but Caddy still needs its own site
+# block per .fritz.box hostname too (SNI/Host-based routing, DNS
+# alone only gets the request to the right IP, not to the right
+# backend behind Caddy). Same backends as the .local blocks above,
+# nothing else changes.
+mnemo-chat.fritz.box {
+	tls internal {
+		on_demand
+	}
+	import chat_home
+	handle {
+		reverse_proxy openwebui:8080
+	}
+}
+
+mnemo-fotos.fritz.box {
+	tls internal {
+		on_demand
+	}
+	reverse_proxy immich-server:2283
+}
+
+mnemo-musik.fritz.box {
+	tls internal {
+		on_demand
+	}
+	reverse_proxy navidrome:4533
+}
+
+mnemo-video.fritz.box {
+	tls internal {
+		on_demand
+	}
+	reverse_proxy jellyfin:8096
+}
+
+mnemo-vault.fritz.box {
+	tls internal {
+		on_demand
+	}
+	reverse_proxy vaultwarden:80
+}
+
+mnemo-ask.fritz.box {
+	tls internal {
+		on_demand
+	}
+	reverse_proxy host.docker.internal:5060
+}
+
+mnemo-wiki.fritz.box {
+	tls internal {
+		on_demand
+	}
+	reverse_proxy mediawiki:80
+}
+
+mnemo-n8n.fritz.box {
+	tls internal {
+		on_demand
+	}
+	reverse_proxy n8n:5678
+}
+
+# --- Job API und Dashboard unter eigenen Namen -------------------------------
+# Nachtrag 2026-10-23 (ADR-0076): mnemo-jobs -- die Job API (ADR-0075)
+# hatte bisher keinen eigenen Kurznamen, nur die nummerierte Portadresse
+# (:9443). Gleiches Muster wie die acht Bloecke oben: .local fuers WLAN
+# (mDNS), .fritz.box fuers VPN (Pi-hole Local DNS Record). Die
+# nummerierte :9443-Adresse bleibt zusaetzlich bestehen.
+mnemo-jobs.local {
+	tls internal {
+		on_demand
+	}
+	reverse_proxy host.docker.internal:5070
+}
+
+mnemo-jobs.fritz.box {
+	tls internal {
+		on_demand
+	}
+	reverse_proxy host.docker.internal:5070
+}
+
+mnemo-knowledge.fritz.box {
+	tls internal {
+		on_demand
+	}
+	reverse_proxy host.docker.internal:5070
+}
+
+mnemo-knowledge.local {
+	tls internal {
+		on_demand
+	}
+	reverse_proxy host.docker.internal:5070
+}
+
+# Dashboard (ADR-0076-Nachtrag, 2026-10-23): eine Startseite mit
+# Karten-Links zu allen browsbaren Diensten -- reine statische Dateien
+# (Archive-Pool, gleiches Muster wie /vpn-profil/), kein eigener
+# Dienst noetig, file_server statt reverse_proxy.
+mnemo-start.local {
+	tls internal {
+		on_demand
+	}
+	import dashboard
+}
+
+mnemo-start.fritz.box {
+	tls internal {
+		on_demand
+	}
+	import dashboard
+}

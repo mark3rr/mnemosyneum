@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Mnemosyneum -- one-time seed for Jellyfin's encoding.xml (Sprint 022,
+  ADR-0058). Copied into Archive/appdata/jellyfin/config/encoding.xml
+  BEFORE the container's first start (Jellyfin only writes its own
+  default copy if the file is absent) so NVENC/NVDEC hardware
+  transcoding is pre-enabled for the host's GTX 1660 (Turing) instead of
+  requiring a manual Dashboard -> Playback click. This is
+  infrastructure/system configuration, not personal library data --
+  same category as compose settings, not something the Sprintauftrag's
+  "no libraries yet" restriction applies to. If Jellyfin's own schema
+  changes in a future version, this file may need re-syncing; not an
+  ongoing sync process, a one-time seed like ADR-0053's
+  openwebui_seed_config.py pattern but simpler (no idempotent script,
+  just a template file).
+-->
+<EncodingOptions>
+  <EncodingThreadCount>-1</EncodingThreadCount>
+  <EnableFallbackFont>false</EnableFallbackFont>
+  <DownMixAudioBoost>2</DownMixAudioBoost>
+  <MaxMuxingQueueSize>2048</MaxMuxingQueueSize>
+  <EnableThrottling>false</EnableThrottling>
+  <ThrottleDelaySeconds>180</ThrottleDelaySeconds>
+  <HardwareAccelerationType>nvenc</HardwareAccelerationType>
+  <EnableTonemapping>false</EnableTonemapping>
+  <EnableVppTonemapping>false</EnableVppTonemapping>
+  <TonemappingAlgorithm>bt2390</TonemappingAlgorithm>
+  <TonemappingRange>auto</TonemappingRange>
+  <TonemappingPeak>100</TonemappingPeak>
+  <H264Crf>23</H264Crf>
+  <H265Crf>28</H265Crf>
+  <EncoderPreset>auto</EncoderPreset>
+  <DeinterlaceDoubleRate>false</DeinterlaceDoubleRate>
+  <DeinterlaceMethod>yadif</DeinterlaceMethod>
+  <EnableDecodingColorDepth10Hevc>true</EnableDecodingColorDepth10Hevc>
+  <EnableDecodingColorDepth10Vp9>true</EnableDecodingColorDepth10Vp9>
+  <EnableEnhancedNvdecDecoder>true</EnableEnhancedNvdecDecoder>
+  <PreferSystemNativeHwDecoder>true</PreferSystemNativeHwDecoder>
+  <EnableHardwareEncoding>true</EnableHardwareEncoding>
+  <AllowHevcEncoding>true</AllowHevcEncoding>
+  <AllowAv1Encoding>false</AllowAv1Encoding>
+  <EnableSubtitleExtraction>true</EnableSubtitleExtraction>
+  <HardwareDecodingCodecs>
+    <string>h264</string>
+    <string>hevc</string>
+    <string>mpeg2video</string>
+    <string>vc1</string>
+    <string>vp8</string>
+    <string>vp9</string>
+  </HardwareDecodingCodecs>
+</EncodingOptions>

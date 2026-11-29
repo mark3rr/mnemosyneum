@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iCloud · Mnemosyneum</title>
+<!-- iCloud-Synchronisierung ohne Mac (ADR-0092): scripts/jobs/icloud_manager.py -->
+<style>
+  :root { --bg:#060912; --fg:#e6ecff; --muted:#8593b8; --card:#101a30; --border:#2a3858; --accent:#48e0ff; --accent-fg:#04121a; --danger:#fb7185; --warn-bg:#2a2410; --warn-border:#7a661f; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px 16px 48px; background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; max-width: 620px; margin-left: auto; margin-right: auto; }
+  h1 { font-size: 1.3rem; margin: 8px 0 4px; }
+  h2 { font-size: 1rem; margin: 0; }
+  .sub { color: var(--muted); font-size: .85rem; margin: 0 0 18px; line-height: 1.45; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  .head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+  label { display: block; font-size: .85rem; color: var(--muted); margin: 12px 0 4px; }
+  input[type=text], input[type=password], input[type=email] { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font-size: 1rem; font-family: inherit; }
+  input.code { font-family: ui-monospace, Menlo, monospace; font-size: 1.6rem; letter-spacing: .5em; text-align: center; }
+  button { appearance: none; border: none; border-radius: 10px; padding: 12px 16px; font-size: .95rem; font-weight: 600; background: var(--accent); color: var(--accent-fg); cursor: pointer; margin-top: 12px; }
+  button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--border); font-weight: 500; }
+  button.danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
+  button:disabled { opacity: .5; }
+  .row { display: flex; gap: 8px; } .row input { flex: 1; } .row button { margin-top: 0; white-space: nowrap; }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; } .btns button { flex: 1 1 auto; }
+  .pill { font-size: .75rem; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+  .pill.ok { color: #4ade80; } .pill.run { color: var(--accent); } .pill.err { color: var(--danger); }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 6px 0 4px; }
+  .stat { background: rgba(3,6,14,.5); border: 1px solid var(--border); border-radius: 10px; padding: 10px; text-align: center; }
+  .stat b { display: block; font-size: 1.15rem; font-family: ui-monospace, Menlo, monospace; }
+  .stat span { font-size: .7rem; color: var(--muted); }
+  .hint { font-size: .8rem; color: var(--muted); line-height: 1.5; margin-top: 10px; }
+  .warn { background: var(--warn-bg); border: 1px solid var(--warn-border); border-radius: 10px; padding: 10px 12px; font-size: .85rem; margin-top: 10px; line-height: 1.45; }
+  pre.log { white-space: pre-wrap; word-break: break-word; font-size: .72rem; max-height: 180px; overflow: auto; padding: 10px; margin: 10px 0 0; }
+  details summary { cursor: pointer; color: var(--muted); font-size: .82rem; margin-top: 10px; }
+  a.btnlink { display: block; text-align: center; text-decoration: none; padding: 12px 16px; border-radius: 10px; margin-top: 12px; font-weight: 600; }
+  ol.hint { padding-left: 20px; margin: 8px 0 0; } ol.hint li { margin-bottom: 6px; }
+  [hidden] { display: none !important; }
+</style>
+<link rel="stylesheet" href="/theme.css"><!-- HUD-Theme, ADR-0090 -->
+<style>
+  a.btnlink { background: linear-gradient(135deg, var(--hud-cyan), var(--hud-violet)); color: var(--accent-fg); box-shadow: 0 6px 22px rgba(72,224,255,.18); }
+  .stat { backdrop-filter: blur(8px); }
+</style>
+</head>
+<body>
+  <h1>iCloud</h1>
+  <p class="sub">Fotos und iCloud Drive automatisch aufs Mnemosyneum holen – ohne Mac. Nur in eine Richtung: in deiner iCloud wird nie etwas geändert oder gelöscht.</p>
+
+  <div class="card">
+    <label for="apiKey" style="margin-top:0">API-Schlüssel</label>
+    <div class="row"><input type="password" id="apiKey" autocomplete="off" placeholder="X-Mnemo-Api-Key"><button type="button" class="secondary" id="saveKey">Merken</button></div>
+    <div class="warn" id="loadState" hidden></div>
+  </div>
+
+  <!-- Variante mit erweitertem Datenschutz (Sprint 036, ADR-0095) -->
+  <div class="card" id="cardAdp">
+    <div class="head"><h2>Erweiterter Datenschutz an?</h2><span class="pill ok">empfohlener Weg</span></div>
+    <div class="hint" style="margin-top:0">Dann kann kein Server auf deine iCloud zugreifen – das ist gewollt und sicherer. So kommen deine Daten trotzdem aufs Mnemosyneum:</div>
+    <details open><summary><b>Fotos &amp; Videos: Immich-App</b></summary>
+      <ol class="hint">
+        <li>App <b>„Immich“</b> aus dem App Store installieren.</li>
+        <li>Server-Adresse: <code>https://mnemo-fotos.local</code> (WLAN) – unterwegs per VPN <code>https://mnemosyneum.fritz.box:2443</code>. In der App unter Einstellungen → Netzwerk lässt sich beides hinterlegen (automatischer Wechsel nach WLAN).</li>
+        <li>Mit deinem Immich-Konto anmelden.</li>
+        <li><b>Sicherung</b> → Alben wählen (z. B. „Alle Fotos“/„Zuletzt“) → <b>Sicherung</b> und <b>Hintergrund-Sicherung</b> einschalten.</li>
+      </ol>
+      <div class="hint">Das iPhone lädt selbst hoch – auch Fotos, die nur noch in der iCloud liegen, holt es dafür vom Gerät aus nach. Zertifikatswarnung? Einmal das Mnemosyneum-Zertifikat installieren (Wiki: „Zertifikat auf iPhone/iPad“).</div>
+    </details>
+    <details><summary><b>Dateien aus iCloud Drive: Dateien-App</b></summary>
+      <ol class="hint">
+        <li>App <b>Dateien</b> → oben „…“ → <b>Mit Server verbinden</b> → <code>smb://mnemosyneum.fritz.box</code> (im WLAN auch über die IP-Adresse des Servers).</li>
+        <li>„Registrierter Benutzer“: dein NAS-Benutzer und dein NAS-Passwort.</li>
+        <li>Freigabe <b>Archive</b> → <code>documents</code> → <code>iCloud-Drive</code>.</li>
+        <li>In „iCloud Drive“ Ordner/Dateien markieren → <b>Teilen/Bewegen</b> → <b>Kopieren</b> in diesen Ordner.</li>
+      </ol>
+      <div class="hint">Nur Kopien – in der iCloud bleibt alles unverändert. Regelmäßig wiederholen (z. B. einmal im Monat), oder per Kurzbefehl automatisieren.</div>
+    </details>
+  </div>
+
+  <!-- Apple-ID -->
+  <div class="card" id="cardId">
+    <div class="head"><h2>Ohne erweiterten Datenschutz: Apple-ID</h2><span class="pill" id="idPill">–</span></div>
+    <div id="idView" hidden><span id="idText" style="font-family:ui-monospace,Menlo,monospace"></span> <button type="button" class="secondary" id="idChange" style="margin:0 0 0 8px;padding:6px 12px">Ändern</button></div>
+    <div id="idForm">
+      <label for="appleId">Apple-ID (E-Mail)</label>
+      <input type="email" id="appleId" autocomplete="username" placeholder="name@icloud.com">
+      <button type="button" id="idSave" style="width:100%">Speichern &amp; Foto-Sync starten</button>
+    </div>
+    <div class="hint">Voraussetzung auf dem iPhone: <b>Einstellungen → [dein Name] → iCloud</b> → ganz unten <b>„Erweiterter Datenschutz“ aus</b> und <b>„Auf iCloud-Daten im Web zugreifen“ an</b>.</div>
+  </div>
+
+  <!-- Fotos -->
+  <div class="card" id="cardPhotos" hidden>
+    <div class="head"><h2>Fotos</h2><span class="pill" id="phPill">–</span></div>
+    <div class="stats">
+      <div class="stat"><b id="phFiles">–</b><span>Dateien</span></div>
+      <div class="stat"><b id="phSize">–</b><span>Größe</span></div>
+      <div class="stat"><b id="free">–</b><span>frei im Archiv</span></div>
+    </div>
+    <div class="warn" id="phAuth" hidden>Apple möchte eine Anmeldung. Öffne die Anmeldeseite, gib dort dein <b>Apple-Passwort</b> und danach den <b>Code</b> ein, der auf deinem iPhone erscheint. Das Passwort wird nicht gespeichert.</div>
+    <a class="btnlink" id="phLogin" target="_blank" rel="noopener">Foto-Anmeldung öffnen (Passwort + Code)</a>
+    <div class="btns"><button type="button" class="secondary" id="phRestart">Foto-Sync neu starten</button></div>
+    <details><summary>Protokoll</summary><pre class="log" id="phLog"></pre></details>
+    <div class="hint">Alle 6 Stunden werden neue Fotos geholt, abgelegt nach Jahr/Monat unter <code>Archive/media/photos/icloud</code> – damit auch in Immich sichtbar.</div>
+  </div>
+
+  <!-- iCloud Drive -->
+  <div class="card" id="cardDrive" hidden>
+    <div class="head"><h2>iCloud Drive</h2><span class="pill" id="drPill">–</span></div>
+    <div id="drConnected" hidden>
+      <div class="stats">
+        <div class="stat"><b id="drFiles">–</b><span>Dateien</span></div>
+        <div class="stat"><b id="drSize">–</b><span>Größe</span></div>
+        <div class="stat"><b id="drWhen">–</b><span>letzter Abgleich</span></div>
+      </div>
+      <div class="warn" id="drErr" hidden></div>
+      <div class="btns">
+        <button type="button" id="drSync">Jetzt abgleichen</button>
+        <button type="button" class="secondary" id="drTest">Verbindung testen</button>
+      </div>
+      <div class="btns">
+        <button type="button" class="secondary" id="drRelogin">Neu anmelden</button>
+        <button type="button" class="danger" id="drDisconnect">Trennen</button>
+      </div>
+      <details><summary>Protokoll</summary><pre class="log" id="drLog"></pre></details>
+    </div>
+    <div id="drLoginBox" hidden>
+      <label for="drPass">Apple-Passwort</label>
+      <input type="password" id="drPass" autocomplete="current-password">
+      <button type="button" id="drLogin" style="width:100%">Anmelden</button>
+      <div class="hint">rclone braucht das Passwort für die automatische Anmeldung; es liegt verschleiert in einer nur für root lesbaren Datei auf dem Server.</div>
+    </div>
+    <div id="drCodeBox" hidden>
+      <label for="drCode">Bestätigungscode vom iPhone</label>
+      <input type="text" id="drCode" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••">
+      <button type="button" id="drCodeSend" style="width:100%">Bestätigen</button>
+    </div>
+    <div class="hint" id="drHint">Täglich um 03:30 wird iCloud Drive nach <code>Archive/documents/iCloud-Drive</code> gespiegelt. Was du in der iCloud löschst, wandert hier nach <code>iCloud-Drive-geloescht/&lt;Datum&gt;</code> statt zu verschwinden.</div>
+  </div>
+
+  <div class="card" id="cardReauth" hidden>
+    <div class="head"><h2>Nächste Anmeldung</h2><span class="pill" id="rePill">–</span></div>
+    <div class="hint" style="margin-top:0">Apple lässt die Anmeldung etwa alle 60 Tage auslaufen. Dann einfach hier bzw. auf der Foto-Anmeldeseite neu anmelden – das Dashboard zeigt es an.</div>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* --- Grundlagen: API-Schlüssel, API-Aufrufe, Formatierung --- */
+  var $ = function (id) { return document.getElementById(id); };
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  var keyInput = $("apiKey");
+  keyInput.value = lsGet("mnemoJobApiKey") || "";
+  $("saveKey").onclick = function () { lsSet("mnemoJobApiKey", keyInput.value.trim()); refresh(); };
+  function setState(msg) { $("loadState").textContent = msg || ""; $("loadState").hidden = !msg; }
+
+  function api(method, path, body) {
+    var opt = { method: method, headers: { "X-Mnemo-Api-Key": keyInput.value.trim() }, cache: "no-store" };
+    if (body) { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
+    return fetch("/v1" + path, opt).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) throw new Error((j.error && j.error.message) || ("HTTP " + r.status));
+        return j;
+      });
+    });
+  }
+  function busy(btn, on) { if (btn) { btn.disabled = on; } }
+  function act(btn, method, path, body, after) {
+    busy(btn, true);
+    return api(method, path, body).then(function (j) { busy(btn, false); setState(j.message || ""); if (after) after(j); refresh(); })
+      .catch(function (e) { busy(btn, false); setState(e.message); });
+  }
+
+  function size(b) { if (!b) return "0"; var u = ["B","KB","MB","GB","TB"], i = 0; while (b >= 1024 && i < 4) { b /= 1024; i++; } return b.toFixed(b < 10 && i ? 1 : 0) + " " + u[i]; }
+  function ago(ts) { if (!ts) return "nie"; var s = Date.now() / 1000 - ts; if (s < 90) return "gerade"; if (s < 5400) return Math.round(s / 60) + " min"; if (s < 129600) return Math.round(s / 3600) + " h"; return Math.round(s / 86400) + " T"; }
+  function pill(el, cls, text) { el.className = "pill " + cls; el.textContent = text; }
+
+  /* --- Statusanzeige (Fotos über icloudpd, iCloud Drive) --- */
+  var loginUrl = location.protocol + "//" + location.hostname + ":10443/";
+  $("phLogin").href = loginUrl;
+  var forceLogin = false, editId = false;
+
+  function render(s) {
+    setState("");
+    var hasId = !!s.apple_id;
+    $("idForm").hidden = hasId && !editId; $("idView").hidden = !hasId || editId;
+    $("idText").textContent = s.apple_id || "";
+    if (hasId && !$("appleId").value) $("appleId").value = s.apple_id;
+    pill($("idPill"), hasId ? "ok" : "", hasId ? "gesetzt" : "fehlt");
+    $("cardPhotos").hidden = !hasId; $("cardDrive").hidden = !hasId;
+    $("free").textContent = size(s.archive_free);
+
+    var p = s.photos || {};
+    var pmap = { needs_auth: ["err", "Anmeldung nötig"], syncing: ["run", "lädt …"], idle: ["ok", "aktuell"], stopped: ["err", "gestoppt"] };
+    var pm = pmap[p.phase] || ["", p.phase || "–"];
+    pill($("phPill"), pm[0], pm[1]);
+    $("phAuth").hidden = p.phase !== "needs_auth";
+    $("phFiles").textContent = (p.files || 0).toLocaleString("de-DE");
+    $("phSize").textContent = size(p.bytes);
+    $("phLog").textContent = (p.log || []).join("\n") || "–";
+
+    var d = s.drive || {}, last = d.last || {};
+    var showLogin = !d.configured && !d.pending_code || forceLogin || d.needs_auth;
+    $("drConnected").hidden = !d.configured || forceLogin;
+    $("drLoginBox").hidden = !showLogin || d.pending_code;
+    $("drCodeBox").hidden = !d.pending_code;
+    if (d.pending_code) pill($("drPill"), "run", "Code nötig");
+    else if (!d.configured) pill($("drPill"), "", "nicht verbunden");
+    else if (d.running) pill($("drPill"), "run", "gleicht ab …");
+    else if (d.needs_auth) pill($("drPill"), "err", "Anmeldung nötig");
+    else if (last.finished && !last.ok) pill($("drPill"), "err", "Fehler");
+    else pill($("drPill"), "ok", last.finished ? "aktuell" : "verbunden");
+    $("drFiles").textContent = last.files != null ? last.files.toLocaleString("de-DE") : "–";
+    $("drSize").textContent = last.bytes != null ? size(last.bytes) : "–";
+    $("drWhen").textContent = d.running ? "läuft" : ago(last.finished);
+    $("drErr").hidden = !(last.finished && !last.ok); $("drErr").textContent = last.error ? "Letzter Abgleich: " + last.error : "";
+    $("drLog").textContent = (d.log || []).join("\n") || "–";
+    $("drSync").disabled = !!d.running;
+
+    $("cardReauth").hidden = s.reauth_due_days == null;
+    if (s.reauth_due_days != null) pill($("rePill"), s.reauth_due_days <= 7 ? "err" : "ok", "in ~" + s.reauth_due_days + " Tagen");
+  }
+
+  function refresh() {
+    if (!keyInput.value.trim()) { setState("Bitte zuerst den API-Schlüssel eintragen und „Merken“ tippen."); return; }
+    api("GET", "/icloud/status").then(render).catch(function (e) {
+      setState(/401|unauthor|Api-Key/i.test(e.message) ? "API-Schlüssel ist falsch oder fehlt." : e.message);
+    });
+  }
+
+  /* --- Aktionen: Apple-ID, Anmeldung, Abgleich --- */
+  $("idSave").onclick = function () { editId = false; act(this, "POST", "/icloud/apple-id", { apple_id: $("appleId").value.trim() }); };
+  $("idChange").onclick = function () { editId = true; $("idForm").hidden = false; $("idView").hidden = true; };
+  $("phRestart").onclick = function () { act(this, "POST", "/icloud/photos/restart"); };
+  $("drLogin").onclick = function () {
+    var pw = $("drPass").value; $("drPass").value = "";
+    act(this, "POST", "/icloud/drive/login", { password: pw }, function () { forceLogin = false; setTimeout(function () { $("drCode").focus(); }, 300); });
+  };
+  $("drCodeSend").onclick = function () { act(this, "POST", "/icloud/drive/code", { code: $("drCode").value }, function () { $("drCode").value = ""; }); };
+  $("drCode").addEventListener("input", function () { if (this.value.replace(/\D/g, "").length === 6) $("drCodeSend").click(); });
+  $("drSync").onclick = function () { act(this, "POST", "/icloud/drive/sync"); };
+  $("drTest").onclick = function () { act(this, "POST", "/icloud/drive/test", null, function (j) { setState(j.ok ? "Verbindung ok – " + j.folders + " Ordner auf oberster Ebene." : "Fehler: " + j.error); }); };
+  $("drRelogin").onclick = function () { forceLogin = true; refresh(); };
+  $("drDisconnect").onclick = function () { if (confirm("iCloud Drive trennen? Bereits geholte Dateien bleiben erhalten.")) act(this, "POST", "/icloud/drive/disconnect"); };
+
+  refresh();
+  setInterval(function () { if (!document.hidden) refresh(); }, 6000);
+})();
+</script>
+</body>
+</html>

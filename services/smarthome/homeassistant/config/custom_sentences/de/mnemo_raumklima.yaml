@@ -1,0 +1,30 @@
+# =============================================================================
+# Raumklima per Sprache: "Wie warm ist es im Badezimmer?" (ADR-0114)
+# =============================================================================
+# Warum: Der eingebaute Sprachassistent (Assist) beantwortet Temperaturfragen
+# nur mit Thermostaten ("kein Thermostat gefunden"), nicht mit Raumsensoren
+# wie den Zigbee-Temperatur-/Feuchtesensoren. Diese Sätze leiten solche Fragen
+# an das Intent MnemoRaumKlima (intent_script.yaml), das die Sensoren des
+# genannten Bereichs ausliest. Eigene Sätze haben Vorrang vor den eingebauten.
+# Genutzt von Assist, Alexa-Brücke (alexa/bruecke) und allen Sprachwegen.
+# {area}: eingebaute Liste aller Bereiche aus Home Assistant.
+# =============================================================================
+language: "de"
+intents:
+  MnemoRaumKlima:
+    data:
+      - sentences:
+          - "wie (warm|kalt) ist es (im|in der|in dem|auf dem|in) {area}"
+          - "wie (ist|hoch ist) die temperatur (im|in der|in dem|auf dem|in) {area}"
+          - "welche temperatur (hat es|ist) (im|in der|in dem|auf dem|in) {area}"
+          # Kurzformen, z. B. "Alexa, frage Mnemo nach der Temperatur im Badezimmer"
+          - "[nach] [der|die] temperatur (im|in der|in dem|auf dem|in) {area}"
+        slots:
+          groesse: "temperature"
+      - sentences:
+          - "wie (ist|hoch ist) die (luftfeuchtigkeit|feuchtigkeit) (im|in der|in dem|auf dem|in) {area}"
+          - "wie feucht ist es (im|in der|in dem|auf dem|in) {area}"
+          - "[nach] [der|die] (luftfeuchtigkeit|feuchtigkeit) (im|in der|in dem|auf dem|in) {area}"
+          - "wie (ist|hoch ist) der (luftfeuchtigkeit|feuchtigkeit) (im|in der|in dem|auf dem|in) {area}"
+        slots:
+          groesse: "humidity"

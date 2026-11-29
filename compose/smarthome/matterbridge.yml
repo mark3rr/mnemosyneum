@@ -1,0 +1,37 @@
+# =============================================================================
+# Mnemosyneum -- Matterbridge (Home-Assistant-Geräte als Matter-Geräte)
+# -----------------------------------------------------------------------------
+# Zweck  : Gibt ausgewählte Home-Assistant-Entitäten über Matter an andere
+#          Steuerzentralen weiter (z. B. Alexa), komplett lokal. So funktioniert
+#          eine Lampe, die an Home Assistant hängt (Zigbee2MQTT, Hue …), auch in
+#          Alexa. Welche Entitäten: alle mit dem HA-Label "Alexa" (Plugin
+#          matterbridge-hass, Filter nach Label).
+# Start  : docker compose -p smarthome -f compose/smarthome/matterbridge.yml up -d
+# Abhängig: Home Assistant (WebSocket auf 127.0.0.1:8123), eigener HA-Token in
+#          der Plugin-Konfiguration (Datenordner, nicht in Git).
+# Netz   : Host-Netz (mDNS + Matter brauchen das). Matter-Port 5540. Die
+#          Weboberfläche (8283) lauscht nur auf 127.0.0.1 -- über sie lassen sich
+#          Plugins installieren, sie darf nicht im LAN offen sein.
+# Privat : MNEMO_LAN_IF (Netzwerkkarte für mDNS) optional in
+#          config/mnemo/matterbridge.env; Daten/Zertifikate/Token unter
+#          services/smarthome/matterbridge/data/ (gitignored).
+# Wiki   : 07-sprache-ueberall/alexa-home-assistant.md, ADR-0126
+# =============================================================================
+services:
+  matterbridge:
+    image: luligu/matterbridge:3.11.3
+    container_name: matterbridge
+    network_mode: host
+    restart: unless-stopped
+    stop_grace_period: 60s
+    env_file:
+      - path: ../../config/mnemo/matterbridge.env
+        required: false
+    # --bridge: ein Matter-Gerät für alle; --novirtual: keine virtuellen
+    # Neustart/Update-Schalter (die tauchten sonst in Alexa auf);
+    # --bind 127.0.0.1: Weboberfläche nur lokal. "$$" = Auswertung im Container.
+    command: ["sh", "-c", "exec matterbridge --docker --bridge --novirtual --bind 127.0.0.1 $${MNEMO_LAN_IF:+--mdnsinterface $$MNEMO_LAN_IF}"]
+    volumes:
+      - ../../services/smarthome/matterbridge/data/Matterbridge:/root/Matterbridge
+      - ../../services/smarthome/matterbridge/data/matterbridge:/root/.matterbridge
+      - ../../services/smarthome/matterbridge/data/mattercert:/root/.mattercert

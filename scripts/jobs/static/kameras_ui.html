@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kameras · Mnemosyneum</title>
+<!--
+  =============================================================================
+  Kameras -- eigene Kameras ansehen (ADR-0117)
+  =============================================================================
+  Ausgeliefert von der Job API (scripts/jobs/job_api.py) unter /kameras, auch
+  auf dem App-Ursprung (Caddy leitet /kameras weiter). Aufbau wie die anderen
+  Seiten (Nachtschicht, Backup): seiteneigenes <style>, danach /theme.css.
+
+  Zeigt nur die EIGENEN, in Home Assistant eingebundenen Kameras. Es gibt
+  bewusst keinen Weg, fremde Kameras einzutragen.
+
+  Zwei Ansichten je Kamera:
+   - Standbild (Vorgabe): sparsam, alle paar Sekunden erneuert. Bei Ring ist
+     das ein Poster-Bild (letztes Bewegungsbild), kein Live-Video.
+   - Live (Knopf): echter MJPEG-Stream von Home Assistant, nur auf Abruf und
+     mit Auto-Stopp -- bei Ring kostet Dauerstream Akku und Cloud-Zugriffe.
+
+  Bilder/Streams laufen über <img src=…>, das keinen Schlüssel-Header schicken
+  kann. Darum holt die Seite mit dem API-Schlüssel ein kurzlebiges Ticket
+  (GET /v1/kameras/ticket) und hängt es an die Bild-/Stream-URL.
+  API: GET /v1/kameras · /v1/kameras/ticket · /v1/kameras/<id>/{bild,stream}
+  =============================================================================
+-->
+<style>
+  :root { --bg:#060912; --fg:#e6ecff; --muted:#8593b8; --card:#101a30; --border:#2a3858; --accent:#48e0ff; --accent-fg:#04121a; --danger:#fb7185; --warn-bg:#2a2410; --warn-border:#7a661f; }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; padding: 16px 16px 48px; background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; max-width: 820px; }
+  h1 { font-size: 1.3rem; margin: 8px 0 4px; }
+  .sub { color: var(--muted); font-size: .85rem; margin: 0 0 18px; line-height: 1.45; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  label { display: block; font-size: .85rem; color: var(--muted); margin: 0 0 4px; }
+  input[type=password] { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font-size: 1rem; font-family: inherit; }
+  button { appearance: none; border: none; border-radius: 10px; padding: 9px 14px; font-size: .9rem; font-weight: 600; background: var(--accent); color: var(--accent-fg); cursor: pointer; }
+  button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--border); font-weight: 500; }
+  button.mini { padding: 6px 10px; font-size: .8rem; }
+  .row { display: flex; gap: 8px; } .row input { flex: 1; } .row button { white-space: nowrap; }
+  .warn { background: var(--warn-bg); border: 1px solid var(--warn-border); border-radius: 10px; padding: 10px 12px; font-size: .85rem; margin-top: 10px; line-height: 1.45; }
+  .hint { font-size: .8rem; color: var(--muted); line-height: 1.5; margin-top: 8px; }
+  .grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+  @media (min-width: 560px) { .grid { grid-template-columns: 1fr 1fr; } }
+  .cam { background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  .cam .bildbox { position: relative; aspect-ratio: 16 / 9; background: #02040a; display: flex; align-items: center; justify-content: center; }
+  .cam img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .cam .platzhalter { color: var(--muted); font-size: .85rem; padding: 12px; text-align: center; }
+  .cam .live-marke { position: absolute; top: 8px; left: 8px; background: rgba(251,113,133,.9); color: #fff; font-size: .7rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; letter-spacing: .04em; }
+  .cam .leiste { display: flex; align-items: center; gap: 8px; padding: 10px 12px; flex-wrap: wrap; }
+  .cam .leiste b { font-size: .92rem; flex: 1 1 auto; }
+  .cam .stand { font-size: .72rem; color: var(--muted); font-family: ui-monospace, Menlo, monospace; }
+  .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  .toolbar .switch { display: inline-flex; align-items: center; gap: 6px; font-size: .85rem; color: var(--fg); }
+</style>
+<link rel="stylesheet" href="/theme.css"><!-- HUD-Theme, ADR-0090 -->
+</head>
+<body>
+  <h1>Kameras</h1>
+  <p class="sub">Deine eigenen Kameras aus Home Assistant, alle paar Sekunden als Standbild erneuert.
+    Kameras mit echtem Live-Video (z. B. der 3D-Drucker) haben einen <b>Live</b>-Knopf; er stoppt von selbst.
+    Die <b>Ring</b>-Türkamera liefert über Home Assistant <b>kein Live-Bild</b>, nur das letzte Bewegungsbild –
+    daher dort nur das Standbild. Nur im Heimnetz oder über VPN.</p>
+
+  <!-- API-Schlüssel (gleicher Speicher wie die anderen Seiten) -->
+  <div class="card">
+    <label for="apiKey">API-Schlüssel</label>
+    <div class="row"><input type="password" id="apiKey" autocomplete="off" placeholder="X-Mnemo-Api-Key"><button type="button" class="secondary" id="saveKey">Merken</button></div>
+    <div class="warn" id="meldung" hidden></div>
+    <div class="hint">Derselbe Schlüssel wie für Aufträge, Backup und Wissen. Einmal eintragen und „Merken“.</div>
+  </div>
+
+  <div class="toolbar">
+    <button type="button" class="secondary mini" id="neu">Standbilder aktualisieren</button>
+    <label class="switch"><input type="checkbox" id="auto" checked> automatisch (alle 5 s)</label>
+  </div>
+
+  <div class="grid" id="raster"></div>
+
+<script>
+  "use strict";
+  function $(id) { return document.getElementById(id); }
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+
+  var keyInput = $("apiKey");
+  keyInput.value = lsGet("mnemoJobApiKey") || "";
+  $("saveKey").onclick = function () { lsSet("mnemoJobApiKey", keyInput.value.trim()); starten(); };
+
+  var SNAP_INTERVALL = 5000;    // Standbild-Erneuerung
+  var LIVE_MAX = 120000;        // Live stoppt nach 2 min automatisch (Akku schonen)
+  var kameras = [];             // [{id, name, verfuegbar}]
+  var ticket = null;            // kurzlebiges Ticket für die Bild-/Stream-URLs
+  var live = {};                // id -> {timer} solange die Kamera live ist
+  var snapTimer = null;
+
+  function meldung(text) { var m = $("meldung"); if (!text) { m.hidden = true; return; } m.hidden = false; m.textContent = text; }
+  function key() { return keyInput.value.trim(); }
+
+  // Aufruf mit Schlüssel-Header (Liste + Ticket)
+  function api(path) {
+    return fetch("/v1" + path, { headers: { "X-Mnemo-Api-Key": key() }, cache: "no-store" })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error((j.error && j.error.message) || ("HTTP " + r.status)); return j; }); });
+  }
+
+  function bildUrl(id) { return "/v1/kameras/" + encodeURIComponent(id) + "/bild?ticket=" + encodeURIComponent(ticket) + "&_=" + Date.now(); }
+  function streamUrl(id) { return "/v1/kameras/" + encodeURIComponent(id) + "/stream?ticket=" + encodeURIComponent(ticket); }
+
+  function kachelHtml(c) {
+    // Live-Knopf nur bei echten Live-Kameras; bei Ring (nur Standbild) eine ehrliche Notiz
+    var rechts = c.live ? '<button type="button" class="secondary mini" data-live>Live</button>'
+                        : '<span class="stand" title="Ring liefert über Home Assistant kein Live-Bild">nur Standbild</span>';
+    return '<div class="cam" data-id="' + esc(c.id) + '">' +
+      '<div class="bildbox"><div class="platzhalter">lädt …</div></div>' +
+      '<div class="leiste"><b>' + esc(c.name) + '</b>' +
+      '<span class="stand" data-stand>–</span>' + rechts +
+      '</div></div>';
+  }
+
+  function kachel(id) { return document.querySelector('.cam[data-id="' + id.replace(/"/g, '\\"') + '"]'); }
+
+  // Ein <img> in die Bildbox setzen (einmalig), Referenz zurückgeben
+  function imgElement(k) {
+    var box = k.querySelector(".bildbox");
+    var img = box.querySelector("img");
+    if (!img) { box.innerHTML = ""; img = document.createElement("img"); box.appendChild(img); }
+    return img;
+  }
+
+  // Standbild erneuern (nur Kameras, die nicht gerade live sind)
+  function snapshot(c) {
+    if (live[c.id] || !ticket) return;
+    var k = kachel(c.id); if (!k) return;
+    var img = imgElement(k);
+    img.onload = function () { k.querySelector("[data-stand]").textContent = new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", second: "2-digit" }); };
+    img.onerror = function () { var b = k.querySelector(".bildbox"); if (b.querySelector("img") === img) b.innerHTML = '<div class="platzhalter">kein Bild</div>'; };
+    img.src = bildUrl(c.id);
+  }
+  function alleSnapshots() { if (document.hidden || !key()) return; kameras.forEach(snapshot); }
+
+  // Live an/aus
+  function liveStart(c) {
+    var k = kachel(c.id); if (!k || !ticket) return;
+    var box = k.querySelector(".bildbox");
+    var img = imgElement(k);
+    img.onload = null;
+    img.onerror = function () { meldung("Live für „" + c.name + "“ nicht möglich."); liveStop(c); };
+    img.src = streamUrl(c.id);                         // MJPEG-Stream direkt ins <img>
+    if (!box.querySelector(".live-marke")) { var m = document.createElement("div"); m.className = "live-marke"; m.textContent = "LIVE"; box.appendChild(m); }
+    k.querySelector("[data-live]").textContent = "Stopp";
+    k.querySelector("[data-stand]").textContent = "live";
+    live[c.id] = { timer: setTimeout(function () { liveStop(c); }, LIVE_MAX) };
+  }
+  function liveStop(c) {
+    var st = live[c.id]; if (st) { clearTimeout(st.timer); delete live[c.id]; }
+    var k = kachel(c.id); if (!k) return;
+    var marke = k.querySelector(".live-marke"); if (marke) marke.remove();
+    var img = k.querySelector("img"); if (img) img.src = "";        // Stream-Verbindung schließen
+    k.querySelector("[data-live]").textContent = "Live";
+    snapshot(c);                                                    // zurück zum Standbild
+  }
+
+  function raster() {
+    $("raster").innerHTML = kameras.length ? kameras.map(kachelHtml).join("") :
+      '<div class="card">Keine Kameras in Home Assistant gefunden.</div>';
+    kameras.forEach(function (c) {
+      var k = kachel(c.id); if (!k) return;
+      var b = k.querySelector("[data-live]");          // nur bei Live-Kameras vorhanden
+      if (b) b.onclick = function () { if (live[c.id]) liveStop(c); else liveStart(c); };
+    });
+  }
+
+  // Ticket holen/erneuern (vor Ablauf, 180 s Gültigkeit serverseitig)
+  function ticketHolen() { return api("/kameras/ticket").then(function (j) { ticket = j.ticket; }); }
+
+  function starten() {
+    meldung("");
+    if (!key()) { meldung("Bitte zuerst den API-Schlüssel eintragen und „Merken“ tippen."); return; }
+    Promise.all([api("/kameras"), ticketHolen()])
+      .then(function (res) { kameras = res[0].kameras || []; raster(); alleSnapshots(); })
+      .catch(function (e) { meldung(/401|unauthor/i.test(e.message) ? "API-Schlüssel ist falsch oder fehlt." : ("Fehler: " + e.message)); });
+  }
+
+  function snapTakt() { if (snapTimer) clearInterval(snapTimer); snapTimer = $("auto").checked ? setInterval(alleSnapshots, SNAP_INTERVALL) : null; }
+
+  $("neu").onclick = alleSnapshots;
+  $("auto").onchange = snapTakt;
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) alleSnapshots(); });
+  setInterval(function () { if (key()) ticketHolen(); }, 150000);   // Ticket rechtzeitig erneuern
+
+  starten();
+  snapTakt();
+</script>
+</body>
+</html>

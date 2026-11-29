@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Externes LLM · Mnemosyneum</title>
+<!--
+  =============================================================================
+  Externes LLM -- einen externen, OpenAI-kompatiblen Anbieter per API-Key
+  anbinden (optional; lokal/Ollama bleibt Standard).
+  =============================================================================
+  Ausgeliefert von der Job API (scripts/jobs/job_api.py) unter /externes-llm,
+  auch auf dem App-Ursprung. Aufbau wie die anderen Seiten (3D, Kameras):
+  seiteneigenes <style>, danach /theme.css; API-Schluessel wie ueberall aus
+  localStorage ("mnemoJobApiKey").
+
+  Datenwege:
+    GET  /v1/externes-llm        -> aktuelle Einstellung (Key NUR maskiert)
+    POST /v1/externes-llm        -> speichern (Key nur senden, wenn neu)
+    POST /v1/externes-llm/test   -> Verbindung pruefen (ok/Fehler)
+
+  Sicherheit: Der Klartext-Key wird nie vom Server zurueckgegeben; ein gesetzter
+  Key erscheint als Platzhalter "**** vorhanden". Wer das Feld leer laesst,
+  behaelt den gespeicherten Key.
+
+  Wirkung: Ask-API (Wissens-Chat + Nemo) uebernimmt die Umstellung sofort
+  (sie liest die Konfig je Anfrage). Open WebUI wird nach dem Speichern per
+  Anwenden-Skript neu gestartet.
+  =============================================================================
+-->
+<style>
+  :root { --bg:#060912; --fg:#e6ecff; --muted:#8593b8; --card:#101a30; --border:#2a3858; --accent:#48e0ff; --accent-fg:#04121a; --danger:#fb7185; --ok:#4ade80; }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; padding: 16px 16px 64px; background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; max-width: 720px; }
+  h1 { font-size: 1.3rem; margin: 8px 0 4px; }
+  .sub { color: var(--muted); font-size: .85rem; margin: 0 0 18px; line-height: 1.45; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  label { display: block; font-size: .85rem; color: var(--muted); margin: 12px 0 4px; }
+  label:first-child { margin-top: 0; }
+  input[type=password], input[type=text] { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font-size: 1rem; font-family: inherit; }
+  .reihe { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
+  .reihe input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
+  .reihe label { margin: 0; color: var(--fg); font-size: .95rem; }
+  button { appearance: none; border: none; border-radius: 10px; padding: 10px 16px; font-size: .95rem; font-weight: 600; background: var(--accent); color: var(--accent-fg); cursor: pointer; }
+  button.sek { background: transparent; color: var(--accent); border: 1px solid var(--border); }
+  button:disabled { opacity: .5; cursor: default; }
+  .knoepfe { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+  .hinweis { font-size: .8rem; color: var(--muted); margin-top: 6px; line-height: 1.4; }
+  #status { margin-top: 14px; font-size: .9rem; min-height: 1.2em; }
+  .ok { color: var(--ok); } .fehler { color: var(--danger); }
+</style>
+</head>
+<body>
+  <h1>Externes LLM</h1>
+  <p class="sub">Optional ein externes, <b>OpenAI-kompatibles</b> Modell per API-Key anbinden
+    (OpenAI, OpenRouter, Mistral, Groq, Together, eigener Proxy …). <b>Lokal (Ollama) bleibt
+    Standard</b> – das externe Modell wird nur genutzt, wenn „aktiv“ eingeschaltet ist, und
+    bei einem Fehler fällt alles automatisch auf lokal zurück.</p>
+
+  <div class="card">
+    <label for="apiKey">Mnemosyneum-API-Schlüssel</label>
+    <input id="apiKey" type="password" placeholder="X-Mnemo-Api-Key" autocomplete="off">
+    <p class="hinweis">Nur zum Bedienen dieser Seite; wird im Browser gemerkt. Speichern/Testen ist Administratoren vorbehalten.</p>
+  </div>
+
+  <div class="card">
+    <label for="base">Base-URL (mit /v1)</label>
+    <input id="base" type="text" placeholder="https://api.openai.com/v1" autocomplete="off" spellcheck="false">
+    <label for="modell">Modell</label>
+    <input id="modell" type="text" placeholder="z. B. gpt-4o-mini, openrouter/… " autocomplete="off" spellcheck="false">
+    <label for="key">API-Key des Anbieters</label>
+    <input id="key" type="password" placeholder="(leer lassen = gespeicherten behalten)" autocomplete="off">
+    <p class="hinweis" id="keyHinweis"></p>
+
+    <label>Nutzen für</label>
+    <div class="reihe"><input id="fuerAsk" type="checkbox"><label for="fuerAsk">Wissens-Chat &amp; Nemo (Ask-API)</label></div>
+    <div class="reihe"><input id="fuerWebui" type="checkbox"><label for="fuerWebui">Open WebUI (Chat-Fenster)</label></div>
+    <div class="reihe"><input id="aktiv" type="checkbox"><label for="aktiv"><b>Aktiv</b> – externes Modell verwenden</label></div>
+
+    <div class="knoepfe">
+      <button id="speichern" type="button">Speichern</button>
+      <button id="testen" type="button" class="sek">Verbindung testen</button>
+    </div>
+    <div id="status" aria-live="polite"></div>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+  function $(id) { return document.getElementById(id); }
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+
+  var keyInput = $("apiKey");
+  keyInput.value = lsGet("mnemoJobApiKey") || "";
+  keyInput.addEventListener("change", function () { lsSet("mnemoJobApiKey", keyInput.value.trim()); });
+
+  function setStatus(text, cls) {
+    var s = $("status"); s.textContent = text || ""; s.className = cls || "";
+  }
+  function kopf() {
+    return { "X-Mnemo-Api-Key": (keyInput.value || "").trim(), "Content-Type": "application/json" };
+  }
+
+  // Aktuelle Einstellung laden (Key kommt nur maskiert zurueck).
+  function laden() {
+    fetch("/v1/externes-llm", { headers: { "X-Mnemo-Api-Key": (keyInput.value || "").trim() } })
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+      .then(function (d) {
+        $("base").value = d.base_url || "";
+        $("modell").value = d.modell || "";
+        $("fuerAsk").checked = !!(d.nutzen_fuer && d.nutzen_fuer.ask_api);
+        $("fuerWebui").checked = !!(d.nutzen_fuer && d.nutzen_fuer.open_webui);
+        $("aktiv").checked = !!d.aktiv;
+        $("keyHinweis").textContent = d.key_gesetzt
+          ? ("Gespeicherter Key: " + d.key_hinweis + " – Feld leer lassen, um ihn zu behalten.")
+          : "Noch kein Key gespeichert.";
+      })
+      .catch(function (e) { setStatus("Konnte Einstellung nicht laden (" + e + "). API-Schlüssel korrekt?", "fehler"); });
+  }
+
+  function koerper() {
+    return JSON.stringify({
+      aktiv: $("aktiv").checked,
+      base_url: $("base").value.trim(),
+      modell: $("modell").value.trim(),
+      api_key: $("key").value.trim(),               // leer => Server behaelt bestehenden
+      nutzen_fuer: { ask_api: $("fuerAsk").checked, open_webui: $("fuerWebui").checked }
+    });
+  }
+
+  $("speichern").addEventListener("click", function () {
+    setStatus("Speichere …", "");
+    fetch("/v1/externes-llm", { method: "POST", headers: kopf(), body: koerper() })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (res) {
+        if (!res.ok) { throw new Error((res.j && res.j.message) || "Fehler"); }
+        $("key").value = "";                         // Klartext-Key nicht stehen lassen
+        var extra = res.j.webui_angestossen ? " Open WebUI wird neu gestartet." : "";
+        setStatus("Gespeichert. Ask-API wirkt sofort." + extra, "ok");
+        laden();
+      })
+      .catch(function (e) { setStatus("Speichern fehlgeschlagen: " + e.message, "fehler"); });
+  });
+
+  $("testen").addEventListener("click", function () {
+    setStatus("Teste Verbindung …", "");
+    fetch("/v1/externes-llm/test", { method: "POST", headers: kopf(), body: koerper() })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (res) {
+        if (res.ok && res.j.ok) { setStatus("Verbindung ok – der Anbieter antwortet.", "ok"); }
+        else { setStatus("Keine Verbindung: " + ((res.j && res.j.fehler) || (res.j && res.j.message) || "unbekannt"), "fehler"); }
+      })
+      .catch(function (e) { setStatus("Test fehlgeschlagen: " + e.message, "fehler"); });
+  });
+
+  if (keyInput.value) { laden(); }
+  keyInput.addEventListener("change", laden);
+})();
+</script>
+</body>
+</html>

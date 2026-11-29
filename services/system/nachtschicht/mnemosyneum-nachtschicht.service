@@ -1,0 +1,23 @@
+# =============================================================================
+# Nachtschicht: Ruhezeiten des Servers nutzen (ADR-0107)
+# =============================================================================
+# Vom Timer alle 10 Minuten gestartet. Arbeitet nur im Zeitfenster aus
+# config/mnemo/nachtschicht.json und nur, wenn niemand den Server braucht
+# (scripts/nachtschicht/bedingungen.py); sonst endet der Lauf sofort.
+# Läuft als root wie die Job API (liest Push-Schlüssel, startet den isolierten
+# Testdienst-Worker, schreibt Wissensquellen) -- aber mit niedrigster CPU- und
+# I/O-Priorität, damit Chat und Medien immer Vorrang haben.
+# =============================================================================
+[Unit]
+Description=Mnemosyneum Nachtschicht (ADR-0107)
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/Mnemosyneum
+ExecStart=/usr/bin/python3 /Mnemosyneum/scripts/nachtschicht/nachtschicht.py tick
+Nice=19
+IOSchedulingClass=idle
+CPUSchedulingPolicy=batch
+# Sicherheitsnetz: länger als das längste Zeitfenster darf ein Lauf nie dauern
+TimeoutStartSec=8h

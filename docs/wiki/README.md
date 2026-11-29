@@ -1,0 +1,171 @@
+# Mnemosyneum – Benutzer-Wiki
+
+Willkommen. Dieses Wiki erklärt, **wie** du das Mnemosyneum benutzt,
+pflegst und erweiterst — ohne dass du Quellcode lesen oder programmieren
+können musst.
+
+Es richtet sich an:
+
+- Der Betreiber selbst, in ein paar Monaten oder Jahren, wenn Details in
+  Vergessenheit geraten sind
+- technisch interessierte Anwender ohne Linux-, Docker- oder
+  Programmiererfahrung
+- zukünftige Administratoren dieses Systems
+
+**Nicht** hier zu finden: Begründungen für Architekturentscheidungen,
+Quellcode-Details, interne Abläufe für Entwickler. Das steht im
+[Developer Kit](../../developer-kit/) und in den Architekturentscheidungen
+(`docs/DECISIONS.md`, "ADRs"). Dieses Wiki beschreibt das **Wie**, das
+Developer Kit das **Warum** (siehe ADR-0022).
+
+---
+
+## Womit fange ich an?
+
+Wenn du dieses Wiki zum ersten Mal aufschlägst: lies zuerst
+[Erste Schritte](00-einstieg/erste-schritte.md).
+
+---
+
+### 00 – Einstieg
+
+- [Erste Schritte](00-einstieg/erste-schritte.md) — wo du anfängst, egal
+  was du vorhast
+- [Mnemosyneum installieren](00-einstieg/installation.md) — der Installer, Schritt für Schritt
+- [Installationspaket weitergeben](04-betrieb/installationspaket.md) — sauberes Paket ohne persönliche Daten, Flyer und Download
+- [Eigene Dashboard-Kacheln](04-betrieb/eigene-dashboard-kacheln.md) — Geräte im Heimnetz aufs Dashboard
+- [Dashboard: Steuern & Container-Übersicht](04-betrieb/dashboard-steuern-container.md) — große Bedien-Knöpfe + welche Container laufen
+- [VPN immer an (Always-on) und iOS-Automationen](04-betrieb/vpn-always-on.md) — Profil-Generator, WireGuard, Kurzbefehle
+- [Coding-Assistent (lokal)](02-dienste/coding-assistent.md) — Mnemo-Coder im Chat und in VS Code
+- [Was ist das Mnemosyneum?](00-einstieg/was-ist-mnemosyneum.md) — die
+  Idee in einfachen Worten
+- [Projektübersicht](00-einstieg/projektuebersicht.md) — welche Teile es
+  gibt und wie sie zusammenhängen
+- [Mnemosyneum-App auf dem iPhone](00-einstieg/mnemosyneum-app.md) —
+  installieren, Tab-Leiste, Mitteilungen bei Jobs und Backup-Fehlern
+
+### 02 – Dienste
+
+- [Home Assistant](02-dienste/home-assistant.md) — Haussteuerung
+- [Kameras ansehen](02-dienste/kameras.md) — eigene Kameras als Standbild im Dashboard
+- [3D aus Fotos](02-dienste/3d-aus-fotos.md) — aus Fotos eines Gegenstands ein 3D-Modell erzeugen, lokal ohne Cloud
+- [MQTT/Mosquitto](02-dienste/mqtt.md) — Nachrichtenvermittlung
+- [Zigbee2MQTT](02-dienste/zigbee2mqtt.md) — Zigbee-Funkbrücke
+- [Matter](02-dienste/matter.md) — Matter-Geräte (z. B. Glühbirnen) ohne Cloud in Home Assistant
+- [Smarte Leuchtmittel](02-dienste/smarte-leuchtmittel.md) — welche Glühbirnen lokal in HA gehen (Tapo/Zigbee/Matter) und welche nicht (Amazon Basics)
+- [ESPHome](02-dienste/esphome.md) — geplant, noch nicht umgesetzt
+- [Open WebUI](02-dienste/open-webui.md) — Chat-Oberfläche für die KI
+- [Ollama](02-dienste/ollama.md) — die KI-Modelle selbst
+- [Externes LLM](02-dienste/externes-llm.md) — optional ein externes, OpenAI-kompatibles Modell per API-Key (lokal bleibt Standard)
+- [n8n](02-dienste/n8n.md) — die Automatisierung im Hintergrund
+- [Qdrant](02-dienste/qdrant.md) — die Wissens-Datenbank
+- [Immich](02-dienste/immich.md) — deine Foto- und Videobibliothek
+- [Navidrome](02-dienste/navidrome.md) — dein Musik-Streaming-Server
+- [Music Assistant](02-dienste/music-assistant.md) — Musik aus Navidrome auf allen Lautsprechern, steuerbar in Home Assistant
+- [Vaultwarden](02-dienste/vaultwarden.md) — deine Passwortverwaltung
+- [Jellyfin](02-dienste/jellyfin.md) — dein Video-Mediaserver (Filme/Kurse)
+
+### 03 – Wissenssystem
+
+- [Wissensquellen hinzufügen](03-wissenssystem/wissensquellen-hinzufuegen.md)
+  — neue Dokumente ins System aufnehmen
+- [Themen hinzufügen](03-wissenssystem/themen-hinzufuegen.md) — Wissen
+  thematisch einordnen
+- [Curatoren](03-wissenssystem/curatoren.md) — wer Wissen verarbeitet, und
+  was ein Curator eigentlich tut
+- [Wissensobjekte](03-wissenssystem/wissensobjekte.md) — das fertige
+  Ergebnis der Verarbeitung
+- [Wissenskarte](03-wissenssystem/wissenskarte.md) — alles Wissen als
+  interaktive Landkarte; je Objekt Auffrischen & Vergessen
+
+### 04 – Betrieb
+
+- [Backups](04-betrieb/backups.md) — was gesichert ist, und was (noch)
+  nicht
+- [iCloud-Fotos und iCloud Drive holen](04-betrieb/icloud-sync.md) — automatisch, ohne Mac
+- [Wiederherstellung](04-betrieb/wiederherstellung.md) — was tun, wenn
+  etwas kaputtgeht
+- [Updates](04-betrieb/updates.md) — das System auf einem aktuellen Stand
+  halten
+- [TLS/Zertifikate](04-betrieb/tls-zertifikate.md) — Verschlüsselung,
+  Zertifikate, Download-Link, Fingerabdruck, typische Fehlerbilder
+- [Zertifikat auf iPhone/iPad installieren](04-betrieb/zertifikat-iphone-ipad.md)
+- [Zertifikat auf macOS installieren](04-betrieb/zertifikat-macos.md)
+- [Zertifikat auf Windows installieren](04-betrieb/zertifikat-windows.md)
+- [Von unterwegs auf Mnemosyneum zugreifen (VPN)](04-betrieb/vpn-zugriff.md)
+  — WireGuard über die FRITZ!Box einrichten, automatisches Verbinden
+  (On-Demand)
+- [Monitoring](04-betrieb/monitoring.md) — aktueller Stand (noch kein
+  eigener Dienst)
+- [Die Sprachausgabe-Stimme wechseln](04-betrieb/tts-stimme-wechseln.md) —
+  welche Piper-Stimme aktiv ist, wie sie gewechselt und zurückgesetzt wird
+- [TTS-Engines im Vergleich: Piper vs. Chatterbox Multilingual](04-betrieb/tts-engines-evaluierung.md) —
+  Testbericht einer möglichen Alternative, kein Produktivwechsel
+- [Nachtschicht: Ruhezeiten des Servers nutzen](04-betrieb/nachtschicht.md) —
+  Wissen aufwerten, Wochenbericht, Suchqualität, eigene Aufnahmen transkribieren
+- [Alarme: Bedingungen überwachen und per Push melden](04-betrieb/alarme.md) —
+  generischer Alarm-Agent, Preisalarm (z. B. Grafikkarte), Regeln in eigenen Worten, Grenzen
+
+### 06 – Arbeiten mit mnemo
+
+- [Arbeiten mit mnemo](06-mnemo/arbeiten-mit-mnemo.md) — der Überblick
+  über den täglichen Ablauf
+- [Sprint erstellen](06-mnemo/sprint-erstellen.md) — eine größere Arbeit
+  in Auftrag geben
+- [Task erstellen](06-mnemo/task-erstellen.md) — eine kleine, eng
+  umrissene Änderung in Auftrag geben
+- [Status überwachen](06-mnemo/status-ueberwachen.md) — nachsehen, wie
+  weit ein Auftrag ist
+- [Logs lesen](06-mnemo/logs-lesen.md) — genau verfolgen, was ein
+  Auftrag gerade tut
+- [Reports lesen](06-mnemo/reports-lesen.md) — die Zusammenfassung nach
+  Abschluss lesen
+- [Eine Frage an die Wissensbasis stellen](06-mnemo/frage-stellen.md) —
+  eine formulierte Antwort mit Quellenangabe bekommen
+- [Wissen durchsuchen](06-mnemo/wissen-durchsuchen.md) — die rohen
+  Fundstellen selbst nachlesen
+- [Chat führen](06-mnemo/chat-fuehren.md) — ein längeres Gespräch mit
+  der Wissensbasis führen
+- [Sprachdialog mit der Wissensbasis](06-mnemo/sprachdialog.md) — eine
+  gesprochene Frage stellen und eine gesprochene Antwort bekommen
+
+### 07 – Sprache überall
+
+- [Sprache in Open WebUI](07-sprache-ueberall/sprache-open-webui.md) —
+  per Mikrofon fragen, Antwort vorlesen lassen
+- [Sprache auf dem iPhone und iPad](07-sprache-ueberall/sprache-iphone.md) —
+  Safari-Sprachbedienung inklusive Zertifikat-Einrichtung (iOS/iPadOS
+  und macOS)
+- [Sprache auf der Apple Watch](07-sprache-ueberall/sprache-apple-watch.md) —
+  ein eigener Kurzbefehl für die Uhr
+- [Sprache über Home Assistant](07-sprache-ueberall/sprache-home-assistant.md) —
+  lokal ohne Cloud: Whisper, Piper, Weiche Zuhause/Wissen; iPhone, Apple Watch, Satelliten
+- [Voice PE mit Wake-Word „Nemo"](07-sprache-ueberall/voice-pe-nemo.md) —
+  Home-Assistant-Voice-Satellit mit selbst trainiertem Aktivierungswort, eigene Firmware, lokale Pipeline
+- [Sprache über Alexa](07-sprache-ueberall/sprache-alexa.md) —
+  mit allen Echo-Geräten direkt mit der Wissensbasis sprechen (eigener Skill, Alexa-Brücke)
+- [Sprache im Terminal](07-sprache-ueberall/sprache-terminal.md) —
+- [Alexa und Home Assistant](07-sprache-ueberall/alexa-home-assistant.md) — Lampen in beiden steuern (Matterbridge)
+  Einordnung neben den anderen Wegen
+
+## Wie dieses Wiki aufgebaut ist
+
+Jeder Artikel folgt demselben Schema: Ziel, Voraussetzungen,
+Schritt-für-Schritt-Anleitung, Erfolgskontrolle, Typische Fehler,
+Rückgängig machen, Weiterführende Artikel. Details und die Vorlage selbst
+stehen in [VORLAGE.md](VORLAGE.md) — nützlich, wenn du selbst einen neuen
+Artikel schreiben willst.
+
+---
+
+## Dieses Wiki ist selbst Teil des Wissenssystems
+
+Dieses Wiki liegt bewusst unter `docs/wiki/` und nicht in einem eigenen
+Verzeichnis außerhalb von `docs/` — nur Inhalte unter `docs/` kann die
+Wissens-Pipeline überhaupt lesen (siehe
+[Wissensquellen hinzufügen](03-wissenssystem/wissensquellen-hinzufuegen.md)).
+Damit kann jeder Artikel hier später ganz genauso wie jedes andere
+Dokument als Wissensquelle registriert und automatisch von einem Curator
+verarbeitet werden — das Wiki erklärt das System nicht nur, es kann
+irgendwann selbst Teil des Wissens werden, das das System über sich
+selbst kennt. Siehe ADR-0022.

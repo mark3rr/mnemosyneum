@@ -1,0 +1,13 @@
+[Unit]
+Description=Mnemosyneum Job API (HTTP wrapper for mnemo sprint/task, ADR-0075)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/Mnemosyneum
+ExecStart=/usr/bin/python3 /Mnemosyneum/scripts/jobs/job_api.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

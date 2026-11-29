@@ -1,0 +1,23 @@
+{
+  "id": "it",
+  "name": "IT",
+  "description": "Allgemeinwissen IT",
+  "category": "Domain",
+  "parent_topic": null,
+  "child_topics": [
+    "sicherheit"
+  ],
+  "active": true,
+  "tags": [
+    "it"
+  ],
+  "priority": "medium",
+  "version": 1,
+  "created": "2026-11-08T23:14:36.000Z",
+  "modified": "2026-11-08T23:14:36.000Z",
+  "owner": "admin",
+  "default_sammlung": "it",
+  "default_embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+  "default_prompt": null,
+  "default_llm_model": null
+}

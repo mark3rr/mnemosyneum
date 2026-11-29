@@ -1,0 +1,21 @@
+{
+  "id": "alltag-und-allgemeinwissen",
+  "name": "Alltag und Allgemeinwissen",
+  "description": "Alltägliche Fragen, Formulierungen, Kommunikation und Allgemeinwissen, die in kein spezialisiertes Thema passen.",
+  "category": "Domain",
+  "parent_topic": null,
+  "child_topics": [],
+  "active": true,
+  "tags": [
+    "alltag-und-allgemeinwissen"
+  ],
+  "priority": "medium",
+  "version": 1,
+  "created": "2026-11-04T22:22:39.000Z",
+  "modified": "2026-11-04T22:22:39.000Z",
+  "owner": "admin",
+  "default_sammlung": "it",
+  "default_embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+  "default_prompt": null,
+  "default_llm_model": null
+}

@@ -1,0 +1,223 @@
+# =============================================================================
+# Mnemosyneum
+# -----------------------------------------------------------------------------
+# File        : compose/ki/ollama.yml
+# Purpose     : Docker Compose stack for the local AI infrastructure.
+#
+# Components
+#   - Ollama      : Local LLM inference
+#   - Open WebUI  : Web interface for local models
+#   - n8n         : Workflow automation
+#   - Qdrant      : Vector database for RAG
+#
+# Design Goals
+#   - Fully local
+#   - Reproducible
+#   - Portable
+#   - Open Source
+#
+# All runtime data is bind-mounted from services/ki/ (see ADR-0012). This
+# repository is the single source of truth for this stack; it is always
+# started as Compose project "ki" so container and volume names stay stable.
+# =============================================================================
+services:
+  ollama:
+    # Pinned to the digest of the image actually running as of the
+    # Sprint 022 audit -- previously untagged (implicit `:latest`),
+    # so a future `docker compose pull` could silently swap in a
+    # different version. Same image, no behavior change; re-pin
+    # deliberately (with testing) to move forward.
+    # ADR-0088: do NOT move to Ollama 0.40.x yet -- it requires NVIDIA
+    # driver >= 550 ("NVIDIA driver too old ... required_driver 550") and
+    # silently falls back to the CPU; Debian 12 ships 535. Tested and
+    # rolled back 2026-11-06 (0.17.7 = this digest).
+    image: ollama/ollama@sha256:0ff452f6a4c3c5bb4ab063a1db190b261d5834741a519189ed5301d50e4434d1
+    container_name: ollama
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    environment:
+      # ADR-0086: Flash Attention + 8-bit KV cache halve the context
+      # memory, so qwen3:8b fits with num_ctx 8192 completely into the
+      # GTX 1660's 6 GB (default f16 cache: only 4096 fit; 8192 spilled
+      # 16 % onto the CPU). Needed so RAG context from long imported
+      # chats is not silently truncated away.
+      - OLLAMA_FLASH_ATTENTION=1
+      - OLLAMA_KV_CACHE_TYPE=q8_0
+    ports:
+      # 2026-11-12: nur noch auf 127.0.0.1 -- vorher war die Ollama-API im
+      # ganzen Heimnetz/VPN ohne Passwort erreichbar. Host-Werkzeuge (RAG,
+      # Chat-Import, Telemetrie, Benchmark) nutzen localhost:11434, Container
+      # das ai-network (ollama:11434); beide Wege bleiben unverändert.
+      # Editoren (Continue in VS Code) kommen über den Proxy mit Schlüssel:
+      # https://<dashboard>/ollama/  (Caddyfile, Snippet "dashboard").
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ../../services/ki/ollama:/root/.ollama
+    networks:
+      - ai-network
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  openwebui:
+    # Pinned to the digest of the image actually running as of the
+    # Sprint 022 audit -- `:main` is a rolling development branch, not
+    # a release tag; a future pull could bring in untested breaking
+    # changes. Same image, no behavior change; re-pin deliberately
+    # (with testing) to move forward. Image already ships its own
+    # HEALTHCHECK (see Sprint 022 audit), none added here.
+    image: ghcr.io/open-webui/open-webui@sha256:2272b0fb7c8783a016bcc179abb467cfa34590c99c5e6560fe0e9155b4820a09
+    container_name: openwebui
+    restart: unless-stopped
+    ports:
+      # Bound to loopback only (ADR-0048): the actual browser-facing
+      # address is Caddy's HTTPS front (:443, ADR-0042) -- Safari/iOS
+      # refuse microphone access outside a secure context, and this
+      # port used to be published on 0.0.0.0, so any LAN device
+      # (including a stale bookmark/history entry from before Caddy
+      # existed) could load Open WebUI here over plain HTTP and hit a
+      # silent, confusingly-worded "Zugriff auf Mediengeräte verweigert"
+      # every time -- Open WebUI's own code shows that exact string for
+      # both a real OS permission denial and a missing (insecure-context)
+      # navigator.mediaDevices, so this was indistinguishable from a
+      # real bug to a user. Kept published (not removed) because
+      # `mnemo status`/`doctor` and `scripts/benchmark.sh` poll it
+      # directly via `localhost:3000` on the host.
+      - "127.0.0.1:3000:8080"
+    environment:
+      - OLLAMA_BASE_URL=http://ollama:11434
+      # UI language default (ADR-0055) -- also mirrored into webui.db's
+      # ui.default_locale by scripts/openwebui_seed_config.py so a
+      # fresh install matches without a manual Admin Settings click.
+      - DEFAULT_LOCALE=de-DE
+      # Root cause (ADR-0055): Open WebUI's own built-in local-Whisper
+      # STT (the microphone/"Call" button) is a separate code path from
+      # this project's Piper/faster-whisper TTS bridge and had no forced
+      # language, so it auto-detected per utterance -- short German
+      # voice commands could be mis-detected as English by the small
+      # "base" Whisper model, the same failure class scripts/rag/
+      # voice.py already forces language="de" against (ADR-0038).
+      - WHISPER_LANGUAGE=de
+      # ADR-0088: "small" statt Image-Standard "base" (besseres Deutsch)
+      - WHISPER_MODEL=small
+    env_file:
+      # Optionales externes, OpenAI-kompatibles LLM: wird aus config/mnemo/
+      # zugaenge/externes-llm.json von scripts/ki/externes-llm-anwenden.sh
+      # erzeugt (OPENAI_API_BASE_URL/-KEY + ENABLE_OPENAI_API). Leer, solange
+      # nichts konfiguriert ist -> Open WebUI nutzt nur Ollama. Liegt unter
+      # generated/ (gitignored), enthaelt den Key -> nicht ins Git/Paket.
+      - ../../generated/externes-llm.env
+    depends_on:
+      - ollama
+    volumes:
+      - ../../services/ki/openwebui/data:/app/backend/data
+      - ../../docs:/docs:ro
+      - ../../scripts/rag/core.py:/app/backend/data/rag_core.py:ro
+    extra_hosts:
+      # Reaches the host-level mnemo-tts-bridge.service (ADR-0042) --
+      # Piper isn't containerized (it's the exact same process `mnemo
+      # voice` already uses on the host), so this is the standard
+      # Docker Compose pattern for a container to reach a host service.
+      - "host.docker.internal:host-gateway"
+    networks:
+      - ai-network
+
+  qdrant:
+    # Pinned to the digest of the image actually running as of the
+    # Sprint 022 audit -- see the ollama service comment above for why.
+    image: qdrant/qdrant:v1.19.2@sha256:b7b0444c4c351c970b98e90a6f89c2ee4287c65b44e52b4cb503fa5b2aa927ad
+    container_name: qdrant
+    restart: unless-stopped
+    healthcheck:
+      # No curl/wget in this minimal image; bash's /dev/tcp is a pure
+      # TCP-connect check (no HTTP round trip needed to confirm the
+      # REST port is accepting connections).
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/6333' || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    ports:
+      # ADR-0110: nur noch auf 127.0.0.1 (wie Ollama und Open WebUI) -- vorher
+      # war die Qdrant-API ohne Schlüssel im ganzen Heimnetz erreichbar
+      # (aufgefallen beim VM-Probelauf). Host-Werkzeuge (RAG, Pipeline) nutzen
+      # localhost:6333, Container das ai-network (qdrant:6333).
+      - "127.0.0.1:6333:6333"
+    volumes:
+      # Sprint 020 (performance/architecture audit) root cause fix: this
+      # used to bind-mount each Sammlung's subdirectory individually
+      # (.../storage/tech:/qdrant/storage/tech, etc.) but never the
+      # /qdrant/storage root itself. Qdrant writes its own top-level
+      # state there (raft_state.json, the collection registry/aliases,
+      # confirmed via its own startup log: "Container filesystem
+      # detected - storage might be lost with container re-creation")
+      # -- that root was never persisted, only the named children, so
+      # every container recreation (docker compose down/up, a host
+      # reboot, an image update) silently reset Qdrant to zero known
+      # collections while the actual point data sat untouched on disk
+      # underneath, orphaned. This is what caused Sprint 020's baseline
+      # finding of an entirely empty, ungrounded RAG system, and was
+      # reproduced live by this same sprint's own benchmark restart.
+      # Mounting the whole storage directory as one bind mount is both
+      # the fix and the simpler, standard Qdrant deployment pattern.
+      - ../../services/ki/qdrant/storage:/qdrant/storage
+    networks:
+      - ai-network
+
+  n8n:
+    # Pinned to the digest of the image actually running as of the
+    # Sprint 022 audit -- see the ollama service comment above for why.
+    # Sicherheitsupdate 2026-11-14 (ADR-0112): vorab mit Trivy geprüft, Tag + Digest
+    image: n8nio/n8n:2.47.7@sha256:b4b90747b81fcda7e76550c0d3aa7f0f64917a1e9573cff40d6834eaf2e0f8ea
+    container_name: n8n
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://localhost:5678/healthz || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    ports:
+      # ADR-0110: nur noch auf 127.0.0.1 -- von außen ist n8n über den Proxy
+      # mit TLS erreichbar (Caddyfile, Port 3443 bzw. mnemo-n8n.*); der
+      # Klartext-Port im Heimnetz entfällt (aufgefallen beim VM-Probelauf).
+      - "127.0.0.1:5678:5678"
+    environment:
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - WEBHOOK_URL=http://localhost:5678
+      - GENERIC_TIMEZONE=Europe/Berlin
+      - N8N_SECURE_COOKIE=false
+      # Curators need fs (read the Source Registry, read/write Wissensobjekte)
+      # and crypto (SHA-256 checksums for change detection) inside Code
+      # nodes. Off by default in n8n's JS Task Runner sandbox; this is n8n's
+      # own documented mechanism for allow-listing specific builtins, not a
+      # broader sandbox bypass. See ADR-0017.
+      - NODE_FUNCTION_ALLOW_BUILTIN=crypto,fs,path
+    volumes:
+      - ../../services/ki/n8n/data:/home/node/.n8n
+      - ../../docs:/home/node/.n8n-files/docs:ro
+      - ../../knowledge:/home/node/knowledge
+      - ../../generated:/home/node/generated
+    extra_hosts:
+      # Erreicht den Host-Transkript-Dienst (mnemo-transkript.service, Port
+      # 5072) fuer den YouTube-Curator -- yt-dlp/Whisper laufen nicht im
+      # Container (Fremddaten-Kapselung). Gleiches Compose-Standardmuster wie
+      # bei openwebui (Host-TTS-Bridge). Sprint 040.
+      - "host.docker.internal:host-gateway"
+    networks:
+      - ai-network
+
+networks:
+  ai-network:
+    external: true

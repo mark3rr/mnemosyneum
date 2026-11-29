@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mnemosyneum.local/schema/knowledge-source.schema.json",
+  "title": "Mnemosyneum Knowledge Source Registry Entry",
+  "description": "Canonical schema for entries in the central Knowledge Source Registry, stored at knowledge/sources/<id>.json. See docs/knowledge/SOURCE-REGISTRY.md (ADR-0016) for the full model and rationale. Curators must discover and read sources exclusively through this registry -- no source path, URL, filename or subject-matter classification may be hardcoded in a Curator; classification is entirely delegated to the Topic Registry (ADR-0018) via the topics field. Since ADR-0020, a source no longer declares its own curator either -- the Pipeline Controller's Curator Selection phase resolves it from source_type via the Curator Registry (knowledge/curators/).",
+  "type": "object",
+  "required": [
+    "id",
+    "name",
+    "description",
+    "source_type",
+    "uri",
+    "active",
+    "topics",
+    "tags",
+    "priority",
+    "update_interval",
+    "schedule",
+    "last_successful_run",
+    "last_error",
+    "last_wissensobjekt_id",
+    "version",
+    "last_known_checksum",
+    "owner",
+    "config"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Stable identifier, also the filename stem (knowledge/sources/<id>.json).",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source_type": {
+      "type": "string",
+      "description": "The acquisition mechanism -- how content is fetched. Distinct from a Wissensobjekt's source.type (knowledge-object.schema.json), which describes the content FORMAT once fetched (see docs/knowledge/SOURCE-REGISTRY.md, ADR-0016, for the two-tier distinction). Deliberately a closed enum: adding a new acquisition mechanism is an architectural step (a new Curator capability), not a per-entry choice -- extend this list with a documented schema change, not by inventing a value here.",
+      "enum": [
+        "local_file",
+        "directory",
+        "pdf",
+        "markdown",
+        "office",
+        "website",
+        "rss_feed",
+        "podcast",
+        "youtube",
+        "git_repository",
+        "rest_api",
+        "home_assistant",
+        "mqtt",
+        "database",
+        "image",
+        "audio",
+        "video"
+      ]
+    },
+    "uri": {
+      "type": "string",
+      "description": "Location of the source: a repository-relative path for local_file/directory/markdown/pdf/office/image/audio/video, a URL for website/rss_feed/podcast/youtube/rest_api, a connection string reference for database/mqtt/home_assistant (see config for connection details; uri here is a human-readable locator, never a credential)."
+    },
+    "active": {
+      "type": "boolean",
+      "description": "Whether Curators should process this source. A disabled (false) source is retained in the registry, not deleted -- its history (last_successful_run, version) stays intact for when it's re-enabled."
+    },
+    "topics": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+      },
+      "minItems": 1,
+      "description": "id(s) of the Topic(s) (knowledge/topics/<id>.json, ADR-0018) this source belongs to. Superseded ADR-0016's direct sammlung/kategorie fields on this schema -- a source no longer declares its own classification; it only declares which Topics it serves, and a Curator resolves sammlung from the first (primary) Topic's default_sammlung (see docs/knowledge/CURATOR-FRAMEWORK.md). A source may serve more than one Topic."
+    },
+    "last_wissensobjekt_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "id of the most recent Wissensobjekt successfully produced from this source (knowledge/<sammlung>/<id>.json). Null before the first successful curation. Used by a Curator to link a new Wissensobjekt (after a content change) to the one it supersedes, and to auto-increment version -- see docs/knowledge/CURATOR-FRAMEWORK.md, 'Supersession and Versioning'."
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "priority": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "description": "Processing priority when multiple sources are due at once. Same vocabulary as a Wissensobjekt's importance field, for consistency."
+    },
+    "update_interval": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "ISO 8601 duration (e.g. \"P1D\", \"PT6H\") -- the minimum staleness before a due source is eligible for re-processing. Null means \"process every time a Curator run considers this source\" (no freshness gate).",
+      "pattern": "^P(?!$)(\\d+Y)?(\\d+M)?(\\d+D)?(T(?=\\d)(\\d+H)?(\\d+M)?(\\d+S)?)?$"
+    },
+    "schedule": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Standard 5-field cron expression governing when a polling Curator run considers this source at all. Null means manually triggered only."
+    },
+    "last_successful_run": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "Timestamp of the last run that produced or confirmed a Wissensobjekt for this source (including skipped runs due to an unchanged checksum -- see docs/knowledge/CURATOR-FRAMEWORK.md). Null before the first run."
+    },
+    "last_error": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "The most recent failure, if the most recent run did not succeed. Cleared (set to null) on the next successful or skipped run.",
+      "required": [
+        "message",
+        "occurred_at"
+      ],
+      "properties": {
+        "message": {
+          "type": "string"
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Registry entry config version -- increments when this entry's own configuration is meaningfully edited (e.g. uri, sammlung, update_interval changed). Distinct from a Wissensobjekt's version (knowledge-object.schema.json): a source's config may be edited in place and versioned incrementally, since it is living configuration, not append-only knowledge."
+    },
+    "last_known_checksum": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "SHA-256 of the source content as of the last successful check. Null before the first run. Used to detect unchanged content and skip redundant re-curation and re-embedding (see docs/knowledge/CURATOR-FRAMEWORK.md, 'Change Detection')."
+    },
+    "owner": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Who is responsible for this source (adds it, maintains its config, is notified of persistent errors). Free text (e.g. a name)."
+    },
+    "config": {
+      "type": "object",
+      "description": "Type-specific configuration, shape depends on source_type (see docs/knowledge/SOURCE-REGISTRY.md for documented examples per type, e.g. {\"encoding\": \"utf-8\"} for local_file/markdown, {\"recursive\": true, \"include_glob\": \"*.md\"} for directory, {\"mqtt_topic\": \"...\", \"broker_ref\": \"...\"} for mqtt -- an MQTT topic string, unrelated to this project's Knowledge Topic entity despite the name collision). Deliberately left open (not a oneOf per source_type) -- over-specifying config shapes for source types with no working Curator yet would be guessing, not architecture (same reasoning as the original free-form Kategorie design in ADR-0014, now superseded by the Topic Registry, ADR-0018). Must never contain secrets/credentials directly -- reference a credential by name via config.credential_ref and resolve it through n8n's own credential store (see developer-kit/N8N.md)."
+    },
+    "origin_url": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Original URL a source was ingested from by the Wissen hub (ADR-0102: crawl/research/podcast/video). Optional, informational; uri may point to a local copy."
+    },
+    "ingest": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Ingest metadata written by the Wissen hub worker (ADR-0102), e.g. {kind, query, depth, relevance_hits, chars} for a crawl. Optional, informational, deliberately open like config."
+    }
+  },
+  "additionalProperties": false
+}

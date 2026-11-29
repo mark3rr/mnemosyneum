@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gesundheit · Mnemosyneum</title>
+<!-- Gesundheitsdaten (ADR-0099): scripts/jobs/health_manager.py -- Apple Health (Export-ZIP) + Strava -->
+<style>
+  :root { --bg:#060912; --fg:#e6ecff; --muted:#8593b8; --card:#101a30; --border:#2a3858; --accent:#48e0ff; --accent-fg:#04121a; --danger:#fb7185; --warn-bg:#2a2410; --warn-border:#7a661f; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px 16px 72px; background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; max-width: 960px; margin-left: auto; margin-right: auto; }
+  h1 { font-size: 1.3rem; margin: 8px 0 4px; }
+  h2 { font-size: 1rem; margin: 0; }
+  .sub { color: var(--muted); font-size: .85rem; margin: 0 0 18px; line-height: 1.45; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  .head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+  label { display: block; font-size: .85rem; color: var(--muted); margin: 12px 0 4px; }
+  input[type=text], input[type=password] { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font-size: 1rem; }
+  button { appearance: none; border: none; border-radius: 10px; padding: 11px 16px; font-size: .95rem; font-weight: 600; background: var(--accent); color: var(--accent-fg); cursor: pointer; margin-top: 12px; }
+  button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--border); font-weight: 500; }
+  button.danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
+  button:disabled { opacity: .5; }
+  .row { display: flex; gap: 8px; } .row input { flex: 1; } .row button { margin-top: 0; white-space: nowrap; }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pill { font-size: .75rem; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+  .pill.ok { color: #4ade80; } .pill.run { color: var(--accent); } .pill.err { color: var(--danger); }
+  .hint { font-size: .8rem; color: var(--muted); line-height: 1.5; margin-top: 10px; }
+  .warn { background: var(--warn-bg); border: 1px solid var(--warn-border); border-radius: 10px; padding: 10px 12px; font-size: .85rem; margin-top: 10px; line-height: 1.45; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+  .kpi { background: rgba(3,6,14,.5); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+  .kpi .l { font-size: .7rem; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-family: ui-monospace, Menlo, monospace; }
+  .kpi .v { font-size: 1.5rem; font-weight: 600; font-family: ui-monospace, Menlo, monospace; margin-top: 4px; }
+  .kpi .v small { font-size: .8rem; color: var(--muted); font-weight: 400; }
+  .kpi .d { font-size: .72rem; color: var(--muted); margin-top: 2px; }
+  .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .chart { background: rgba(3,6,14,.4); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+  .chart .t { display: flex; justify-content: space-between; font-size: .78rem; color: var(--muted); font-family: ui-monospace, Menlo, monospace; }
+  .chart canvas { width: 100%; height: 130px; display: block; margin-top: 6px; }
+  .range button { margin-top: 0; padding: 6px 12px; font-size: .8rem; }
+  .range button.on { outline: 2px solid var(--accent); }
+  .nav { display: flex; align-items: center; gap: 8px; margin: 2px 0 12px; }
+  .nav button { margin: 0; padding: 6px 12px; }
+  .nav .lbl { flex: 1; text-align: center; font-family: ui-monospace, Menlo, monospace; font-size: .85rem; }
+  .rec { border-radius: 12px; border: 1px solid var(--border); padding: 12px 14px; margin-top: 10px; background: rgba(3,6,14,.45); }
+  .rec .st { font-weight: 700; font-size: 1.05rem; }
+  .rec p { margin: 8px 0 0; line-height: 1.5; font-size: .88rem; }
+  .scale { position: relative; height: 12px; border-radius: 6px; margin: 12px 0 4px;
+    background: linear-gradient(90deg, #fb7185 0 35%, #f97316 35% 58%, #4ade80 58% 75%, #7aa6ff 75% 100%); }
+  .scale i { position: absolute; top: -4px; width: 4px; height: 20px; border-radius: 2px; background: #fff; box-shadow: 0 0 6px #fff; }
+  .scale-l { display: flex; justify-content: space-between; font-size: .66rem; color: var(--muted); font-family: ui-monospace, Menlo, monospace; }
+  details.how summary { cursor: pointer; color: var(--accent); font-size: .82rem; margin-top: 10px; }
+  details.how div { font-size: .8rem; color: var(--muted); line-height: 1.55; margin-top: 6px; }
+  table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+  th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; }
+  td.r, th.r { text-align: right; }
+  .tablewrap { overflow-x: auto; }
+  .bar { height: 8px; background: rgba(120,160,255,.15); border-radius: 6px; overflow: hidden; margin-top: 10px; }
+  .bar > div { height: 100%; background: var(--accent); width: 0; transition: width .3s; }
+  code { font-family: ui-monospace, Menlo, monospace; font-size: .85em; }
+  ol.hint { padding-left: 20px; } ol.hint li { margin-bottom: 6px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: .72rem; color: var(--muted); margin-top: 6px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .zbar { display: flex; height: 22px; border-radius: 8px; overflow: hidden; margin: 6px 0 10px; background: rgba(120,160,255,.08); }
+  .zbar > div { height: 100%; }
+  .zmini { display: inline-flex; width: 64px; height: 8px; border-radius: 4px; overflow: hidden; background: rgba(120,160,255,.1); vertical-align: middle; }
+  .zmini > i { display: block; height: 100%; }
+  .zrow td:first-child i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .formnow { display: flex; flex-wrap: wrap; gap: 14px; font-family: ui-monospace, Menlo, monospace; font-size: .8rem; color: var(--muted); margin-top: 4px; }
+  .formnow b { color: var(--fg); font-size: 1rem; }
+  .sub2 { font-size: .78rem; color: var(--muted); font-family: ui-monospace, Menlo, monospace; margin: 14px 0 2px; text-transform: uppercase; letter-spacing: .12em; }
+  @media (max-width: 640px) { .charts { grid-template-columns: 1fr; } }
+  [hidden] { display: none !important; }
+</style>
+<link rel="stylesheet" href="/theme.css"><!-- HUD-Theme, ADR-0090 -->
+</head>
+<body>
+  <h1>Gesundheit</h1>
+  <p class="sub">Deine Daten aus Apple Health und Strava – privat auf dem Mnemosyneum gespeichert (Private-Bereich, nicht in Git).</p>
+
+  <div class="card">
+    <label for="apiKey" style="margin-top:0">API-Schlüssel</label>
+    <div class="row"><input type="password" id="apiKey" autocomplete="off" placeholder="X-Mnemo-Api-Key"><button type="button" class="secondary" id="saveKey">Merken</button></div>
+    <div class="hint" id="whoami"></div>
+    <div class="warn" id="msg" hidden></div>
+  </div>
+
+  <div class="card" id="cardOverview">
+    <div class="head"><h2>Überblick</h2>
+      <div class="btns range" id="range">
+        <button type="button" class="secondary" data-d="1">Tag</button>
+        <button type="button" class="secondary" data-d="7">Woche</button>
+        <button type="button" class="secondary" data-d="30">30 T</button>
+        <button type="button" class="secondary on" data-d="90">90 T</button>
+        <button type="button" class="secondary" data-d="365">1 J</button>
+        <button type="button" class="secondary" data-d="1825">5 J</button>
+      </div>
+    </div>
+    <div class="nav"><button type="button" class="secondary" id="prev">‹</button><span class="lbl" id="periodLbl"></span><button type="button" class="secondary" id="next">›</button><button type="button" class="secondary" id="today">Heute</button></div>
+    <div class="kpis" id="kpis"></div>
+    <p class="hint" id="empty" hidden>Noch keine Daten – unten Apple Health importieren oder Strava verbinden.</p>
+  </div>
+
+  <div class="card" id="cardTraining">
+    <div class="head"><h2>Training</h2><span class="pill" id="trPill">–</span></div>
+    <div class="kpis" id="trKpis"></div>
+
+    <div class="sub2">Zeit in Pulszonen</div>
+    <div class="zbar" id="zBar"></div>
+    <div class="tablewrap"><table id="zTable"><thead><tr><th>Zone</th><th class="r">Puls</th><th class="r">Zeit</th><th class="r">Anteil</th></tr></thead><tbody></tbody></table></div>
+    <div class="hint" id="zHint"></div>
+
+    <div class="sub2" id="zWeeklyLbl">Pulszonen pro Woche</div>
+    <div class="chart" id="zWeeklyBox"><canvas id="zWeekly" style="height:160px"></canvas></div>
+
+    <div class="sub2">Form · Fitness · Ermüdung</div>
+    <div class="chart"><canvas id="formChart" style="height:170px"></canvas></div>
+    <div class="legend"><span><i style="background:#48e0ff"></i>Fitness</span><span><i style="background:#fb7185"></i>Ermüdung</span><span><i style="background:#fbbf24"></i>Form</span></div>
+    <div class="rec" id="rec"></div>
+    <details class="how"><summary>Wie wird das berechnet?</summary><div>
+      <b>Belastung eines Trainings</b> = Minuten in jeder Pulszone × Zonennummer (Z1 zählt 1-fach … Z5 5-fach). Eine Stunde locker in Z2 ergibt also 120, eine Stunde in Z4 240. Ohne Pulsverlauf wird der Durchschnittspuls genommen.<br>
+      <b>Fitness</b> = deine durchschnittliche Belastung <i>pro Tag</i> über etwa die letzten 6 Wochen (jüngere Tage zählen mehr). Sie steigt langsam, wenn du regelmäßig trainierst.<br>
+      <b>Ermüdung</b> = dasselbe, aber nur über etwa die letzten 7 Tage – reagiert schnell auf harte oder lange Einheiten und sinkt nach Ruhetagen schnell wieder.<br>
+      <b>Form</b> = Fitness − Ermüdung. Negativ heißt: du hast zuletzt mehr gemacht als gewohnt. Bewertet wird der Anteil an der Fitness: über +5 % frisch, −10 bis +5 % ausgewogen, −30 bis −10 % produktiv belastet, unter −30 % stark ermüdet.<br>
+      Werte gelten für den Abend des letzten Tags im Zeitraum. Das Modell kennt nur Puls und Dauer – Schlaf, Stress, Krankheit, Muskeln und Gelenke nicht. Fühlst du dich anders als angezeigt, hat dein Körper Recht.
+    </div></details>
+
+    <div class="charts" style="margin-top:12px" id="perCharts">
+      <div class="chart"><div class="t"><span class="perlbl">kcal pro Woche</span><span id="kcalMax"></span></div><canvas id="kcalWeekly"></canvas></div>
+      <div class="chart"><div class="t"><span class="perlbl">km pro Woche</span><span id="kmMax"></span></div><canvas id="kmWeekly"></canvas></div>
+    </div>
+
+    <div class="sub2">Sportarten</div>
+    <div class="tablewrap"><table id="sports"><thead><tr><th>Sport</th><th class="r">Anzahl</th><th class="r">Zeit</th><th class="r">km</th><th class="r">Hm</th><th class="r">kcal</th></tr></thead><tbody></tbody></table></div>
+
+    <div id="effBox"><div class="sub2">Aerobe Effizienz</div>
+    <div class="charts" id="effCharts"></div>
+    <div class="hint">Meter pro Minute je Herzschlag (Trainings ab 20 Min.). Steigt die Linie, bist du bei gleichem Puls schneller – deine Grundlagenausdauer wird besser.</div></div>
+  </div>
+
+  <div class="card" id="cardNutrition">
+    <div class="head"><h2>Ernährung</h2><span class="pill" id="nuPill">–</span></div>
+    <div id="nuData">
+      <div class="kpis" id="nuKpis"></div>
+      <div class="sub2">Aufnahme vs. Verbrauch pro Tag</div>
+      <div class="chart"><canvas id="nuChart" style="height:170px"></canvas></div>
+      <div class="legend"><span><i style="background:#4ade80"></i>Aufnahme</span><span><i style="background:#f97316"></i>Verbrauch (Grundumsatz + aktiv)</span></div>
+      <div class="sub2">Makronährstoffe (Anteil an kcal)</div>
+      <div class="zbar" id="nuMacro"></div>
+      <div class="legend" id="nuMacroLeg"></div>
+      <div class="hint">Bilanz = Aufnahme − Verbrauch. ~7700 kcal entsprechen etwa 1 kg Körpergewicht. Tage mit weniger als 300 kcal gelten als nicht erfasst.</div>
+    </div>
+    <div id="nuEmpty" class="hint">
+      Noch keine Ernährungsdaten. <b>Yazio</b> (oder MyFitnessPal, Lifesum …) schreibt Kalorien und Makros in Apple Health – von dort kommen sie mit dem nächsten Export hierher:
+      <ol class="hint"><li>Yazio → <b>Profil</b> → Einstellungen → Verbindungen / „Apps &amp; Geräte“ → <b>Apple Health</b> verbinden.</li>
+      <li>In der Health-Abfrage <b>Schreiben</b> für Ernährungsenergie, Eiweiß, Kohlenhydrate, Fett, Zucker, Ballaststoffe, Wasser erlauben.</li>
+      <li>Danach unten wie gewohnt den Apple-Health-Export hochladen.</li></ol>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="head"><h2>Verlauf</h2></div>
+    <div class="charts" id="charts"></div>
+  </div>
+
+  <div class="card">
+    <div class="head"><h2 id="wkTitle">Training pro Woche</h2><span class="pill" id="wkPill">Stunden</span></div>
+    <div class="chart" style="padding:10px 12px"><canvas id="weekly" style="height:170px"></canvas></div>
+    <div class="legend" id="wkLegend"></div>
+  </div>
+
+  <div class="card">
+    <div class="head"><h2>Letzte Trainings</h2></div>
+    <div class="tablewrap"><table id="workouts"><thead><tr><th>Datum</th><th>Sport</th><th>Name</th><th class="r">Dauer</th><th class="r">km</th><th class="r">Ø Puls</th><th class="r">kcal</th><th>Zonen</th><th>Quelle</th></tr></thead><tbody></tbody></table></div>
+  </div>
+
+  <div class="card">
+    <div class="head"><h2>Apple Health importieren</h2><span class="pill" id="apPill">–</span></div>
+    <ol class="hint">
+      <li>iPhone: App <b>Health</b> → oben rechts dein <b>Profilbild</b> → ganz unten <b>„Alle Gesundheitsdaten exportieren“</b> → „Exportieren“ (dauert etwas).</li>
+      <li>Im Teilen-Menü <b>„In Dateien sichern“</b>, dann hier die Datei <code>Export.zip</code> auswählen.</li>
+    </ol>
+    <input type="file" id="apFile" accept=".zip,application/zip">
+    <button type="button" id="apUpload" style="width:100%">Hochladen &amp; importieren</button>
+    <div class="bar" id="apBar" hidden><div></div></div>
+    <div class="hint" id="apStatus"></div>
+    <div class="hint">Ein neuer Export ersetzt die bisherigen Apple-Werte (keine Dopplungen). Die ZIP wird nach dem Import gelöscht. Der Export dauert bei vielen Jahren Watch-Daten lange – er wird nur <b>einmal</b> für die Vergangenheit gebraucht; danach besser automatisch (unten).</div>
+  </div>
+
+  <div class="card">
+    <div class="head"><h2>Apple Health automatisch</h2><span class="pill" id="auPill">nicht eingerichtet</span></div>
+    <div class="hint">Mit der iPhone-App <b>„Health Auto Export – JSON+CSV“</b> (kostenpflichtiges Premium für Automationen) schickt dein iPhone neue Werte selbstständig hierher – nur die letzten Tage, in Sekunden statt eines kompletten Exports.</div>
+    <ol class="hint">
+      <li>App installieren → <b>Automations</b> → <b>New Automation</b> → Typ <b>REST API</b>.</li>
+      <li><b>URL:</b> <code id="auUrl">…</code></li>
+      <li><b>Headers</b> → hinzufügen: Key <code>X-Mnemo-Api-Key</code>, Value = dein API-Schlüssel (wie oben).</li>
+      <li><b>Data Type:</b> Health Metrics <i>und</i> Workouts (zwei Automationen, falls die App nur einen Typ je Automation erlaubt) · <b>Format:</b> JSON · <b>Aggregate Data:</b> an, <b>Aggregation:</b> Day · <b>Export Version:</b> 2 · <b>Date Range:</b> „Since last sync“ bzw. „Last 7 days“.</li>
+      <li>Metriken: alle (oder mindestens Schritte, Ruhepuls, HRV, Schlaf, Gewicht, Energie, Ernährung) · bei Workouts „Include Heart Rate Data“ an.</li>
+      <li><b>Sync Cadence:</b> z. B. stündlich · einmal <b>„Manual Export“</b> tippen zum Testen.</li>
+    </ol>
+    <div class="hint">Das iPhone muss den Mnemosyneum erreichen (WLAN zu Hause oder VPN). Gleiche Werte werden überschrieben, nicht doppelt gezählt; ein späterer Komplett-Export ersetzt alles wieder sauber.</div>
+    <div class="hint" id="auStatus"></div>
+  </div>
+
+  <div class="card">
+    <div class="head"><h2>Strava</h2><span class="pill" id="stPill">–</span></div>
+    <div id="stSetup">
+      <ol class="hint">
+        <li>Auf <b>strava.com/settings/api</b> eine Anwendung anlegen: Name z. B. „Mnemosyneum“, Website beliebig, <b>Autorisierungs-Callback-Domain: <code id="cbDomain">…</code></b> (genau so: ohne <code>https://</code>, ohne Port, ohne Pfad)</li>
+        <li>Client-ID und Client-Secret hier eintragen und speichern.</li>
+        <li>„Mit Strava verbinden“ tippen und bei Strava zustimmen (Haken bei Aktivitäten lassen).</li>
+      </ol>
+      <label for="stId">Client-ID</label><input type="text" id="stId" inputmode="numeric" autocomplete="off">
+      <label for="stSecret">Client-Secret</label><input type="password" id="stSecret" autocomplete="off">
+      <button type="button" class="secondary" id="stSave">Speichern</button>
+    </div>
+    <div class="btns">
+      <button type="button" id="stConnect">Mit Strava verbinden</button>
+      <button type="button" class="secondary" id="stSync">Jetzt abgleichen</button>
+      <button type="button" class="secondary" id="stFull">Alles neu laden</button>
+      <button type="button" class="danger" id="stDisconnect">Trennen</button>
+    </div>
+    <div id="stPaste" hidden>
+      <ol class="hint">
+        <li>Bei Strava auf <b>„Autorisieren“</b> tippen.</li>
+        <li>Danach zeigt Safari eine Fehlerseite („localhost“ nicht erreichbar) – <b>das ist richtig so</b>.</li>
+        <li>Dort die Adresszeile antippen, die ganze Adresse kopieren, hierher zurück und einfügen:</li>
+      </ol>
+      <label for="stCode">Adresse von der Fehlerseite</label><input type="text" id="stCode" autocomplete="off" placeholder="http://localhost/health/strava/callback?state=…&amp;code=…">
+      <button type="button" id="stCodeOk" style="width:100%">Verbindung abschließen</button>
+    </div>
+    <div class="hint" id="stStatus"></div>
+  </div>
+
+  <div class="card" id="cardUsers" hidden>
+    <div class="head"><h2>Familie &amp; Nutzer</h2><span class="pill">nur Verwalter</span></div>
+    <div class="hint">Jede Person bekommt einen eigenen Schlüssel und sieht nur ihre eigenen Gesundheitsdaten (eigener Apple-Export, eigene Strava-Verbindung). Familien-Schlüssel gelten nur für diese Seite – nicht für Backup, Wissen oder Verwaltung.</div>
+    <div class="tablewrap"><table id="users"><thead><tr><th>Name</th><th>Kennung</th><th>Rolle</th><th></th></tr></thead><tbody></tbody></table></div>
+    <label for="nuId">Kennung (klein, ohne Leerzeichen)</label><input type="text" id="nuId" autocomplete="off" placeholder="z. B. nura" autocapitalize="none">
+    <label for="nuName">Name</label><input type="text" id="nuName" autocomplete="off" placeholder="z. B. Nura">
+    <button type="button" id="nuAdd" style="width:100%">Nutzer anlegen</button>
+    <div class="warn" id="nuKey" hidden></div>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* --- Grundlagen: API-Schlüssel, Meldungen, API-Aufrufe --- */
+  var $ = function (id) { return document.getElementById(id); };
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  var key = $("apiKey"); key.value = lsGet("mnemoJobApiKey") || "";
+  $("saveKey").onclick = function () { lsSet("mnemoJobApiKey", key.value.trim()); load(); };
+  function msg(t) { $("msg").textContent = t || ""; $("msg").hidden = !t; }
+  function api(method, path, body) {
+    var o = { method: method, headers: { "X-Mnemo-Api-Key": key.value.trim() }, cache: "no-store" };
+    if (body) { o.headers["Content-Type"] = "application/json"; o.body = JSON.stringify(body); }
+    return fetch("/v1" + path, o).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) {
+      if (!r.ok) throw new Error((j.error && j.error.message) || "HTTP " + r.status); return j; }); });
+  }
+  var qs = new URLSearchParams(location.search);
+  if (qs.get("strava")) { var s = qs.get("strava"); msg(s === "verbunden" ? "Strava ist verbunden – die Aktivitäten werden gerade geladen." : "Strava: " + s.replace(/^fehler:/, "")); history.replaceState(null, "", location.pathname); }
+  $("cbDomain").textContent = location.hostname;
+
+  /* --- Zeitraum und Formatierung --- */
+  var days = parseInt(lsGet("mnemoHealthDays") || "90", 10), data = null, endDate = null;  // endDate null = heute
+  function iso(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+  function parseD(s) { var p = s.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
+  function deDate(s, wd) { return parseD(s).toLocaleDateString("de-DE", wd ? { weekday: "short", day: "numeric", month: "short", year: "numeric" } : { day: "numeric", month: "short", year: "numeric" }); }
+  Array.prototype.forEach.call(document.querySelectorAll("#range button"), function (b) {
+    b.classList.toggle("on", parseInt(b.dataset.d, 10) === days);
+    b.onclick = function () { days = parseInt(b.dataset.d, 10); lsSet("mnemoHealthDays", days); endDate = null;
+      Array.prototype.forEach.call(document.querySelectorAll("#range button"), function (x) { x.classList.toggle("on", x === b); }); load(); };
+  });
+  function shift(dir) { var e = endDate ? parseD(endDate) : new Date(); e.setDate(e.getDate() + dir * days);
+    var t = new Date(); endDate = e >= new Date(t.getFullYear(), t.getMonth(), t.getDate()) ? null : iso(e); load(); }
+  $("prev").onclick = function () { shift(-1); }; $("next").onclick = function () { shift(1); };
+  $("today").onclick = function () { endDate = null; load(); };
+
+  function avgLast(series, n) { if (!series || !series.length) return null; var s = series.slice(-n), t = 0; s.forEach(function (p) { t += p[1]; }); return t / s.length; }
+  function fmt(v, d) { return v == null ? "–" : v.toLocaleString("de-DE", { maximumFractionDigits: d == null ? 0 : d, minimumFractionDigits: d || 0 }); }
+  function dur(s) { var h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return h + ":" + (m < 10 ? "0" : "") + m; }
+
+  /* --- Übersicht: Kennzahlen-Kacheln --- */
+  var METRICS = [
+    ["resting_hr", "Ruhepuls", "bpm", 0, "#fb7185", "line"],
+    ["hrv_ms", "HRV", "ms", 0, "#9b7bff", "line"],
+    ["steps", "Schritte", "", 0, "#48e0ff", "bar"],
+    ["sleep_h", "Schlaf", "h", 1, "#7aa6ff", "bar"],
+    ["weight_kg", "Gewicht", "kg", 1, "#4ade80", "line"],
+    ["vo2max", "VO₂max", "", 1, "#fbbf24", "line"],
+    ["active_kcal", "Aktive Energie", "kcal", 0, "#f97316", "bar"],
+    ["hr_avg", "Puls Ø/Tag", "bpm", 0, "#f472b6", "line"]
+  ];
+
+  function render(d) {
+    data = d;
+    var short = d.days <= 7, per = d.bucket === "day" ? "Tag" : "Woche";
+    $("periodLbl").textContent = d.days === 1 ? deDate(d.end, true) : deDate(d.since) + " – " + deDate(d.end);
+    $("next").disabled = $("today").disabled = !endDate;
+    Array.prototype.forEach.call(document.querySelectorAll(".perlbl"), function (e) { e.textContent = e.textContent.replace(/pro (Woche|Tag)/, "pro " + per); });
+    $("zWeeklyLbl").textContent = "Pulszonen pro " + per; $("wkTitle").textContent = "Training pro " + per;
+    // Ein-Tages-Ansicht: Balken „pro Tag“ hätten nur einen Balken -> ausblenden
+    $("zWeeklyLbl").hidden = $("zWeeklyBox").hidden = $("perCharts").hidden = d.days === 1;
+    $("weekly").closest(".card").hidden = d.days === 1;
+    var k = $("kpis"); k.innerHTML = "";
+    var have = 0;
+    METRICS.forEach(function (m) {
+      var s = d.daily[m[0]]; if (!s || !s.length) return; have++;
+      var isLast = m[0] === "weight_kg" || m[0] === "vo2max";
+      var cur = isLast ? s[s.length - 1][1] : avgLast(s, s.length);
+      var ctx = (d.daily_ctx || {})[m[0]] || [];
+      var base = short ? avgLast(ctx, ctx.length) : (s.length > 14 ? avgLast(s.slice(0, -7), 7) : null);
+      if (!short && !isLast) cur = avgLast(s, 7);
+      var trend = base ? (cur - base) : null;
+      var lbl = isLast ? "zuletzt " + deDate(s[s.length - 1][0]) : d.days === 1 ? "an diesem Tag" : short ? "Ø im Zeitraum" : "Ø letzte 7 Tage";
+      var el = document.createElement("div"); el.className = "kpi";
+      el.innerHTML = '<div class="l">' + m[1] + '</div><div class="v">' + fmt(cur, m[3]) + ' <small>' + m[2] + '</small></div>' +
+        '<div class="d">' + lbl + (trend != null ? " · " + (trend > 0 ? "▲" : "▼") + " " + fmt(Math.abs(trend), m[3]) + (short ? " ggü. üblich" : "") : "") + '</div>';
+      k.appendChild(el);
+    });
+    var ws = d.workouts || [], TT = d.training && d.training.totals;
+    if (TT && TT.count) {
+      var el2 = document.createElement("div"); el2.className = "kpi";
+      el2.innerHTML = '<div class="l">Trainings</div><div class="v">' + TT.count + ' <small>× · ' + fmt(TT.hours, 0) + ' h</small></div><div class="d">' + fmt(TT.km, 0) + ' km im Zeitraum</div>';
+      k.appendChild(el2); have++;
+    }
+    $("empty").hidden = have > 0;
+
+    var c = $("charts"); c.innerHTML = "";
+    METRICS.forEach(function (m) {
+      var s = d.daily[m[0]]; if (!s || !s.length) return;
+      if (short) s = ((d.daily_ctx || {})[m[0]] || []).concat(s);   // Tag/Woche: mit den 30 Tagen davor als Kontext
+      if (s.length < 2) return;
+      var box = document.createElement("div"); box.className = "chart";
+      box.innerHTML = '<div class="t"><span>' + m[1] + '</span><span>' + fmt(Math.min.apply(null, s.map(function (p) { return p[1]; })), m[3]) + ' – ' + fmt(Math.max.apply(null, s.map(function (p) { return p[1]; })), m[3]) + ' ' + m[2] + '</span></div><canvas></canvas>';
+      c.appendChild(box);
+      draw(box.querySelector("canvas"), s, m[4], m[5]);
+    });
+    c.closest(".card").hidden = !c.children.length;
+    drawWeekly(d.weekly || []);
+    renderTraining(d.training);
+    renderNutrition(d.nutrition);
+
+    var tb = document.querySelector("#workouts tbody"); tb.innerHTML = "";
+    ws.slice(0, 25).forEach(function (w) {
+      var tr = document.createElement("tr");
+      [ (w.start || "").slice(0, 10), w.sport || "", (w.name || "").slice(0, 36), w.duration_s ? dur(w.duration_s) : "–",
+        w.distance_m ? fmt(w.distance_m / 1000, 1) : "–", w.avg_hr ? fmt(w.avg_hr) : "–", w.energy_kcal ? fmt(w.energy_kcal) : "–", "", w.source ].forEach(function (v, i) {
+        var td = document.createElement("td"); td.textContent = v; if (i >= 3 && i <= 6) td.className = "r";
+        if (i === 7) td.appendChild(zMini(w.zone_s)); tr.appendChild(td); });
+      tb.appendChild(tr);
+    });
+
+    var a = d.apple || {};
+    var amap = { importing: ["run", "importiert …"], done: ["ok", "importiert"], failed: ["err", "Fehler"] };
+    var am = amap[a.status] || ["", a.status === "auto" ? "nur automatisch" : "noch nie"];
+    $("apPill").className = "pill " + am[0]; $("apPill").textContent = am[1];
+    $("apStatus").textContent = a.status === "importing" ? "Läuft … " + fmt(a.records) + " Einträge gelesen"
+      : a.status === "done" ? "Zuletzt: " + new Date(a.finished * 1000).toLocaleString("de-DE") + " · " + fmt(a.records) + " Einträge, " + fmt(a.days) + " Tage (" + a.first_day + " bis " + a.last_day + "), " + fmt(a.workouts) + " Trainings"
+      : a.status === "failed" ? a.error : "";
+    $("auUrl").textContent = location.origin + "/v1/health/apple/auto";
+    $("auPill").className = "pill " + (a.auto_last ? "ok" : ""); $("auPill").textContent = a.auto_last ? "aktiv" : "nicht eingerichtet";
+    $("auStatus").textContent = a.auto_last ? "Zuletzt empfangen: " + new Date(a.auto_last * 1000).toLocaleString("de-DE") + " · " + fmt(a.auto_values) + " Werte für " + fmt(a.auto_days) + " Tage, " + fmt(a.auto_workouts) + " Trainings" : "";
+    var st = d.strava || {};
+    $("stSetup").hidden = st.connected;
+    $("stConnect").hidden = !st.app_configured || st.connected;
+    if (st.connected) { $("stPaste").hidden = true; lsSet("mnemoStravaPaste", ""); }
+    $("stSync").hidden = $("stFull").hidden = $("stDisconnect").hidden = !st.connected;
+    $("stPill").className = "pill " + (st.connected ? "ok" : "");
+    $("stPill").textContent = st.connected ? "verbunden" : st.app_configured ? "App eingetragen" : "nicht eingerichtet";
+    $("stStatus").textContent = st.connected ? ((st.athlete && st.athlete.firstname ? st.athlete.firstname + " · " : "") +
+      (st.last_sync ? "letzter Abgleich " + new Date(st.last_sync * 1000).toLocaleString("de-DE") + " (" + (st.last_sync_count || 0) + " Aktivitäten)" : "noch kein Abgleich") + " · danach stündlich automatisch") : "";
+    if (st.client_id && !$("stId").value) $("stId").value = st.client_id;
+    if (a.status === "importing") setTimeout(load, 4000);
+  }
+
+  /* --- Diagramme (Canvas) --- */
+  function prep(cv) { var dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+    cv.width = w * dpr; cv.height = h * dpr; var x = cv.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0); return [x, w, h]; }
+  function draw(cv, s, col, kind) {
+    var r = prep(cv), x = r[0], w = r[1], h = r[2], vals = s.map(function (p) { return p[1]; });
+    var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals);
+    if (kind === "bar") mn = 0; var pad = (mx - mn) * 0.1 || 1; mn -= kind === "bar" ? 0 : pad; mx += pad;
+    var t0 = Date.parse(s[0][0]), t1 = Date.parse(s[s.length - 1][0]), span = Math.max(1, t1 - t0);
+    function X(d) { return 4 + (Date.parse(d) - t0) / span * (w - 8); }
+    function Y(v) { return h - 4 - (v - mn) / (mx - mn) * (h - 8); }
+    x.strokeStyle = "rgba(120,160,255,.1)"; for (var i = 0; i <= 3; i++) { var yy = Math.round(h * i / 3) + .5; x.beginPath(); x.moveTo(0, yy); x.lineTo(w, yy); x.stroke(); }
+    if (kind === "bar") {
+      var bw = Math.max(1, (w - 8) / Math.max(s.length, 1) * 0.7);
+      x.fillStyle = col + "cc"; s.forEach(function (p) { var yy = Y(p[1]); x.fillRect(X(p[0]) - bw / 2, yy, bw, h - 4 - yy); });
+    } else {
+      x.beginPath(); s.forEach(function (p, i) { i ? x.lineTo(X(p[0]), Y(p[1])) : x.moveTo(X(p[0]), Y(p[1])); });
+      x.strokeStyle = col; x.lineWidth = 1.8; x.shadowColor = col; x.shadowBlur = 6; x.stroke(); x.shadowBlur = 0;
+      if (s.length > 7) { // gleitender 7-Tage-Schnitt
+        x.beginPath(); s.forEach(function (p, i) { var a = s.slice(Math.max(0, i - 6), i + 1), t = 0; a.forEach(function (q) { t += q[1]; });
+          var yy = Y(t / a.length); i ? x.lineTo(X(p[0]), yy) : x.moveTo(X(p[0]), yy); });
+        x.strokeStyle = "rgba(230,236,255,.55)"; x.lineWidth = 1.2; x.stroke(); }
+    }
+  }
+  var SPORT_COL = { Rad: "#48e0ff", Gehen: "#4ade80", Laufen: "#fb7185", Kraft: "#fbbf24", Schwimmen: "#7aa6ff", Sonstiges: "#9b7bff" };
+  function drawWeekly(wk) {
+    var cv = $("weekly"), r = prep(cv), x = r[0], w = r[1], h = r[2];
+    var sports = Object.keys(SPORT_COL), mx = 1;
+    wk.forEach(function (o) { var t = 0; sports.forEach(function (s) { t += o[s] || 0; }); mx = Math.max(mx, t); });
+    var bw = Math.max(2, (w - 8) / Math.max(wk.length, 1) * 0.75);
+    wk.forEach(function (o, i) {
+      var xx = 4 + (i + 0.5) * (w - 8) / wk.length - bw / 2, yy = h - 16;
+      sports.forEach(function (s) { var v = o[s] || 0; if (!v) return; var bh = v / mx * (h - 24); x.fillStyle = SPORT_COL[s]; x.fillRect(xx, yy - bh, bw, bh); yy -= bh; });
+    });
+    x.fillStyle = "#8593b8"; x.font = "10px ui-monospace, Menlo, monospace";
+    x.fillText(fmt(mx, 1) + " h", 4, 10);
+    if (wk.length) { x.fillText(wk[0].week, 4, h - 3); var lw = x.measureText(wk[wk.length - 1].week).width; x.fillText(wk[wk.length - 1].week, w - lw - 4, h - 3); }
+    var used = {}; wk.forEach(function (o) { sports.forEach(function (s) { if (o[s]) used[s] = 1; }); });
+    $("wkLegend").innerHTML = Object.keys(used).map(function (s) { return '<span><i style="background:' + SPORT_COL[s] + '"></i>' + s + "</span>"; }).join("");
+  }
+  var ZCOL = ["#7aa6ff", "#4ade80", "#fbbf24", "#f97316", "#fb7185"];
+  function zMini(z) { var sp = document.createElement("span"); sp.className = "zmini";
+    if (!z) { sp.title = "kein Pulsverlauf"; return sp; }
+    var t = z.reduce(function (a, b) { return a + b; }, 0) || 1;
+    z.forEach(function (v, i) { if (!v) return; var e = document.createElement("i"); e.style.width = (v / t * 100) + "%"; e.style.background = ZCOL[i]; sp.appendChild(e); });
+    sp.title = z.map(function (v, i) { return "Z" + (i + 1) + " " + dur(v); }).join(" · "); return sp; }
+  function kpi(box, l, v, unit, d) { var el = document.createElement("div"); el.className = "kpi";
+    el.innerHTML = '<div class="l">' + l + '</div><div class="v">' + v + ' <small>' + (unit || "") + '</small></div>' + (d ? '<div class="d">' + d + '</div>' : ""); box.appendChild(el); }
+  function bars(cv, vals, labels, col) {
+    var r = prep(cv), x = r[0], w = r[1], h = r[2], mx = Math.max.apply(null, vals.concat([1]));
+    var bw = Math.max(2, (w - 8) / Math.max(vals.length, 1) * 0.75);
+    x.fillStyle = col + "cc";
+    vals.forEach(function (v, i) { var bh = v / mx * (h - 22); x.fillRect(4 + (i + 0.5) * (w - 8) / vals.length - bw / 2, h - 14 - bh, bw, bh); });
+    x.fillStyle = "#8593b8"; x.font = "10px ui-monospace, Menlo, monospace";
+    if (labels.length) { x.fillText(labels[0], 4, h - 2); var lw = x.measureText(labels[labels.length - 1]).width; x.fillText(labels[labels.length - 1], w - lw - 4, h - 2); }
+    return mx; }
+
+  /* --- Training, Erholung, Ernährung --- */
+  function renderTraining(t) {
+    var card = $("cardTraining"); if (!t || !t.totals || !t.totals.count) { card.hidden = true; return; } card.hidden = false;
+    var T = t.totals, k = $("trKpis"); k.innerHTML = "";
+    kpi(k, "Trainings", fmt(T.count), "", fmt(T.hours, 0) + " h gesamt");
+    kpi(k, "Distanz", fmt(T.km, 0), "km", fmt(T.elev) + " Hm");
+    kpi(k, "Energie", fmt(T.kcal), "kcal", T.kcal_n < T.count ? "aus " + T.kcal_n + " von " + T.count + " Trainings" : "alle Trainings");
+    kpi(k, "Ø Puls", fmt(T.avg_hr), "bpm", "max. " + fmt(T.max_hr) + " bpm");
+    kpi(k, "Belastung", fmt(T.load), "TRIMP", data.days > 1 ? "Ø " + fmt(T.load / Math.max(1, data.days)) + " pro Tag" : "an diesem Tag");
+    var cov = t.zone_coverage; $("trPill").textContent = cov.with_hr + "/" + cov.total + " mit Pulsverlauf";
+    // Zonen
+    var zt = t.zone_s.reduce(function (a, b) { return a + b; }, 0);
+    $("zBar").innerHTML = zt ? t.zone_s.map(function (v, i) { return '<div style="width:' + (v / zt * 100) + '%;background:' + ZCOL[i] + '" title="' + t.zones[i].name + '"></div>'; }).join("") : "";
+    var tb = document.querySelector("#zTable tbody"); tb.innerHTML = "";
+    t.zones.forEach(function (z, i) { var tr = document.createElement("tr"); tr.className = "zrow";
+      tr.innerHTML = '<td><i style="background:' + ZCOL[i] + '"></i>' + z.name + '</td><td class="r">' + (z.hi < 0 ? "≥ " + z.lo : z.lo + "–" + z.hi) + '</td><td class="r">' + dur(t.zone_s[i]) + '</td><td class="r">' + (zt ? fmt(t.zone_s[i] / zt * 100, 0) : 0) + ' %</td>'; tb.appendChild(tr); });
+    var base = zt ? (t.zone_s[0] + t.zone_s[1]) / zt * 100 : 0;
+    $("zHint").textContent = (zt ? "Grundlage (Z1+Z2): " + fmt(base, 0) + " % – als Faustregel gelten ~80 % locker / 20 % intensiv. " : "Noch keine Pulsverläufe – werden von Strava nachgeladen. ") +
+      "Zonen: " + t.zone_source + "." + (data.strava && data.strava.details_pending ? " Noch " + data.strava.details_pending + " Aktivitäten werden im Hintergrund nachgeladen (Strava-Limit)." : "");
+    // Zonen pro Woche
+    var cv = $("zWeekly"), r = prep(cv), x = r[0], w = r[1], h = r[2], wk = t.weekly, mx = 0.1;
+    wk.forEach(function (o) { mx = Math.max(mx, o.zones.reduce(function (a, b) { return a + b; }, 0)); });
+    var bw = Math.max(2, (w - 8) / Math.max(wk.length, 1) * 0.75);
+    wk.forEach(function (o, i) { var xx = 4 + (i + 0.5) * (w - 8) / wk.length - bw / 2, yy = h - 16;
+      o.zones.forEach(function (v, zi) { if (!v) return; var bh = v / mx * (h - 24); x.fillStyle = ZCOL[zi]; x.fillRect(xx, yy - bh, bw, bh); yy -= bh; }); });
+    x.fillStyle = "#8593b8"; x.font = "10px ui-monospace, Menlo, monospace"; x.fillText(fmt(mx, 1) + " h", 4, 10);
+    if (wk.length) { x.fillText(wk[0].week, 4, h - 3); var lw = x.measureText(wk[wk.length - 1].week).width; x.fillText(wk[wk.length - 1].week, w - lw - 4, h - 3); }
+    // Form
+    var L = t.load; cv = $("formChart"); r = prep(cv); x = r[0]; w = r[1]; h = r[2];
+    if (L.length > 1) {
+      var vmax = 1, vmin = 0; L.forEach(function (p) { vmax = Math.max(vmax, p[1], p[2]); vmin = Math.min(vmin, p[3]); });
+      function X(i) { return 4 + i / (L.length - 1) * (w - 8); } function Y(v) { return h - 14 - (v - vmin) / (vmax - vmin) * (h - 22); }
+      x.strokeStyle = "rgba(120,160,255,.25)"; x.beginPath(); x.moveTo(0, Y(0) + .5); x.lineTo(w, Y(0) + .5); x.stroke();
+      x.beginPath(); x.moveTo(X(0), Y(0)); L.forEach(function (p, i) { x.lineTo(X(i), Y(p[3])); }); x.lineTo(X(L.length - 1), Y(0)); x.closePath(); x.fillStyle = "rgba(251,191,36,.18)"; x.fill();
+      [[1, "#48e0ff"], [2, "#fb7185"], [3, "#fbbf24"]].forEach(function (c) { x.beginPath(); L.forEach(function (p, i) { i ? x.lineTo(X(i), Y(p[c[0]])) : x.moveTo(X(i), Y(p[c[0]])); });
+        x.strokeStyle = c[1]; x.lineWidth = c[0] === 3 ? 1.2 : 1.8; x.stroke(); });
+      x.fillStyle = "#8593b8"; x.font = "10px ui-monospace, Menlo, monospace"; x.fillText(L[0][0], 4, h - 2); var lw2 = x.measureText(L[L.length - 1][0]).width; x.fillText(L[L.length - 1][0], w - lw2 - 4, h - 2);
+    }
+    renderRecovery(t.recovery);
+    // kcal / km
+    $("kcalMax").textContent = "max " + fmt(bars($("kcalWeekly"), wk.map(function (o) { return o.kcal; }), wk.map(function (o) { return o.week; }), "#f97316")) + " kcal";
+    $("kmMax").textContent = "max " + fmt(bars($("kmWeekly"), wk.map(function (o) { return o.km; }), wk.map(function (o) { return o.week; }), "#48e0ff")) + " km";
+    // Sportarten
+    tb = document.querySelector("#sports tbody"); tb.innerHTML = "";
+    t.sports.forEach(function (sp) { var tr = document.createElement("tr");
+      tr.innerHTML = '<td><span style="color:' + (SPORT_COL[sp.group] || "#9b7bff") + '">●</span> ' + sp.group + '</td><td class="r">' + sp.count + '</td><td class="r">' + fmt(sp.hours, 1) + ' h</td><td class="r">' + fmt(sp.km, 0) + '</td><td class="r">' + fmt(sp.elev) + '</td><td class="r">' + fmt(sp.kcal) + '</td>'; tb.appendChild(tr); });
+    // Effizienz
+    var ec = $("effCharts"); ec.innerHTML = "";
+    ["Gehen", "Laufen", "Rad"].forEach(function (g) {
+      var s = t.efficiency.filter(function (p) { return p[1] === g; }).map(function (p) { return [p[0], p[2]]; });
+      if (s.length < 5) return;
+      var box = document.createElement("div"); box.className = "chart";
+      box.innerHTML = '<div class="t"><span>' + g + '</span><span>' + s.length + ' Trainings</span></div><canvas></canvas>'; ec.appendChild(box);
+      draw(box.querySelector("canvas"), s, SPORT_COL[g], "line");
+    });
+    $("effBox").hidden = !ec.children.length;
+  }
+  var REC_COL = { red: "#fb7185", orange: "#f97316", green: "#4ade80", blue: "#7aa6ff" };
+  function esc(v) { var e = document.createElement("span"); e.textContent = v == null ? "" : String(v); return e.innerHTML; }
+  function renderRecovery(r) {
+    var box = $("rec"); if (!r) { box.hidden = true; return; } box.hidden = false;
+    var pos = Math.max(0, Math.min(100, (r.rel + 60) / 80 * 100));   // Skala -60 % … +20 %
+    var h = '<div class="st" style="color:' + REC_COL[r.colour] + '">' + esc(r.state) + ' <span style="color:var(--muted);font-weight:400;font-size:.8rem">· Form ' + (r.rel > 0 ? "+" : "") + r.rel + ' %</span></div>' +
+      '<div class="scale"><i style="left:calc(' + pos + '% - 2px)"></i></div><div class="scale-l"><span>stark ermüdet</span><span>produktiv</span><span>ausgewogen</span><span>frisch</span></div>' +
+      '<p><b>Was die Zahlen heißen:</b> Im Schnitt der letzten ~6 Wochen hast du pro Tag eine Belastung von <b style="color:#48e0ff">' + r.ctl + '</b> gehabt (Fitness). ' +
+      'In den letzten 7 Tagen waren es Ø <b style="color:#fb7185">' + r.avg7 + '</b> pro Tag (geglättet: Ermüdung ' + r.atl + '). ' +
+      'Die Differenz <b style="color:#fbbf24">' + (r.tsb > 0 ? "+" : "") + r.tsb + '</b> ist deine Form – das sind ' + (r.rel > 0 ? "+" : "") + r.rel + ' % deiner Fitness.</p>';
+    if (r.top7 && r.top7.length) h += '<p><b>Größte Belastungen der letzten 7 Tage:</b> ' + r.top7.map(function (x) { return esc(x.name) + " (" + deDate(x.date) + ", " + x.load + ")"; }).join(" · ") + '</p>';
+    h += '<p><b>Empfehlung:</b> ' + esc(r.advice) + '</p>';
+    if (r.signals && r.signals.length) h += '<p><b>Körpersignale:</b> ' + r.signals.map(esc).join(" ") + '</p>';
+    box.innerHTML = h;
+  }
+  function renderNutrition(n) {
+    var has = n && n.days && n.days.length;
+    $("nuData").hidden = !has; $("nuEmpty").hidden = !!has;
+    $("nuPill").textContent = has ? n.logged_days + " Tage erfasst" : "keine Daten";
+    if (!has) return;
+    var k = $("nuKpis"); k.innerHTML = "";
+    kpi(k, "Aufnahme", fmt(n.avg_intake), "kcal/Tag", "Ø der erfassten Tage");
+    if (n.avg_burn != null) kpi(k, "Verbrauch", fmt(n.avg_burn), "kcal/Tag", "Grundumsatz + aktiv");
+    if (n.avg_balance != null) kpi(k, "Bilanz", (n.avg_balance > 0 ? "+" : "") + fmt(n.avg_balance), "kcal/Tag", "≈ " + (n.kg_per_week > 0 ? "+" : "") + fmt(n.kg_per_week, 2) + " kg pro Woche");
+    kpi(k, "Eiweiß", fmt(n.avg_protein), "g/Tag", n.protein_per_kg ? fmt(n.protein_per_kg, 1) + " g pro kg Körpergewicht" : "");
+    if (n.avg_water) kpi(k, "Wasser", fmt(n.avg_water, 1), "l/Tag", "");
+    var D = n.days, cv = $("nuChart"), r = prep(cv), x = r[0], w = r[1], h = r[2], mx = 1;
+    D.forEach(function (o) { mx = Math.max(mx, o.intake, o.burn || 0); });
+    var bw = Math.max(1, (w - 8) / D.length * 0.7);
+    function X(i) { return 4 + (i + 0.5) * (w - 8) / D.length; } function Y(v) { return h - 14 - v / mx * (h - 22); }
+    x.fillStyle = "#4ade80bb"; D.forEach(function (o, i) { x.fillRect(X(i) - bw / 2, Y(o.intake), bw, h - 14 - Y(o.intake)); });
+    x.beginPath(); var st = false; D.forEach(function (o, i) { if (o.burn == null) { st = false; return; } st ? x.lineTo(X(i), Y(o.burn)) : x.moveTo(X(i), Y(o.burn)); st = true; });
+    x.strokeStyle = "#f97316"; x.lineWidth = 1.8; x.stroke();
+    x.fillStyle = "#8593b8"; x.font = "10px ui-monospace, Menlo, monospace"; x.fillText(fmt(mx) + " kcal", 4, 10);
+    x.fillText(D[0].date, 4, h - 2); var lw = x.measureText(D[D.length - 1].date).width; x.fillText(D[D.length - 1].date, w - lw - 4, h - 2);
+    var mp = n.macro_pct, MC = { protein: ["Eiweiß", "#fb7185"], carbs: ["Kohlenhydrate", "#fbbf24"], fat: ["Fett", "#7aa6ff"] };
+    $("nuMacro").innerHTML = Object.keys(MC).map(function (m) { return '<div style="width:' + mp[m] + '%;background:' + MC[m][1] + '"></div>'; }).join("");
+    $("nuMacroLeg").innerHTML = Object.keys(MC).map(function (m) { return '<span><i style="background:' + MC[m][1] + '"></i>' + MC[m][0] + " " + mp[m] + " %</span>"; }).join("");
+  }
+
+  /* --- Daten laden (Nutzer, eigene Daten) --- */
+  function loadUsers() {
+    api("GET", "/users").then(function (j) {
+      var tb = document.querySelector("#users tbody"); tb.innerHTML = "";
+      j.users.forEach(function (u) { var tr = document.createElement("tr");
+        tr.innerHTML = "<td></td><td><code></code></td><td>" + (u.admin ? "Verwalter" : "Gesundheit") + (u.enabled ? "" : " · gesperrt") + "</td><td></td>";
+        tr.children[0].textContent = u.name; tr.children[1].firstChild.textContent = u.id;
+        if (!u.admin) { var b = document.createElement("button"); b.type = "button"; b.className = "secondary"; b.style.margin = "0"; b.style.padding = "4px 10px";
+          b.textContent = u.enabled ? "Sperren" : "Entsperren";
+          b.onclick = function () { act(b, "/users/" + u.id + (u.enabled ? "/disable" : "/enable"), {}, loadUsers); }; tr.children[3].appendChild(b); }
+        tb.appendChild(tr); });
+    }).catch(function () {});
+  }
+  $("nuAdd").onclick = function () {
+    act(this, "/users", { id: $("nuId").value, name: $("nuName").value, scopes: ["health"] }, function (u) {
+      $("nuId").value = $("nuName").value = "";
+      var box = $("nuKey"); box.hidden = false;
+      box.innerHTML = "<b></b> angelegt. Schlüssel (wird nur jetzt angezeigt – in Vaultwarden speichern und weitergeben):<br><code style='word-break:break-all'></code><br>Die Person öffnet diese Seite, trägt den Schlüssel oben ein und tippt „Merken“.";
+      box.querySelector("b").textContent = u.name; box.querySelector("code").textContent = u.key; loadUsers(); });
+  };
+  function loadMe() {
+    api("GET", "/me").then(function (me) {
+      $("whoami").textContent = "Angemeldet als " + me.name + (me.admin ? " (Verwalter)" : "") + " – du siehst nur deine eigenen Daten.";
+      $("cardUsers").hidden = !me.admin; if (me.admin) loadUsers();
+    }).catch(function () { $("whoami").textContent = ""; });
+  }
+  window.addEventListener("resize", function () { if (data) render(data); });
+
+  function load() {
+    if (!key.value.trim()) { msg("Bitte zuerst den API-Schlüssel eintragen und „Merken“ tippen."); return; }
+    loadMe();
+    api("GET", "/health/summary?days=" + days + (endDate ? "&end=" + endDate : "")).then(function (d) { if (!qs.get("strava")) msg(""); render(d); })
+      .catch(function (e) { msg(/401|unauthor/i.test(e.message) ? "API-Schlüssel ist falsch oder fehlt." : e.message); });
+  }
+
+  /* --- Apple-Health-Export (ZIP) hochladen, mit Fortschrittsbalken --- */
+  $("apUpload").onclick = function () {
+    var f = $("apFile").files[0]; if (!f) { msg("Bitte zuerst die Export.zip auswählen."); return; }
+    var btn = this; btn.disabled = true; $("apBar").hidden = false;
+    var xhr = new XMLHttpRequest(); xhr.open("POST", "/v1/health/apple/upload");
+    xhr.setRequestHeader("X-Mnemo-Api-Key", key.value.trim()); xhr.setRequestHeader("X-Filename", encodeURIComponent(f.name));
+    xhr.upload.onprogress = function (e) { if (e.lengthComputable) $("apBar").firstElementChild.style.width = (e.loaded / e.total * 100) + "%"; };
+    xhr.onload = function () { btn.disabled = false; $("apBar").hidden = true;
+      if (xhr.status === 202) { msg("Hochgeladen – der Import läuft im Hintergrund."); load(); }
+      else { try { msg(JSON.parse(xhr.responseText).error.message); } catch (e) { msg("Upload fehlgeschlagen (" + xhr.status + ")"); } } };
+    xhr.onerror = function () { btn.disabled = false; $("apBar").hidden = true; msg("Netzwerkfehler beim Hochladen"); };
+    xhr.send(f);
+  };
+
+  /* --- Aktionen: Strava verbinden und abgleichen --- */
+  function act(btn, path, body, after) { btn.disabled = true;
+    api("POST", path, body).then(function (j) { btn.disabled = false; if (after) after(j); else load(); })
+      .catch(function (e) { btn.disabled = false; msg(e.message); }); }
+  $("stSave").onclick = function () { act(this, "/health/strava/app", { client_id: $("stId").value, client_secret: $("stSecret").value }, function () { $("stSecret").value = ""; msg("Gespeichert – jetzt „Mit Strava verbinden“."); load(); }); };
+  $("stConnect").onclick = function () { act(this, "/health/strava/authorize", { redirect_uri: location.origin + "/health/strava/callback" }, function (j) {
+    if (j.mode === "paste") { lsSet("mnemoStravaPaste", "1"); $("stPaste").hidden = false; window.open(j.url, "_blank") || (location.href = j.url); }
+    else location.href = j.url; }); };
+  $("stCodeOk").onclick = function () { act(this, "/health/strava/code", { url: $("stCode").value }, function () { $("stCode").value = ""; $("stPaste").hidden = true; lsSet("mnemoStravaPaste", ""); msg("Strava verbunden – alle Aktivitäten werden geladen …"); setTimeout(load, 8000); }); };
+  if (lsGet("mnemoStravaPaste") === "1") $("stPaste").hidden = false;
+  $("stSync").onclick = function () { act(this, "/health/strava/sync", {}, function () { msg("Abgleich gestartet."); setTimeout(load, 5000); }); };
+  $("stFull").onclick = function () { act(this, "/health/strava/sync", { full: true }, function () { msg("Alle Aktivitäten werden neu geladen …"); setTimeout(load, 8000); }); };
+  $("stDisconnect").onclick = function () { if (confirm("Strava trennen? Bereits geladene Aktivitäten bleiben erhalten.")) act(this, "/health/strava/disconnect", {}); };
+  load();
+})();
+</script>
+</body>
+</html>

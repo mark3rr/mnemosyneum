@@ -1,0 +1,144 @@
+"""Mnemosyneum Voice Dialog MVP (ADR-0038, Sprint 011; voice
+management ADR-0053, Sprint 017).
+
+Sprache -> STT -> Retrieval -> LLM -> TTS -> Sprachausgabe, entirely
+local/open-source: faster-whisper (STT, `base` model) and Piper (TTS).
+File-based I/O -- this environment has no microphone/speaker hardware
+or ALSA tooling, so input/output are WAV files, consistent with
+ADR-0034/ADR-0039's design (this module IS the "Ollama (already
+running)" + a new local STT/TTS pair sitting below whatever front end
+-- Alexa or otherwise -- eventually calls it; no Alexa-specific code
+here at all, per that design's explicit layering).
+
+Since ADR-0053, the active voice is no longer a single hardcoded file:
+any `.onnx`/`.onnx.json` pair dropped into `VOICE_MODEL_DIR` is picked
+up automatically (`list_voices()`), and callers (the TTS bridge, in
+practice) pass a `voice` id per request (`resolve_voice_path()`) --
+this is what lets Open WebUI's own voice dropdown pick any installed
+Piper voice without a code change or service restart. `DEFAULT_VOICE_ID`
+is only the fallback for callers that don't name a voice (`mnemo
+voice`) or name one that no longer exists on disk.
+
+No wake word (deliberately out of scope, per Sprint 011's own Aufgabe
+3 instructions). No live audio device support -- a real microphone/
+speaker integration is future work (`docs/TODO.md`).
+"""
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from rag import core
+
+VOICE_MODEL_DIR = core.REPO_ROOT / "services" / "voice" / "piper-voices"
+# Standardstimme seit 15.11.2026 (ADR-0115-Nachtrag): Thorsten -- dieselbe
+# Stimme wie in Home Assistant Assist, damit alle Sprachwege gleich klingen.
+# Die übrigen Piper-Stimmen wurden auf Wunsch des Eigentümers entfernt. Nur
+# der Rückfall für Aufrufer ohne Stimmangabe; ändern ohne Code siehe
+# docs/wiki/04-betrieb/tts-stimme-wechseln.md.
+DEFAULT_VOICE_ID = "de_DE-thorsten-medium"
+WHISPER_MODEL_SIZE = "base"
+
+
+def list_voices() -> list[dict[str, str]]:
+    """Installed Piper voices (`.onnx` + matching `.onnx.json` pairs).
+
+    Scans the directory fresh on every call (not cached at import/
+    process-start time) so a newly installed voice file shows up
+    immediately -- in Open WebUI's voice dropdown, in particular --
+    without restarting the TTS bridge.
+    """
+    voices = []
+    for onnx_path in sorted(VOICE_MODEL_DIR.glob("*.onnx")):
+        if onnx_path.with_suffix(".onnx.json").exists():
+            voices.append({"id": onnx_path.stem, "name": onnx_path.stem})
+    return voices
+
+
+def resolve_voice_path(voice_id: str | None) -> Path:
+    """Map a requested voice id to an installed model file.
+
+    Falls back to `DEFAULT_VOICE_ID` if no id was given, or if the
+    given id doesn't match a currently installed voice (e.g. a stale
+    `audio.tts.voice` value left over from a since-removed voice file)
+    -- callers should never hard-fail just because of an unknown voice
+    name, the same way an unknown OpenAI voice name wouldn't take down
+    a real OpenAI TTS integration.
+    """
+    installed = {v["id"] for v in list_voices()}
+    resolved_id = voice_id if voice_id in installed else DEFAULT_VOICE_ID
+    return VOICE_MODEL_DIR / f"{resolved_id}.onnx"
+
+
+# faster-whisper's `base` model, tested with real synthesized audio,
+# reliably mis-transcribed "Mnemosyneum" ("Was ist Mnemosyneum?" ->
+# "Was ist eine Mosegnung?") -- an invented project name has no
+# support in the model's training vocabulary. `initial_prompt` (a
+# genuine, documented Whisper decoding-bias feature, not a hack) fixed
+# this in direct testing: the same audio transcribed correctly once
+# the prompt primed the decoder with the word.
+_VOCABULARY_HINT = "Mnemosyneum ist ein lokales Wissenssystem."
+
+
+_whisper_model = None
+
+
+def _get_whisper_model():
+    # Sprint 020 (performance audit): transcribe() used to construct a
+    # fresh WhisperModel on every call -- measured via real profiling
+    # to mean every STT request pays full model-load cost (disk read +
+    # int8 weight init), not just inference. faster-whisper's own model
+    # object is stateless/reusable across transcribe() calls, so a
+    # process-lifetime singleton is safe: this module already runs
+    # inside long-lived contexts only (mnemo-tts-bridge.service-style
+    # daemons, job processes), never a short-lived one-shot script where
+    # caching would leak into a program that exits immediately anyway.
+    global _whisper_model
+    if _whisper_model is None:
+        from faster_whisper import WhisperModel
+
+        _whisper_model = WhisperModel(WHISPER_MODEL_SIZE, device="cpu", compute_type="int8")
+    return _whisper_model
+
+
+def transcribe(audio_path: Path) -> str:
+    model = _get_whisper_model()
+    segments, _info = model.transcribe(
+        str(audio_path), language="de", initial_prompt=_VOCABULARY_HINT,
+    )
+    return " ".join(seg.text.strip() for seg in segments).strip()
+
+
+def synthesize(text: str, out_path: Path, voice: str | None = None) -> None:
+    piper_voice = resolve_voice_path(voice)
+    if not piper_voice.exists():
+        raise FileNotFoundError(
+            f"Piper-Stimme nicht gefunden: {piper_voice} -- keine Stimme "
+            f"unter {VOICE_MODEL_DIR} installiert, siehe docs/wiki/"
+            "04-betrieb/tts-stimme-wechseln.md, Abschnitt 'Neue Stimme "
+            "installieren'."
+        )
+    proc = subprocess.run(
+        ["python3", "-m", "piper", "-m", str(piper_voice), "-f", str(out_path)],
+        input=text, capture_output=True, text=True, timeout=120,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"Piper TTS fehlgeschlagen: {proc.stderr}")
+
+
+def run_voice_dialog(audio_in: Path, audio_out: Path) -> dict:
+    question = transcribe(audio_in)
+    # core.answer() (ADR-0042) is the one shared grounded-answer
+    # implementation -- consolidated in Sprint 012 from what used to be
+    # a near-duplicate copy of this exact search -> expand -> prompt ->
+    # Ollama sequence living here and in cli.py separately.
+    result = core.answer(question, spoken=True)
+    synthesize(result["answer"], audio_out)
+    return {
+        "question": question,
+        "answer": result["answer"],
+        "sources": [f"{h.title} ({h.source_uri})" for h in result["hits"]],
+        "audio_out": str(audio_out),
+    }

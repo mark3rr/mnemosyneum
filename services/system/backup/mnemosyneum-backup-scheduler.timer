@@ -1,0 +1,17 @@
+# services/system/backup/mnemosyneum-backup-scheduler.timer
+#
+# Canonical, version-controlled copy -- see the .service file in this
+# directory for installation instructions and docs/DECISIONS.md ADR-0079.
+# Every 5 minutes; while a (long) run is still active systemd simply does
+# not start a second instance, the next check catches up afterwards.
+
+[Unit]
+Description=Check every 5 minutes for due Mnemosyneum backup jobs (ADR-0079)
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=5min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

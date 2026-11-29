@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mnemosyneum Chat-Import</title>
+<!-- Chat-Import (ADR-0078): ChatGPT-/Claude-Datenexport (ZIP) hochladen,
+     Unterhaltungen auswählen und als externe Quellen übernehmen.
+     Ausgeliefert von scripts/jobs/job_api.py unter "/import", Backend
+     scripts/jobs/llm_import.py über /v1/imports. Die laufende Import-ID wird
+     im localStorage gemerkt, damit ein Neuladen am Handy nichts verliert. -->
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f5f0; --fg: #1a1a1a; --muted: #666;
+    --card: #ffffff; --border: #d8d8d0;
+    --accent: #2f6f4f; --accent-fg: #ffffff; --accent-soft: #e3efe8;
+    --danger: #a33; --warn-bg: #fff6e0; --warn-border: #e0c060;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17181a; --fg: #eceeec; --muted: #9a9d9a;
+      --card: #202225; --border: #3a3d3a;
+      --accent: #4ea37a; --accent-fg: #0c140f; --accent-soft: #1f3329;
+      --warn-bg: #2a2410; --warn-border: #7a661f;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 16px 16px 48px; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+    max-width: 640px; margin-left: auto; margin-right: auto;
+  }
+  h1 { font-size: 1.3rem; margin: 8px 0 4px; }
+  h2 { font-size: 1.05rem; margin: 0 0 8px; }
+  a { color: var(--accent); }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  label { display: block; font-size: 0.85rem; color: var(--muted); margin: 12px 0 4px; }
+  input[type="text"], input[type="password"], input[type="number"], textarea, select {
+    width: 100%; padding: 10px 12px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--bg); color: var(--fg);
+    font-size: 1rem; font-family: inherit;
+  }
+  input[type="file"] { width: 100%; font-size: 1rem; padding: 8px 0; }
+  textarea { min-height: 52px; resize: vertical; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row input { flex: 1; }
+  .row button { width: auto; margin-top: 0; white-space: nowrap; }
+  button {
+    appearance: none; border: none; border-radius: 10px; padding: 13px 18px;
+    font-size: 1rem; font-weight: 600; background: var(--accent); color: var(--accent-fg);
+    width: 100%; margin-top: 16px; cursor: pointer;
+  }
+  button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--border); font-weight: 500; }
+  button:disabled { opacity: 0.5; }
+  .hint { font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
+  .bar { height: 10px; border-radius: 99px; background: var(--border); overflow: hidden; margin-top: 10px; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+  .pill.ok { background: var(--accent); color: var(--accent-fg); }
+  .pill.ai { background: var(--accent-soft); color: var(--accent); }
+  .pill.err { background: var(--danger); color: #fff; }
+  .group { border-top: 1px solid var(--border); padding-top: 14px; margin-top: 14px; }
+  .group:first-child { border-top: none; margin-top: 0; padding-top: 0; }
+  .group-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .group-head strong { font-size: 1rem; }
+  .count { font-size: 0.8rem; color: var(--muted); white-space: nowrap; }
+  details { margin-top: 6px; font-size: 0.85rem; }
+  details ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); }
+  .newtopic { border-left: 3px solid var(--accent); padding-left: 10px; margin-top: 8px; }
+  .check { display: flex; gap: 8px; align-items: flex-start; font-size: 0.9rem; color: var(--fg); margin-top: 10px; }
+  .check input { margin-top: 3px; }
+  .warn { background: var(--warn-bg); border: 1px solid var(--warn-border); border-radius: 8px; padding: 10px 12px; font-size: 0.85rem; margin-top: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  td { padding: 4px 0; border-bottom: 1px solid var(--border); }
+  td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  [hidden] { display: none !important; }
+</style>
+<link rel="stylesheet" href="/theme.css"><!-- HUD-Theme, ADR-0090 -->
+</head>
+<body>
+
+<h1>Chat-Export importieren</h1>
+<p class="hint">Importiert deine Unterhaltungen aus <strong>ChatGPT</strong> oder <strong>Claude</strong> in die Wissensdatenbank. Projekte werden Themen zugeordnet; fehlende Themen werden neu angelegt. Siehe auch <a href="/wissen">Wissen hinzufügen</a>.</p>
+
+<div class="card">
+  <label for="apiKey" style="margin-top:0">API-Schlüssel</label>
+  <div class="row">
+    <input type="password" id="apiKey" autocomplete="off" placeholder="X-Mnemo-Api-Key">
+    <button class="secondary" id="saveKey" type="button">Merken</button>
+  </div>
+</div>
+
+<!-- Schritt 1: Upload -->
+<div class="card" id="stepUpload">
+  <h2>1. ZIP-Datei hochladen</h2>
+  <input type="file" id="file" accept=".zip,application/zip,application/x-zip-compressed">
+  <p class="hint">ChatGPT: Einstellungen → Datenkontrollen → Daten exportieren (Link kommt per E-Mail).<br>
+  Claude: Einstellungen → Datenschutz → Daten exportieren.<br>
+  Die ZIP-Datei unverändert hochladen, nicht entpacken.</p>
+  <button id="uploadBtn" type="button">Hochladen</button>
+  <div id="uploadProgress" hidden>
+    <div class="bar"><div id="uploadBar"></div></div>
+    <p class="hint" id="uploadText"></p>
+  </div>
+</div>
+
+<!-- Schritt 1b: Analyse -->
+<div class="card" id="stepAnalyse" hidden>
+  <h2>Export wird analysiert …</h2>
+  <div class="bar"><div id="analyseBar"></div></div>
+  <p class="hint" id="analyseText">Unterhaltungen werden gelesen.</p>
+  <p class="hint">Du kannst die Seite schließen und später wieder öffnen -- es geht hier weiter.</p>
+</div>
+
+<!-- Schritt 2: Zuordnung -->
+<div class="card" id="stepMap" hidden>
+  <h2>2. Projekte Themen zuordnen</h2>
+  <p class="hint" id="mapIntro"></p>
+  <div id="groups"></div>
+  <label for="minMessages">Unterhaltungen mit weniger als … Nachrichten weglassen</label>
+  <input type="number" id="minMessages" min="1" max="50" value="2">
+  <p class="hint">Filtert Einzeiler wie „Hallo“ oder abgebrochene Chats heraus.</p>
+  <div class="warn" id="durationWarn" hidden></div>
+  <button id="commitBtn" type="button">Importieren</button>
+</div>
+
+<!-- Schritt 3: Import / Ergebnis -->
+<div class="card" id="stepImport" hidden>
+  <h2 id="importTitle">3. Import läuft …</h2>
+  <div class="bar" id="importBarWrap"><div id="importBar"></div></div>
+  <p class="hint" id="importText"></p>
+  <div id="resultBox" hidden></div>
+  <button class="secondary" id="newImportBtn" type="button" hidden>Neuen Export hochladen</button>
+</div>
+
+<div class="card" id="stepError" hidden>
+  <span class="pill err">Fehler</span> <span id="errorText"></span>
+  <button class="secondary" id="retryBtn" type="button">Neu beginnen</button>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var LS_KEY = "mnemoJobApiKey", LS_IMPORT = "mnemoChatImportId";
+  var $ = function (id) { return document.getElementById(id); };
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
+
+  var apiKeyInput = $("apiKey");
+  apiKeyInput.value = lsGet(LS_KEY) || "";
+  $("saveKey").addEventListener("click", function () { lsSet(LS_KEY, apiKeyInput.value.trim()); });
+  function apiKey() { return apiKeyInput.value.trim(); }
+
+  function api(method, path, body) {
+    var h = { "X-Mnemo-Api-Key": apiKey() };
+    if (body !== undefined) h["Content-Type"] = "application/json";
+    return fetch(path, { method: method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (d) { return { status: r.status, data: d }; }); });
+  }
+  function el(tag, attrs, text) {
+    var e = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      if (k === "class") e.className = attrs[k]; else e.setAttribute(k, attrs[k]);
+    });
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  function show(id) {
+    ["stepUpload", "stepAnalyse", "stepMap", "stepImport", "stepError"].forEach(function (s) { $(s).hidden = s !== id; });
+  }
+  function fmtBytes(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.round(n / 1024) + " KB"; }
+  function fail(msg) { $("errorText").textContent = msg; show("stepError"); }
+
+  var currentId = null, pollTimer = null, lastState = null, mapRendered = false;
+
+  /* --- Upload --- */
+  $("uploadBtn").addEventListener("click", function () {
+    var f = $("file").files[0];
+    if (!apiKey()) { alert("Bitte zuerst den API-Schlüssel eintragen."); return; }
+    if (!f) { alert("Bitte eine ZIP-Datei wählen."); return; }
+    lsSet(LS_KEY, apiKey());
+    var xhr = new XMLHttpRequest();
+    xhr.open("POST", "/v1/imports");
+    xhr.setRequestHeader("X-Mnemo-Api-Key", apiKey());
+    xhr.setRequestHeader("X-Filename", encodeURIComponent(f.name));
+    xhr.setRequestHeader("Content-Type", "application/zip");
+    $("uploadBtn").disabled = true;
+    $("uploadProgress").hidden = false;
+    xhr.upload.onprogress = function (e) {
+      if (!e.lengthComputable) return;
+      $("uploadBar").style.width = (100 * e.loaded / e.total).toFixed(1) + "%";
+      $("uploadText").textContent = fmtBytes(e.loaded) + " von " + fmtBytes(e.total) + " hochgeladen";
+    };
+    xhr.onload = function () {
+      $("uploadBtn").disabled = false;
+      var d = {};
+      try { d = JSON.parse(xhr.responseText); } catch (e) {}
+      if (xhr.status !== 202) { fail((d.error && d.error.message) || ("HTTP " + xhr.status)); return; }
+      startPolling(d.import_id);
+    };
+    xhr.onerror = function () { $("uploadBtn").disabled = false; fail("Netzwerkfehler beim Hochladen -- bist du im WLAN/VPN?"); };
+    xhr.send(f);
+  });
+
+  /* --- Polling --- */
+  function startPolling(id) {
+    currentId = id; lsSet(LS_IMPORT, id); mapRendered = false;
+    clearTimeout(pollTimer); poll();
+  }
+  function poll() {
+    api("GET", "/v1/imports/" + currentId).then(function (res) {
+      if (res.status === 404) { lsSet(LS_IMPORT, null); show("stepUpload"); return; }
+      if (res.status !== 200) { fail((res.data.error && res.data.error.message) || "Status nicht abrufbar"); return; }
+      render(res.data);
+      if (["analysing", "suggesting", "importing"].indexOf(res.data.status) >= 0) pollTimer = setTimeout(poll, 2500);
+    }).catch(function () { pollTimer = setTimeout(poll, 5000); });
+  }
+
+  function render(s) {
+    lastState = s;
+    if (s.status === "failed") { fail(s.error || "Analyse fehlgeschlagen"); return; }
+    if (s.status === "analysing" || s.status === "suggesting") {
+      show("stepAnalyse");
+      if (s.status === "analysing") {
+        $("analyseText").textContent = "Unterhaltungen werden gelesen …";
+        $("analyseBar").style.width = "5%";
+      } else {
+        var p = s.suggest_progress || { done: 0, total: 0 };
+        $("analyseText").textContent = s.provider_label + "-Export mit " + s.total_conversations +
+          " Unterhaltungen erkannt. KI schlägt Themen vor: " + p.done + " von " + p.total + " Projekten.";
+        $("analyseBar").style.width = (p.total ? 10 + 90 * p.done / p.total : 100) + "%";
+      }
+      return;
+    }
+    if (s.status === "ready" || s.status === "interrupted" || s.status === "failed_import") {
+      show("stepMap");
+      if (!mapRendered) renderMap(s);
+      if (s.status !== "ready") {
+        var w = $("durationWarn"); w.hidden = false;
+        w.textContent = s.status === "interrupted"
+          ? "Der letzte Import wurde unterbrochen (Neustart). Einfach erneut auf Importieren tippen -- bereits importierte Chats werden erkannt und nicht doppelt angelegt."
+          : "Import fehlgeschlagen: " + (s.error || "") + " -- Zuordnung prüfen und erneut versuchen.";
+      }
+      return;
+    }
+    if (s.status === "importing" || s.status === "done") renderImport(s);
+  }
+
+  /* --- Zuordnung --- */
+  function topicSelect(topics, selected, allowSkip) {
+    var sel = el("select");
+    sel.appendChild(el("option", { value: "" }, "– Thema wählen –"));
+    topics.forEach(function (t) {
+      var o = el("option", { value: t.id }, t.name);
+      if (t.id === selected) o.selected = true;
+      sel.appendChild(o);
+    });
+    sel.appendChild(el("option", { value: "__new" }, "＋ Neues Thema anlegen …"));
+    if (allowSkip) sel.appendChild(el("option", { value: "__skip" }, "✕ Nicht importieren"));
+    return sel;
+  }
+
+  function renderMap(s) {
+    mapRendered = true;
+    var box = $("groups"); box.innerHTML = "";
+    var total = 0;
+    s.groups.forEach(function (g) { total += g.conversations; });
+    $("mapIntro").textContent = s.provider_label + "-Export „" + decodeURIComponent(s.filename || "") + "“: " +
+      total + " Unterhaltungen in " + s.groups.length + " Gruppen. Vorschläge der KI sind markiert -- prüfe und ändere sie bei Bedarf.";
+
+    s.groups.forEach(function (g) {
+      var wrap = el("div", { class: "group" });
+      wrap.dataset.key = g.key;
+      var sug = g.suggestion || {};
+      var isUngrouped = g.key === "_ohne_projekt";
+
+      var head = el("div", { class: "group-head" });
+      head.appendChild(el("strong", null, isUngrouped ? "Ohne Projekt" : (g.name || sug.project_name || g.kind)));
+      var cnt = g.conversations + " Chats" + (g.doc_count ? " · " + g.doc_count + " Dokumente" : "") +
+        (g.short ? " (+" + g.short + " kurze)" : "");
+      head.appendChild(el("span", { class: "count" }, cnt));
+      wrap.appendChild(head);
+
+      if (!isUngrouped) {
+        var nameLabel = el("label", null, g.name ? g.kind + "-Name" : g.kind + "-Name (im Export nicht enthalten -- Vorschlag der KI)");
+        var nameInput = el("input", { type: "text", class: "pname" });
+        nameInput.value = g.name || sug.project_name || "";
+        wrap.appendChild(nameLabel); wrap.appendChild(nameInput);
+      }
+
+      if (g.titles && g.titles.length) {
+        var det = el("details");
+        det.appendChild(el("summary", null, "Beispiel-Titel anzeigen"));
+        var ul = el("ul");
+        g.titles.slice(0, 15).forEach(function (t) { ul.appendChild(el("li", null, t)); });
+        det.appendChild(ul);
+        wrap.appendChild(det);
+      }
+
+      var lab = el("label", null, isUngrouped ? "Thema für diese Chats" : "Thema");
+      if (sug.ok) { lab.appendChild(document.createTextNode(" ")); lab.appendChild(el("span", { class: "pill ai" }, "KI-Vorschlag")); }
+      wrap.appendChild(lab);
+      var preselect = sug.topic_id || (sug.new_topic ? "__new" : "");
+      var sel = topicSelect(s.topics, preselect, true);
+      if (preselect === "__new") sel.value = "__new";
+      sel.className = "tsel";
+      wrap.appendChild(sel);
+
+      var nt = el("div", { class: "newtopic" });
+      nt.appendChild(el("label", null, "Name des neuen Themas"));
+      var ntName = el("input", { type: "text", class: "ntname", placeholder: "z. B. Elektronik" });
+      ntName.value = (sug.new_topic && sug.new_topic.name) || (!isUngrouped ? (g.name || sug.project_name || "") : "");
+      nt.appendChild(ntName);
+      nt.appendChild(el("label", null, "Kurzbeschreibung"));
+      var ntDesc = el("textarea", { class: "ntdesc", placeholder: "Wofür ist dieses Thema?" });
+      ntDesc.value = (sug.new_topic && sug.new_topic.description) || "";
+      nt.appendChild(ntDesc);
+      wrap.appendChild(nt);
+      function sync() { nt.hidden = sel.value !== "__new"; updateWarn(); }
+      sel.addEventListener("change", sync);
+
+      if (isUngrouped) {
+        var ck = el("label", { class: "check" });
+        var cb = el("input", { type: "checkbox", class: "auto" });
+        cb.checked = true;
+        ck.appendChild(cb);
+        ck.appendChild(document.createTextNode("KI ordnet jeden Chat einzeln einem vorhandenen Thema zu. Das oben gewählte Thema gilt nur für Chats, zu denen nichts passt."));
+        wrap.appendChild(ck);
+        cb.addEventListener("change", updateWarn);
+        if (!preselect) { sel.value = "__new"; ntName.value = "Allgemein"; ntDesc.value = "Sonstige Unterhaltungen mit KI-Assistenten ohne eigenes Thema."; }
+      }
+      box.appendChild(wrap);
+      sync();
+    });
+    updateWarn();
+  }
+
+  function collectMapping() {
+    var groups = {}, errors = [];
+    Array.prototype.forEach.call(document.querySelectorAll("#groups .group"), function (w) {
+      var key = w.dataset.key, sel = w.querySelector(".tsel"), entry = {};
+      var pname = w.querySelector(".pname");
+      if (pname) entry.project_name = pname.value.trim();
+      if (sel.value === "__skip") entry.action = "skip";
+      else if (sel.value === "__new") {
+        var n = w.querySelector(".ntname").value.trim();
+        if (!n) errors.push("Bei „" + (entry.project_name || "Ohne Projekt") + "“ fehlt der Name des neuen Themas.");
+        entry.new_topic = { name: n, description: w.querySelector(".ntdesc").value.trim() };
+      } else if (sel.value) entry.topic_id = sel.value;
+      else errors.push("Bei „" + (entry.project_name || "Ohne Projekt") + "“ ist kein Thema gewählt (oder „Nicht importieren“ wählen).");
+      var auto = w.querySelector(".auto");
+      if (auto && auto.checked && entry.action !== "skip") entry.auto = true;
+      groups[key] = entry;
+    });
+    return { groups: groups, errors: errors };
+  }
+
+  function updateWarn() {
+    if (!lastState || !lastState.groups) return;
+    var m = collectMapping().groups, n = 0, autoN = 0;
+    lastState.groups.forEach(function (g) {
+      var e = m[g.key];
+      if (!e || e.action === "skip") return;
+      n += g.conversations + g.doc_count;
+      if (e.auto) autoN += g.conversations;
+    });
+    // Grobe Schaetzung: Pipeline ~15 s je Quelle mit qwen3:8b, Auto-Zuordnung ~4 s je Chat.
+    var minutes = Math.round((n * 15 + autoN * 4) / 60);
+    $("commitBtn").textContent = "Importieren (" + n + " Einträge)";
+    var w = $("durationWarn");
+    if (lastState.status === "ready") {
+      w.hidden = n < 30;
+      w.textContent = "Hinweis: Die Wissenspipeline verarbeitet die Einträge im Hintergrund nacheinander mit dem lokalen Modell -- grob geschätzt " +
+        (minutes > 90 ? "ca. " + Math.round(minutes / 60) + " Stunden" : "ca. " + minutes + " Minuten") +
+        ". Du kannst die Seite währenddessen schließen.";
+    }
+  }
+  $("minMessages").addEventListener("input", updateWarn);
+
+  $("commitBtn").addEventListener("click", function () {
+    var m = collectMapping();
+    if (m.errors.length) { alert(m.errors.join("\n")); return; }
+    $("commitBtn").disabled = true;
+    api("POST", "/v1/imports/" + currentId + "/commit", {
+      groups: m.groups, min_messages: parseInt($("minMessages").value, 10) || 2
+    }).then(function (res) {
+      $("commitBtn").disabled = false;
+      if (res.status !== 202) { alert("Fehler: " + ((res.data.error && res.data.error.message) || res.status)); return; }
+      poll();
+    }).catch(function () { $("commitBtn").disabled = false; alert("Netzwerkfehler"); });
+  });
+
+  /* --- Import / Ergebnis --- */
+  function renderImport(s) {
+    show("stepImport");
+    var p = s.import_progress || { done: 0, total: 0 };
+    $("importBar").style.width = (p.total ? 100 * p.done / p.total : 0) + "%";
+    if (s.status === "importing") {
+      $("importTitle").textContent = "3. Import läuft …";
+      $("importText").textContent = p.done + " von " + p.total + " Einträgen verarbeitet" +
+        ((lastState.mapping && hasAuto(lastState.mapping)) ? " (inkl. KI-Zuordnung einzelner Chats -- dauert etwas)" : "") + ".";
+      $("resultBox").hidden = true; $("newImportBtn").hidden = true;
+      return;
+    }
+    var r = s.result || {};
+    $("importTitle").textContent = "Fertig";
+    $("importBarWrap").hidden = true;
+    $("importText").textContent = (r.written + r.docs + r.updated) > 0
+      ? "Die Einträge werden jetzt im Hintergrund von der Wissenspipeline zusammengefasst und in den Suchindex aufgenommen. Danach findest du sie über die Suche bzw. Open WebUI."
+      : "Es gab nichts Neues zu importieren.";
+    var rows = [
+      ["Neue Unterhaltungen", r.written], ["Projektdokumente", r.docs], ["Aktualisiert (erneuter Import)", r.updated],
+      ["Unverändert (schon vorhanden)", r.unchanged], ["Davon per KI einzeln zugeordnet", r.auto_classified],
+      ["Ersatz-Thema verwendet", r.auto_fallback], ["Zu kurz, weggelassen", r.skipped_short],
+      ["Übersprungene Gruppen", r.skipped_group], ["Ohne Thema, weggelassen", r.no_topic]
+    ];
+    var t = el("table");
+    rows.forEach(function (row) {
+      if (!row[1]) return;
+      var tr = el("tr"); tr.appendChild(el("td", null, row[0])); tr.appendChild(el("td", null, String(row[1]))); t.appendChild(tr);
+    });
+    var box = $("resultBox"); box.innerHTML = ""; box.appendChild(t);
+    if (r.topics_created && r.topics_created.length)
+      box.appendChild(el("p", { class: "hint" }, "Neu angelegte Themen: " + r.topics_created.join(", ")));
+    box.hidden = false; $("newImportBtn").hidden = false;
+  }
+  function hasAuto(m) { return Object.keys(m.groups || {}).some(function (k) { return m.groups[k].auto; }); }
+
+  function reset() { clearTimeout(pollTimer); lsSet(LS_IMPORT, null); currentId = null; $("file").value = "";
+    $("uploadProgress").hidden = true; $("importBarWrap").hidden = false; show("stepUpload"); }
+  $("newImportBtn").addEventListener("click", reset);
+  $("retryBtn").addEventListener("click", reset);
+
+  // Fortsetzen nach Neuladen
+  var resume = lsGet(LS_IMPORT);
+  if (resume && apiKey()) startPolling(resume); else show("stepUpload");
+})();
+</script>
+</body>
+</html>

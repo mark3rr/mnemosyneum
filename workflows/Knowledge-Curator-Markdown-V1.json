@@ -1,0 +1,165 @@
+{
+  "name": "Knowledge-Curator-Markdown-V1",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "trigger",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\n\n// Sprint 013 (ADR-0044): capped at the largest size confirmed reliable\n// by direct testing against qwen3:8b (docs/TODO.md, real content) --\n// 8000 chars consistently produced valid structured JSON via the AI\n// Agent's tool-calling mechanism, 12000+ consistently made the model\n// abandon the extraction task and write free-form prose instead\n// (\"Model output doesn't fit required format\"). 6000 keeps a safety\n// margin below the observed 8000/12000 boundary. This only bounds what\n// the LLM sees for curation -- document_text (full, untruncated) is\n// still what the Pipeline Controller chunks for retrieval, so search\n// coverage of the full document is unaffected.\nconst MAX_CURATION_CHARS = 6000;\n\nconst input = $input.all()[0].json;\ntry {\n  const documentText = fs.readFileSync(input.resolved_path, 'utf-8');\n  const curationText = documentText.length > MAX_CURATION_CHARS\n    ? documentText.slice(0, MAX_CURATION_CHARS)\n    : documentText;\n  return [{ json: { ...input, document_text: documentText, curation_text: curationText, extraction_status: 'success' } }];\n} catch (e) {\n  return [{ json: { ...input, extraction_status: 'failed', extraction_error: e.message } }];\n}"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "id": "extractContent",
+      "name": "Extract Content"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.curation_text }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "={{ $json.effective_prompt }}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        440,
+        0
+      ],
+      "id": "aiAgent",
+      "name": "AI Agent",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "model": "qwen3:8b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        440,
+        240
+      ],
+      "id": "ollamaChatModel",
+      "name": "Ollama Chat Model",
+      "credentials": {
+        "ollamaApi": {
+          "id": "VqblAFMoInFrkc65",
+          "name": "Ollama account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"title\": \"Mnemosyneum Charta\",\n  \"summary\": \"Short summary of the document.\",\n  \"keywords\": [\n    \"Knowledge Management\",\n    \"Open Source\",\n    \"AI\"\n  ],\n  \"importance\": \"high\"\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        580,
+        240
+      ],
+      "id": "structuredOutputParser",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "jsCode": "const trigger = $('When Executed by Another Workflow').item.json;\nconst extraction = $('Extract Content').item.json;\n\nconst passthrough = {\n  source: trigger.source,\n  sammlung: trigger.sammlung,\n  topics: trigger.topics,\n  current_checksum: trigger.current_checksum,\n  curator_name: trigger.curator_name,\n  curator_version: trigger.curator_version,\n  document_text: extraction.document_text,\n};\n\nif (extraction.extraction_status !== 'success') {\n  return [{ json: { ...passthrough, status: 'failed', error: 'content extraction failed: ' + extraction.extraction_error } }];\n}\n\n// ADR-0082: the AI Agent runs with retryOnFail (3 tries) and\n// onError=continueRegularOutput -- an item whose model output stays\n// invalid arrives here with $json.error instead of $json.output and is\n// reported as a per-source failure, instead of aborting the whole\n// Pipeline Controller run (found for real: one chat out of 848 killed\n// a 3-hour batch, nothing was stored).\nconst llmOutput = $json.output;\nif (!llmOutput) {\n  const reason = $json.error ? (typeof $json.error === 'string' ? $json.error : ($json.error.message || JSON.stringify($json.error))) : 'no output';\n  return [{ json: { ...passthrough, status: 'failed', error: 'LLM did not return structured output: ' + reason } }];\n}\n\nreturn [{\n  json: {\n    ...passthrough,\n    status: 'success',\n    title: llmOutput.title,\n    summary: llmOutput.summary,\n    keywords: llmOutput.keywords,\n    importance: llmOutput.importance,\n  },\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "id": "finalizeOutput",
+      "name": "Finalize Output"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Extract Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Content": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Finalize Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "b496a76c-a99d-4187-be33-dba187e6e323",
+  "meta": null,
+  "id": "curatorMarkdownV1",
+  "tags": []
+}

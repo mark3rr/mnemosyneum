@@ -1,0 +1,14 @@
+[
+  {"frage": "Wie füge ich eine neue Wissensquelle hinzu?", "erwartet": ["wissensquellen-hinzufuegen", "wissensquellen hinzufügen"]},
+  {"frage": "Wie installiere ich das Zertifikat auf dem Mac?", "erwartet": ["zertifikat-macos", "zertifikat"]},
+  {"frage": "Wofür wird Qdrant im Mnemosyneum verwendet?", "erwartet": ["qdrant"]},
+  {"frage": "Wie wechsle ich die Stimme der Sprachausgabe?", "erwartet": ["tts-stimme-wechseln", "stimme"]},
+  {"frage": "Wie richte ich Vaultwarden als Passwortmanager ein?", "erwartet": ["vaultwarden"]},
+  {"frage": "Wie funktioniert der Reverse Proxy mit Caddy?", "erwartet": ["reverse-proxy", "proxy"]},
+  {"frage": "Wie spreche ich mit dem Mnemosyneum über die Apple Watch?", "erwartet": ["sprache-apple-watch", "apple watch"]},
+  {"frage": "Welche Musik-Streaming-Lösung nutzt das System?", "erwartet": ["navidrome"]},
+  {"frage": "Wie werden TLS-Zertifikate erneuert?", "erwartet": ["tls-zertifikate", "tls"]},
+  {"frage": "Wie stelle ich in Mnemo eine Frage an die Wissensbasis?", "erwartet": ["frage-stellen", "mnemo-ask", "mnemo ask"]},
+  {"frage": "Wie funktioniert MQTT mit Mosquitto?", "erwartet": ["mqtt"]},
+  {"frage": "Wie lade ich Fotos aus der iCloud auf den Server?", "erwartet": ["icloud", "apple-fotos"]}
+]

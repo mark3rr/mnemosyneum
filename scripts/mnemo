@@ -1,0 +1,1137 @@
+#!/usr/bin/env bash
+# Mnemosyneum Command Center (ADR-0023/ADR-0024, background execution and
+# job tracking since ADR-0029/ADR-0030).
+#
+# Central terminal entry point for administering and developing the
+# Mnemosyneum from an SSH/Termius session. Contains no knowledge of any
+# specific Coding Agent -- see docs/architecture/AGENT-INTERFACE.md and
+# config/mnemo/agent.yml for how the active agent is selected.
+#
+# Usage: mnemo <command> [args...]
+# See `mnemo help` or docs/architecture/COMMAND-CENTER.md.
+set -euo pipefail
+
+SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
+REPO_ROOT="$(cd "$(dirname "$SCRIPT_PATH")/.." && pwd)"
+CONFIG_FILE="$REPO_ROOT/config/mnemo/agent.yml"
+DEPLOYMENT_FILE="$REPO_ROOT/config/mnemo/deployment.yml"
+JOBS_DIR="$REPO_ROOT/generated/mnemo-jobs"
+
+cd "$REPO_ROOT"
+mkdir -p "$JOBS_DIR"
+
+now_iso() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+
+# ---------------------------------------------------------------------------
+# Generic <file>.yml dotted-path reader, shared by agent.yml and
+# deployment.yml below -- same helper, parameterized by file instead of
+# duplicated per config.
+# ---------------------------------------------------------------------------
+
+yaml_get() {
+  # yaml_get <file> <dotted-path>, e.g. "active_agent" or "agents.claude.command"
+  python3 - "$1" "$2" <<'PYEOF'
+import sys, yaml
+with open(sys.argv[1]) as f:
+    cfg = yaml.safe_load(f)
+node = cfg
+for part in sys.argv[2].split("."):
+    if node is None:
+        break
+    node = node.get(part) if isinstance(node, dict) else None
+print(node if node is not None else "")
+PYEOF
+}
+
+agent_config_get() { yaml_get "$CONFIG_FILE" "$1"; }
+active_agent_id() { agent_config_get "active_agent"; }
+autonomy_mode() { agent_config_get "autonomy_mode"; }
+
+# ---------------------------------------------------------------------------
+# Deployment config (config/mnemo/deployment.yml) -- 2026-10-23
+# Nachtrag: externalisiert, was vorher als woertlicher Literal
+# Benutzername im Code stand (--uid=, sudo -u in job_api.py). Faellt
+# laut/sofort auf statt auf einen geratenen Default zurueckzufallen.
+# ---------------------------------------------------------------------------
+
+if [ ! -f "$DEPLOYMENT_FILE" ]; then
+  echo "mnemo: config/mnemo/deployment.yml fehlt." >&2
+  exit 1
+fi
+MNEMO_SERVICE_USER="$(yaml_get "$DEPLOYMENT_FILE" "service_user")"
+if [ -z "$MNEMO_SERVICE_USER" ]; then
+  echo "mnemo: config/mnemo/deployment.yml: service_user ist nicht gesetzt." >&2
+  exit 1
+fi
+
+# ---------------------------------------------------------------------------
+# Job tracking (ADR-0030): every sprint/task/review is a Job with a unique
+# id, a status.json, a log file, an agent-reported phase file, and an
+# eventual report.md -- all under generated/mnemo-jobs/<id>/.
+# ---------------------------------------------------------------------------
+
+job_status_set() {
+  # job_status_set <job_id> <key1> <value1> [<key2> <value2> ...]
+  local job_id="$1"; shift
+  python3 - "$JOBS_DIR/$job_id/status.json" "$@" <<'PYEOF'
+import json, sys
+path = sys.argv[1]
+pairs = sys.argv[2:]
+with open(path) as f:
+    d = json.load(f)
+for i in range(0, len(pairs), 2):
+    d[pairs[i]] = pairs[i + 1]
+with open(path, "w") as f:
+    json.dump(d, f, indent=2)
+PYEOF
+}
+
+job_status_get_field() {
+  local job_id="$1" field="$2"
+  python3 -c "
+import json
+d = json.load(open('$JOBS_DIR/$job_id/status.json'))
+v = d.get('$field')
+print('' if v is None else v)
+" 2>/dev/null
+}
+
+job_create() {
+  # job_create <job_id> <job_dir> <type> <title> <mode> <agent_id> <unit> <created_at> <runner> <argv_json>
+  # runner: "agent" (sprint/task/review, via the Agent Interface adapter) or
+  # "rag" (ask/search/rag/voice/chat, via scripts/rag/cli.py directly --
+  # ADR-0036: a retrieval query is not a coding task, so it deliberately
+  # does not go through the Coding Agent adapter). argv_json is the JSON
+  # array of arguments to pass to scripts/rag/cli.py for "rag" jobs, "[]"
+  # for "agent" jobs.
+  python3 - "$@" <<'PYEOF'
+import json, sys
+job_id, job_dir, jtype, title, mode, agent_id, unit, created_at, runner, argv_json = sys.argv[1:11]
+data = {
+    "id": job_id, "type": jtype, "title": title, "status": "WAITING", "phase": None,
+    "agent": agent_id, "autonomy_mode": mode,
+    "created_at": created_at, "started_at": None, "finished_at": None, "exit_code": None,
+    "systemd_unit": unit, "runner": runner, "argv": json.loads(argv_json) if argv_json else [],
+    "brief_file": f"{job_dir}/brief.md", "log_file": f"{job_dir}/job.log",
+    "phase_file": f"{job_dir}/phase", "report_file": f"{job_dir}/report.md",
+}
+with open(f"{job_dir}/status.json", "w") as f:
+    json.dump(data, f, indent=2)
+PYEOF
+}
+
+write_brief() {
+  # write_brief <file> <kind> <title> <description> <hints> <mode> <job_dir>
+  local file="$1" kind="$2" title="$3" description="$4" hints="$5" mode="$6" job_dir="$7"
+  {
+    echo "# ${kind}: ${title}"
+    echo ""
+    echo "## Beschreibung"
+    echo ""
+    echo "${description:-Keine Beschreibung angegeben.}"
+    echo ""
+    echo "## Hinweise"
+    echo ""
+    echo "${hints:-Keine.}"
+    echo ""
+    echo "## Metadaten"
+    echo ""
+    echo "- Erstellt: $(now_iso)"
+    echo "- Typ: ${kind,,}"
+    echo "- Autonomiemodus: ${mode}"
+    echo ""
+    echo "## Erwarteter Ablauf"
+    echo ""
+    echo "Arbeite diesen Auftrag vollständig eigenständig ab: Analyse,"
+    echo "Planung, Umsetzung, Tests, Dokumentation, Git Commit -- gemäß"
+    echo "developer-kit/DEVELOPMENT.md. Frage nur nach, wenn Gefahr von"
+    echo "Datenverlust oder eine grundlegende Architekturentscheidung"
+    echo "besteht."
+    echo ""
+    echo "Hinweis: Falls dieser Auftrag parallel zu anderen Aufträgen"
+    echo "läuft, kann \`git commit\` wegen \`.git/index.lock\` kurzzeitig"
+    echo "fehlschlagen, wenn ein anderer Auftrag gerade committet -- in"
+    echo "diesem Fall kurz warten und erneut versuchen, statt den Auftrag"
+    echo "als gescheitert zu werten."
+    echo ""
+    echo "## Fortschritt melden (wichtig)"
+    echo ""
+    echo "Schreibe, sobald der jeweilige Schritt beginnt, GENAU EINES der"
+    echo "folgenden Worte (großgeschrieben, ohne weiteren Text) in die"
+    echo "Datei \`${job_dir}/phase\`, in dieser Reihenfolge:"
+    echo "ANALYSE, PLANUNG, IMPLEMENTIERUNG, TESTS, DOKUMENTATION, GIT,"
+    echo "ABSCHLUSS. Beispiel: \`echo PLANUNG > ${job_dir}/phase\`."
+    echo ""
+    echo "## Abschlussbericht (wichtig)"
+    echo ""
+    echo "Schreibe am Ende einen kurzen Abschlussbericht (Zusammenfassung,"
+    echo "was getan wurde, Testergebnisse, offene Punkte) nach"
+    echo "\`${job_dir}/report.md\`."
+  } > "$file"
+}
+
+start_job() {
+  # start_job <Kind: Sprint|Task|Review> <title> <description> <hints> [autonomy_override]
+  # Sprint 035 (ADR-0075, mnemo-job-api): the optional 5th argument lets a
+  # programmatic caller (the HTTP job API) choose supervised/autonomous
+  # per request, same as a terminal user could if cmd_sprint_or_task ever
+  # grows a flag for it -- the terminal path still always passes "" and
+  # gets the config-file default, completely unchanged.
+  local kind="$1" title="$2" description="$3" hints="$4" mode_override="${5:-}"
+  local mode agent_id ts slug rand job_id job_dir unit
+
+  # 2026-10-22 follow-up to ADR-0075: the job directory/status.json/
+  # job.log created below are written by whoever invoked "mnemo" itself
+  # (historically always root over SSH on this host) -- but the actual
+  # job process now runs as $MNEMO_SERVICE_USER (see the --uid= on
+  # systemd-run below). Without this, that user gets a real
+  # PermissionError writing its own status.json (found via testing,
+  # not assumed): root's default umask leaves new files group-readable
+  # but not group-writable. 002 makes every file/dir created from here
+  # on group-writable (mnemo-agent group), restored after this function
+  # so it never leaks into the rest of the script's behavior.
+  local _old_umask; _old_umask="$(umask)"
+  umask 002
+
+  case "$mode_override" in
+    supervised|autonomous) mode="$mode_override" ;;
+    "") mode="$(autonomy_mode)" ;;
+    *)
+      echo "mnemo: ungueltiger autonomy_override '$mode_override' (erlaubt: supervised, autonomous, oder leer)" >&2
+      return 1
+      ;;
+  esac
+  agent_id="$(active_agent_id)"
+  ts="$(date -u +%Y%m%d-%H%M%S)"
+  slug="$(echo "$title" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g')"
+  [ -n "$slug" ] || slug="ohne-titel"
+  rand="$(printf '%04x' $((RANDOM % 65536)))"
+  job_id="$(echo "$kind" | tr '[:upper:]' '[:lower:]')-${ts}-${slug}-${rand}"
+  job_dir="$JOBS_DIR/$job_id"
+  unit="mnemo-job-${job_id}"
+  mkdir -p "$job_dir"
+
+  write_brief "$job_dir/brief.md" "$kind" "$title" "$description" "$hints" "$mode" "$job_dir"
+  touch "$job_dir/job.log"
+  job_create "$job_id" "$job_dir" "$(echo "$kind" | tr '[:upper:]' '[:lower:]')" "$title" "$mode" "$agent_id" "$unit" "$(now_iso)" "agent" "[]"
+
+  # Run the actual job as $MNEMO_SERVICE_USER,
+  # never as root, regardless of which user invoked "mnemo" itself
+  # (historically always root over SSH on this host). Found via a real
+  # failure: Claude Code refuses --dangerously-skip-permissions
+  # (autonomous mode) outright when running as root, so every autonomous
+  # job failed the instant it was actually exercised for real. This user
+  # has NOPASSWD sudo (see /etc/sudoers.d/mnemo-agent) and group-write on
+  # this repo (mnemo-agent group) so this is not a capability regression
+  # versus running as root -- just no longer tripping Claude Code's own
+  # root-specific safety check. Only this call (the Agent Interface path)
+  # is changed -- start_rag_job below dispatches to scripts/rag/cli.py,
+  # never hits the claude-as-root restriction, left as-is.
+  systemd-run --unit="$unit" --collect --uid="$MNEMO_SERVICE_USER" --working-directory="$REPO_ROOT" \
+    "$SCRIPT_PATH" _run-job "$job_id" >/dev/null
+  umask "$_old_umask"
+
+  announce_job_started "$job_id" "$job_dir"
+  echo "Der Auftrag läuft jetzt unabhängig von dieser Sitzung im Hintergrund"
+  echo "weiter -- du kannst die SSH-/Termius-Verbindung schließen. Prüfe den"
+  echo "Fortschritt später mit 'mnemo status $job_id' oder 'mnemo queue'."
+}
+
+announce_job_started() {
+  local job_id="$1" job_dir="$2"
+  sleep 1
+  echo ""
+  echo "== Auftrag gestartet =="
+  echo "ID:      $job_id"
+  echo "Status:  $(job_status_get_field "$job_id" status)"
+  echo "Logs:    $job_dir/job.log        (mnemo logs $job_id)"
+  echo "Bericht: $job_dir/report.md      (mnemo report $job_id, sobald fertig)"
+  echo ""
+}
+
+start_rag_job() {
+  # start_rag_job <type: ask|search|rag|voice> <title> <argv...>
+  # Same job-tracking mechanism as start_job (status.json, phase, job.log,
+  # report.md, mnemo status/logs/report/cancel/queue all work identically)
+  # but dispatches to scripts/rag/cli.py instead of the Agent Interface --
+  # see job_create's "runner" field.
+  local jtype="$1" title="$2"; shift 2
+  local argv_json ts slug rand job_id job_dir unit
+
+  ts="$(date -u +%Y%m%d-%H%M%S)"
+  slug="$(echo "$title" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g' | cut -c1-40)"
+  [ -n "$slug" ] || slug="ohne-titel"
+  rand="$(printf '%04x' $((RANDOM % 65536)))"
+  job_id="${jtype}-${ts}-${slug}-${rand}"
+  job_dir="$JOBS_DIR/$job_id"
+  unit="mnemo-job-${job_id}"
+  mkdir -p "$job_dir"
+
+  argv_json="$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1:]))' "$@")"
+  touch "$job_dir/job.log"
+  job_create "$job_id" "$job_dir" "$jtype" "$title" "n/a" "n/a" "$unit" "$(now_iso)" "rag" "$argv_json"
+
+  systemd-run --unit="$unit" --collect --working-directory="$REPO_ROOT" \
+    "$SCRIPT_PATH" _run-job "$job_id" >/dev/null
+
+  announce_job_started "$job_id" "$job_dir"
+}
+
+cmd_run_rag_job_internal() {
+  # Invoked only by cmd_run_job_internal, for jobs created via
+  # start_rag_job (runner="rag"): ask/search/rag/voice. Runs
+  # scripts/rag/cli.py directly, not the Agent Interface -- a retrieval
+  # query is not a coding task (ADR-0036).
+  local job_id="$1"
+  local job_dir="$JOBS_DIR/$job_id"
+  local log_file="$job_dir/job.log"
+  local exit_code=0
+
+  job_status_set "$job_id" status RUNNING started_at "$(now_iso)"
+  {
+    echo "mnemo: RAG-Auftrag $job_id gestartet ($(now_iso))"
+    echo ""
+  } >> "$log_file"
+
+  python3 - "$job_dir" >>"$log_file" 2>&1 <<'PYEOF' || exit_code=$?
+import json, subprocess, sys
+job_dir = sys.argv[1]
+status = json.load(open(f"{job_dir}/status.json"))
+argv = status["argv"]
+r = subprocess.run(["python3", "scripts/rag/cli.py", "--job-dir", job_dir, *argv])
+sys.exit(r.returncode)
+PYEOF
+
+  if [ "$exit_code" -eq 0 ]; then
+    job_status_set "$job_id" status FINISHED finished_at "$(now_iso)" exit_code "$exit_code"
+  else
+    job_status_set "$job_id" status FAILED finished_at "$(now_iso)" exit_code "$exit_code"
+  fi
+}
+
+cmd_run_job_internal() {
+  # Invoked only by systemd-run (start_job/start_rag_job), never directly
+  # by a user.
+  local job_id="$1"
+  local job_dir="$JOBS_DIR/$job_id"
+  local brief_file="$job_dir/brief.md"
+  local log_file="$job_dir/job.log"
+  local agent_id adapter mode agent_pid exit_code
+
+  if [ "$(job_status_get_field "$job_id" runner)" = "rag" ]; then
+    cmd_run_rag_job_internal "$job_id"
+    return
+  fi
+
+  agent_pid=""
+  trap 'kill "$agent_pid" 2>/dev/null || true; job_status_set "$job_id" status CANCELLED finished_at "$(now_iso)"; exit 143' TERM
+
+  job_status_set "$job_id" status RUNNING started_at "$(now_iso)"
+
+  agent_id="$(job_status_get_field "$job_id" agent)"
+  mode="$(job_status_get_field "$job_id" autonomy_mode)"
+  adapter="$(agent_config_get "agents.${agent_id}.adapter")"
+
+  {
+    echo "mnemo: job $job_id gestartet ($(now_iso)), Agent '$agent_id', autonomy_mode=$mode"
+    echo ""
+  } >> "$log_file"
+
+  "$REPO_ROOT/$adapter" "$brief_file" "$mode" >>"$log_file" 2>&1 &
+  agent_pid=$!
+  # `wait` returning non-zero would otherwise trigger `set -e` and abort
+  # this function before the FAILED status below is ever recorded --
+  # a real bug found via parallel-job testing (two concurrent jobs
+  # racing on .git/index.lock both got stuck at RUNNING forever because
+  # this exact line killed the script before it could record FAILED).
+  exit_code=0
+  wait "$agent_pid" || exit_code=$?
+
+  if [ "$exit_code" -eq 0 ]; then
+    job_status_set "$job_id" status FINISHED finished_at "$(now_iso)" exit_code "$exit_code"
+  else
+    job_status_set "$job_id" status FAILED finished_at "$(now_iso)" exit_code "$exit_code"
+  fi
+
+  # Wiki IMMER automatisch veröffentlichen, nachdem ein Auftrag fertig ist:
+  # Der Agent committet meist mehrfach, da greift der post-commit-Hook nicht
+  # zuverlässig (die geänderte Wiki-Seite liegt oft nicht im letzten Commit),
+  # und der Agent läuft isoliert. Der Publisher ist idempotent -- unveränderte
+  # Seiten überspringt er per Prüfsumme, also ist der Lauf immer gefahrlos.
+  # Mit "|| true", damit ein Publish-Fehler den Auftragsstatus nicht kippt.
+  if [ -x "$REPO_ROOT/scripts/wiki-publish.py" ]; then
+    echo "mnemo: Wiki veröffentlichen (automatisch nach dem Auftrag) ..." >> "$log_file"
+    "$REPO_ROOT/scripts/wiki-publish.py" > "$REPO_ROOT/generated/reports/wiki-publish-last-run.log" 2>&1 \
+      && echo "mnemo: Wiki veröffentlicht." >> "$log_file" \
+      || echo "mnemo: Wiki-Veröffentlichung fehlgeschlagen (siehe generated/reports/wiki-publish-last-run.log)." >> "$log_file"
+  fi
+}
+
+cmd_job_status() {
+  local job_id="$1"
+  local job_dir="$JOBS_DIR/$job_id"
+  if [ ! -f "$job_dir/status.json" ]; then
+    echo "mnemo: kein Auftrag mit ID '$job_id' gefunden." >&2
+    return 1
+  fi
+  python3 -c "
+import json
+d = json.load(open('$job_dir/status.json'))
+for k in ['id','type','title','status','agent','autonomy_mode','created_at','started_at','finished_at','exit_code']:
+    print(f'{k}: {d.get(k)}')
+"
+  if [ -f "$job_dir/phase" ]; then
+    echo "phase: $(cat "$job_dir/phase")"
+  else
+    echo "phase: (noch keine Meldung)"
+  fi
+  echo ""
+  echo "log_file: $job_dir/job.log"
+  echo "report_file: $job_dir/report.md"
+}
+
+cmd_logs() {
+  local job_id="${1:-}"
+  if [ -z "$job_id" ]; then
+    echo "Verwendung: mnemo logs <id> [-f]" >&2
+    return 1
+  fi
+  local job_dir="$JOBS_DIR/$job_id"
+  if [ ! -f "$job_dir/job.log" ]; then
+    echo "mnemo: kein Log für Auftrag '$job_id' gefunden." >&2
+    return 1
+  fi
+  if [ "${2:-}" = "-f" ]; then
+    tail -f "$job_dir/job.log"
+  else
+    tail -n 100 "$job_dir/job.log"
+  fi
+}
+
+cmd_report() {
+  local job_id="${1:-}"
+  if [ -z "$job_id" ]; then
+    echo "Verwendung: mnemo report <id>" >&2
+    return 1
+  fi
+  local job_dir="$JOBS_DIR/$job_id"
+  if [ ! -f "$job_dir/status.json" ]; then
+    echo "mnemo: kein Auftrag mit ID '$job_id' gefunden." >&2
+    return 1
+  fi
+  if [ -f "$job_dir/report.md" ] && [ -s "$job_dir/report.md" ]; then
+    cat "$job_dir/report.md"
+  else
+    echo "mnemo: noch kein Abschlussbericht vorhanden (Status: $(job_status_get_field "$job_id" status))."
+  fi
+}
+
+cmd_cancel() {
+  local job_id="${1:-}"
+  if [ -z "$job_id" ]; then
+    echo "Verwendung: mnemo cancel <id>" >&2
+    return 1
+  fi
+  local job_dir="$JOBS_DIR/$job_id"
+  if [ ! -f "$job_dir/status.json" ]; then
+    echo "mnemo: kein Auftrag mit ID '$job_id' gefunden." >&2
+    return 1
+  fi
+  local status unit
+  status="$(job_status_get_field "$job_id" status)"
+  if [ "$status" != "RUNNING" ] && [ "$status" != "WAITING" ]; then
+    echo "mnemo: Auftrag $job_id ist bereits beendet (Status: $status) -- nichts zu tun."
+    return 0
+  fi
+  unit="$(job_status_get_field "$job_id" systemd_unit)"
+  systemctl stop "$unit" 2>/dev/null || true
+  job_status_set "$job_id" status CANCELLED finished_at "$(now_iso)"
+  echo "mnemo: Auftrag $job_id abgebrochen."
+}
+
+cmd_queue() {
+  echo "== Mnemosyneum Auftragsliste =="
+  echo ""
+  printf '%-42s %-11s %-8s %s\n' "ID" "STATUS" "TYP" "TITEL"
+  local any=0 d
+  for d in $(ls -1dt "$JOBS_DIR"/*/ 2>/dev/null); do
+    [ -f "${d}status.json" ] || continue
+    any=1
+    python3 -c "
+import json
+d = json.load(open('${d}status.json'))
+print('{:<42} {:<11} {:<8} {}'.format(d['id'], d['status'], d['type'], d.get('title','')[:50]))
+"
+  done
+  [ "$any" -eq 1 ] || echo "(keine Aufträge gefunden)"
+}
+
+# ---------------------------------------------------------------------------
+# mnemo status / doctor
+# ---------------------------------------------------------------------------
+
+cmd_status() {
+  echo "== Mnemosyneum Status =="
+  echo ""
+  echo "-- Container --"
+  docker ps --format 'table {{.Names}}\t{{.Status}}' 2>/dev/null || echo "docker nicht erreichbar"
+  echo ""
+  echo "-- Erreichbarkeit --"
+  for check in "Open WebUI|localhost:3000" "n8n|localhost:5678" "Qdrant|localhost:6333"; do
+    label="${check%%|*}"; url="${check##*|}"
+    code="$(curl -s -o /dev/null -w '%{http_code}' "http://$url" || echo "???")"
+    printf '%-12s %s -> %s\n' "$label" "$url" "$code"
+  done
+  echo ""
+  echo "-- Git --"
+  git status --short --branch | head -5
+  echo ""
+  echo "-- Aktiver Agent --"
+  echo "$(active_agent_id) (autonomy_mode=$(autonomy_mode))"
+  echo ""
+  echo "-- Laufende Aufträge --"
+  local running=0 d
+  for d in $(ls -1dt "$JOBS_DIR"/*/ 2>/dev/null); do
+    [ -f "${d}status.json" ] || continue
+    local st; st="$(python3 -c "import json; print(json.load(open('${d}status.json'))['status'])" 2>/dev/null)"
+    if [ "$st" = "RUNNING" ] || [ "$st" = "WAITING" ]; then
+      running=1
+      python3 -c "
+import json
+d = json.load(open('${d}status.json'))
+print('  {} [{}] {}'.format(d['id'], d['status'], d.get('title','')))
+"
+    fi
+  done
+  [ "$running" -eq 1 ] || echo "  (keine)"
+  echo "  Details: 'mnemo status <id>', alle Aufträge: 'mnemo queue'"
+}
+
+cmd_doctor() {
+  local problems=0
+  echo "== Mnemosyneum Doctor =="
+  echo ""
+
+  echo "-- Container --"
+  local expected="ollama openwebui qdrant n8n homeassistant mosquitto"
+  # Zigbee2MQTT nur erwarten, wo ein Zigbee-Stick steckt -- der Installer
+  # überspringt den Container sonst (gefunden beim VM-Probelauf, ADR-0110)
+  if ls /dev/serial/by-id/* >/dev/null 2>&1; then expected="$expected zigbee2mqtt"
+  else echo "  INFO  zigbee2mqtt (kein Zigbee-Stick angeschlossen)"; fi
+  for c in $expected; do
+    if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "$c"; then
+      echo "  OK    $c"
+    else
+      echo "  FEHLT $c"
+      problems=$((problems+1))
+    fi
+  done
+  if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "mediawiki"; then
+    echo "  OK    mediawiki"
+  else
+    echo "  WARN  mediawiki (optional, siehe docs/architecture/MEDIAWIKI.md)"
+  fi
+  if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "mnemo-proxy"; then
+    echo "  OK    mnemo-proxy (HTTPS)"
+  else
+    echo "  WARN  mnemo-proxy (optional, siehe docs/architecture/UNIVERSAL-INTERFACE.md -- ohne ihn kein Mikrofonzugriff in Safari/Chrome)"
+  fi
+
+  echo ""
+  echo "-- Sprachdienste (systemd) --"
+  for svc in mnemo-tts-bridge mnemo-ask-api; do
+    if systemctl is-active --quiet "$svc" 2>/dev/null; then
+      echo "  OK    $svc"
+    else
+      echo "  WARN  $svc nicht aktiv (siehe docs/architecture/UNIVERSAL-INTERFACE.md)"
+    fi
+  done
+
+  echo ""
+  echo "-- Speicherplatz --"
+  df -h / | tail -1 | awk '{print "  " $4 " frei von " $2 " (" $5 " belegt)"}'
+
+  echo ""
+  echo "-- Git --"
+  # Regel 2026-11-12: Installationspaket folgt jedem Commit (scripts/git-hooks/post-commit)
+  # Installationen aus dem Paket haben (noch) kein Git-Repository -- dann
+  # gibt es auch keinen Paketbau und nichts zu prüfen (VM-Probelauf, ADR-0110)
+  local rs="$REPO_ROOT/generated/release/last-build.status"
+  if ! git -C "$REPO_ROOT" rev-parse --git-dir >/dev/null 2>&1; then
+    echo "  INFO  kein Git-Repository (Installation aus dem Paket)"
+  else
+    if [ -f "$rs" ] && grep -q '^OK' "$rs"; then echo "  OK    Installationspaket: $(cut -d' ' -f3 "$rs")"
+    elif [ -f "$rs" ]; then echo "  WARN  Installationspaket: $(cat "$rs")"
+    else echo "  WARN  Installationspaket noch nie gebaut (scripts/install/build-release.sh --auto)"; fi
+    if [ -z "$(git status --porcelain)" ]; then
+      echo "  OK    working tree sauber"
+    else
+      echo "  WARN  working tree hat unversionierte/geänderte Dateien"
+    fi
+  fi
+  # Regel 2026-11-14 (AGENTS.md "Dokumentation und Wiki immer aktuell"):
+  # Wiki-Artikel, die im MediaWiki noch fehlen oder veraltet sind, auffallen
+  # lassen -- der Publisher vergleicht im Probelauf Prüfsummen, ändert nichts.
+  if [ -f "$REPO_ROOT/config/mnemo/wiki-publisher.yml" ] && [ -x "$REPO_ROOT/scripts/wiki-publish.py" ]; then
+    local offen
+    offen=$("$REPO_ROOT/scripts/wiki-publish.py" --dry-run 2>/dev/null | grep -c "would publish" || true)
+    if [ "${offen:-0}" -eq 0 ]; then echo "  OK    Wiki: alle Artikel veröffentlicht"
+    else echo "  WARN  Wiki: $offen Artikel noch nicht im MediaWiki (mnemo wiki publish)"; fi
+  fi
+
+  echo ""
+  echo "-- Wissenssystem --"
+  if python3 scripts/validate-knowledge-object.py --all >/tmp/mnemo-doctor-validate.log 2>&1; then
+    echo "  OK    alle Wissens-Schemas gültig"
+  else
+    echo "  FEHLER Schema-Validierung fehlgeschlagen, siehe /tmp/mnemo-doctor-validate.log"
+    problems=$((problems+1))
+  fi
+  if python3 scripts/topic-relations.py >/tmp/mnemo-doctor-topics.log 2>&1; then
+    echo "  OK    Topic-Beziehungen konsistent"
+  else
+    echo "  FEHLER Topic-Beziehungen inkonsistent, siehe /tmp/mnemo-doctor-topics.log"
+    problems=$((problems+1))
+  fi
+
+  echo ""
+  echo "-- Coding Agent --"
+  local agent_id cmd
+  agent_id="$(active_agent_id)"
+  cmd="$(agent_config_get "agents.${agent_id}.command")"
+  if [ "$agent_id" = "echo" ] || command -v "$cmd" >/dev/null 2>&1 || [ -x "$REPO_ROOT/$cmd" ]; then
+    echo "  OK    aktiver Agent '$agent_id' ist erreichbar"
+  else
+    echo "  WARN  aktiver Agent '$agent_id' (Befehl '$cmd') nicht in PATH gefunden"
+  fi
+
+  echo ""
+  echo "-- systemd (Hintergrundausführung) --"
+  if command -v systemd-run >/dev/null 2>&1; then
+    echo "  OK    systemd-run verfügbar"
+  else
+    echo "  FEHLER systemd-run nicht verfügbar -- Sprints/Tasks können nicht im Hintergrund laufen"
+    problems=$((problems+1))
+  fi
+
+  echo ""
+  if [ "$problems" -eq 0 ]; then
+    echo "Ergebnis: keine Probleme gefunden."
+  else
+    echo "Ergebnis: $problems Problem(e) gefunden."
+  fi
+  return "$problems"
+}
+
+# ---------------------------------------------------------------------------
+# mnemo sprint / task -- Terminal Prompt Workflow (ADR-0024)
+# ---------------------------------------------------------------------------
+
+read_multiline() {
+  # Reads lines until one containing only "." (classic mail(1)-style
+  # terminator, tolerant of a trailing \r from CRLF-sending terminals) or
+  # real EOF, whichever comes first. Works identically whether typed
+  # interactively or piped in (unlike relying on Strg+D, which only
+  # signals EOF once on a non-interactive pipe).
+  local line result=""
+  while IFS= read -r line; do
+    line="${line%$'\r'}"
+    [ "$line" = "." ] && break
+    result+="${line}"$'\n'
+  done
+  printf '%s' "$result"
+}
+
+cmd_api_start_job() {
+  # cmd_api_start_job <Kind> <title_b64> <description_b64> <hints_b64> <autonomy_override> <force>
+  # Sprint 035 (ADR-0075): internal entry point for scripts/jobs/job_api.py
+  # (the HTTP job-trigger API) -- NOT part of the human CLI surface (not
+  # listed in cmd_help), mirrors _run-job's hidden-command convention.
+  # base64 avoids any shell-escaping/injection concern for free-text
+  # title/description/hints coming from an HTTP request body; the API
+  # server does the encoding, this function only ever decodes.
+  local kind="$1" title_b64="$2" description_b64="$3" hints_b64="$4"
+  local mode_override="$5" force="${6:-}"
+  local title description hints
+
+  title="$(printf '%s' "$title_b64" | base64 -d)"
+  description="$(printf '%s' "$description_b64" | base64 -d)"
+  hints="$(printf '%s' "$hints_b64" | base64 -d)"
+
+  if [ "$force" != "1" ]; then
+    local doctor_output problems
+    # "|| problems=$?" is required: under set -e a failing command
+    # substitution in a plain assignment aborts the whole script, so the
+    # API got exit 1 (HTTP 500) instead of DOCTOR_BLOCKED (HTTP 409).
+    problems=0
+    doctor_output="$(cmd_doctor 2>&1)" || problems=$?
+    if [ "$problems" -gt 0 ]; then
+      echo "DOCTOR_BLOCKED:${problems}"
+      echo "$doctor_output"
+      return 2
+    fi
+  fi
+
+  start_job "$kind" "$title" "$description" "$hints" "$mode_override"
+}
+
+cmd_sprint_or_task() {
+  local kind="$1"
+  echo "== Mnemosyneum ${kind} =="
+  echo ""
+  read -r -p "${kind}titel: " title
+  title="${title%$'\r'}"
+  echo "Aufgabenbeschreibung (eine Zeile mit nur einem Punkt '.' beendet die Eingabe):"
+  local description
+  description="$(read_multiline)"
+  echo ""
+  echo "Optionale Hinweise (leer lassen und direkt '.' + Enter für 'keine'):"
+  local hints
+  hints="$(read_multiline)"
+
+  echo ""
+  echo "mnemo: prüfe Projektstatus vor dem Start ..."
+  if ! cmd_doctor; then
+    echo ""
+    echo "mnemo: 'mnemo doctor' hat Probleme gemeldet (siehe oben)."
+    read -r -p "Trotzdem fortfahren? [j/N] " confirm
+    confirm="${confirm%$'\r'}"
+    case "$confirm" in
+      j|J|ja|Ja) ;;
+      *) echo "mnemo: abgebrochen."; return 1 ;;
+    esac
+  fi
+
+  start_job "$kind" "$title" "$description" "$hints"
+}
+
+# ---------------------------------------------------------------------------
+# mnemo review / benchmark / roadmap / wiki
+# ---------------------------------------------------------------------------
+
+cmd_review() {
+  echo "== Mnemosyneum Review =="
+  local description
+  description="Prüfe die aktuellen, noch nicht committeten bzw. seit dem letzten committeten Stand abweichenden Änderungen (git diff, git status) auf Übereinstimmung mit developer-kit/ und den bestehenden ADRs. Melde Befunde, nimm keine Änderungen ohne Rückfrage vor."
+  start_job "Review" "Review des aktuellen Branches" "$description" ""
+}
+
+# ---------------------------------------------------------------------------
+# mnemo ask / search / rag / chat / voice -- Retrieval-Augmented Generation
+# (ADR-0036, Sprint 011). See docs/architecture/RAG-RETRIEVAL.md.
+# ---------------------------------------------------------------------------
+
+# ADR-0106: --privat bezieht private Wissensobjekte ein (nur Eigentuemer);
+# ohne den Schalter bleiben sie wie in Open WebUI/Ask API ausgeblendet.
+cmd_ask() {
+  local priv=()
+  if [ "${1:-}" = "--privat" ]; then priv=(--privat); shift; fi
+  local question="$*"
+  if [ -z "$question" ]; then
+    echo "Verwendung: mnemo ask [--privat] <Frage>" >&2
+    return 1
+  fi
+  start_rag_job "ask" "$question" ask "$question" "${priv[@]}"
+}
+
+cmd_search() {
+  local priv=()
+  if [ "${1:-}" = "--privat" ]; then priv=(--privat); shift; fi
+  local query="$*"
+  if [ -z "$query" ]; then
+    echo "Verwendung: mnemo search [--privat] <Suchbegriff>" >&2
+    return 1
+  fi
+  start_rag_job "search" "$query" search "$query" "${priv[@]}"
+}
+
+cmd_rag() {
+  local sub="${1:-index}"
+  case "$sub" in
+    index)
+      shift || true
+      start_rag_job "rag" "Embedding-Indexierung" index "$@"
+      ;;
+    status)
+      python3 "$REPO_ROOT/scripts/rag/cli.py" status
+      ;;
+    *)
+      echo "Unbekanntes Unterkommando: mnemo rag $sub (erwartet: index|status)" >&2
+      return 1
+      ;;
+  esac
+}
+
+cmd_chat() {
+  # Interaktiver Wissens-Dialog. Anders als ask/search/rag/voice läuft
+  # chat NICHT als systemd-Hintergrundauftrag -- ein Gespräch braucht
+  # laufende Ein-/Ausgabe und kann per Definition nicht im Hintergrund
+  # geführt werden, während niemand daran teilnimmt. Trotzdem wird ein
+  # Auftrag angelegt (gleiches Tracking wie alle anderen Befehle: Status,
+  # Log, Bericht, sichtbar in 'mnemo queue') -- siehe docs/wiki für die
+  # genaue Erklärung dieses Unterschieds.
+  echo "== Mnemosyneum Chat =="
+  echo "Interaktiver Wissens-Dialog auf Basis der Mnemosyneum-Wissensbasis."
+  echo "Leere Eingabe (nur Enter) oder Strg+D beendet den Chat."
+  echo ""
+
+  local ts rand job_id job_dir
+  ts="$(date -u +%Y%m%d-%H%M%S)"
+  rand="$(printf '%04x' $((RANDOM % 65536)))"
+  job_id="chat-${ts}-${rand}"
+  job_dir="$JOBS_DIR/$job_id"
+  mkdir -p "$job_dir"
+  touch "$job_dir/job.log"
+  job_create "$job_id" "$job_dir" "chat" "Interaktiver Chat" "n/a" "n/a" "interaktiv (kein systemd-Job)" "$(now_iso)" "rag" "[]"
+  job_status_set "$job_id" status RUNNING started_at "$(now_iso)"
+  echo "RUNNING" > "$job_dir/phase"
+  echo "mnemo: Auftrag $job_id angelegt (mnemo status $job_id, mnemo logs $job_id)"
+  echo ""
+
+  local transcript="" question answer exit_code=0
+  while true; do
+    if ! read -r -p "Du: " question; then break; fi
+    question="${question%$'\r'}"
+    [ -z "$question" ] && break
+    echo "$(now_iso) Du: $question" >> "$job_dir/job.log"
+    transcript+="**Du:** ${question}"$'\n\n'
+    if ! answer="$(python3 "$REPO_ROOT/scripts/rag/cli.py" ask "$question" 2>>"$job_dir/job.log")"; then
+      answer="(Fehler bei der Verarbeitung -- siehe $job_dir/job.log)"
+      exit_code=1
+    fi
+    echo "Mnemosyneum: $answer"
+    echo ""
+    echo "$(now_iso) Mnemosyneum: $answer" >> "$job_dir/job.log"
+    transcript+="**Mnemosyneum:** ${answer}"$'\n\n'
+  done
+
+  {
+    echo "# Chat-Verlauf: $job_id"
+    echo ""
+    if [ -n "$transcript" ]; then echo "$transcript"; else echo "(keine Nachrichten)"; fi
+  } > "$job_dir/report.md"
+  echo "ABSCHLUSS" > "$job_dir/phase"
+  if [ "$exit_code" -eq 0 ]; then
+    job_status_set "$job_id" status FINISHED finished_at "$(now_iso)" exit_code 0
+  else
+    job_status_set "$job_id" status FAILED finished_at "$(now_iso)" exit_code 1
+  fi
+  echo ""
+  echo "mnemo: Chat beendet. Verlauf: mnemo report $job_id"
+}
+
+cmd_voice() {
+  local audio_file="${1:-}"
+  if [ -z "$audio_file" ] || [ ! -f "$audio_file" ]; then
+    echo "Verwendung: mnemo voice <Audiodatei.wav>" >&2
+    return 1
+  fi
+  start_rag_job "voice" "Sprachdialog: $(basename "$audio_file")" voice "$audio_file"
+}
+
+cmd_benchmark() {
+  echo "== Mnemosyneum Benchmark =="
+  exec "$REPO_ROOT/scripts/benchmark.sh" "$@"
+}
+
+# ---------------------------------------------------------------------------
+# mnemo profile / interfaces / update -- Sprint 013, ADR-0045, Prioritaet 6
+# ---------------------------------------------------------------------------
+
+cmd_profile() {
+  local question="${1:-Was ist Mnemosyneum?}"
+  echo "== Mnemosyneum Performance-Profil =="
+  echo "Testfrage: \"$question\""
+  echo ""
+  python3 - "$question" <<'PYEOF'
+import sys, time
+sys.path.insert(0, "scripts")
+from rag import core
+
+question = sys.argv[1]
+
+def timed(label, fn):
+    t0 = time.time()
+    result = fn()
+    dt = time.time() - t0
+    print(f"{label:<32} {dt:>7.3f}s")
+    return result
+
+print(f"{'Schritt':<32} {'Dauer':>8}")
+print("-" * 41)
+vec = timed("Embedding (Ollama all-minilm)", lambda: core.embed([question]))
+hits = timed("Retrieval (core.search, komplett)", lambda: core.search(question, top_k=5))
+if not hits:
+    print("\nKeine Treffer fuer diese Frage -- LLM-Antwortzeit kann nicht sinnvoll gemessen werden.")
+    sys.exit(0)
+
+t0 = time.time()
+first_chunk_at = None
+result_answer = ""
+for event in core.answer_stream(question, top_k=5):
+    if event["type"] == "chunk" and first_chunk_at is None:
+        first_chunk_at = time.time() - t0
+    if event["type"] == "done":
+        result_answer = event["answer"]
+total = time.time() - t0
+print(f"{'LLM: Zeit bis erstes Token':<32} {first_chunk_at:>7.3f}s")
+print(f"{'LLM: Gesamtdauer (core.answer)':<32} {total:>7.3f}s")
+print("-" * 41)
+print(f"Antwortlaenge: {len(result_answer)} Zeichen, {len(hits)} Quellen")
+print("\nSiehe docs/architecture/SPRINT-012-TEST-RESULTS.md fuer den")
+print("methodischen Hintergrund dieser Messung (LLM-Generierung ist")
+print("typischerweise 85-90% der Gesamtdauer).")
+PYEOF
+}
+
+cmd_interfaces() {
+  echo "== Mnemosyneum Universal Interface Layer =="
+  echo ""
+  printf '%-28s %-10s %s\n' "Kanal" "Status" "Details"
+
+  local code
+  code="$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/ 2>/dev/null || echo '000')"
+  printf '%-28s %-10s %s\n' "Open WebUI (HTTP)" "$([ "$code" = 200 ] && echo OK || echo FEHLT)" "localhost:3000 -> $code"
+
+  code="$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/ 2>/dev/null || echo '000')"
+  printf '%-28s %-10s %s\n' "Open WebUI (HTTPS/Caddy)" "$([ "$code" = 200 ] && echo OK || echo FEHLT)" "https://localhost/ -> $code (fuer Safari-Mikrofon)"
+
+  local health health_detail
+  health="$(curl -s http://localhost:5060/health 2>/dev/null)"
+  if echo "$health" | grep -q '"status": *"ok"'; then
+    health_detail="$(echo "$health" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+print(", ".join(f"{k}={v}" for k, v in d["checks"].items()))
+')"
+    printf '%-28s %-10s %s\n' "Ask API" "OK" "v1, $health_detail"
+  else
+    printf '%-28s %-10s %s\n' "Ask API" "FEHLT" "localhost:5060/health nicht erreichbar"
+  fi
+
+  code="$(curl -sk -o /dev/null -w '%{http_code}' https://localhost:5443/ 2>/dev/null || echo '000')"
+  printf '%-28s %-10s %s\n' "Ask API (HTTPS/Caddy)" "$([ "$code" != 000 ] && echo OK || echo FEHLT)" "https://localhost:5443/ (fuer Watch/Alexa)"
+
+  code="$(curl -s http://localhost:5050/health 2>/dev/null)"
+  printf '%-28s %-10s %s\n' "TTS-Bridge (Piper)" "$([ "$code" = ok ] && echo OK || echo FEHLT)" "localhost:5050/health"
+
+  if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "homeassistant"; then
+    if [ -d "$REPO_ROOT/services/smarthome/homeassistant/config/custom_components/mnemosyneum_conversation" ]; then
+      printf '%-28s %-10s %s\n' "Home Assistant Agent" "BEREIT" "Integration installiert -- Aktivierung siehe docs/wiki/07-sprache-ueberall/sprache-home-assistant.md"
+    else
+      printf '%-28s %-10s %s\n' "Home Assistant Agent" "FEHLT" "custom_components/mnemosyneum_conversation nicht gefunden"
+    fi
+  else
+    printf '%-28s %-10s %s\n' "Home Assistant Agent" "FEHLT" "Container 'homeassistant' laeuft nicht"
+  fi
+
+  printf '%-28s %-10s %s\n' "Apple Watch (Shortcuts)" "DOKU" "siehe docs/wiki/07-sprache-ueberall/sprache-apple-watch.md"
+  printf '%-28s %-10s %s\n' "Alexa" "VORBEREITET" "Lambda/Skill-Artefakte bereit, Registrierung braucht Amazon-Konto (docs/architecture/ALEXA-DEPLOYMENT.md)"
+
+  echo ""
+  echo "Details je Kanal: docs/architecture/UNIVERSAL-INTERFACE.md"
+}
+
+cmd_update() {
+  echo "== Mnemosyneum Update =="
+  echo ""
+
+  if [ -n "$(git status --porcelain)" ]; then
+    echo "FEHLER: working tree hat unversionierte/geaenderte Dateien -- 'mnemo update' bricht ab,"
+    echo "        um nichts zu ueberschreiben. Erst committen oder stashen, dann erneut versuchen."
+    return 1
+  fi
+
+  local before after
+  before="$(git rev-parse HEAD)"
+  echo "Aktueller Stand: $before"
+  echo "Hole Aenderungen (git pull --ff-only) ..."
+  if ! git pull --ff-only; then
+    echo "FEHLER: git pull --ff-only ist fehlgeschlagen (z.B. divergierte Historie)."
+    echo "        Kein automatischer Merge/Rebase -- das erfordert eine bewusste, manuelle Entscheidung."
+    return 1
+  fi
+  after="$(git rev-parse HEAD)"
+
+  if [ "$before" = "$after" ]; then
+    echo "Bereits aktuell -- keine neuen Commits."
+    return 0
+  fi
+
+  echo ""
+  echo "Aktualisiert: $before -> $after"
+  echo ""
+  echo "Geaenderte Dateien:"
+  git diff --name-only "$before" "$after" | sed 's/^/  /'
+
+  echo ""
+  echo "Starte die leichten, mnemo-eigenen Hintergrunddienste neu (systemd) ..."
+  for svc in mnemo-tts-bridge mnemo-ask-api; do
+    if systemctl is-active --quiet "$svc" 2>/dev/null; then
+      systemctl restart "$svc" && echo "  OK    $svc neu gestartet"
+    fi
+  done
+
+  echo ""
+  echo "Hinweis: Docker-Container (Open WebUI, Home Assistant, n8n, ...) werden"
+  echo "NICHT automatisch neu gestartet -- das koennte laufende Sitzungen/Auftraege"
+  echo "unterbrechen. Falls sich compose/*.yml oder ein Dockerfile geaendert hat,"
+  echo "die betroffenen Container gezielt selbst neu starten, z.B.:"
+  echo "  docker compose -f compose/ki/ollama.yml up -d"
+  echo ""
+  echo "Fuehre 'mnemo doctor' aus, um den Systemzustand zu pruefen ..."
+  cmd_doctor || true
+}
+
+cmd_roadmap() {
+  ${PAGER:-cat} "$REPO_ROOT/docs/ROADMAP.md"
+}
+
+cmd_wiki() {
+  local sub="${1:-status}"
+  case "$sub" in
+    status)
+      echo "== Mnemosyneum Wiki =="
+      echo "Repository-Wiki (Single Source of Truth): docs/wiki/README.md"
+      local url
+      url="$(python3 -c "import yaml; print(yaml.safe_load(open('$REPO_ROOT/config/mnemo/wiki-publisher.yml')).get('mediawiki_url',''))" 2>/dev/null || true)"
+      [ -n "$url" ] && echo "MediaWiki (veröffentlichte Ansicht): $url"
+      if [ -f "$REPO_ROOT/generated/reports/wiki-publish-last-run.log" ]; then
+        echo ""
+        echo "-- Letzter Publish-Lauf --"
+        tail -5 "$REPO_ROOT/generated/reports/wiki-publish-last-run.log"
+      fi
+      ;;
+    publish)
+      # Since ADR-0033: publishing to MediaWiki is only the first of
+      # three steps that must all happen for docs/wiki/ to be
+      # consistent with the other two levels (ADR-0028) -- no manual
+      # follow-up step should be required after running this command.
+      "$REPO_ROOT/scripts/wiki-publish.py" "${@:2}"
+      publish_status=$?
+      if [ "$publish_status" -ne 0 ]; then
+        echo "mnemo: Wiki Publisher fehlgeschlagen (exit $publish_status) -- Knowledge-Synchronisation übersprungen." >&2
+        exit "$publish_status"
+      fi
+
+      echo ""
+      echo "mnemo: synchronisiere Knowledge Source Registry ..."
+      python3 "$REPO_ROOT/scripts/register-wiki-sources.py"
+
+      # New/updated files under knowledge/ are owned by whoever ran this
+      # command (often root); the Pipeline Controller runs as uid 1000
+      # inside its container and cannot write status updates to
+      # root-owned files -- a real, recurring failure (EACCES) found by
+      # running this exact automated chain end to end, not a
+      # hypothetical edge case. Fixing ownership here is what makes
+      # "no manual follow-up required" (Aufgabe 8) actually true.
+      chown -R 1000:1000 "$REPO_ROOT/knowledge" 2>/dev/null || true
+
+      echo ""
+      echo "mnemo: stoße die Knowledge Pipeline im Hintergrund an, um neue/geänderte Wiki-Quellen zu kuratieren ..."
+      PIPELINE_LOG="$REPO_ROOT/generated/reports/wiki-publish-pipeline-$(date -u +%Y%m%d-%H%M%S).log"
+      mkdir -p "$(dirname "$PIPELINE_LOG")"
+      sudo systemd-run --unit="mnemo-wiki-pipeline-$(date +%s)" --collect --working-directory="$REPO_ROOT" \
+        bash -c "'$REPO_ROOT/scripts/knowledge-pipeline-run.sh' > '$PIPELINE_LOG' 2>&1" \
+        >/dev/null
+      # ADR-0082: Pipeline + Index laufen jetzt paketweise (max. 20 Quellen
+      # pro Controller-Lauf, Index nach jedem Paket) ueber
+      # knowledge-pipeline-run.sh -- derselbe Weg wie Job API/Chat-Import.
+      echo "mnemo: Pipeline + Qdrant-Indexierung laufen im Hintergrund -- Log: $PIPELINE_LOG"
+      echo "mnemo: alle vier Ebenen (MediaWiki, Source Registry, Knowledge Base, Qdrant-Index) werden ohne weiteres Zutun aktuell gehalten."
+      # Nachtrag 2026-10-23: vorher endete die Kette nach der Knowledge
+      # Pipeline (schreibt nur knowledge/it/*.json) -- der eigentliche
+      # Qdrant-Index brauchte zusaetzlich "rag/cli.py index", sonst
+      # blieben neue Wissensobjekte fuer die Suche/Open-WebUI-Erdung
+      # unsichtbar. Real gefunden: 26 Wiki-Artikel waren ueber Wochen
+      # im Wiki sichtbar, aber nie in der Wissensdatenbank auffindbar.
+      ;;
+    *)
+      echo "Unbekanntes Unterkommando: mnemo wiki $sub (erwartet: status|publish)" >&2
+      exit 1
+      ;;
+  esac
+}
+
+cmd_help() {
+  cat <<'EOF'
+mnemo -- Mnemosyneum Command Center
+
+Verwendung: mnemo <befehl> [argumente...]
+
+  mnemo sprint          Interaktiv einen neuen Sprint starten (Hintergrund)
+  mnemo task            Interaktiv eine einzelne Aufgabe starten (Hintergrund)
+  mnemo review          Den aktuellen Branch vom Agenten prüfen lassen
+  mnemo status          Kurzer Systemstatus (Container, Erreichbarkeit, Git, laufende Aufträge)
+  mnemo status <id>     Status eines bestimmten Auftrags
+  mnemo logs <id> [-f]  Log-Ausgabe eines Auftrags (mit -f fortlaufend)
+  mnemo report <id>     Abschlussbericht eines Auftrags anzeigen
+  mnemo cancel <id>     Laufenden Auftrag abbrechen
+  mnemo queue           Alle Aufträge auflisten
+  mnemo benchmark       scripts/benchmark.sh ausführen
+  mnemo roadmap         docs/ROADMAP.md anzeigen
+  mnemo wiki            Wiki-Status anzeigen (status|publish)
+  mnemo ask [--privat] <Frage>   Frage an die Wissensbasis stellen (Hintergrund-Auftrag)
+  mnemo search [--privat] <Text> Wissensbasis durchsuchen, ohne Antwort zu generieren (Hintergrund-Auftrag)
+  mnemo rag index       Embeddings für alle Wissensobjekte neu berechnen (Hintergrund-Auftrag)
+  mnemo rag status      Qdrant-Sammlungen und Punktanzahl anzeigen
+  mnemo chat            Interaktiven Wissens-Dialog starten (läuft im Vordergrund)
+  mnemo voice <Datei>   Sprachdialog aus einer Audiodatei verarbeiten (Hintergrund-Auftrag)
+  mnemo profile [Frage] Laufzeit von Embedding/Retrieval/LLM für eine Testfrage messen
+  mnemo interfaces      Status aller Universal-Interface-Layer-Kanäle (Open WebUI, Ask API, HA, ...)
+  mnemo update          git pull --ff-only, mnemo-eigene Hintergrunddienste neu starten, doctor
+  mnemo bausteine [hinzufuegen|entfernen <name,...>]
+                        Bausteine (Medien, Wiki, 3D ...) anzeigen, nachinstallieren, anhalten
+  mnemo doctor          Ausführliche Systemprüfung
+  mnemo help            Diese Übersicht
+
+Siehe docs/architecture/COMMAND-CENTER.md für die volle Dokumentation.
+EOF
+}
+
+# ---------------------------------------------------------------------------
+# Dispatch
+# ---------------------------------------------------------------------------
+
+case "${1:-help}" in
+  sprint) cmd_sprint_or_task "Sprint" ;;
+  task) cmd_sprint_or_task "Task" ;;
+  review) cmd_review ;;
+  status)
+    if [ "${2:-}" ]; then cmd_job_status "$2"; else cmd_status; fi
+    ;;
+  logs) shift; cmd_logs "$@" ;;
+  report) shift; cmd_report "$@" ;;
+  cancel) shift; cmd_cancel "$@" ;;
+  queue) cmd_queue ;;
+  benchmark) shift; cmd_benchmark "$@" ;;
+  roadmap) cmd_roadmap ;;
+  wiki) shift; cmd_wiki "$@" ;;
+  ask) shift; cmd_ask "$@" ;;
+  search) shift; cmd_search "$@" ;;
+  rag) shift; cmd_rag "$@" ;;
+  chat) cmd_chat ;;
+  voice) shift; cmd_voice "$@" ;;
+  profile) shift; cmd_profile "$@" ;;
+  interfaces) cmd_interfaces ;;
+  update) cmd_update ;;
+  doctor) cmd_doctor ;;
+  # Bausteine später hinzufügen/entfernen (ADR-0129): reicht an den Installer
+  # weiter, der die Auswahl in /etc/mnemosyneum/install.conf führt.
+  bausteine)
+    shift
+    inst="$REPO_ROOT/scripts/install/mnemosyneum-install.sh"
+    case "${1:-}" in
+      hinzufuegen|hinzufügen) exec sudo "$inst" --hinzufuegen "${2:?Name fehlt, z. B. medien}" ;;
+      entfernen) exec sudo "$inst" --entfernen "${2:?Name fehlt, z. B. medien}" ;;
+      *) exec sudo "$inst" --bausteine ;;
+    esac ;;
+  _run-job) shift; cmd_run_job_internal "$@" ;;
+  _api-start-job) shift; cmd_api_start_job "$@" ;;
+  help|-h|--help) cmd_help ;;
+  *)
+    echo "Unbekannter Befehl: $1" >&2
+    cmd_help
+    exit 1
+    ;;
+esac

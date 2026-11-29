@@ -1,0 +1,24 @@
+# services/system/backup/mnemosyneum-backup-scheduler.service
+#
+# Canonical, version-controlled copy. The active unit lives at
+# /etc/systemd/system/ (host-level, outside Git -- see
+# developer-kit/OPERATIONS.md). Re-install after editing this file:
+#
+#   cp services/system/backup/mnemosyneum-backup-scheduler.{service,timer} /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now mnemosyneum-backup-scheduler.timer
+#
+# Runs every backup job from config/mnemo/backup/jobs.json whose schedule
+# is due, one after another (Backup-Manager, see docs/DECISIONS.md
+# ADR-0079). Jobs and schedules are edited in the browser (/backup), not
+# here -- this unit only asks "is anything due?".
+
+[Unit]
+Description=Mnemosyneum Backup-Manager: run due backup jobs (ADR-0079)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /Mnemosyneum/scripts/jobs/backup_manager.py due
+Nice=10
+IOSchedulingClass=idle

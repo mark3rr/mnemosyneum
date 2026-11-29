@@ -1,0 +1,11 @@
+# Strava-Aktivitäten abgleichen (ADR-0099) -- tut nichts, solange Strava nicht verbunden ist.
+[Unit]
+Description=Mnemosyneum: Gesundheitsdaten (Strava) abgleichen
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/Mnemosyneum/scripts/jobs
+ExecStart=/usr/bin/python3 /Mnemosyneum/scripts/jobs/health_manager.py sync-strava
+Nice=10

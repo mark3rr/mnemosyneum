@@ -1,0 +1,51 @@
+# Home Assistant -- Smart-Home-Zentrale des Mnemosyneums.
+# Start: docker compose -p smarthome -f compose/smarthome/homeassistant.yml up -d
+# Host-Netzwerk, weil HA mDNS/SSDP-Discovery und lokale Integrationen
+# (Zigbee2MQTT über Mosquitto, siehe die Nachbardateien) direkt im LAN
+# braucht. Konfiguration liegt im Repo unter services/smarthome/homeassistant/.
+# Bezug: ADR-0043 (Ask-API-Anbindung), ADR-0071 (Versions-Review).
+services:
+  homeassistant:
+    # Pinned Sprint 031 (Revisionssprint): was `:stable` (rolling). Now an
+    # immutable HA release tag plus its digest -- Home Assistant never
+    # re-pushes a version tag, so the tag alone is already reproducible;
+    # the digest is kept for parity with the other pins in this repo
+    # (compose/ki/ollama.yml et al.). This is the one deliberate version
+    # bump of Sprint 031: 2026.6.4 -> 2026.9.0, done after a compatibility
+    # review of every integration and custom_component (ADR-0071) and with
+    # a verified rollback (cold config tar + the retained 2026.6.4 image).
+    # Bump this deliberately, reading the HA release notes' breaking
+    # changes for every skipped version first.
+    # Sicherheitsupdate 2026-11-14 (ADR-0112): vorab mit Trivy geprüft, Tag + Digest
+    image: ghcr.io/home-assistant/home-assistant:2026.11.1@sha256:6785d1eca68747a524c156faae1b139ed415c07357386ae6fe17291986e59e82
+    container_name: homeassistant
+    restart: unless-stopped
+    network_mode: host
+
+    environment:
+      TZ: Europe/Berlin
+
+    volumes:
+      - ../../services/smarthome/homeassistant/config:/config
+      - /etc/localtime:/etc/localtime:ro
+      # Shared secret for the mnemosyneum_conversation custom component
+      # (ADR-0043) to authenticate to the Ask API -- same file the API
+      # server itself reads, not a second copy of the credential.
+      - ../../config/mnemo/api-key.secret:/config/mnemosyneum_api_key.secret:ro
+
+    # Added Sprint 029 (Revisionssprint): homeassistant was the one core
+    # container without any healthcheck (compose or image-baked) --
+    # confirmed via `docker inspect`, unlike every other service in this
+    # repo. `/manifest.json` is a static, unauthenticated file HA always
+    # serves once its HTTP server is up, so this only proves "web server
+    # answering", not "all integrations loaded" -- a deliberately weak
+    # but honest signal, generous start_period because Recorder-DB
+    # replay/HACS custom component loading can take a while on this host.
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8123/manifest.json"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+
+    privileged: true

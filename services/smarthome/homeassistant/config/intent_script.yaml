@@ -1,0 +1,173 @@
+# =============================================================================
+# Antworten auf eigene Sprach-Intents (eingebunden in configuration.yaml)
+# =============================================================================
+# MnemoRaumKlima (ADR-0114): Temperatur bzw. Luftfeuchtigkeit eines Bereichs aus
+# seinen Sensoren -- Sätze in custom_sentences/de/mnemo_raumklima.yaml.
+#   - Sensoren des Bereichs = direkt zugeordnete Entitäten + Entitäten der
+#     Geräte im Bereich (Zigbee-Sensoren hängen meist am Gerät, nicht direkt)
+#   - nur passende device_class (temperature/humidity), nur Zahlenwerte
+#     (unknown/unavailable fallen weg)
+#   - mehrere Sensoren: Mittelwert (z. B. Wechselrichter mit vielen Fühlern)
+#   - kein Sensor bzw. Sensor offline: ehrliche Antwort statt Schätzung
+# =============================================================================
+MnemoRaumKlima:
+  speech:
+    # Schleife statt map('states'): der Filter lieferte "unknown", die Funktion
+    # states(...) den echten Wert (HA 2026.11, beim Test am 14.11.2026 bemerkt)
+    text: >-
+      {%- set alle = (area_entities(area) + (area_devices(area) | map('device_entities') | sum(start=[])))
+                     | unique | select('match', 'sensor\\.') | list -%}
+      {%- set n = namespace(summe=0, anzahl=0, vorhanden=0) -%}
+      {%- for sensor in alle if state_attr(sensor, 'device_class') == groesse -%}
+        {%- set n.vorhanden = n.vorhanden + 1 -%}
+        {%- if states(sensor) | is_number -%}
+          {%- set n.summe = n.summe + states(sensor) | float -%}
+          {%- set n.anzahl = n.anzahl + 1 -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {%- if n.vorhanden > 0 and n.anzahl == 0 -%}
+        Der Sensor im Bereich {{ area }} liefert gerade keinen Wert.
+      {%- elif n.anzahl == 0 -%}
+        Im Bereich {{ area }} habe ich keinen {{ 'Temperatursensor' if groesse == 'temperature' else 'Feuchtigkeitssensor' }} gefunden.
+      {%- elif groesse == 'temperature' -%}
+        Im Bereich {{ area }} sind es {{ (n.summe / n.anzahl) | round(1) | string | replace('.', ',') }} Grad.
+      {%- else -%}
+        Die Luftfeuchtigkeit im Bereich {{ area }} liegt bei {{ (n.summe / n.anzahl) | round(0) | int }} Prozent.
+      {%- endif -%}
+
+# --- Heizung (ADR-0115-Nachtrag): Sätze in custom_sentences/de/mnemo_heizung.yaml
+# Ziel sind alle Heizungen (climate.*) des Bereichs -- direkt zugeordnet oder
+# über ihr Gerät. Ohne Heizung im Bereich: keine Aktion, ehrliche Antwort.
+# Die Auswahl steht einmal (YAML-Anker im ersten Intent) und gilt für alle drei.
+
+MnemoHeizungEin:
+  action:
+    - variables: &heizungen_im_bereich
+        heizungen: >-
+          {{ (area_entities(area) + (area_devices(area) | map('device_entities') | sum(start=[])))
+             | unique | select('match', 'climate\\.') | list }}
+    - if: "{{ heizungen | length > 0 }}"
+      then:
+        - action: climate.set_hvac_mode
+          target: {entity_id: "{{ heizungen }}"}
+          data: {hvac_mode: heat}
+    # Ergebnis an den Antworttext zurückgeben -- der sieht die Variablen der
+    # Aktion sonst nicht (dort heißt es dann action_response)
+    - variables:
+        ergebnis: "{{ {'anzahl': heizungen | length} }}"
+    - stop: "fertig"
+      response_variable: ergebnis
+  speech:
+    text: >-
+      {%- if action_response.anzahl == 0 -%}Im Bereich {{ area }} habe ich keine Heizung gefunden.
+      {%- else -%}Heizung im Bereich {{ area }} ist an.{%- endif -%}
+
+MnemoHeizungAus:
+  action:
+    - variables: *heizungen_im_bereich
+    - if: "{{ heizungen | length > 0 }}"
+      then:
+        - action: climate.set_hvac_mode
+          target: {entity_id: "{{ heizungen }}"}
+          data: {hvac_mode: "off"}
+    # Ergebnis an den Antworttext zurückgeben -- der sieht die Variablen der
+    # Aktion sonst nicht (dort heißt es dann action_response)
+    - variables:
+        ergebnis: "{{ {'anzahl': heizungen | length} }}"
+    - stop: "fertig"
+      response_variable: ergebnis
+  speech:
+    text: >-
+      {%- if action_response.anzahl == 0 -%}Im Bereich {{ area }} habe ich keine Heizung gefunden.
+      {%- else -%}Heizung im Bereich {{ area }} ist aus.{%- endif -%}
+
+MnemoHeizungTemperatur:
+  action:
+    - variables: *heizungen_im_bereich
+    - if: "{{ heizungen | length > 0 }}"
+      then:
+        - action: climate.set_hvac_mode
+          target: {entity_id: "{{ heizungen }}"}
+          data: {hvac_mode: heat}
+        # erst heizen, dann Sollwert -- im Modus "nur Lüfter" bewirkt der Sollwert nichts
+        - action: climate.set_temperature
+          target: {entity_id: "{{ heizungen }}"}
+          data: {temperature: "{{ temperatur }}"}
+    # Ergebnis an den Antworttext zurückgeben -- der sieht die Variablen der
+    # Aktion sonst nicht (dort heißt es dann action_response)
+    - variables:
+        ergebnis: "{{ {'anzahl': heizungen | length} }}"
+    - stop: "fertig"
+      response_variable: ergebnis
+  speech:
+    text: >-
+      {%- if action_response.anzahl == 0 -%}Im Bereich {{ area }} habe ich keine Heizung gefunden.
+      {%- else -%}Heizung im Bereich {{ area }} heizt auf {{ temperatur }} Grad.{%- endif -%}
+
+MnemoHeizungLueften:
+  action:
+    - variables: *heizungen_im_bereich
+    - if: "{{ heizungen | length > 0 }}"
+      then:
+        - action: climate.set_hvac_mode
+          target: {entity_id: "{{ heizungen }}"}
+          data: {hvac_mode: fan_only}
+    - variables:
+        ergebnis: "{{ {'anzahl': heizungen | length} }}"
+    - stop: "fertig"
+      response_variable: ergebnis
+  speech:
+    text: >-
+      {%- if action_response.anzahl == 0 -%}Im Bereich {{ area }} habe ich keine Heizung gefunden.
+      {%- else -%}Im Bereich {{ area }} wird jetzt nur gelüftet.{%- endif -%}
+
+MnemoLuefterAus:
+  action:
+    - variables: *heizungen_im_bereich
+    - if: "{{ heizungen | length > 0 }}"
+      then:
+        - action: climate.set_hvac_mode
+          target: {entity_id: "{{ heizungen }}"}
+          data: {hvac_mode: "off"}
+    - variables:
+        ergebnis: "{{ {'anzahl': heizungen | length} }}"
+    - stop: "fertig"
+      response_variable: ergebnis
+  speech:
+    text: >-
+      {%- if action_response.anzahl == 0 -%}Im Bereich {{ area }} habe ich keine Heizung gefunden.
+      {%- else -%}Lüfter im Bereich {{ area }} ist aus.{%- endif -%}
+
+# --- Lüften auf Zeit: Dauer berechnen, Skript im Hintergrund starten -----------
+# Dauer: "minuten" (auch fest gesetzt für "eine halbe Stunde") oder "stunden".
+# Zahlwörter ("eine Stunde", "zehn Minuten") liefert Home Assistant als Text,
+# nicht als Zahl -- |int machte daraus 0 Minuten (getestet 15.11.2026). Daher
+# die kleine Tabelle; Ziffern ("30 Minuten") gehen direkt durch.
+MnemoLueftenZeit:
+  action:
+    - variables: *heizungen_im_bereich
+    - variables:
+        zahlwoerter: {"ein": 1, "eine": 1, "einer": 1, "zwei": 2, "drei": 3, "vier": 4, "fünf": 5, "sechs": 6,
+                      "sieben": 7, "acht": 8, "neun": 9, "zehn": 10, "fünfzehn": 15, "zwanzig": 20,
+                      "dreißig": 30, "vierzig": 40, "fünfundvierzig": 45, "sechzig": 60, "neunzig": 90}
+        dauer: >-
+          {%- set roh = minuten if minuten is defined else stunden -%}
+          {%- set zahl = (roh | string | lower) in zahlwoerter and zahlwoerter[roh | string | lower] or (roh | int(0)) -%}
+          {{ zahl if minuten is defined else zahl * 60 }}
+    - if: "{{ heizungen | length > 0 }}"
+      then:
+        - action: script.turn_on
+          target:
+            entity_id: script.mnemo_lueften_zeitweise
+          data:
+            variables:
+              heizungen: "{{ heizungen }}"
+              minuten: "{{ dauer }}"
+    - variables:
+        ergebnis: "{{ {'anzahl': heizungen | length, 'dauer': dauer | int} }}"
+    - stop: "fertig"
+      response_variable: ergebnis
+  speech:
+    text: >-
+      {%- if action_response.anzahl == 0 -%}Im Bereich {{ area }} habe ich keine Heizung gefunden.
+      {%- else -%}Im Bereich {{ area }} wird jetzt {{ action_response.dauer }} Minuten gelüftet, danach ist alles wie vorher.{%- endif -%}

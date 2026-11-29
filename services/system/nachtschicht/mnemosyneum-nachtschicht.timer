@@ -1,0 +1,11 @@
+# Nachtschicht alle 10 Minuten anstoßen (ADR-0107). Außerhalb des Zeitfensters
+# beendet sich der Lauf sofort; läuft er noch, startet systemd keinen zweiten.
+[Unit]
+Description=Mnemosyneum Nachtschicht: alle 10 Minuten prüfen
+
+[Timer]
+OnCalendar=*:0/10
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,24 @@
+{
+  "id": "technology",
+  "name": "Technology",
+  "description": "Broad parent topic for technical subject matter: infrastructure, software architecture, tooling. Most specific technology topics (e.g. architecture) nest under this one.",
+  "category": "Domain",
+  "parent_topic": null,
+  "child_topics": [
+    "architecture",
+    "mnemosyneum-wiki"
+  ],
+  "active": true,
+  "tags": [
+    "technology"
+  ],
+  "priority": "medium",
+  "version": 1,
+  "created": "2026-07-15T00:00:00.000Z",
+  "modified": "2026-07-15T00:00:00.000Z",
+  "owner": "admin",
+  "default_sammlung": "it",
+  "default_embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+  "default_prompt": null,
+  "default_llm_model": null
+}

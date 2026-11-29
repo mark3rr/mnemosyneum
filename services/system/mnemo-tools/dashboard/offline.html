@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060912">
+<title>Mnemosyneum – keine Verbindung</title>
+<!-- Offline-Hinweis der Mnemosyneum-App (ADR-0105): vom Service Worker
+     (sw.js) vorab gespeichert und angezeigt, wenn eine Seite nicht aus dem
+     Netz kommt -- typischerweise unterwegs ohne VPN. Komplett eigenständig
+     (Logo eingebettet, nichts wird nachgeladen). -->
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; background: #060912; color: #e6ecff; }
+  body {
+    min-height: 100vh; display: grid; place-items: center; box-sizing: border-box;
+    padding: max(24px, env(safe-area-inset-top)) 22px max(24px, env(safe-area-inset-bottom));
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: radial-gradient(700px 420px at 15% -10%, rgba(72,224,255,.14), transparent 60%),
+                radial-gradient(600px 460px at 100% 0%, rgba(155,123,255,.14), transparent 60%), #060912;
+  }
+  main { max-width: 420px; width: 100%; text-align: center; }
+  .logo { display: block; margin: 0 auto; border-radius: 18px; box-shadow: 0 0 30px rgba(72,224,255,.25); }
+  h1 { font-size: 1.25rem; letter-spacing: .08em; margin: 18px 0 6px; }
+  p { color: #9aa7c7; margin: 8px 0; }
+  .card { text-align: left; margin: 22px 0; padding: 14px 16px; border-radius: 16px;
+          background: rgba(16,24,44,.66); border: 1px solid rgba(120,160,255,.2); }
+  .card ol { margin: 0; padding-left: 20px; } .card li { margin: 6px 0; color: #c9d3ee; }
+  a { color: #48e0ff; word-break: break-all; }
+  code { font: .85rem ui-monospace, "SF Mono", Menlo, monospace; color: #9b7bff; }
+  button { margin-top: 6px; width: 100%; padding: 13px; border: 0; border-radius: 12px; font-family: inherit; font-size: 1rem; font-weight: 600;
+           color: #04121a; background: linear-gradient(90deg, #48e0ff, #9b7bff); cursor: pointer; }
+  .small { font-size: .78rem; color: #5d6a8d; margin-top: 18px; }
+</style>
+</head>
+<body>
+<main>
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="76" height="76" class="logo" aria-hidden="true">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#48e0ff"/><stop offset="1" stop-color="#9b7bff"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#060912"/>
+  <path d="M32 7 53.6 19.5v25L32 57 10.4 44.5v-25z" fill="none" stroke="url(#g)" stroke-width="3.6" stroke-linejoin="round"/>
+  <path d="M21 42V23l11 12 11-12v19" fill="none" stroke="url(#g)" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="32" cy="7" r="3" fill="#48e0ff"/><circle cx="53.6" cy="44.5" r="3" fill="#9b7bff"/><circle cx="10.4" cy="44.5" r="3" fill="#7aa6ff"/>
+</svg>
+  <h1>Keine Verbindung zum Mnemosyneum</h1>
+  <p>Der Server ist von hier aus gerade nicht erreichbar.</p>
+  <div class="card">
+    <ol>
+      <li><strong>VPN an?</strong> Unterwegs braucht das iPhone die VPN-Verbindung nach Hause (Einstellungen → VPN).</li>
+      <li>Alternativ über die Portadresse öffnen:<br><a href="https://mnemosyneum.fritz.box:1443/">https://mnemosyneum.fritz.box:1443/</a></li>
+      <li>Im WLAN zu Hause: <a href="https://mnemo-start.local/">https://mnemo-start.local/</a></li>
+    </ol>
+  </div>
+  <button type="button" onclick="location.reload()">Erneut versuchen</button>
+  <p class="small">Aufgerufen: <code id="where"></code></p>
+</main>
+<script>document.getElementById("where").textContent = location.host + location.pathname;</script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+{
+  "manifest": {
+    "publishingInformation": {
+      "locales": {
+        "de-DE": {
+          "name": "Mnemosyneum",
+          "summary": "Frage dein persoenliches, lokales Wissenssystem per Sprache.",
+          "description": "Mnemosyneum ist ein lokal betriebenes Wissenssystem. Diese Skill leitet deine Frage an dein eigenes Home-Assistant-System weiter, das die Frage an Mnemosyneum stellt und die Antwort aus deiner eigenen Wissensbasis zurueckgibt. Keine Cloud-KI, keine fremden Server -- die Antwort kommt ausschliesslich aus deinem eigenen, lokalen System.",
+          "examplePhrases": [
+            "Alexa, frag Mnemo was ist das Mnemosyneum",
+            "Alexa, frag Mnemo wie lade ich Fotos hoch",
+            "Alexa, starte Mnemo"
+          ],
+          "keywords": ["Wissen", "Zuhause", "lokal", "Smart Home"]
+        }
+      },
+      "isAvailableWorldwide": false,
+      "distributionCountries": ["DE"],
+      "category": "SMART_HOME",
+      "distributionMode": "PRIVATE"
+    },
+    "apis": {
+      "custom": {
+        "endpoint": {
+          "sourceDir": "../lambda"
+        },
+        "interfaces": []
+      }
+    },
+    "manifestVersion": "1.0",
+    "privacyAndCompliance": {
+      "allowsPurchases": false,
+      "usesPersonalInfo": false,
+      "isChildDirected": false,
+      "isExportCompliant": true,
+      "containsAds": false,
+      "locales": {
+        "de-DE": {
+          "privacyPolicyUrl": ""
+        }
+      }
+    }
+  }
+}

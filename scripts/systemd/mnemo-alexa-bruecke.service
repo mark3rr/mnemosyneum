@@ -1,0 +1,41 @@
+# Alexa-Brücke (ADR-0114): eigener Alexa-Skill -> Mnemosyneum-Wissensbasis.
+# Lauscht nur auf 127.0.0.1:5075; Amazon erreicht sie über einen HTTPS-
+# Weiterleiter (z. B. eigener Webspace + Tunnel, Wiki "Sprache über Alexa").
+# Startet nur, wenn config/mnemo/alexa.json existiert -- ohne Einrichtung
+# (z. B. frische Installation) bleibt der Dienst still statt zu scheitern.
+[Unit]
+Description=Mnemosyneum Alexa-Brücke (ADR-0114)
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/Mnemosyneum/config/mnemo/alexa.json
+
+[Service]
+Type=simple
+WorkingDirectory=/Mnemosyneum
+ExecStart=/usr/bin/python3 /Mnemosyneum/alexa/bruecke/alexa_bruecke.py
+Restart=on-failure
+RestartSec=5
+
+# --- Härtung: der Dienst ist (indirekt) aus dem Internet erreichbar -----------
+# Rechteloser Wegwerf-Benutzer statt root; die nur für root lesbare
+# Konfiguration reicht systemd als "Credential" herein ($CREDENTIALS_DIRECTORY).
+DynamicUser=yes
+LoadCredential=alexa.json:/Mnemosyneum/config/mnemo/alexa.json
+# Nur lesen, kein Zugriff auf /home, eigenes /tmp, keine neuen Rechte
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+# Netz: nur IPv4/IPv6 (lokal + Abruf des Amazon-Zertifikats), keine Rohsockets
+RestrictAddressFamilies=AF_INET AF_INET6
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

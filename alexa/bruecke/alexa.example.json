@@ -1,0 +1,9 @@
+{
+ "_comment": "Vorlage für config/mnemo/alexa.json (ADR-0114, nicht in Git). skill_id von der Endpoint-Seite des Alexa-Skills; ohne skill_id nimmt die Brücke nichts an. privat=true würde private Wissensobjekte laut im Raum vorlesen -- bewusst aus.",
+ "skill_id": "",
+ "port": 5075,
+ "privat": false,
+ "zeitbudget_s": 6.0,
+ "endpunkt": "https://<eigene-domain>/<geheimer-pfad>/",
+ "home_assistant": {"url": "http://127.0.0.1:8123", "token": ""}
+}

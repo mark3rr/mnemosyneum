@@ -1,0 +1,20 @@
+# services/system/backup/mnemosyneum-backup-cleanup.service
+#
+# Canonical, version-controlled copy. The active unit lives at
+# /etc/systemd/system/mnemosyneum-backup-cleanup.service (host-level,
+# outside Git — see developer-kit/OPERATIONS.md). Re-install after editing
+# this file:
+#
+#   cp services/system/backup/mnemosyneum-backup-cleanup.service /etc/systemd/system/
+#   cp services/system/backup/mnemosyneum-backup-cleanup.timer /etc/systemd/system/
+#   systemctl daemon-reload
+#
+# See docs/DECISIONS.md ADR-0013 for rationale.
+
+[Unit]
+Description=Remove expired Mnemosyneum migration backups (see ADR-0013)
+ConditionPathIsDirectory=/root
+
+[Service]
+Type=oneshot
+ExecStart=/Mnemosyneum/scripts/backup-cleanup.sh

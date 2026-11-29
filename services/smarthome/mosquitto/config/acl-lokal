@@ -1,0 +1,4 @@
+# ACL für den lokalen Listener 127.0.0.1:1884 (siehe mosquitto.conf, ADR-0112):
+# anonyme Clients dürfen nur den Healthcheck schreiben -- nichts lesen,
+# nichts schalten.
+topic write healthcheck

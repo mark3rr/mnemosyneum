@@ -1,0 +1,20 @@
+# =============================================================================
+# Mnemosyneum
+# -----------------------------------------------------------------------------
+# File        : compose/medien/jellyfin.cpu.yml
+# Purpose     : Ergänzung zu jellyfin.yml für Server OHNE NVIDIA-GPU
+#               (ADR-0110). Entfernt die GPU-Reservierung (NVENC/NVDEC);
+#               Jellyfin transkodiert dann auf dem Prozessor.
+#
+# Aufruf      : automatisch durch scripts/install/mnemosyneum-install.sh
+#               (Funktion compose), von Hand:
+#                 docker compose -p medien -f compose/medien/jellyfin.yml \
+#                   -f compose/medien/jellyfin.cpu.yml up -d
+#
+# Warum nötig : ohne NVIDIA-Container-Toolkit startet der Container sonst
+#               gar nicht ('could not select device driver "nvidia"').
+# Voraussetzung: Docker Compose >= 2.24 (!reset), kommt aus Dockers Debian-Repo.
+# =============================================================================
+services:
+  jellyfin:
+    deploy: !reset {}

@@ -1,0 +1,12 @@
+{
+  "id": "markdown-curator",
+  "name": "Knowledge-Curator-Markdown-V1",
+  "description": "Reads a Markdown document as UTF-8 text and produces title/summary/keywords/importance via an LLM (qwen3:8b through Ollama) with structured output. The only implemented Curator as of Sprint 008 -- reference implementation for the Pipeline Controller interface.",
+  "supported_source_types": ["markdown"],
+  "active": true,
+  "workflow_id": "curatorMarkdownV1",
+  "version": "1",
+  "created": "2026-07-15T00:00:00.000Z",
+  "modified": "2026-07-15T00:00:00.000Z",
+  "owner": "admin"
+}

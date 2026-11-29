@@ -1,0 +1,17 @@
+# /etc/systemd/system/mnemosyneum-media-snapshot.timer
+# services/system/backup/mnemosyneum-media-snapshot.timer
+#
+# Canonical, version-controlled copy -- see the .service file in this
+# directory for installation instructions and
+# docs/media/BACKUP_STRATEGY.md for rationale.
+
+[Unit]
+Description=Daily timer for Btrfs media/private snapshots (Backup Stufe 1, Sprint 021)
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=30m
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  LaunchAgent template for the Mnemosyneum Apple Connector.
+
+  install.sh writes a copy of this file to
+  ~/Library/LaunchAgents/com.mnemosyneum.connector.plist, substituting
+  __SCRIPT_ROOT__ and __HOME__ for real paths. Deliberately a
+  LaunchAgent, not a LaunchDaemon: it must run inside the logged-in
+  user's own session, because both Photos access and iCloud Drive
+  materialization are scoped by macOS to an authenticated user session
+  (see docs/architecture/APPLE-CONNECTOR.md, "Why LaunchAgent, Not
+  LaunchDaemon").
+
+  Runs "mnemo-connector sync" as a periodic one-shot job (StartInterval
+  + RunAtLoad), not a long-lived daemon (no KeepAlive) -- the script
+  does one sync pass and exits, which is simpler to reason about and
+  debug than a persistent process managing its own internal scheduler.
+
+  This file is entirely optional: you can run
+  "bin/mnemo-connector sync" by hand, or from your own cron/launchd
+  entry, without ever installing this one.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.mnemosyneum.connector</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>__SCRIPT_ROOT__/bin/mnemo-connector</string>
+        <string>sync</string>
+    </array>
+
+    <!-- Seconds; install.sh keeps this in sync with config.yaml's
+         sync.fallback_interval_minutes (default 30 min = 1800s). -->
+    <key>StartInterval</key>
+    <integer>1800</integer>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>StandardOutPath</key>
+    <string>__HOME__/Library/Logs/MnemosyneumConnector/launchd.log</string>
+
+    <key>StandardErrorPath</key>
+    <string>__HOME__/Library/Logs/MnemosyneumConnector/launchd.log</string>
+
+    <key>ProcessType</key>
+    <string>Background</string>
+</dict>
+</plist>

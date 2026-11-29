@@ -1,0 +1,307 @@
+# macOS
+.DS_Store
+
+# VS Code
+.vscode/
+
+# temporary files
+*.tmp
+*.bak
+*.swp
+
+# logs
+*.log
+
+# Zigbee2MQTT runtime database
+
+# Automatically generated during operation.
+
+# These files are not part of the infrastructure configuration.
+
+services/smarthome/zigbee2mqtt/data/database.db
+
+services/smarthome/zigbee2mqtt/data/state.json
+
+# AI generated documents
+
+# Output created by AI workflows (summaries, reports, exports).
+
+# Can be regenerated at any time and should not be versioned.
+
+generated/
+
+# Home Assistant runtime, cache and credential data
+
+# These files are generated/managed by Home Assistant itself, contain
+
+# access tokens for MQTT/Ring/Sonoff/EcoFlow/iCloud/HACS, or are large
+
+# binary/log data. Kept on disk for full functionality, excluded from Git.
+
+services/smarthome/homeassistant/config/secrets.yaml
+
+services/smarthome/homeassistant/config/.storage/
+
+services/smarthome/homeassistant/config/.cloud/
+
+services/smarthome/homeassistant/config/.cache/
+
+services/smarthome/homeassistant/config/deps/
+
+services/smarthome/homeassistant/config/tts/
+
+services/smarthome/homeassistant/config/.HA_VERSION
+
+services/smarthome/homeassistant/config/.ha_run.lock
+
+services/smarthome/homeassistant/config/home-assistant.log*
+
+services/smarthome/homeassistant/config/home-assistant_v2.db*
+
+services/smarthome/homeassistant/config/config-backup-*.tar.gz
+
+# Python bytecode caches (custom_components)
+
+__pycache__/
+
+*.pyc
+
+# Unmodified third-party custom_components installed via HACS
+
+# Reproducible at any time by reinstalling through HACS; not vendored to
+
+# keep the repository lean. Only custom_components with local changes
+
+# (e.g. ecoflow_cloud) are tracked in Git. See ADR-0006.
+
+services/smarthome/homeassistant/config/custom_components/hacs/
+
+services/smarthome/homeassistant/config/custom_components/sonoff/
+
+# anker_solix added Sprint 029 (Revisionssprint) -- same ADR-0006
+# rationale as hacs/sonoff above: installed via HACS 2026-08-11
+# (thomluther/ha-anker-solix v3.8.0), no local modifications found,
+# reproducible by reinstalling through HACS. See
+# docs/integrations/anker-solix.md.
+
+services/smarthome/homeassistant/config/custom_components/anker_solix/
+
+# alexa_media and dreo added Sprint 031 (Revisionssprint) -- same
+# ADR-0006 rationale as hacs/sonoff/anker_solix above. Both installed
+# via HACS, no local modifications found (checked against the upstream
+# releases). alexa_media = alandtse/alexa_media_player 5.15.7; dreo =
+# JeffSteinbok/hass-dreo, bumped 1.11.2 -> 1.11.7 this sprint. anker_solix
+# was bumped 3.8.0 -> 3.8.1 in the same pass. Reproducible via HACS.
+
+services/smarthome/homeassistant/config/custom_components/alexa_media/
+
+services/smarthome/homeassistant/config/custom_components/dreo/
+
+# Mosquitto runtime persistence database
+
+# Automatically generated during operation, same rationale as the
+
+# Zigbee2MQTT database.db above.
+
+services/smarthome/mosquitto/data/mosquitto.db
+
+# AI stack runtime data (services/ki/, see ADR-0012)
+
+# Model weights, vector storage, workflow credentials and DB state are
+
+# runtime-generated and/or credential-bearing; reproducible by re-pulling
+
+# models, re-creating collections, or restoring from backups/.
+
+services/ki/ollama/
+services/ki/qdrant/storage/
+services/ki/n8n/data/
+services/ki/openwebui/data/
+
+# MediaWiki stack runtime data (services/wiki/, see ADR-0025)
+
+# DB state and uploaded images are runtime-generated; reproducible by
+# restoring from a backup (scripts/backup-mediawiki.sh) or, for images,
+# by re-running the Wiki Publisher. LocalSettings.php contains a secret
+# key and DB credentials, so it is excluded too, not just the .env it's
+# generated from.
+services/wiki/mariadb/data/
+services/wiki/mediawiki/images/
+services/wiki/mediawiki/LocalSettings.php
+compose/wiki/.env
+
+# Medien stack (Immich/Navidrome, Sprint 021, ADR-0057) -- DB password
+compose/medien/.env
+
+# Security stack (Vaultwarden, Sprint 022, ADR-0058) -- admin panel token
+compose/security/.env
+# SearXNG secret key (ADR-0102)
+compose/ki/.env
+
+# Timestamped hand-made backups of the stack .env files -- these are
+# credentials, they belong under /root/<purpose>-backup-<ts>/ per
+# developer-kit/OPERATIONS.md, never in the repo working tree. Pattern
+# added Sprint 031 after one such file (compose/security/.env.bak-*)
+# was found sitting untracked in the tree and moved out.
+compose/*/.env.bak*
+
+# Generated scan-result cache for scripts/build-corrected-photo-tree.py
+# (Sprint 021) -- large, regenerable via scripts/scan-photo-exif-dates.py,
+# not source of truth (docs/media/EXIF_REMEDIATION.md has the summary).
+docs/media/exif-scan-results.json
+
+# Voice Dialog MVP runtime data (services/voice/, see ADR-0038)
+
+# Piper TTS voice model weights -- large binary, reproducible by
+# `python3 -m piper.download_voices <voice> --data-dir services/voice/piper-voices`,
+# same rationale as Ollama's model weights above.
+services/voice/piper-voices/
+
+# Chatterbox Multilingual TTS evaluation sidecar runtime data (ADR-0054,
+# Sprint 018). hf_cache/model_cache are the downloaded model weights
+# (~3 GB), reproducible via ChatterboxMultilingualTTS.from_pretrained()
+# on first server start -- same rationale as Ollama's/Piper's weights
+# above. app/.git is the upstream devnen/Chatterbox-TTS-Server repo's own
+# clone metadata (this is a vendored checkout, not a submodule); ignoring
+# it avoids Git treating app/ as an embedded repository.
+services/voice/chatterbox-sidecar/hf_cache/
+services/voice/chatterbox-sidecar/model_cache/
+services/voice/chatterbox-sidecar/outputs/
+services/voice/chatterbox-sidecar/app/.git/
+services/voice/chatterbox-sidecar/app/hf_cache/
+services/voice/chatterbox-sidecar/app/model_cache/
+services/voice/chatterbox-sidecar/app/outputs/
+
+# Reverse proxy runtime data (services/system/proxy/, see ADR-0042)
+
+# Caddy's local CA and issued certificates -- regenerated automatically
+# on first start, and a committed CA private key would be a real
+# security exposure besides.
+services/system/proxy/data/
+
+# Ask API shared secret (config/mnemo/, see ADR-0042/ADR-0043)
+
+# Same rationale as Home Assistant's secrets.yaml -- a credential, not
+# configuration; regenerable with `python3 -c "import secrets;
+# print(secrets.token_hex(32))"`.
+config/mnemo/api-key.secret
+config/mnemo/api-clients.json
+config/mnemo/deployment.yml
+config/mnemo/job-api-clients.json
+
+# Alexa Skill deployment state (alexa/, see ADR-0046)
+
+# ask-cli's own deployment tracking (Skill ID, deployment history) --
+# generated by `ask deploy`, specific to whichever Amazon Developer
+# account actually deploys this Skill, not portable/meaningful in the
+# repository itself.
+alexa/.ask/
+alexa/skill-package/.deploy/
+
+# Scratch download area (root.crt fetched for a client-trust test in a
+# Sprint 026-era task). The canonical CA cert is served live by Caddy at
+# /downloads/root.crt (services/system/proxy/Caddyfile); this copy is
+# redundant. Ignored Sprint 031 rather than committed.
+wiki-downloads/
+
+# Docker's own empty mountpoint placeholder for the bind-mounted copy
+# of the file above (compose/smarthome/homeassistant.yml) -- 0 bytes
+# on disk outside the container, the real content only exists via the
+# live mount.
+services/smarthome/homeassistant/config/mnemosyneum_api_key.secret
+
+# Backup-Manager (ADR-0079): passwords, SSH keys and encryption keys of
+# backup connections/jobs. connections.json/jobs.json (no secrets) ARE
+# versioned. The encryption keys must additionally be kept OUTSIDE this
+# server (Vaultwarden) -- otherwise an off-site backup is unusable after
+# losing the server.
+config/mnemo/backup/secrets/
+
+# iCloud-Sync (ADR-0092): Apple-ID bzw. rclone-Konfiguration mit Sitzungs-Token
+compose/medien/icloudpd.env
+services/medien/icloudpd/config/
+config/mnemo/icloud/
+
+# Gesundheitsdaten (ADR-0099): Strava-Tokens
+config/mnemo/health/
+
+# Web Push der Mnemosyneum-App (ADR-0105): VAPID-Privatschlüssel und
+# Geräte-Abos (Endpunkt + Geräteschlüssel) -- lokal erzeugt, nie committen.
+# Neu erzeugen: sudo python3 scripts/jobs/push_notify.py genkeys (danach
+# müssen sich alle Geräte neu anmelden).
+config/mnemo/push/
+
+# Installationspaket zum Download (scripts/install/build-release.sh --publish)
+services/system/mnemo-tools/dashboard/download/
+
+# Versteckter Download-Link auf dem eigenen Webspace (scripts/install/publish-webspace.py)
+config/mnemo/release-webspace.json
+
+# Geheimnisse des Proxys (MNEMO_OLLAMA_KEY für /ollama/), erzeugt vom Installer
+config/mnemo/proxy.env
+
+# Eigene Webprojekte (Linkliste fürs Dashboard) und die daraus erzeugte Datei mit versteckten Adressen
+config/mnemo/webprojekte.json
+services/system/mnemo-tools/dashboard/webprojekte.json
+
+# Testdienst-Website (ADR-0108/0109): eigene Instanz -- versteckter Ordner,
+# Worker-Token, Admin-Passwort-Hash, PayPal-Sandbox-Daten. Nie versionieren.
+config/mnemo/service-webspace.json
+# Aus der obigen Datei erzeugt bzw. Laufzeitdaten der Website (lokale Tests)
+services/website/config/config.php
+services/website/data/
+services/website/media/*
+!services/website/media/.htaccess
+!services/website/media/.gitkeep
+
+# Nachtschicht (ADR-0107): Einstellungen der eigenen Instanz (Seite /nachtschicht)
+config/mnemo/nachtschicht.json
+
+# Alarm-Agent (ADR-0123): Laufzeit-Waechter der eigenen Instanz (Kachel „Alarme“).
+# Nur die Vorlage alarme.example.json gehoert ins Git; die aktive Konfig und der
+# Laufzeit-Zustand (generated/alarme/, ohnehin ignoriert) nicht.
+config/mnemo/alarme.json
+
+# Eigene Website-Instanzen (Konfiguration, echte Seiten wie Impressum) -- nie in Git/Paket
+config/mnemo/sites/
+
+# Sicherheitschecks (ADR-0111): Funde, Wissen und Dashboard-Status sind eine
+# Angriffsliste des eigenen Systems -- nie in Git oder ins Paket
+generated/sicherheit/
+docs/sicherheit/
+knowledge/it/sicherheitscheck-*.json
+services/system/mnemo-tools/dashboard/sicherheit.json
+
+# MQTT-Zugang (ADR-0112): Klartext-Passwörter und Passwortdateien nie in Git
+config/mnemo/mqtt-zugang.secret
+services/smarthome/mosquitto/config/passwd
+services/smarthome/mosquitto/config/passwd.neu
+services/smarthome/zigbee2mqtt/data/secret.yaml
+services/smarthome/homeassistant/config/.storage/
+
+# Alexa-Brücke (ADR-0114): Skill-ID und geheimer Endpunkt-Pfad
+config/mnemo/alexa.json
+services/system/mnemo-tools/dashboard/alexa-sprachmodell.json
+
+# Lokale Sprachdienste (ADR-0115): heruntergeladene Modelle
+services/smarthome/sprache/
+services/smarthome/music-assistant/
+services/system/mnemo-tools/dashboard/stimmproben/
+
+# Zugänge zu Geräten im Heimnetz (z. B. Pi-hole-Weboberfläche) -- nie in Git/Paket
+config/mnemo/zugaenge/
+
+
+# Matter-Server Betriebsdaten (Fabric-Zertifikate, Geräteschlüssel -- ADR-0120)
+services/smarthome/matter-server/data/
+
+# Private HA-Pakete -- enthalten Adressen dieses Netzes, nicht ins Paket.
+services/smarthome/homeassistant/config/packages/*_privat.yaml
+
+# Matterbridge: Matter-Zertifikate, Speicher und HA-Token (privat)
+services/smarthome/matterbridge/data/
+config/mnemo/matterbridge.env
+
+# Öffentliches Repo + Spendenwege (ADR-0130): private Angaben, Deploy-Schlüssel
+config/mnemo/veroeffentlichung.json
+config/mnemo/zugaenge/github-deploy*

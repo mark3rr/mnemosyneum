@@ -1,0 +1,25 @@
+
+# Loads default set of integrations. Do not remove.
+default_config:
+
+# Eigene Pakete (je Thema eine Datei, z. B. zeitweise lüften, ADR-0115) --
+# getrennt von scripts.yaml/automations.yaml, die die Oberfläche bearbeitet
+homeassistant:
+  packages: !include_dir_named packages
+
+# Load frontend themes from the themes folder
+frontend:
+  themes: !include_dir_merge_named themes
+
+automation: !include automations.yaml
+script: !include scripts.yaml
+scene: !include scenes.yaml
+
+# Eigene Sprach-Intents, z. B. Raumklima aus Sensoren (ADR-0114);
+# die zugehörigen Sätze stehen in custom_sentences/de/
+intent_script: !include intent_script.yaml
+
+# Temporärer Patch: registriert den Broadlink RM5 Plus (devtype 0x5224) bei
+# python-broadlink, bis Upstream-Unterstützung verfügbar ist.
+# Details: custom_components/broadlink_rm5plus_patch, ADR im Repo folgt.
+

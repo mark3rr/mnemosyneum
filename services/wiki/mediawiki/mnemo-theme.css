@@ -1,0 +1,151 @@
+/* Mnemosyneum HUD-Theme für MediaWiki / Vector 2022 (ADR-0090).
+   Passend zum Dashboard und zu den Job-API-Oberflächen. Baut auf dem
+   Vector-Nachtmodus auf (Standard per LocalSettings: vector-theme=night)
+   und setzt Farben, Hintergrund, Überschriften, Tabellen und Code. */
+
+:root, html.skin-theme-clientpref-night, html.skin-theme-clientpref-os {
+  --hud-bg: #060912;
+  --hud-panel: rgba(16, 24, 44, .62);
+  --hud-line: rgba(120, 160, 255, .14);
+  --hud-border: rgba(120, 160, 255, .22);
+  --hud-fg: #e6ecff;
+  --hud-muted: #8593b8;
+  --hud-cyan: #48e0ff;
+  --hud-violet: #9b7bff;
+  --hud-pink: #fb7185;
+  --hud-mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  /* Codex-Design-Tokens, die Vector 2022 benutzt */
+  --background-color-base: var(--hud-bg);
+  --background-color-neutral-subtle: rgba(16, 24, 44, .7);
+  --background-color-interactive-subtle: rgba(16, 24, 44, .7);
+  --color-base: var(--hud-fg);
+  --color-subtle: var(--hud-muted);
+  --color-emphasized: #ffffff;
+  --color-progressive: var(--hud-cyan);
+  --color-progressive--hover: #8aedff;
+  --color-visited: var(--hud-violet);
+  --color-destructive: var(--hud-pink);
+  --border-color-base: var(--hud-border);
+  --border-color-subtle: var(--hud-line);
+  --border-color-muted: var(--hud-line);
+  color-scheme: dark;
+}
+
+html, body { background: var(--hud-bg) !important; color: var(--hud-fg); }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+body::before, body::after { content: ""; position: fixed; z-index: -1; pointer-events: none; }
+body::before {
+  inset: -50% -50% 0; transform-origin: 50% 100%;
+  background-image:
+    linear-gradient(var(--hud-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--hud-line) 1px, transparent 1px);
+  background-size: 46px 46px;
+  transform: perspective(600px) rotateX(62deg) translateY(30%);
+  -webkit-mask-image: linear-gradient(to top, rgba(0,0,0,.8), transparent 65%);
+  mask-image: linear-gradient(to top, rgba(0,0,0,.8), transparent 65%);
+  animation: hud-drift 9s linear infinite;
+}
+body::after {
+  inset: 0;
+  background:
+    radial-gradient(900px 460px at 10% -10%, rgba(72, 224, 255, .12), transparent 60%),
+    radial-gradient(800px 520px at 100% 0%, rgba(155, 123, 255, .12), transparent 60%);
+}
+@keyframes hud-drift { to { background-position: 0 46px, 0 0; } }
+
+.mw-page-container, .vector-header-container, .mw-header, .vector-sticky-header,
+.vector-body, .mw-body, .mw-footer-container, .vector-column-start, .vector-column-end {
+  background: transparent !important;
+}
+.vector-sticky-header { background: rgba(6, 9, 18, .85) !important; backdrop-filter: blur(12px); border-bottom: 1px solid var(--hud-line); }
+
+/* Hauptinhalt als Glas-Panel */
+.mw-body {
+  background: var(--hud-panel) !important;
+  border: 1px solid var(--hud-line);
+  border-radius: 18px;
+  padding: 18px 22px 28px !important;
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  position: relative;
+}
+.mw-body::before {
+  content: ""; position: absolute; left: 22px; right: 22px; top: 0; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(72,224,255,.6), rgba(155,123,255,.6), transparent);
+}
+
+/* Überschriften */
+.mw-first-heading, h1.firstHeading {
+  font-family: inherit !important; font-weight: 700; letter-spacing: .04em; border: none !important;
+  background: linear-gradient(90deg, var(--hud-fg), var(--hud-cyan) 55%, var(--hud-violet));
+  -webkit-background-clip: text; background-clip: text; color: transparent !important;
+}
+.mw-parser-output h2, .mw-heading2 {
+  font-family: inherit !important; font-weight: 600; color: var(--hud-fg) !important;
+  border-bottom: 1px solid transparent !important;
+  border-image: linear-gradient(90deg, rgba(72,224,255,.6), rgba(155,123,255,.4), transparent) 1;
+}
+.mw-parser-output h3, .mw-heading3 { color: #cfe3ff !important; }
+
+/* Links */
+.mw-parser-output a, .vector-menu-content a, a { color: var(--hud-cyan); }
+.mw-parser-output a:visited { color: #b9a6ff; }
+.mw-parser-output a.new, a.new { color: var(--hud-pink) !important; }
+.mw-parser-output a:hover { text-shadow: 0 0 10px rgba(72,224,255,.45); }
+
+/* Code */
+.mw-parser-output pre, .mw-parser-output code, pre, code, tt, kbd {
+  font-family: var(--hud-mono) !important;
+  background: rgba(3, 6, 14, .75) !important; color: #c9d6ff !important;
+  border: 1px solid var(--hud-border) !important; border-radius: 8px;
+}
+.mw-parser-output pre { padding: 12px 14px; }
+.mw-parser-output code { padding: 1px 5px; }
+
+/* Tabellen */
+.wikitable, .mw-parser-output table {
+  background: rgba(6, 10, 22, .55) !important; color: var(--hud-fg) !important;
+  border: 1px solid var(--hud-border) !important; border-radius: 10px; border-collapse: separate !important; border-spacing: 0; overflow: hidden;
+}
+.wikitable > tr > th, .wikitable > * > tr > th, .mw-parser-output table th {
+  background: rgba(72, 224, 255, .08) !important; color: var(--hud-fg) !important;
+  font-family: var(--hud-mono); font-size: .82em; letter-spacing: .06em; text-transform: uppercase;
+}
+.wikitable > tr > th, .wikitable > tr > td, .wikitable > * > tr > th, .wikitable > * > tr > td,
+.mw-parser-output table td, .mw-parser-output table th { border-color: var(--hud-line) !important; }
+
+/* Seitenleiste, Inhaltsverzeichnis, Menüs */
+.vector-pinnable-element, .vector-toc, .vector-menu-dropdown .vector-menu-content, .vector-dropdown-content {
+  background: rgba(10, 16, 32, .8) !important; border-color: var(--hud-line) !important; border-radius: 12px;
+}
+.vector-toc .vector-toc-list-item-active > .vector-toc-link .vector-toc-text { color: var(--hud-cyan); }
+.vector-search-box-input, .cdx-text-input__input {
+  background: rgba(6, 10, 22, .8) !important; color: var(--hud-fg) !important;
+  border: 1px solid var(--hud-border) !important; border-radius: 10px !important;
+}
+.cdx-text-input__input:focus { border-color: var(--hud-cyan) !important; box-shadow: 0 0 0 3px rgba(72,224,255,.18) !important; }
+.mw-logo-wordmark { color: var(--hud-fg) !important; letter-spacing: .14em; text-transform: uppercase; font-weight: 700; }
+.mw-logo-icon { border-radius: 10px; filter: drop-shadow(0 0 8px rgba(72,224,255,.35)); }
+/* Die Wiki-Seiten beginnen mit derselben Überschrift wie der Seitentitel
+   (aus docs/wiki/*.md) -- doppelt, im Inhalt ausblenden. */
+.mw-parser-output > meta:first-child + h1, .mw-parser-output > h1:first-child,
+.mw-parser-output > meta:first-child + .mw-heading1, .mw-parser-output > .mw-heading1:first-child { display: none; }
+.mw-parser-output h1, .mw-heading1 h1 { font-family: inherit !important; }
+
+blockquote { border-left: 3px solid var(--hud-cyan) !important; background: rgba(72,224,255,.05); padding: 8px 14px; }
+hr { border-color: var(--hud-line); }
+
+@media (prefers-reduced-motion: reduce) { body::before { animation: none; } }
+
+/* Vector invertiert den Schriftzug im Nachtmodus (skin-invert) -- sonst
+   wird unsere helle Farbe dunkel. */
+.mw-logo-container.skin-invert { filter: none !important; }
+.mw-logo-wordmark {
+  background: linear-gradient(90deg, var(--hud-fg), var(--hud-cyan) 60%, var(--hud-violet));
+  -webkit-background-clip: text; background-clip: text; color: transparent !important; font-size: .95rem;
+}
+
+@media (max-width: 500px) {
+  .mw-logo-wordmark { letter-spacing: .04em; font-size: .8rem; }
+}

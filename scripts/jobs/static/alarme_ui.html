@@ -1,0 +1,500 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alarme · Mnemosyneum</title>
+<!--
+  =============================================================================
+  Alarme -- Oberflaeche des generischen Alarm-Agenten (ADR-0123)
+  =============================================================================
+  Ausgeliefert von der Job API (scripts/jobs/job_api.py) unter /alarme, auch auf
+  dem App-Ursprung. Aufbau wie die anderen Seiten (Externes LLM, 3D): eigenes
+  <style>, danach /theme.css; API-Schluessel wie ueberall aus localStorage
+  ("mnemoJobApiKey"). Alle Aktionen sind Verwaltern vorbehalten.
+
+  Was die Seite kann:
+    - Waechter anlegen/bearbeiten/aktivieren (Titel, Typ, Suchbegriff/URL,
+      Schwelle, Intervall, Quellen) und ihren Status sehen (letzter Preis,
+      zuletzt gemeldet).
+    - Eine Regel als Freitext "Wenn ..., dann ..." eingeben: der Server deutet
+      sie mit dem lokalen (oder aktiven externen) LLM in GENAU EINEN Waechter,
+      zeigt die Deutung und uebernimmt sie erst nach Bestaetigung ins Formular.
+      Gespeichert wird nur ueber "Alle speichern" -- nie still.
+    - Push-Lage anzeigen; ohne Abo der Hinweis, die App zum Home-Bildschirm
+      hinzuzufuegen und Benachrichtigungen zu erlauben.
+
+  Datenwege (alle mit API-Schluessel, nur Verwalter):
+    GET  /v1/alarme              -> Waechter + Laufzeitzustand + Push-Abos
+    POST /v1/alarme              -> komplette, validierte Waechter-Liste speichern
+    POST /v1/alarme/deuten       -> Freitext -> ein Waechter (ohne zu speichern)
+    POST /v1/alarme/preis-test   -> fuer die Eingaben live den Preis lesen
+    POST /v1/alarme/pruefen      -> alle Waechter jetzt pruefen (Hintergrund)
+    POST /v1/push/test           -> Test-Benachrichtigung an alle Abos
+
+  Hinweis zur Reichweite: Web-Push erreicht iPhone/Watch ueber die PWA (zum
+  Home-Bildschirm hinzugefuegte Web-App) und den Browser. Echter nativer Push
+  in die iOS-/Watch-Apps braeuchte zusaetzlich APNs -- das ist NICHT Teil
+  dieser Funktion (moeglicher Folgeschritt).
+  =============================================================================
+-->
+<style>
+  /* Farbwelt wie die uebrigen Job-API-Seiten (dunkles HUD). */
+  :root { --bg:#060912; --fg:#e6ecff; --muted:#8593b8; --card:#101a30; --border:#2a3858; --accent:#48e0ff; --accent-fg:#04121a; --danger:#fb7185; --ok:#4ade80; --warn:#fbbf24; }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; padding: 16px 16px 72px; background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; max-width: 760px; }
+  h1 { font-size: 1.3rem; margin: 8px 0 4px; }
+  h2 { font-size: 1.05rem; margin: 0 0 10px; }
+  .sub { color: var(--muted); font-size: .85rem; margin: 0 0 18px; line-height: 1.45; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  label { display: block; font-size: .8rem; color: var(--muted); margin: 10px 0 4px; }
+  input[type=text], input[type=password], input[type=number], textarea { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font-size: 1rem; font-family: inherit; }
+  textarea { min-height: 64px; resize: vertical; }
+  .reihe { display: flex; align-items: center; gap: 10px; margin: 8px 0; flex-wrap: wrap; }
+  .reihe input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
+  .reihe label { margin: 0; color: var(--fg); font-size: .9rem; }
+  .spalten { display: flex; gap: 12px; flex-wrap: wrap; }
+  .spalten > div { flex: 1 1 140px; }
+  button { appearance: none; border: none; border-radius: 10px; padding: 10px 16px; font-size: .95rem; font-weight: 600; background: var(--accent); color: var(--accent-fg); cursor: pointer; }
+  button.sek { background: transparent; color: var(--accent); border: 1px solid var(--border); }
+  button.warn { background: transparent; color: var(--danger); border: 1px solid var(--border); }
+  button:disabled { opacity: .5; cursor: default; }
+  .knoepfe { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+  .hinweis { font-size: .8rem; color: var(--muted); margin-top: 6px; line-height: 1.4; }
+  .status-zeile { font-size: .82rem; color: var(--muted); margin-top: 10px; line-height: 1.5; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: .72rem; border: 1px solid var(--border); }
+  .pill.ok { color: var(--ok); border-color: var(--ok); }
+  .pill.warn { color: var(--warn); border-color: var(--warn); }
+  .pill.aus { color: var(--muted); }
+  .banner { border-radius: 10px; padding: 10px 12px; font-size: .85rem; margin-bottom: 16px; }
+  .banner.warn { background: rgba(251,191,36,.12); border: 1px solid var(--warn); color: #ffe9b0; }
+  .banner.ok { background: rgba(74,222,128,.1); border: 1px solid var(--ok); color: #bdf5cf; }
+  .deutung { background: rgba(72,224,255,.08); border: 1px solid var(--accent); border-radius: 10px; padding: 12px; margin-top: 12px; }
+  #status, #freitextStatus { margin-top: 12px; font-size: .9rem; min-height: 1.1em; }
+  .ok { color: var(--ok); } .fehler { color: var(--danger); }
+  .waechter-kopf { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .waechter-kopf strong { font-size: 1rem; }
+</style>
+</head>
+<body>
+  <h1>Alarme</h1>
+  <p class="sub">Der Alarm-Agent laeuft dauerhaft, ueberwacht Bedingungen und meldet per <b>Benachrichtigung</b>
+    an deine App oder als <b>Ansage</b> ueber einen Lautsprecher. Lokale Bedingungen (Dienst laeuft nicht,
+    Auslastung, fehlgeschlagene Dienste) werden im Sekundentakt geprueft; <b>Preise</b> bewusst selten
+    (Shops sperren haeufige Abrufe) und nur gemeldet, wenn der Treffer sicher lesbar, plausibel und
+    passend ist.</p>
+  <div id="voiceHinweis" class="hinweis"></div>
+
+  <!-- API-Schluessel (nur zum Bedienen dieser Seite) -->
+  <div class="card">
+    <label for="apiKey">Mnemosyneum-API-Schlüssel</label>
+    <input id="apiKey" type="password" placeholder="X-Mnemo-Api-Key" autocomplete="off">
+    <p class="hinweis">Wird im Browser gemerkt. Anlegen/Bearbeiten ist Verwaltern vorbehalten.</p>
+  </div>
+
+  <!-- Push-Lage: wird nach dem Laden gefuellt -->
+  <div id="pushBanner"></div>
+
+  <!-- Freitext-Regel "Wenn ..., dann ..." -->
+  <div class="card">
+    <h2>Regel in eigenen Worten</h2>
+    <p class="hinweis" style="margin-top:0">Schreib die Regel als Satz &ndash; das lokale KI-Modell macht einen
+      Waechter daraus. Es wird nichts gespeichert, bevor du die Deutung bestaetigst.</p>
+    <textarea id="freitext" placeholder="Wenn die RTX 5060 Ti 16GB unter 600 Euro faellt, dann benachrichtige mich"></textarea>
+    <div class="knoepfe">
+      <button id="deuten" type="button">Regel deuten</button>
+    </div>
+    <div id="freitextStatus" aria-live="polite"></div>
+    <div id="deutungBox" class="deutung" style="display:none">
+      <div id="deutungText"></div>
+      <div class="knoepfe">
+        <button id="deutungUebernehmen" type="button">Als Waechter uebernehmen</button>
+        <button id="deutungVerwerfen" type="button" class="sek">Verwerfen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Liste der Waechter (strukturierter Editor) -->
+  <div class="waechter-kopf" style="margin:4px 0 10px">
+    <h2 style="margin:0">Waechter</h2>
+    <select id="neuTyp" aria-label="Typ des neuen Alarms" style="padding:9px 10px;border-radius:8px;border:1px solid var(--border);background:transparent;color:inherit">
+      <option value="preis">Preis</option>
+      <option value="dienst_offline">Dienst laeuft nicht</option>
+      <option value="ressource">Auslastung</option>
+      <option value="systemd_fehler">Fehlgeschlagene Dienste</option>
+    </select>
+    <button id="neu" type="button" class="sek">+ Neu</button>
+  </div>
+  <div id="liste"></div>
+
+  <div class="knoepfe">
+    <button id="speichern" type="button">Alle speichern</button>
+    <button id="jetztPruefen" type="button" class="sek">Jetzt alle pruefen</button>
+    <button id="testPush" type="button" class="sek">Test-Benachrichtigung</button>
+  </div>
+  <div id="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  "use strict";
+  // --- kleine Helfer --------------------------------------------------------
+  function $(id) { return document.getElementById(id); }
+  function el(tag, attrs, text) {
+    var e = document.createElement(tag);
+    if (attrs) { Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); }); }
+    if (text != null) { e.textContent = text; }
+    return e;
+  }
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function esc(s) { return (s == null ? "" : String(s)); }
+
+  var keyInput = $("apiKey");
+  keyInput.value = lsGet("mnemoJobApiKey") || "";
+  keyInput.addEventListener("change", function () { lsSet("mnemoJobApiKey", keyInput.value.trim()); laden(); });
+
+  function kopf() { return { "X-Mnemo-Api-Key": (keyInput.value || "").trim(), "Content-Type": "application/json" }; }
+  function setStatus(id, text, cls) { var s = $(id); s.textContent = text || ""; s.className = cls || ""; }
+
+  // --- ein Waechter als editierbare Karte -----------------------------------
+  // Jede Karte traegt ihre Eingabefelder; beim Speichern werden alle Karten zur
+  // Liste eingesammelt und als Ganzes an den Server geschickt (der validiert).
+  function karte(w) {
+    w = w || {};
+    var p = w.parameter || {};
+    var z = w.zustand || {};
+    var box = el("div", { "class": "card waechter" });
+
+    // Kopf: Titel + Aktiv-Schalter + Entfernen
+    var kopfZeile = el("div", { "class": "waechter-kopf" });
+    var titelWrap = el("div"); titelWrap.style.flex = "1";
+    var titel = el("input", { type: "text", "data-f": "titel", placeholder: "Titel (z. B. RTX 5060 Ti 16GB)" });
+    titel.value = esc(w.titel); titelWrap.appendChild(titel);
+    kopfZeile.appendChild(titelWrap);
+    var entf = el("button", { type: "button", "class": "warn" }, "Entfernen");
+    entf.addEventListener("click", function () { box.remove(); });
+    kopfZeile.appendChild(entf);
+    box.appendChild(kopfZeile);
+
+    box.appendChild(el("div", { "data-id": "", "class": "hinweis" }, "ID: " + (esc(w.id) || "(wird aus dem Titel gebildet)")));
+
+    // Aktiv
+    var aktivZeile = el("div", { "class": "reihe" });
+    var aktiv = el("input", { type: "checkbox", "data-f": "aktiv" }); if (w.aktiv !== false) { aktiv.checked = true; }
+    aktivZeile.appendChild(aktiv); aktivZeile.appendChild(el("label", null, "Aktiv"));
+    box.appendChild(aktivZeile);
+
+    // Typ der Karte (preis | dienst_offline | ressource | systemd_fehler)
+    var typ = w.typ || "preis";
+    box.setAttribute("data-typ", typ);
+    box.appendChild(el("div", { "class": "hinweis" }, "Typ: " + (TYP_NAMEN[typ] || typ)));
+
+    // Melde-Kanaele: Benachrichtigung (Push) und/oder gesprochene Ansage
+    box.appendChild(el("label", null, "Melden per"));
+    var kZeile = el("div", { "class": "reihe" });
+    var gewaehlt = w.kanaele || ["push"];
+    [["push", "Benachrichtigung"], ["voice", "Ansage (Lautsprecher)"]].forEach(function (k) {
+      var cb = el("input", { type: "checkbox", "data-k": k[0] });
+      if (gewaehlt.indexOf(k[0]) >= 0) { cb.checked = true; }
+      kZeile.appendChild(cb); kZeile.appendChild(el("label", null, k[1]));
+    });
+    box.appendChild(kZeile);
+
+    // Lokale Typen haben nur wenige Felder -> eigene, kurze Karte
+    if (typ !== "preis") {
+      lokaleFelder(box, typ, w, p);
+      box.appendChild(zustandZeile(z, typ));
+      return box;
+    }
+
+    // KI-Gegenpruefung: Such-Treffer vor dem Melden vom Sprachmodell bestaetigen lassen
+    var kiZeile = el("div", { "class": "reihe" });
+    var ki = el("input", { type: "checkbox", "data-f": "ki_gegenpruefung" });
+    if (w.ki_gegenpruefung) { ki.checked = true; }
+    kiZeile.appendChild(ki);
+    kiZeile.appendChild(el("label", null, "KI-Gegenpruefung vor dem Melden (bei Suche empfohlen)"));
+    box.appendChild(kiZeile);
+
+    // Beim Tippen auf die Benachrichtigung zum Angebot springen (ADR-0123).
+    var tippZeile = el("div", { "class": "reihe" });
+    var tipp = el("input", { type: "checkbox", "data-f": "bei_tipp_link_oeffnen" });
+    if (w.bei_tipp_link_oeffnen) { tipp.checked = true; }
+    tippZeile.appendChild(tipp);
+    tippZeile.appendChild(el("label", null, "Beim Tippen auf die Benachrichtigung zum Angebot springen"));
+    box.appendChild(tippZeile);
+
+    // Produkt-URL (genau) wird bevorzugt; Suchbegriff (ungenau) nur als Fallback.
+    box.appendChild(el("label", null, "Produkt-URL (genau, empfohlen - nur amazon.de / geizhals.de)"));
+    var url = el("input", { type: "text", "data-f": "url", placeholder: "https://www.amazon.de/dp/... (punktgenau)" });
+    url.value = esc(p.url); box.appendChild(url);
+    box.appendChild(el("label", null, "Suchbegriff (ungenau - Titel-Filter greift)"));
+    var such = el("input", { type: "text", "data-f": "suchbegriff", placeholder: "RTX 5060 Ti 16GB" });
+    such.value = esc(p.suchbegriff); box.appendChild(such);
+    // Pflicht-Tokens: nur Treffer, deren Titel ALLE enthalten, zaehlen bei der Suche.
+    box.appendChild(el("label", null, "Titel muss enthalten (Suche, kommagetrennt)"));
+    var tokenInput = el("input", { type: "text", "data-f": "titel_muss_enthalten",
+      placeholder: "z. B. 5060, ti, 16gb (leer = aus Suchbegriff)" });
+    tokenInput.value = (p.titel_muss_enthalten || []).join(", "); box.appendChild(tokenInput);
+
+    // Schwelle / Intervall / Plausibilitaet
+    var sp = el("div", { "class": "spalten" });
+    sp.appendChild(feld("Schwelle (Euro, melden wenn darunter)", "number", "schwelle", w.schwelle != null ? w.schwelle : 600));
+    sp.appendChild(feld("Pruefen alle (Sekunden, mind. 1800)", "number", "intervall_sek", w.intervall_sek || 10800));
+    box.appendChild(sp);
+    var sp2 = el("div", { "class": "spalten" });
+    sp2.appendChild(feld("Plausibel ab (Euro)", "number", "preis_min", p.preis_min != null ? p.preis_min : 1));
+    sp2.appendChild(feld("Plausibel bis (Euro)", "number", "preis_max", p.preis_max != null ? p.preis_max : 1500));
+    box.appendChild(sp2);
+
+    // Quellen
+    box.appendChild(el("label", null, "Preisquellen"));
+    var qZeile = el("div", { "class": "reihe" });
+    var quellen = (p.quellen || ["amazon", "geizhals"]);
+    ["amazon", "geizhals"].forEach(function (q) {
+      var cb = el("input", { type: "checkbox", "data-q": q });
+      if (quellen.indexOf(q) >= 0) { cb.checked = true; }
+      qZeile.appendChild(cb);
+      qZeile.appendChild(el("label", null, q === "amazon" ? "Amazon" : "Geizhals"));
+    });
+    box.appendChild(qZeile);
+
+    // Live-Preis testen
+    var testBtn = el("button", { type: "button", "class": "sek" }, "Preis jetzt lesen");
+    var testOut = el("div", { "class": "status-zeile" });
+    testBtn.addEventListener("click", function () {
+      testOut.textContent = "Lese Preis ...";
+      fetch("/v1/alarme/preis-test", { method: "POST", headers: kopf(),
+        body: JSON.stringify({ titel: titel.value, schwelle: num(box, "schwelle") || 1, parameter: sammleParameter(box) }) })
+        .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (res) {
+          if (!res.ok) { throw new Error((res.j.error && res.j.error.message) || "Fehler"); }
+          testOut.innerHTML = preisDetailText(res.j);
+        })
+        .catch(function (e) { testOut.textContent = "Fehler: " + e.message; });
+    });
+    var testZeile = el("div", { "class": "knoepfe" }); testZeile.appendChild(testBtn);
+    box.appendChild(testZeile); box.appendChild(testOut);
+
+    // Laufzeitzustand (letzter Preis, zuletzt gemeldet)
+    box.appendChild(zustandZeile(z, typ));
+    return box;
+  }
+
+  // Anzeigenamen der Typen
+  var TYP_NAMEN = { preis: "Preis", dienst_offline: "Dienst laeuft nicht",
+                    ressource: "Auslastung", systemd_fehler: "Fehlgeschlagene Dienste" };
+
+  // Felder der lokalen Typen (laufen im Sekundentakt, fast Echtzeit)
+  function lokaleFelder(box, typ, w, p) {
+    if (typ === "dienst_offline") {
+      box.appendChild(el("label", null, "Container- oder Dienstname"));
+      var d = el("input", { type: "text", "data-f": "dienst", placeholder: "z. B. qdrant" });
+      d.value = esc(p.dienst); box.appendChild(d);
+    } else if (typ === "ressource") {
+      box.appendChild(el("label", null, "Messwert"));
+      var sel = el("select", { "data-f": "messwert" });
+      [["cpu", "CPU"], ["ram", "Arbeitsspeicher"], ["gpu", "GPU"], ["platte", "Platte"]].forEach(function (m) {
+        var o = el("option", { value: m[0] }, m[1]); if (p.messwert === m[0]) { o.selected = true; } sel.appendChild(o);
+      });
+      box.appendChild(sel);
+      var sp = el("div", { "class": "spalten" });
+      sp.appendChild(feld("Schwelle (Prozent, melden wenn darueber)", "number", "schwelle", w.schwelle != null ? w.schwelle : 90));
+      sp.appendChild(feld("Pfad (nur Platte, leer = /)", "text", "ziel", p.ziel || ""));
+      box.appendChild(sp);
+    } else {
+      box.appendChild(el("label", null, "Diese Dienste ignorieren (kommagetrennt, optional)"));
+      var ig = el("input", { type: "text", "data-f": "ignoriere" });
+      ig.value = (p.ignoriere || []).join(", "); box.appendChild(ig);
+    }
+    var sp2 = el("div", { "class": "spalten" });
+    sp2.appendChild(feld("Pruefen alle (Sekunden)", "number", "intervall_sek", w.intervall_sek || 30));
+    sp2.appendChild(feld("Erst melden nach so vielen Treffern in Folge", "number", "entprellung", w.entprellung || 1));
+    box.appendChild(sp2);
+  }
+
+  function feld(labelText, typ, name, wert) {
+    var d = el("div");
+    d.appendChild(el("label", null, labelText));
+    var i = el("input", { type: typ, "data-f": name });
+    i.value = (wert == null ? "" : wert); d.appendChild(i);
+    return d;
+  }
+  function num(box, name) {
+    var i = box.querySelector('[data-f="' + name + '"]');
+    var v = parseFloat((i && i.value || "").replace(",", "."));
+    return isNaN(v) ? null : v;
+  }
+  function txt(box, name) {
+    var i = box.querySelector('[data-f="' + name + '"]');
+    return (i && i.value || "").trim();
+  }
+  function sammleParameter(box) {
+    var quellen = [];
+    box.querySelectorAll('[data-q]').forEach(function (cb) { if (cb.checked) { quellen.push(cb.getAttribute("data-q")); } });
+    // Pflicht-Tokens aus dem Feld: an Komma/Leerzeichen trennen, leeres filtern.
+    var tokens = txt(box, "titel_muss_enthalten").split(/[,\s]+/).filter(function (t) { return t; });
+    return { suchbegriff: txt(box, "suchbegriff"), url: txt(box, "url"), quellen: quellen,
+             preis_min: num(box, "preis_min"), preis_max: num(box, "preis_max"),
+             titel_muss_enthalten: tokens };
+  }
+  function sammleWaechter(box) {
+    var typ = box.getAttribute("data-typ") || "preis";
+    var kanaele = [];
+    box.querySelectorAll("[data-k]").forEach(function (cb) { if (cb.checked) { kanaele.push(cb.getAttribute("data-k")); } });
+    var w = { typ: typ, titel: txt(box, "titel"), kanaele: kanaele,
+              aktiv: box.querySelector('[data-f="aktiv"]').checked };
+    var takt = num(box, "intervall_sek"); if (takt != null) { w.intervall_sek = takt; }
+    var folge = num(box, "entprellung"); if (folge != null) { w.entprellung = folge; }
+    if (typ === "preis") {
+      w.bei_tipp_link_oeffnen = box.querySelector('[data-f="bei_tipp_link_oeffnen"]').checked;
+      w.ki_gegenpruefung = box.querySelector('[data-f="ki_gegenpruefung"]').checked;
+      w.schwelle = num(box, "schwelle");
+      w.parameter = sammleParameter(box);
+    } else if (typ === "dienst_offline") {
+      w.parameter = { dienst: txt(box, "dienst") };
+    } else if (typ === "ressource") {
+      w.schwelle = num(box, "schwelle");
+      w.parameter = { messwert: box.querySelector('[data-f="messwert"]').value, ziel: txt(box, "ziel") };
+    } else {
+      w.parameter = { ignoriere: txt(box, "ignoriere").split(/[,\s]+/).filter(function (t) { return t; }) };
+    }
+    return w;
+  }
+
+  function preisDetailText(d) {
+    var teile = (d.detail || []).map(function (q) {
+      var name = q.quelle === "amazon" ? "Amazon" : "Geizhals";
+      if (!q.ok) { return name + ": nicht lesbar (" + esc(q.grund) + ")"; }
+      // Bei der Suche den erkannten Produkttitel mitzeigen -- so faellt ein
+      // falscher Treffer sofort auf.
+      var titel = q.titel ? (" - " + esc(q.titel)) : "";
+      return name + ": " + q.preis.toFixed(2) + " Euro" + titel;
+    });
+    var kopf = d.lesbar ? ("<b>Gelesen: " + d.preis.toFixed(2) + " Euro</b> (" + esc(d.quelle) + ")") : "<b>Kein Preis sicher lesbar</b> &ndash; kein Alarm.";
+    return kopf + "<br>" + teile.join(" &middot; ");
+  }
+
+  function zustandZeile(z, typ) {
+    var d = el("div", { "class": "status-zeile" });
+    if (!z || z.letzter_check == null) { d.textContent = "Noch nicht geprueft."; return d; }
+    var teile = [];
+    if (typ && typ !== "preis") {
+      teile.push(z.lesbar ? ("Aktuell: " + esc(z.wert) + (typ === "ressource" ? " %" : "")) : "Aktuell: nicht messbar");
+    } else if (z.lesbar && z.letzter_preis != null) {
+      teile.push("Letzter Preis: " + z.letzter_preis.toFixed(2) + " Euro (" + esc(z.letzte_quelle) + ")");
+      if (z.ki) { teile.push("KI: " + esc(z.ki)); }
+    }
+    else { teile.push("Letzter Preis: nicht lesbar"); }
+    teile.push("geprueft " + kurzDatum(z.letzter_check));
+    if (z.zuletzt_gemeldet) { teile.push("zuletzt gemeldet " + kurzDatum(z.zuletzt_gemeldet)); }
+    d.innerHTML = teile.join(" &middot; ") + " " + (z.ausgeloest ? '<span class="pill warn">ausgeloest</span>' : '<span class="pill aus">scharf</span>');
+    return d;
+  }
+  function kurzDatum(iso) {
+    try { var dt = new Date(iso); return dt.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); }
+    catch (e) { return esc(iso); }
+  }
+
+  // --- Laden / Anzeigen -----------------------------------------------------
+  function laden() {
+    if (!(keyInput.value || "").trim()) { return; }
+    fetch("/v1/alarme", { headers: { "X-Mnemo-Api-Key": keyInput.value.trim() } })
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+      .then(function (d) {
+        var liste = $("liste"); liste.innerHTML = "";
+        (d.waechter || []).forEach(function (w) { liste.appendChild(karte(w)); });
+        $("voiceHinweis").textContent = d.voice_bereit ? "" :
+          "Ansage noch nicht eingerichtet: Lautsprecher in config/mnemo/zugaenge/alarme-stimme.json eintragen (siehe Wiki).";
+        if (!(d.waechter || []).length) { liste.appendChild(el("p", { "class": "hinweis" }, "Noch kein Waechter. Oben per Freitext oder mit \u201e+ Neu\u201c anlegen.")); }
+        pushBanner(d.push_abos);
+      })
+      .catch(function (e) { setStatus("status", "Konnte nicht laden (" + e + "). API-Schluessel korrekt?", "fehler"); });
+  }
+
+  function pushBanner(anzahl) {
+    var b = $("pushBanner");
+    if (anzahl > 0) {
+      b.className = "banner ok";
+      b.textContent = anzahl + " Geraet(e) fuer Benachrichtigungen angemeldet. Alarme kommen als Push an.";
+    } else {
+      b.className = "banner warn";
+      b.textContent = "Noch kein Geraet angemeldet. Fuege die App zum Home-Bildschirm hinzu und erlaube Benachrichtigungen, damit Alarme als Push ankommen.";
+    }
+  }
+
+  // --- Freitext deuten ------------------------------------------------------
+  var letzteDeutung = null;
+  $("deuten").addEventListener("click", function () {
+    var text = ($("freitext").value || "").trim();
+    if (!text) { setStatus("freitextStatus", "Bitte eine Regel eingeben.", "fehler"); return; }
+    setStatus("freitextStatus", "Deute die Regel mit dem KI-Modell ...", "");
+    $("deutungBox").style.display = "none";
+    fetch("/v1/alarme/deuten", { method: "POST", headers: kopf(), body: JSON.stringify({ text: text }) })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (res) {
+        if (!res.ok) { throw new Error((res.j.error && res.j.error.message) || "Fehler"); }
+        letzteDeutung = res.j.waechter;
+        setStatus("freitextStatus", "", "");
+        $("deutungText").innerHTML = "<b>Verstanden als:</b> " + esc(res.j.deutung);
+        $("deutungBox").style.display = "";
+      })
+      .catch(function (e) { setStatus("freitextStatus", e.message, "fehler"); });
+  });
+  $("deutungUebernehmen").addEventListener("click", function () {
+    if (letzteDeutung) { $("liste").appendChild(karte(letzteDeutung)); }
+    $("deutungBox").style.display = "none";
+    $("freitext").value = "";
+    setStatus("status", "Uebernommen. Mit \u201eAlle speichern\u201c aktiv schalten.", "ok");
+  });
+  $("deutungVerwerfen").addEventListener("click", function () { $("deutungBox").style.display = "none"; letzteDeutung = null; });
+
+  // --- Neuer leerer Waechter ------------------------------------------------
+  $("neu").addEventListener("click", function () {
+    var typ = $("neuTyp").value;
+    if (typ === "preis") {
+      $("liste").appendChild(karte({ typ: "preis", aktiv: true, intervall_sek: 10800, schwelle: 600, ki_gegenpruefung: true,
+        parameter: { quellen: ["amazon", "geizhals"], preis_min: 1, preis_max: 1500 } }));
+    } else {
+      $("liste").appendChild(karte({ typ: typ, aktiv: true, parameter: {} }));
+    }
+  });
+
+  // --- Speichern / Pruefen / Test-Push --------------------------------------
+  $("speichern").addEventListener("click", function () {
+    var waechter = [];
+    $("liste").querySelectorAll(".waechter").forEach(function (box) { waechter.push(sammleWaechter(box)); });
+    setStatus("status", "Speichere ...", "");
+    fetch("/v1/alarme", { method: "POST", headers: kopf(), body: JSON.stringify({ waechter: waechter }) })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (res) {
+        if (!res.ok) { throw new Error((res.j.error && res.j.error.message) || "Fehler"); }
+        setStatus("status", "Gespeichert (" + (res.j.waechter || []).length + " Waechter).", "ok");
+        laden();
+      })
+      .catch(function (e) { setStatus("status", "Speichern fehlgeschlagen: " + e.message, "fehler"); });
+  });
+
+  $("jetztPruefen").addEventListener("click", function () {
+    setStatus("status", "Pruefung gestartet (laeuft im Hintergrund) ...", "");
+    fetch("/v1/alarme/pruefen", { method: "POST", headers: kopf(), body: "{}" })
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+      .then(function () { setTimeout(laden, 8000); setStatus("status", "Pruefung laeuft &ndash; Status aktualisiert sich gleich.", "ok"); })
+      .catch(function (e) { setStatus("status", "Start fehlgeschlagen (" + e + ").", "fehler"); });
+  });
+
+  $("testPush").addEventListener("click", function () {
+    setStatus("status", "Sende Test-Benachrichtigung ...", "");
+    fetch("/v1/push/test", { method: "POST", headers: kopf(), body: "{}" })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (res) {
+        if (!res.ok) { throw new Error((res.j.error && res.j.error.message) || "Fehler"); }
+        setStatus("status", "Gesendet: " + (res.j.sent || 0) + " zugestellt, " + (res.j.failed || 0) + " fehlgeschlagen.", res.j.sent ? "ok" : "fehler");
+      })
+      .catch(function (e) { setStatus("status", "Test-Push fehlgeschlagen: " + e.message, "fehler"); });
+  });
+
+  if ((keyInput.value || "").trim()) { laden(); }
+})();
+</script>
+</body>
+</html>

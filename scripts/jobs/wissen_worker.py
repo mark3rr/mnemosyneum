@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Wissen-Worker (ADR-0102): holt externe Inhalte als unprivilegierter Dienstnutzer.
+"""Knowledge worker (ADR-0102): fetches external content as an unprivileged service user.
 
-Läuft NICHT als root: die Job API startet ihn per
+Does NOT run as root: the Job API starts it via
 `sudo -u <service_user> python3 wissen_worker.py <auftrag> <arbeitsordner>`.
-Er liest `job.json` aus dem Arbeitsordner, schreibt Fortschritt nach
-`progress.json` und Ergebnisse nach `results/NNN.md` + `results/NNN.json`.
-Die Job API (root) übernimmt die Ergebnisse danach als Wissensquellen.
+It reads `job.json` from the work folder, writes progress to
+`progress.json` and results to `results/NNN.md` + `results/NNN.json`.
+The Job API (root) then takes over the results as knowledge sources.
 
-Aufträge:
-  media  -- Audio/Podcast/Video-URL: Untertitel (Video) oder Whisper-Transkript
-  crawl  -- Stichwort-Recherche: SearXNG-Suche, Seiten abrufen, Links bis Tiefe N folgen
+Jobs:
+  media  -- audio/podcast/video URL: subtitles (video) or Whisper transcript
+  crawl  -- keyword research: SearXNG search, fetch pages, follow links up to depth N
 """
 from __future__ import annotations
 
@@ -34,59 +34,59 @@ eines einem wie was wer wann warum wo ist sind war auf aus über ueber unter dur
 the and for with from what how why when are was""".split())
 SKIP_EXT = re.compile(r"\.(pdf|zip|jpe?g|png|gif|webp|svg|mp[34]|m4a|avi|mov|exe|dmg|docx?|xlsx?|pptx?)(\?|$)", re.I)
 
-# --- Werbe-/Shop-/Katalogseiten aussortieren (Nutzerwunsch 2026-11-17) ----------------------
-# Recherche soll Wissen sammeln, keine Produktkataloge (Beispiel: bei „Sauna"
-# landeten Shop-/Katalogseiten im Wissen). Erkennung an drei Signalen; nur
-# deren Kombination filtert, damit ein Ratgeber mit einem beiläufigen Preis
-# NICHT fälschlich wegfällt.
-# 1) Marktplätze/Preisvergleiche: ganze Domain raus.
+# --- Filter out ad/shop/catalog pages (user request 2026-11-17) ----------------------------
+# Research should collect knowledge, not product catalogs (example: for "Sauna"
+# shop/catalog pages ended up in the knowledge). Detection by three signals; only
+# their combination filters, so a guide with an incidental price
+# is NOT wrongly dropped.
+# 1) Marketplaces/price comparisons: the whole domain goes.
 SHOP_HOSTS = re.compile(
     r"(^|\.)(amazon|ebay|otto|idealo|geizhals|kaufland|shopping\.google|guenstiger|"
     r"billiger|preis(vergleich|\.de)|check24|booking|expedia|aliexpress|temu|shein|"
     r"etsy|kleinanzeigen|wish)\.", re.I)
-# 2) Shop-typische Pfade in der Adresse.
+# 2) Shop-typical paths in the address.
 SHOP_PFAD = re.compile(
     r"/(shop|store|produkt(e)?|product(s)?|artikel|kategorie|category|katalog|catalog|"
     r"collections?|warenkorb|cart|checkout|kasse|kaufen|bestellen|angebot(e)?|sortiment|"
     r"prospekt|preisliste)(/|$|\?)", re.I)
-# 3) Shop-typische Formulierungen im Text.
+# 3) Shop-typical phrases in the text.
 SHOP_WORTE = re.compile(
     r"in den warenkorb|zum warenkorb|jetzt kaufen|jetzt bestellen|in den einkaufswagen|"
     r"add to cart|zzgl\.? versand|inkl\.? mwst|inkl\.? versand|kostenloser versand|"
     r"lieferzeit|sofort lieferbar|auf lager|art\.?-?nr|unverb\.? preisempfehlung|\buvp\b|"
     r"mengenrabatt|produktdetails|versandkosten", re.I)
-# Preisangaben wie „1.299,00 €" oder „€ 19,99".
+# Prices like "1.299,00 €" or "€ 19,99".
 PREIS = re.compile(r"(€\s?\d[\d.]*[,.]\d{2})|(\d[\d.]*[,.]\d{2}\s?(€|eur\b))", re.I)
 
 
 def ist_werbung_oder_katalog(url: str, text: str, titel: str) -> bool:
-    """True, wenn die Seite wie ein Shop/Katalog/Werbung aussieht. Konservativ:
-    Marktplatz-Domain reicht; sonst braucht es mehrere Signale zusammen."""
+    """True if the page looks like a shop/catalog/advertising. Conservative:
+    a marketplace domain suffices; otherwise several signals together are needed."""
     if SHOP_HOSTS.search(urllib.parse.urlsplit(url).netloc):
         return True
     low = (titel + " " + text).lower()
     worte = len(SHOP_WORTE.findall(low))
     preise = len(PREIS.findall(text))
     pfad = bool(SHOP_PFAD.search(url))
-    # Shop-Pfad + ein Kaufsignal -> Katalog; oder viele Kaufsignale/Preise zusammen.
+    # Shop path + one buying signal -> catalog; or many buying signals/prices together.
     return (pfad and (worte >= 1 or preise >= 3)) or (worte >= 2 and preise >= 3)
 
 
-# --- PR-/Pressemitteilungen aussortieren (Nutzerwunsch 2026-11-19) ----------------------
-# Recherche „Künstliche Intelligenz" zog massenhaft Unternehmens-PR (Microsoft
-# News Center) und Pressemitteilungen herein -- Marketing/Verlautbarung, kein
-# Wissen. Bewusst NUR an Host, Adresse oder Titel erkannt (keine Textheuristik),
-# damit ein echter Artikel, der eine Pressemitteilung bloß erwähnt, bleibt.
-# 1) Reine PR-Verteiler/Newsrooms als ganze Domain.
+# --- Filter out PR/press releases (user request 2026-11-19) ------------------------------
+# Research on "Künstliche Intelligenz" pulled in masses of corporate PR (Microsoft
+# News Center) and press releases -- marketing/announcements, not
+# knowledge. Deliberately detected ONLY by host, address or title (no text heuristics),
+# so a real article that merely mentions a press release stays.
+# 1) Pure PR distributors/newsrooms as a whole domain.
 PR_HOSTS = re.compile(
     r"(^|\.)(prnewswire|businesswire|presseportal|openpr|pressebox|lifepr|"
     r"newsaktuell|globenewswire|prweb|einpresswire)\.|"
     r"(^|\.)news\.microsoft\.|(^|\.)news-?center\.|(^|\.)newsroom\.", re.I)
-# 2) Eindeutige PR-Pfade in der Adresse.
+# 2) Unambiguous PR paths in the address.
 PR_PFAD = re.compile(
     r"/(press(e)?(-?(mitteilung(en)?|release(s)?|room|center|centre|meldung(en)?))?|"
     r"medienmitteilung(en)?|newsroom|news-?center)(/|$|\?)", re.I)
-# 3) PR-typische Titel-Marker (Microsoft hängt „ | News Center Microsoft" an).
+# 3) PR-typical title markers (Microsoft appends " | News Center Microsoft").
 PR_TITEL = re.compile(r"\bnews center\b|pressemitteilung|press release|medienmitteilung", re.I)
 
 
@@ -106,7 +106,7 @@ class Worker:
         self.n = 0
         self.state = {"status": "running", "step": "", "done": 0, "total": 0, "log": [], "started": time.time()}
 
-    # --- Fortschritt ---------------------------------------------------------
+    # --- Progress ------------------------------------------------------------
     def progress(self, step: str | None = None, **kw):
         if step:
             self.state["step"] = step
@@ -124,7 +124,7 @@ class Worker:
         (self.results / f"{self.n:03d}.md").write_text(markdown.rstrip() + "\n")
         (self.results / f"{self.n:03d}.json").write_text(json.dumps({"title": title, **meta}, ensure_ascii=False))
 
-    # --- Medien --------------------------------------------------------------
+    # --- Media ---------------------------------------------------------------
     def media(self):
         url = self.job["url"]
         model = self.job.get("model", "small")
@@ -236,16 +236,16 @@ class Worker:
         lines += [f"- Text: {info.get('method')}", "", "## Transkript", "", text]
         return "\n".join(lines)
 
-    # --- Recherche -----------------------------------------------------------
+    # --- Research ------------------------------------------------------------
     def crawl(self):
         q = self.job["query"].strip()
-        depth = max(0, min(int(self.job.get("depth", 1)), 6))   # Obergrenze: über die Oberfläche bis 6 einstellbar
+        depth = max(0, min(int(self.job.get("depth", 1)), 6))   # upper limit: adjustable up to 6 via the UI
         max_pages = max(1, min(int(self.job.get("max_pages", 15)), 150))
         same_domain = bool(self.job.get("same_domain", True))
         lang = self.job.get("language", "de")
         known = set(self.job.get("known_urls") or [])
         terms = [t for t in (w.lower() for w in re.findall(r"\w{3,}", q)) if t not in STOP]
-        need = max(1, -(-len(terms) * 6 // 10))          # mind. 60 % der Suchbegriffe im Text
+        need = max(1, -(-len(terms) * 6 // 10))          # at least 60 % of the search terms in the text
         self.progress(f"Suche „{q}“ …", done=0, total=max_pages)
         seeds = []
         for page in range(1, 4):
@@ -266,7 +266,7 @@ class Worker:
         if not seeds:
             raise RuntimeError("Die Suche hat nichts gefunden")
         self.progress(f"{len(seeds)} Suchtreffer – Seiten werden gelesen …")
-        # Tiefe > 0: nur die besten Treffer als Startpunkte, deren Links folgen; übrige Treffer als Reserve
+        # Depth > 0: only the best hits as starting points, follow their links; other hits as reserve
         n_primary = max(3, -(-max_pages // (depth + 1)))
         queue = deque((u, 0, urllib.parse.urlsplit(u).netloc) for u in seeds[:n_primary])
         reserve = deque((u, 0, urllib.parse.urlsplit(u).netloc) for u in seeds[n_primary:])
@@ -286,7 +286,7 @@ class Worker:
             host = urllib.parse.urlsplit(url).netloc
             if not self._allowed(url, robots):
                 continue
-            wait = 1.0 - (time.time() - last_hit.get(host, 0))   # höflich: max. 1 Abruf/s je Website
+            wait = 1.0 - (time.time() - last_hit.get(host, 0))   # polite: max. 1 request/s per website
             if wait > 0:
                 time.sleep(wait)
             last_hit[host] = time.time()
@@ -299,16 +299,16 @@ class Worker:
             text = page["text"]
             if ist_werbung_oder_katalog(url, text, page.get("title") or ""):
                 skipped_shop += 1
-                continue          # Shop-/Katalog-/Werbeseite -- kein Wissen (Nutzerwunsch)
+                continue          # shop/catalog/ad page -- no knowledge (user request)
             if ist_pr_oder_presse(url, page.get("title") or ""):
                 skipped_pr += 1
-                continue          # Unternehmens-PR/Pressemitteilung -- kein Wissen (Nutzerwunsch)
+                continue          # corporate PR/press release -- no knowledge (user request)
             low = text.lower()
             hits = sum(low.count(t) for t in terms)
             covered = sum(1 for t in terms if t in low)
             head = ((page.get("title") or "") + " " + url).lower()
             if len(text) < 1200 or (terms and (covered < need or not any(t in head for t in terms))):
-                continue          # zu kurz oder nicht zum Thema (Begriffe im Text + mind. einer in Titel/Adresse)
+                continue          # too short or off topic (terms in the text + at least one in title/address)
             h = hashlib.sha1(re.sub(r"\s+", " ", text[:4000]).encode()).hexdigest()
             if h in hashes:
                 continue
@@ -321,8 +321,8 @@ class Worker:
             self.result(title, md, {"origin_url": url, "kind": "crawl", "query": q, "depth": d,
                                     "relevance_hits": hits, "chars": len(text)})
             saved += 1
-            # Zähler live mitführen, damit die Oberfläche schon während des Laufs
-            # zeigt, was übersprungen wurde (nicht erst am Ende).
+            # Keep counters live, so the UI shows what was skipped
+            # while the run is still going (not only at the end).
             self.progress(f"gespeichert: {title[:70]}", done=saved,
                           skipped_known=skipped, skipped_shop=skipped_shop,
                           skipped_pr=skipped_pr, visited=len(seen))
@@ -347,17 +347,17 @@ class Worker:
             try:
                 with _opener.open(urllib.request.Request(base + "/robots.txt", headers={"User-Agent": UA}), timeout=8) as r:
                     rp.parse(r.read().decode("utf-8", "replace").splitlines())
-            except Exception:  # noqa: BLE001 -- kein robots.txt = erlaubt
+            except Exception:  # noqa: BLE001 -- no robots.txt = allowed
                 rp = None
             cache[base] = rp
         rp = cache[base]
         return rp is None or rp.can_fetch(UA, url)
 
 
-# --- Hilfen ------------------------------------------------------------------
+# --- Helpers -----------------------------------------------------------------
 def _public(url: str) -> bool:
-    """Nur öffentliche Adressen abrufen: kein localhost, kein Heimnetz, keine Link-Local-/Docker-Netze
-    (sonst könnte eine präparierte Seite den Crawler auf interne Dienste lenken)."""
+    """Only fetch public addresses: no localhost, no home network, no link-local/Docker networks
+    (otherwise a crafted page could steer the crawler to internal services)."""
     import ipaddress
     import socket
     host = urllib.parse.urlsplit(url).hostname or ""

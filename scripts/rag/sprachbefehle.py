@@ -1,28 +1,28 @@
-"""Eigene Sprachbefehle: per Sprache/Text ein hinterlegtes Kommando auslösen.
+"""Custom voice commands: trigger a stored command by voice/text.
 
-Wozu: Neben Wissensfragen ("Wer war …?") und Hausbefehlen ("Schalte das Licht
-ein") soll ein Satz wie "Drucke den Einkaufszettel" ein eigenes Kommando auf
-dem Server starten. Die Möglichkeit gehört zum Paket, die konkreten Befehle
-nicht: Sie hängen an eigenen Geräten und Projekten und stehen deshalb in einer
-privaten Datei.
+What for: besides knowledge questions ("Wer war …?") and house commands ("Schalte das Licht
+ein"), a sentence like "Drucke den Einkaufszettel" should start a custom command on
+the server. The capability belongs in the package, the concrete commands
+don't: they depend on your own devices and projects and therefore live in a
+private file.
 
-Wo es greift: in der Ask API (scripts/rag/api_server.py), also auf jedem Weg,
-der dort ankommt -- Sprach-Satellit ("Nemo"), Home-Assistant-Assist, iPhone-
-und Watch-App. Die Alexa-Brücke (alexa/bruecke/alexa_bruecke.py) liest
-dieselbe Datei mit eigener, gleich aufgebauter Logik.
+Where it applies: in the Ask API (scripts/rag/api_server.py), i.e. on every path
+that arrives there -- voice satellite ("Nemo"), Home Assistant Assist, iPhone
+and Watch app. The Alexa bridge (alexa/bruecke/alexa_bruecke.py) reads
+the same file with its own, identically structured logic.
 
-Konfiguration: config/mnemo/zugaenge/sprachbefehle.json (nur root, nicht in Git
-und nicht im Installationspaket). Eine Liste von Einträgen:
+Configuration: config/mnemo/zugaenge/sprachbefehle.json (root only, not in Git
+and not in the installation package). A list of entries:
 
-    [{"stichwoerter": ["druck", "einkauf"],          # alle müssen vorkommen
-      "befehl": ["python3", "scripts/mein-skript.py"],  # ohne Shell, feste Argumente
-      "antwort": "Ich drucke den Einkaufszettel.",   # wird vorgelesen
+    [{"stichwoerter": ["druck", "einkauf"],          # all must occur
+      "befehl": ["python3", "scripts/mein-skript.py"],  # without shell, fixed arguments
+      "antwort": "Ich drucke den Einkaufszettel.",   # is read out
       "timeout_s": 30}]                              # optional
 
-Sicherheit: Ausgeführt wird ausschließlich, was der Betreiber in dieser Datei
-hinterlegt hat -- als feste Argumentliste ohne Shell. Aus dem gesprochenen
-Satz gelangt nichts in das Kommando; er entscheidet nur, WELCHER Eintrag
-läuft. Fehler landen im Journal, nie als technische Ansage im Raum.
+Security: only what the operator stored in this file is executed
+-- as a fixed argument list without shell. Nothing from the spoken
+sentence gets into the command; it only decides WHICH entry
+runs. Errors land in the journal, never as a technical announcement in the room.
 """
 from __future__ import annotations
 
@@ -38,8 +38,8 @@ STANDARD_TIMEOUT_S = 30
 
 
 def laden() -> list[dict]:
-    """Einträge frisch lesen (Änderungen greifen ohne Neustart). Fehlt die
-    Datei oder ist sie unlesbar, gibt es schlicht keine eigenen Befehle."""
+    """Read entries fresh (changes apply without restart). If the
+    file is missing or unreadable, there are simply no custom commands."""
     try:
         daten = json.loads(DATEI.read_text())
     except (OSError, ValueError):
@@ -48,8 +48,8 @@ def laden() -> list[dict]:
 
 
 def passender_befehl(frage: str) -> dict | None:
-    """Erster Eintrag, dessen Stichwörter alle (als Teilwort) im Satz vorkommen.
-    Teilwort, damit "druck" auch "drucke", "ausdrucken" und "Druck" trifft."""
+    """First entry whose keywords all occur (as partial words) in the sentence.
+    Partial word, so "druck" also matches "drucke", "ausdrucken" and "Druck"."""
     text = (frage or "").lower()
     for b in laden():
         woerter = [str(w).lower() for w in b.get("stichwoerter", []) if str(w).strip()]
@@ -67,15 +67,15 @@ def _ausfuehren(b: dict) -> None:
         if r.returncode != 0:
             sys.stderr.write(f"[sprachbefehl] Kommando endete mit {r.returncode}: "
                              f"{(r.stderr or r.stdout or '').strip()[-200:]}\n")
-    except Exception as exc:  # noqa: BLE001 -- ein Befehl darf den Dienst nie stören
+    except Exception as exc:  # noqa: BLE001 -- a command must never disturb the service
         sys.stderr.write(f"[sprachbefehl] fehlgeschlagen: {type(exc).__name__}\n")
 
 
 def antwort_fuer(frage: str) -> str | None:
-    """Passt ein eigener Befehl? Dann im Hintergrund starten und die
-    hinterlegte Antwort zurückgeben; sonst None (normaler Weg geht weiter).
-    Hintergrund, damit die Sprachantwort sofort kommt und nicht auf einen
-    Drucker oder ein langsames Gerät wartet."""
+    """Does a custom command match? Then start it in the background and return the
+    stored answer; otherwise None (the normal path continues).
+    Background, so the voice answer comes immediately and doesn't wait for a
+    printer or a slow device."""
     b = passender_befehl(frage)
     if b is None:
         return None

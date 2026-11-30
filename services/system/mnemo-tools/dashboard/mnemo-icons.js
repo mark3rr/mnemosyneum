@@ -1,7 +1,7 @@
 // =============================================================================
 // Mnemosyneum -- shared icon source (line SVG in a uniform style)
 // -----------------------------------------------------------------------------
-// Used by:   index.html (dashboard tiles) and steuern.html (big buttons)
+// Used by:   index.html (dashboard tiles)
 //             include this file; the flyer (flyer.html) hard-codes the same
 //             paths, the native apps (iPhone/Watch) mirror them.
 // Why one file: ONE design everywhere -- formerly every UI had its

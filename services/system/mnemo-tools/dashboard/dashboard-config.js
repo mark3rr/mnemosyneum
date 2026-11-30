@@ -162,18 +162,6 @@ window.DASHBOARD_CONFIG = {
       port: "https://mnemosyneum.fritz.box:1443/nemo-sammeln/",
     },
     {
-      // Watch/glove-friendly control page (big buttons), /steuern.html.
-      name: "Steuern",
-      app: "/steuern.html",
-      description: "Grosse Knoepfe fuer unterwegs",
-      description_en: "Big buttons for on the go",
-      name_en: "Control",
-      icon: "🎛️",
-      local: "https://mnemosyneum.local:1443/steuern.html",
-      vpn: "https://mnemosyneum.fritz.box:1443/steuern.html",
-      port: "https://mnemosyneum.fritz.box:1443/steuern.html",
-    },
-    {
       // Container overview: which exist and which are running, /container.html.
       name: "Container",
       app: "/container.html",

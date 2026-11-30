@@ -36,7 +36,7 @@ Wenn du dieses Wiki zum ersten Mal aufschlägst: lies zuerst
 - [Mnemosyneum installieren](00-einstieg/installation.md) — der Installer, Schritt für Schritt
 - [Installationspaket weitergeben](04-betrieb/installationspaket.md) — sauberes Paket ohne persönliche Daten, Flyer und Download
 - [Eigene Dashboard-Kacheln](04-betrieb/eigene-dashboard-kacheln.md) — Geräte im Heimnetz aufs Dashboard
-- [Dashboard: Steuern & Container-Übersicht](04-betrieb/dashboard-steuern-container.md) — große Bedien-Knöpfe + welche Container laufen
+- [Dashboard: Container-Übersicht und Sprache](04-betrieb/dashboard-steuern-container.md) — welche Container laufen, Deutsch/Englisch umschalten
 - [VPN immer an (Always-on) und iOS-Automationen](04-betrieb/vpn-always-on.md) — Profil-Generator, WireGuard, Kurzbefehle
 - [Coding-Assistent (lokal)](02-dienste/coding-assistent.md) — Mnemo-Coder im Chat und in VS Code
 - [Was ist das Mnemosyneum?](00-einstieg/was-ist-mnemosyneum.md) — die

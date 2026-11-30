@@ -1,17 +1,9 @@
-# Dashboard: Steuern & Container-Übersicht
+# Dashboard: Container-Übersicht und Sprache
 
-Zwei eingebaute Seiten auf dem Dashboard (Caddy `file_server`, Ordner
-`services/system/mnemo-tools/dashboard/`), jeweils auch als Kachel.
-
----
-
-## Steuern (`/steuern.html`, Kachel „Steuern" 🎛️)
-
-Watch-/handschuhfreundliche Bedienseite mit **sehr großen Knöpfen** für
-unterwegs und kleine Bildschirme. Sie liest dieselbe `dashboard-config.js` wie
-das Dashboard und macht aus **jeder Kachel einen großen Knopf** — bleibt also
-automatisch synchron, keine doppelte Pflege. Die Adresse pro Knopf wird nach
-Zugangsweg gewählt (relativer `app`-Pfad, sonst `local`/`vpn`/`port`).
+Eingebaute Seite auf dem Dashboard (Caddy `file_server`, Ordner
+`services/system/mnemo-tools/dashboard/`), auch als Kachel. Die frühere
+Seite „Steuern“ (große Knöpfe) wurde am 2026-11-30 entfernt -- sie brachte
+gegenüber Dashboard und App keinen Nutzen.
 
 ---
 

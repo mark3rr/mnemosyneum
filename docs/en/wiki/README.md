@@ -76,7 +76,7 @@ If you open this wiki for the first time, read
 - [Updates](04-betrieb/updates.md) – keeping the system up to date
 - [Sharing the installation package](04-betrieb/installationspaket.md) – clean package without personal data, GitHub
 - [Custom dashboard tiles](04-betrieb/eigene-dashboard-kacheln.md) – devices on your home network on the dashboard
-- [Dashboard: controls & container overview](04-betrieb/dashboard-steuern-container.md) – big control buttons + which containers run
+- [Dashboard: container overview and language](04-betrieb/dashboard-steuern-container.md) – which containers run, switch German/English
 - [TLS/certificates](04-betrieb/tls-zertifikate.md) – encryption, certificates, download link, fingerprint, common errors
 - [Certificate on iPhone/iPad](04-betrieb/zertifikat-iphone-ipad.md)
 - [Certificate on macOS](04-betrieb/zertifikat-macos.md)

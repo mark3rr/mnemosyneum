@@ -33,6 +33,7 @@ wiki, Immich, …) stay unchanged.
      "Backup", "Wiki" etc., the tile automatically gets a matching line icon,
      otherwise `icon` is used.
    - `description` – subtitle (optional).
+   - `name_en` / `description_en` – English variant for the language switch (optional).
    - `url` – target address (required), opens in a new window.
    - **Placeholder `{host}`** in `url`: replaced by the name under which the
      dashboard was opened (`mnemo-start.local`, your VPN name, the IP). For

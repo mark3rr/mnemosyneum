@@ -11,6 +11,8 @@
 //   name         tile title (required). If it contains e.g. "Pi-hole", "OctoPrint",
 //                "Backup", "Wiki", the tile gets a matching line icon.
 //   description  subtitle (optional).
+//   name_en / description_en  English variants for the language switch (optional,
+//                ADR-0136); without them the German text is shown in English mode too.
 //   icon         emoji as icon if no line icon fits (optional).
 //   url          target address (required for your own tiles). Opens in a new window.
 //                Tip: IP address instead of device name, then it also works via VPN.

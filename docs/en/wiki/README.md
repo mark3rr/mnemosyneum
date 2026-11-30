@@ -1,6 +1,6 @@
 # Mnemosyneum – user wiki
 
-🇬🇧 **English** · 🇩🇪 [Deutsch](../../wiki/README.md)
+🇬🇧 **English** · 🇩🇪 [Deutsch](../../wiki/README.md) — every article is available in English and German.
 
 Welcome. This wiki explains **how** to use, maintain and extend Mnemosyneum –
 without having to read source code or know how to program.

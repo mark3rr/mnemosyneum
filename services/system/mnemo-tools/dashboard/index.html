@@ -6,6 +6,8 @@
 <meta name="theme-color" content="#060912">
 <meta name="apple-mobile-web-app-title" content="Mnemosyneum">
 <title>Mnemosyneum</title>
+<!-- Language switch DE/EN (ADR-0136); must load before the page scripts -->
+<script src="mnemo-i18n.js"></script>
 <!-- Favicons (2026-11-10): generated from favicon.svg with scripts/make-favicon.sh -->
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
@@ -204,20 +206,20 @@
     </div>
     <div class="clock">
       <div class="time" id="clock">--:--:--</div>
-      <div class="meta"><span class="pill"><span class="dot" id="live-dot"></span><span id="live-text">verbinde …</span></span></div>
+      <div class="meta"><span class="pill"><span class="dot" id="live-dot"></span><span id="live-text" data-en="connecting …">verbinde …</span></span></div>
     </div>
   </header>
 
   <div class="net-warning" id="net-warning" hidden>
-    Dienste hier scheinen gerade zu hängen/nicht zu laden? Bekanntes
+    <span data-en-html="Services seem to hang or not load right now? A known problem in some restrictive networks (e.g. eduroam) -- the VPN tunnel itself is up, but larger pages don't get through. Usually helps right away: briefly switch to &lt;strong&gt;mobile data/hotspot&lt;/strong&gt;.">Dienste hier scheinen gerade zu hängen/nicht zu laden? Bekanntes
     Problem in manchen restriktiven Netzen (z.&nbsp;B. eduroam) -- der
     VPN-Tunnel selbst steht, aber größere Seiten kommen nicht durch.
     Hilft meist sofort: kurz auf <strong>Mobilfunk/Hotspot</strong>
-    wechseln.
-    <button type="button" id="net-warning-close" aria-label="Schließen">&times;</button>
+    wechseln.</span>
+    <button type="button" id="net-warning-close" aria-label="Schließen" data-en-aria-label="Close">&times;</button>
   </div>
 
-  <div class="section-title"><span class="label">Telemetrie</span></div>
+  <div class="section-title"><span class="label" data-en="Telemetry">Telemetrie</span></div>
   <div class="telemetry">
     <div class="panel gauge" data-g="cpu"><div class="label">CPU</div><div class="ring"></div><div class="detail" id="d-cpu">&nbsp;</div></div>
     <div class="panel gauge" data-g="gpu"><div class="label">GPU</div><div class="ring"></div><div class="detail" id="d-gpu">&nbsp;</div></div>
@@ -228,11 +230,11 @@
   <div class="row2">
     <div class="panel">
       <div class="spark-head">
-        <span class="label">Verlauf · 3 min</span>
+        <span class="label" data-en="History · 3 min">Verlauf · 3 min</span>
         <span class="legend"><span><i style="background:var(--cyan)"></i>CPU</span><span><i style="background:var(--violet)"></i>GPU</span><span><i style="background:var(--ok)"></i>RAM</span></span>
       </div>
       <canvas class="spark" id="spark"></canvas>
-      <div class="label" style="margin-top:14px">Kerne</div>
+      <div class="label" style="margin-top:14px" data-en="Cores">Kerne</div>
       <div class="cores" id="cores"></div>
     </div>
     <div class="panel">
@@ -243,16 +245,16 @@
   </div>
 
   <div class="panel" style="margin-top:12px">
-    <span class="label">Laufzeit</span>
+    <span class="label" data-en="Runtime">Laufzeit</span>
     <div class="chips" id="chips"></div>
     <div id="jobs"></div>
   </div>
 
-  <div class="section-title"><span class="label">Dienste</span><span class="label" id="mode-indicator" style="letter-spacing:.08em;text-transform:none"></span></div>
+  <div class="section-title"><span class="label" data-en="Services">Dienste</span><span class="label" id="mode-indicator" style="letter-spacing:.08em;text-transform:none"></span></div>
   <div class="grid" id="grid"></div>
-  <p id="empty" hidden>Noch keine Dienste in <code>dashboard-config.js</code> eingetragen.</p>
+  <p id="empty" hidden data-en-html="No services entered in &lt;code&gt;dashboard-config.js&lt;/code&gt; yet.">Noch keine Dienste in <code>dashboard-config.js</code> eingetragen.</p>
 
-  <footer>MNEMOSYNEUM · LOKAL · DOKUMENTIERT · PORTABEL</footer>
+  <footer data-en="MNEMOSYNEUM · LOCAL · DOCUMENTED · PORTABLE">MNEMOSYNEUM · LOKAL · DOKUMENTIERT · PORTABEL</footer>
 </div>
 
 <!-- Shared icon source (same SVG design in dashboard, Steuern & flyer) -->
@@ -276,7 +278,7 @@ function mnemoMain() {
   var host = window.location.hostname;
   var viaPort = /^mnemosyneum\.fritz\.box$/i.test(host) || /^\d+\.\d+\.\d+\.\d+$/.test(host);
   var viaVpn = !viaPort && /\.fritz\.box$/i.test(host);
-  $("mode-indicator").textContent = viaPort ? "· über Portadressen" : viaVpn ? "· über VPN" : "· im WLAN";
+  $("mode-indicator").textContent = viaPort ? mnemoT("· über Portadressen", "· via port addresses") : viaVpn ? mnemoT("· über VPN", "· via VPN") : mnemoT("· im WLAN", "· on WiFi");
 
 
   // Line icons instead of emojis (uniform, also work without an
@@ -307,8 +309,8 @@ function mnemoMain() {
     if (!svc.app && !/mnemo-(knowledge|jobs|wiki)\.|:(9443|8443)\//.test(url)) { a.target = "_blank"; a.rel = "noopener"; }
     var icon = document.createElement("span"); icon.className = "icon"; icon.innerHTML = iconFor(svc.name) || svc.icon || "&#128279;";
     var txt = document.createElement("span");
-    var n = document.createElement("div"); n.className = "name"; n.textContent = svc.name;
-    var d = document.createElement("div"); d.className = "desc"; d.textContent = svc.description || "";
+    var n = document.createElement("div"); n.className = "name"; n.textContent = mnemoT(svc.name, svc.name_en);
+    var d = document.createElement("div"); d.className = "desc"; d.textContent = mnemoT(svc.description || "", svc.description_en);
     txt.appendChild(n); txt.appendChild(d); a.appendChild(icon); a.appendChild(txt);
     grid.appendChild(a);
   });
@@ -410,7 +412,7 @@ function mnemoMain() {
     setRing("ram", mem.pct);
     setRing("vram", gpu.mem_total ? 100 * gpu.mem_used / gpu.mem_total : 0);
     $("d-cpu").innerHTML = tempC(t.cpu, 80) + " · load " + (cpu.load ? cpu.load[0].toFixed(2) : "–");
-    $("d-gpu").innerHTML = gpu.name ? tempC(gpu.temp, 80) + " · " + Math.round(gpu.power || 0) + " W · Lüfter " + (gpu.fan != null ? gpu.fan + "%" : "–") : "keine Daten";
+    $("d-gpu").innerHTML = gpu.name ? tempC(gpu.temp, 80) + " · " + Math.round(gpu.power || 0) + " W · " + mnemoT("Lüfter", "fan") + " " + (gpu.fan != null ? gpu.fan + "%" : "–") : mnemoT("keine Daten", "no data");
     $("d-ram").innerHTML = mem.total ? gb(mem.used) + " / " + gb(mem.total) : "–";
     $("d-vram").innerHTML = gpu.mem_total ? (gpu.mem_used / 1024).toFixed(1) + " / " + (gpu.mem_total / 1024).toFixed(0) + " GB" : "–";
 
@@ -422,7 +424,7 @@ function mnemoMain() {
       "<dt>Host</dt><dd>" + (s.hostname || "–") + "</dd>" +
       "<dt>Uptime</dt><dd>" + dur(s.uptime || 0) + "</dd>" +
       "<dt>CPU</dt><dd>" + (cpu.model || "").replace(/ with Radeon Graphics/, "") + "</dd>" +
-      "<dt>Netz ↓ / ↑</dt><dd>" + rate(net.rx || 0) + " / " + rate(net.tx || 0) + "</dd>" +
+      "<dt>" + mnemoT("Netz", "Network") + " ↓ / ↑</dt><dd>" + rate(net.rx || 0) + " / " + rate(net.tx || 0) + "</dd>" +
       "<dt>NVMe</dt><dd>" + tempC(t.nvme, 65) + "</dd>";
     $("disks").innerHTML = (s.disks || []).map(function (d) {
       var col = d.pct >= 85 ? "var(--crit)" : d.pct >= 75 ? "var(--warn)" : "";
@@ -434,23 +436,24 @@ function mnemoMain() {
     var chips = ['<span class="chip"><span class="dot ' + (c.total && c.healthy === c.total ? "live" : "off") + '"></span><b>' + (c.healthy || 0) + "/" + (c.total || 0) + '</b><span class="tag">Container</span></span>'];
     (s.models || []).forEach(function (m) {
       var where = m.vram ? (m.vram >= m.size ? "GPU" : "GPU+CPU") : "CPU";
-      chips.push('<span class="chip"><span class="tag">KI</span><b>' + m.name.replace(":latest", "") + '</b><span class="tag">' + where + " · ctx " + m.ctx + "</span></span>");
+      chips.push('<span class="chip"><span class="tag">' + mnemoT("KI", "AI") + '</span><b>' + m.name.replace(":latest", "") + '</b><span class="tag">' + where + " · ctx " + m.ctx + "</span></span>");
     });
     if (s.icloud && s.icloud.configured) {
       var ic = s.icloud, bad = ic.needs_auth;
       chips.push('<span class="chip"><span class="dot ' + (bad ? "off" : "live") + '"></span><span class="tag">iCloud</span><b>' +
-        (bad ? "Anmeldung nötig" : ic.photos_phase === "syncing" ? "lädt" : "ok") + '</b>' +
-        (ic.reauth_due_days != null ? '<span class="tag">neu anmelden in ~' + ic.reauth_due_days + ' T</span>' : "") + "</span>");
+        (bad ? mnemoT("Anmeldung nötig", "login needed") : ic.photos_phase === "syncing" ? mnemoT("lädt", "syncing") : "ok") + '</b>' +
+        (ic.reauth_due_days != null ? '<span class="tag">' + mnemoT("neu anmelden in ~", "re-login in ~") + ic.reauth_due_days + mnemoT(" T", " d") + '</span>' : "") + "</span>");
     }
     // Night shift (ADR-0107): running/paused/waiting -- click opens the page /nachtschicht
     if (s.nachtschicht) {
       var esc = function (t) { return String(t).replace(/[&<>"]/g, function (ch) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]; }); };
-      var ns = s.nachtschicht, nsText = { laeuft: "läuft", pausiert: "pausiert", wartet: "wartet", fertig: "fertig", aus: "aus" }[ns.status] || ns.status;
+      var ns = s.nachtschicht, nsText = (mnemoLang === "en" ? { laeuft: "running", pausiert: "paused", wartet: "waiting", fertig: "done", aus: "off" }
+                                        : { laeuft: "läuft", pausiert: "pausiert", wartet: "wartet", fertig: "fertig", aus: "aus" })[ns.status] || ns.status;
       chips.push('<a class="chip" href="/nachtschicht" style="color:inherit;text-decoration:none"><span class="dot ' + (ns.status === "laeuft" ? "live" : "off") +
-        '"></span><span class="tag">Nachtschicht</span><b>' + nsText + "</b>" +
+        '"></span><span class="tag">' + mnemoT("Nachtschicht", "Night shift") + '</span><b>' + nsText + "</b>" +
         (ns.status === "laeuft" && ns.aufgabe ? '<span class="tag">' + esc(ns.aufgabe) + "</span>" : ns.grund ? '<span class="tag">' + esc(ns.grund) + "</span>" : "") + "</a>");
     }
-    if (!(s.models || []).length) chips.push('<span class="chip"><span class="tag">KI</span><b>idle</b><span class="tag">kein Modell geladen</span></span>');
+    if (!(s.models || []).length) chips.push('<span class="chip"><span class="tag">' + mnemoT("KI", "AI") + '</span><b>idle</b><span class="tag">' + mnemoT("kein Modell geladen", "no model loaded") + '</span></span>');
     $("chips").innerHTML = chips.join("");
     $("jobs").innerHTML = (s.jobs || []).map(function (j) {
       return '<div class="job">▸ ' + j.unit.replace(/\.service$/, "") + (j.progress ? " — " + j.progress : "") + '<div class="bar"></div></div>';
@@ -459,7 +462,7 @@ function mnemoMain() {
     hist = s.history; drawSpark();
     if (!typedOnce) {
       typedOnce = true;
-      typeLine("node " + (s.hostname || "").toLowerCase() + " · online · " + (c.healthy || 0) + " dienste aktiv · up " + dur(s.uptime || 0));
+      typeLine("node " + (s.hostname || "").toLowerCase() + " · online · " + (c.healthy || 0) + mnemoT(" dienste aktiv · up ", " services active · up ") + dur(s.uptime || 0));
     }
   }
   function poll() {
@@ -470,8 +473,8 @@ function mnemoMain() {
         render(s);
       })
       .catch(function () {
-        if (++fails >= 2) { $("live-dot").className = "dot off"; $("live-text").textContent = "telemetrie offline"; }
-        if (!typedOnce) { typedOnce = true; typeLine("node online · telemetrie nicht erreichbar"); }
+        if (++fails >= 2) { $("live-dot").className = "dot off"; $("live-text").textContent = mnemoT("telemetrie offline", "telemetry offline"); }
+        if (!typedOnce) { typedOnce = true; typeLine(mnemoT("node online · telemetrie nicht erreichbar", "node online · telemetry unreachable")); }
       });
   }
   poll();

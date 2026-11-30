@@ -32,6 +32,7 @@ NAS. Die Kern-Kacheln (Chat, Wiki, Immich, …) bleiben dabei unverändert.
      „Backup“, „Wiki“ usw., bekommt die Kachel automatisch ein passendes
      Liniensymbol, sonst wird `icon` (Emoji) angezeigt.
    - `description` -- Untertitel (optional).
+   - `name_en` / `description_en` -- englische Fassung für die Sprachumschaltung (optional).
    - `url` -- Zieladresse (Pflicht), öffnet in einem neuen Fenster.
    - **Platzhalter `{host}`** in `url`: wird durch den Namen ersetzt, unter
      dem das Dashboard gerade aufgerufen wurde (`mnemo-start.local`,

@@ -39,25 +39,34 @@
     cloud: '<path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 9.2 4.5 4.5 0 0 0 7 18z"/>',
     wiki: '<path d="M4 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4z"/><path d="M20 4h-4a2 2 0 0 0-2 2"/><path d="M20 4v14h-6"/>',
     bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/>',
   };
   function svg(k) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + I[k] + "</svg>"; }
+
+  /* --- Language (ADR-0136): same setting as mnemo-i18n.js, read here directly so
+     the tab bar also works on Job API pages that don't load mnemo-i18n.js --- */
+  var LANG = (function () {
+    try { var l = localStorage.getItem("mnemoLang"); if (l === "de" || l === "en") return l; } catch (e) { /* blocked storage */ }
+    return /^de\b/i.test(navigator.language || "") ? "de" : "en";
+  })();
+  function tr(de, en) { return LANG === "en" ? en : de; }
 
   /* --- Tab bar and "Mehr" menu --- */
   // Main tabs (max. 6 also fit on a narrow iPhone); the rest goes into "Mehr".
   var TABS = [
     { id: "start", label: "Start", icon: "home", href: "/", match: /^\/(index\.html)?$/ },
     { id: "chat", label: "Chat", icon: "chat", href: CHAT, external: true },
-    { id: "wissen", label: "Wissen", icon: "brain", href: "/wissen", match: /^\/wissen/ },
-    { id: "gesundheit", label: "Gesundheit", icon: "health", href: "/gesundheit", match: /^\/gesundheit/ },
+    { id: "wissen", label: tr("Wissen", "Knowledge"), icon: "brain", href: "/wissen", match: /^\/wissen/ },
+    { id: "gesundheit", label: tr("Gesundheit", "Health"), icon: "health", href: "/gesundheit", match: /^\/gesundheit/ },
     { id: "jobs", label: "Jobs", icon: "rocket", href: "/jobs", match: /^\/jobs/ },
   ];
   var MORE = [
     { label: "Backup", icon: "backup", href: "/backup", match: /^\/backup/ },
     { label: "Smart Home", icon: "house", href: HA, external: true, note: "Home Assistant" },
-    { label: "Chat-Import", icon: "imp", href: "/import", match: /^\/import/ },
+    { label: tr("Chat-Import", "Chat import"), icon: "imp", href: "/import", match: /^\/import/ },
     { label: "iCloud", icon: "cloud", href: "/icloud", match: /^\/icloud/ },
     { label: "Wiki", icon: "wiki", href: WIKI, external: true },
-    { label: "Benachrichtigungen", icon: "bell", href: "/app.html", match: /^\/app\.html/, note: "App & Push" },
+    { label: tr("Benachrichtigungen", "Notifications"), icon: "bell", href: "/app.html", match: /^\/app\.html/, note: "App & Push" },
   ];
   var path = location.pathname.replace(/\/+$/, "") || "/";
   var moreActive = MORE.some(function (m) { return m.match && m.match.test(path); });
@@ -91,6 +100,8 @@
     "#mnemo-more a{display:flex;align-items:center;gap:12px;padding:12px 8px;border-radius:12px;color:#e6ecff!important;text-decoration:none!important}",
     "#mnemo-more a+a{border-top:1px solid rgba(120,160,255,.10)}#mnemo-more a.on{color:#48e0ff!important}",
     "#mnemo-more a svg{color:#48e0ff}#mnemo-more small{margin-left:auto;color:#7d8bb0;font-size:12px}",
+    "#mnemo-more button.lang{all:unset;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:12px;padding:12px 8px;border-top:1px solid rgba(120,160,255,.10);color:#e6ecff;cursor:pointer;font:inherit}",
+    "#mnemo-more button.lang svg{color:#48e0ff}",
     "#mnemo-home{display:none!important}",
     "@media (min-width:900px){#mnemo-tabbar{left:50%;right:auto;transform:translateX(-50%);width:640px;bottom:12px;border:1px solid rgba(120,160,255,.22);border-radius:18px;padding-bottom:6px}",
     "#mnemo-more{left:50%;right:auto;width:420px;margin-left:-210px;bottom:84px;border-radius:18px;border:1px solid rgba(120,160,255,.3)}}",
@@ -109,7 +120,7 @@
     if (document.getElementById("mnemo-tabbar")) return;
     document.head.appendChild(css);
     var bar = document.createElement("nav");
-    bar.id = "mnemo-tabbar"; bar.setAttribute("aria-label", "App-Navigation");
+    bar.id = "mnemo-tabbar"; bar.setAttribute("aria-label", tr("App-Navigation", "App navigation"));
     TABS.forEach(function (t) {
       var a = link(t, t.match && t.match.test(path) ? "on" : "");
       if (a.className) a.setAttribute("aria-current", "page");
@@ -118,17 +129,27 @@
     });
     var mb = document.createElement("button");
     mb.type = "button"; mb.className = moreActive ? "on" : ""; mb.setAttribute("aria-haspopup", "true");
-    mb.innerHTML = svg("more") + "<span>Mehr</span>";
+    mb.innerHTML = svg("more") + "<span>" + tr("Mehr", "More") + "</span>";
     bar.appendChild(mb);
 
     var bg = document.createElement("div"); bg.id = "mnemo-more-bg";
-    var sheet = document.createElement("div"); sheet.id = "mnemo-more"; sheet.setAttribute("role", "dialog"); sheet.setAttribute("aria-label", "Weitere Bereiche");
+    var sheet = document.createElement("div"); sheet.id = "mnemo-more"; sheet.setAttribute("role", "dialog"); sheet.setAttribute("aria-label", tr("Weitere Bereiche", "More areas"));
     sheet.innerHTML = '<div class="grip"></div>';
     MORE.forEach(function (m) {
       var a = link(m, m.match && m.match.test(path) ? "on" : "");
-      a.innerHTML = svg(m.icon) + "<span>" + m.label + "</span>" + (m.note || m.external ? "<small>" + (m.note || "extern") + (m.external ? " ↗" : "") + "</small>" : "");
+      a.innerHTML = svg(m.icon) + "<span>" + m.label + "</span>" + (m.note || m.external ? "<small>" + (m.note || tr("extern", "external")) + (m.external ? " ↗" : "") + "</small>" : "");
       sheet.appendChild(a);
     });
+    // Language switch at the end of the "Mehr" sheet: shows the OTHER language;
+    // the choice is stored and the page reloads in that language.
+    var lb = document.createElement("button");
+    lb.type = "button"; lb.className = "lang";
+    lb.innerHTML = svg("globe") + "<span>" + tr("English", "Deutsch") + "</span><small>" + tr("Sprache", "Language") + "</small>";
+    lb.addEventListener("click", function () {
+      try { localStorage.setItem("mnemoLang", LANG === "en" ? "de" : "en"); } catch (e) { /* blocked storage */ }
+      location.reload();
+    });
+    sheet.appendChild(lb);
     function toggle(open) { sheet.classList.toggle("open", open); bg.classList.toggle("open", open); mb.setAttribute("aria-expanded", open ? "true" : "false"); }
     mb.addEventListener("click", function () { toggle(!sheet.classList.contains("open")); });
     bg.addEventListener("click", function () { toggle(false); });

@@ -29,6 +29,16 @@ dashboard, no secrets). `total`/`healthy` refer to the running containers,
 
 ---
 
+## Language: German or English
+
+The dashboard and the app tab bar are available in German and English. Without
+a choice of your own, the language follows the browser or iPhone (German ->
+German, everything else -> English). To switch: in the tab bar at the bottom
+tap **More** -> **Deutsch** or **English**. The choice applies to this device
+and is remembered. Pages that don't have English texts yet stay German for
+now. Your own tiles can bring `name_en`/`description_en` (see
+[Custom dashboard tiles](eigene-dashboard-kacheln.md)).
+
 ## Further reading
 
 - [Custom dashboard tiles](eigene-dashboard-kacheln.md)

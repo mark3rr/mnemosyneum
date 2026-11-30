@@ -1,10 +1,10 @@
-<!-- Mnemosyneum Start-Knopf (Sprint 036): schwebender Link zurück zum
-     Dashboard auf allen eigenen Seiten (Job API, Wiki) -- als iOS-Web-App
-     gibt es sonst keinen Zurück-Knopf. Ziel passend zum Zugangsweg:
-     Portadresse/IP -> :1443, *.fritz.box (VPN) -> mnemo-start.fritz.box,
-     sonst mnemo-start.local. Eingefügt von scripts/jobs/job_api.py bzw.
-     dem MediaWiki-Hook in LocalSettings.php. Auf dem App-Ursprung (ADR-0105)
-     lädt er stattdessen die Tab-Leiste /app-nav.js. -->
+<!-- Mnemosyneum start button (sprint 036): floating link back to the
+     dashboard on all our own pages (Job API, wiki) -- as an iOS web app
+     there is no back button otherwise. Target matching the access path:
+     port address/IP -> :1443, *.fritz.box (VPN) -> mnemo-start.fritz.box,
+     otherwise mnemo-start.local. Inserted by scripts/jobs/job_api.py or
+     the MediaWiki hook in LocalSettings.php. On the app origin (ADR-0105)
+     it loads the tab bar /app-nav.js instead. -->
 <style>
   #mnemo-home {
     position: fixed; z-index: 2147483000;
@@ -29,16 +29,16 @@
 (function () {
   var h = location.hostname, a = document.getElementById("mnemo-home");
   if (!a) return;
-  // ADR-0105: Läuft die Seite über den App-Ursprung (Dashboard-Adresse,
-  // Caddy leitet dort die Job-API-Seiten weiter), übernimmt die Tab-Leiste
-  // der Mnemosyneum-App (/app-nav.js) die Navigation statt dieses Knopfs.
+  // ADR-0105: if the page runs via the app origin (dashboard address,
+  // Caddy forwards the Job API pages there), the Mnemosyneum app's tab bar
+  // (/app-nav.js) takes over navigation instead of this button.
   if (/^mnemo-start\./i.test(h) || location.port === "1443") {
     a.style.display = "none";
     var s = document.createElement("script"); s.src = "/app-nav.js"; document.body.appendChild(s);
     return;
   }
-  // Direkt an <body> hängen: ein Vorfahr mit backdrop-filter/transform (z. B.
-  // der Inhaltsbereich im Wiki) würde position:fixed sonst einfangen.
+  // Attach directly to <body>: an ancestor with backdrop-filter/transform (e.g.
+  // the content area in the wiki) would otherwise capture position:fixed.
   if (a.parentNode !== document.body) document.body.appendChild(a);
   a.href = (/^mnemosyneum\.fritz\.box$/i.test(h) || /^\d+\.\d+\.\d+\.\d+$/.test(h)) ? "https://" + h + ":1443/"
     : /\.fritz\.box$/i.test(h) ? "https://mnemo-start.fritz.box/" : "https://mnemo-start.local/";

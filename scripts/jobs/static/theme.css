@@ -1,8 +1,8 @@
-/* Mnemosyneum HUD-Theme (ADR-0090) -- gemeinsames Aussehen für alle
-   Oberflächen der Job API (Sprint/Task, Wissen per URL, Chat-Import,
-   Backup), passend zum Dashboard (services/system/mnemo-tools/dashboard).
-   Wird NACH dem seiteneigenen <style> geladen und überschreibt dessen
-   Variablen und Grundbausteine; die Seitenlogik bleibt unberührt. */
+/* Mnemosyneum HUD theme (ADR-0090) -- shared look for all
+   Job API UIs (sprint/task, knowledge via URL, chat import,
+   backup), matching the dashboard (services/system/mnemo-tools/dashboard).
+   Loaded AFTER the page-specific <style> and overrides its
+   variables and basic building blocks; the page logic stays untouched. */
 
 html:root {
   color-scheme: dark;

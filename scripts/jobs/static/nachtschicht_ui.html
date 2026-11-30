@@ -6,17 +6,17 @@
 <title>Nachtschicht · Mnemosyneum</title>
 <!--
   =============================================================================
-  Nachtschicht -- Status und Einstellungen (ADR-0107) + Testdienst-Übersicht (ADR-0108)
+  Nachtschicht -- status and settings (ADR-0107) + test service overview (ADR-0108)
   =============================================================================
-  Ausgeliefert von der Job API (scripts/jobs/job_api.py) unter /nachtschicht,
-  auch auf dem App-Ursprung (Caddy leitet /nachtschicht weiter). Aufbau wie die
-  anderen Seiten (iCloud, Backup): seiteneigenes <style>, danach das gemeinsame
-  HUD-Theme /theme.css (ADR-0090). Jede Aktion braucht den API-Schlüssel, den
-  die Seite im Browser merkt (localStorage "mnemoJobApiKey", wie die anderen).
+  Served by the Job API (scripts/jobs/job_api.py) under /nachtschicht,
+  also on the app origin (Caddy forwards /nachtschicht). Structure like the
+  other pages (iCloud, backup): page-specific <style>, then the shared
+  HUD theme /theme.css (ADR-0090). Every action needs the API key, which
+  the page remembers in the browser (localStorage "mnemoJobApiKey", like the others).
 
-  Abschnitte: API-Schlüssel · Status (läuft/pausiert/wartet, jetzt starten,
-  anhalten) · Aufgaben (an/aus, Reihenfolge, Budget, Wochentage, letzte Läufe)
-  · Zeitfenster & Pausen · RAG-Trend · Wochenbericht · Testdienst.
+  Sections: API key · status (running/paused/waiting, start now,
+  stop) · tasks (on/off, order, budget, weekdays, last runs)
+  · time window & pauses · RAG trend · weekly report · test service.
   API: GET /v1/nachtschicht, POST /v1/nachtschicht/{konfiguration,start,stopp,
   isolation}, GET /v1/nachtschicht/bericht
   =============================================================================
@@ -69,7 +69,7 @@
     Aufnahmen transkribieren, lange Quellen für die Suche aufbereiten, die Suchqualität prüfen und sonntags einen
     Wochenbericht schreiben. Sobald jemand chattet oder ein Auftrag läuft, pausiert sie.</p>
 
-  <!-- API-Schlüssel (gleicher Speicher wie die anderen Seiten) -->
+  <!-- API key (same storage as the other pages) -->
   <div class="card">
     <label for="apiKey" style="margin-top:0">API-Schlüssel</label>
     <div class="row"><input type="password" id="apiKey" autocomplete="off" placeholder="X-Mnemo-Api-Key"><button type="button" class="secondary" id="saveKey">Merken</button></div>
@@ -88,7 +88,7 @@
     <div class="hint">„Jetzt einmal starten“ läuft sofort, auch außerhalb des Zeitfensters. Manuelle Läufe zählen nicht gegen das Budget der Nacht.</div>
   </div>
 
-  <!-- Hintergrund-Training (z. B. Weckwort), nur sichtbar, wenn vorhanden -->
+  <!-- Background training (e.g. wake word), only visible if present -->
   <div class="card" id="trainCard" hidden>
     <div class="head"><h2 id="trainTitel">Hintergrund-Training</h2><span class="pill" id="trainPill">–</span></div>
     <div id="trainText" class="hint" style="margin-top:0">–</div>
@@ -131,8 +131,8 @@
     <pre class="bericht" id="berichtText" hidden></pre>
   </div>
 
-  <!-- Testdienst: nur sichtbar, wenn auf diesem System eingerichtet (gehört
-       nicht zum Installationspaket, siehe release-private.txt) -->
+  <!-- Test service: only visible if set up on this system (doesn't belong
+       to the installation package, see release-private.txt) -->
   <div class="card" id="dienstKarte" hidden>
     <div class="head"><h2>Testdienst (Website)</h2><span class="pill" id="dienstPill">–</span></div>
     <div id="dienstText" class="hint" style="margin-top:0"></div>
@@ -144,7 +144,7 @@
 (function () {
   "use strict";
 
-  /* --- Grundlagen: API-Schlüssel, API-Aufrufe, Formatierung --- */
+  /* --- Basics: API key, API calls, formatting --- */
   var $ = function (id) { return document.getElementById(id); };
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
@@ -167,7 +167,7 @@
   function dauer(s) { s = Math.round(s || 0); return s < 90 ? s + " s" : s < 5400 ? Math.round(s / 60) + " min" : (s / 3600).toFixed(1) + " h"; }
 
   var daten = null;        // letzter Stand von GET /v1/nachtschicht
-  var bearbeitet = false;  // Formular geändert -> nicht vom Poll überschreiben
+  var bearbeitet = false;  // form changed -> don't overwrite it from the poll
   var TAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
   var STATUS = { laeuft: ["läuft", "run"], pausiert: ["pausiert", "warn"], wartet: ["wartet", ""], fertig: ["fertig für heute", "ok"], aus: ["aus", "err"] };
 
@@ -319,8 +319,8 @@
       "<br>Kundendaten bleiben im abgeschotteten Bereich des Workers und werden spätestens nach 7 Tagen gelöscht.";
   }
 
-  /* --- Laden und Poll (alle 5 s; Formular wird nur ohne ungespeicherte Änderungen neu gezeichnet) --- */
-  // Hintergrund-Training (Weckwort): Karte nur zeigen, wenn Daten vorhanden
+  /* --- Load and poll (every 5 s; the form is only redrawn without unsaved changes) --- */
+  // Background training (wake word): only show the card if there is data
   function zeigeTraining(h) {
     var card = $("trainCard");
     if (!h) { card.hidden = true; return; }

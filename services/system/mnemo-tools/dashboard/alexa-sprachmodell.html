@@ -1,17 +1,17 @@
 <!doctype html>
 <!--
   =============================================================================
-  Mnemosyneum -- Alexa-Sprachmodell erklärt und zum Kopieren (ADR-0114)
+  Mnemosyneum -- Alexa voice model explained and ready to copy (ADR-0114)
   =============================================================================
-  Zweck:   Das Sprachmodell des Alexa-Skills ist reines JSON -- JSON kennt keine
-           Kommentare, und Amazons JSON-Editor lehnt jeden Zusatz ab. Diese
-           Seite liefert deshalb die Erklärungen DANEBEN und kopiert per Knopf
-           exakt die gültige Datei in die Zwischenablage.
-  Daten:   alexa-sprachmodell.json im selben Ordner, geschrieben von
-           alexa/skill-package/erzeugen.py (nicht in Git). Umlaute stehen darin
-           als ä usw.: reines ASCII, damit beim Kopieren aus dem Browser
-           nichts verfälscht wird (Build-Fehler "erzÃ¤hl", 14.11.2026).
-  Design:  wie webprojekte.html; Tab-Leiste aus app-nav.js.
+  Purpose: the Alexa skill's voice model is pure JSON -- JSON has no
+           comments, and Amazon's JSON editor rejects any addition. So this
+           page provides the explanations NEXT TO it and copies exactly the
+           valid file to the clipboard via a button.
+  Data:    alexa-sprachmodell.json in the same folder, written by
+           alexa/skill-package/erzeugen.py (not in Git). Umlauts are stored in it
+           as escapes like ä: pure ASCII, so nothing gets corrupted when copying
+           from the browser (build error "erzÃ¤hl", 2026-11-14).
+  Design:  like webprojekte.html; tab bar from app-nav.js.
   =============================================================================
 -->
 <html lang="de">
@@ -90,10 +90,10 @@
 <script>
 (function () {
   "use strict";
-  var roh = "";   // exakter Dateiinhalt -- genau das wird kopiert, nichts anderes
+  var roh = "";   // exact file content -- exactly this is copied, nothing else
 
-  // Kopieren: moderne Zwischenablage (sicherer Ursprung, das Dashboard ist HTTPS),
-  // sonst Rückfall über ein unsichtbares Textfeld (ältere Safari-Versionen)
+  // Copy: modern clipboard (secure origin, the dashboard is HTTPS),
+  // otherwise fallback via an invisible text field (older Safari versions)
   function kopieren() {
     var meldung = document.getElementById("status");
     var fertig = function () { meldung.textContent = "kopiert ✓ – jetzt in der Console einfügen"; };
@@ -119,7 +119,7 @@
       var modell = JSON.parse(text).interactionModel.languageModel;
       document.getElementById("aufruf").textContent = '"' + modell.invocationName + '"';
       document.getElementById("aufruf2").textContent = modell.invocationName;
-      // Anfangswörter aus den Beispielsätzen ablesen ("was {frage}" -> "was")
+      // Read the first words from the example sentences ("was {frage}" -> "was")
       var woerter = modell.intents.filter(function (i) { return i.name.indexOf("Frage_") === 0; })
         .map(function (i) { return i.samples[0].replace(" {frage}", ""); });
       document.getElementById("woerter").textContent = "Anfangswörter: " + woerter.join(" · ");

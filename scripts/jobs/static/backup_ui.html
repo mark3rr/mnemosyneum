@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mnemosyneum Backup & Veröffentlichen</title>
-<!-- Backup & Veröffentlichen: Verbindungen und Sicherungsjobs auf rclone-
-     Basis verwalten (ADR-0079) und kleine Websites auf den Webspace laden
-     (ADR-0081). Ausgeliefert von scripts/jobs/job_api.py unter "/backup",
-     Backend scripts/jobs/backup_manager.py bzw. publish_manager.py über
-     /v1/backup/*. Zugangsdaten gehen nur an die API und werden nicht im
-     Browser gespeichert (Ausnahme: der gemeinsame API-Schlüssel). -->
+<!-- Backup & publishing: manage connections and backup jobs based on rclone
+     (ADR-0079) and upload small websites to the webspace
+     (ADR-0081). Served by scripts/jobs/job_api.py under "/backup",
+     backend scripts/jobs/backup_manager.py or publish_manager.py via
+     /v1/backup/*. Credentials only go to the API and are not stored in the
+     browser (exception: the shared API key). -->
 <style>
   :root {
     color-scheme: light dark;
@@ -298,7 +298,7 @@
   </div>
 </dialog>
 
-<!-- ============================================================ Veröffentlichen -->
+<!-- ============================================================ Publishing -->
 <dialog id="pubDlg">
   <div class="head"><h2 id="pubTitle"></h2><button class="secondary small" id="pubClose" type="button">Schließen</button></div>
   <div id="pubUploadBox">
@@ -340,8 +340,8 @@
   $("saveKey").onclick = function () { lsSet("mnemoJobApiKey", keyInput.value.trim()); refresh(); };
   keyInput.addEventListener("change", function () { lsSet("mnemoJobApiKey", keyInput.value.trim()); refresh(); });
   function setState(msg) { $("loadState").textContent = msg || ""; $("loadState").hidden = !msg; }
-  // Ohne geladene Daten (kein/falscher Schlüssel) wuerde jeder Button sonst
-  // stumm mit einem JS-Fehler abbrechen -- stattdessen klar sagen, was fehlt.
+  // Without loaded data (no/wrong key) every button would otherwise
+  // silently abort with a JS error -- instead say clearly what is missing.
   function ready() {
     if (data) return true;
     setState(keyInput.value.trim() ? "Die Daten konnten nicht geladen werden – ist der API-Schlüssel richtig? Schlüssel prüfen und „Merken“ tippen."
@@ -616,7 +616,7 @@
 
   /* --- Ordner-Browser --- */
   // mkdir (optional): function (path, name) -> Promise<{path}> -- zeigt
-  // "＋ Neuer Ordner hier" im aktuell geöffneten Ordner.
+  // "＋ Neuer Ordner hier" in the currently open folder.
   function browser(container, loader, onPick, start, mkdir) {
     container.innerHTML = "";
     var box = el("div", { class: "browser" }); container.appendChild(box);
@@ -766,7 +766,7 @@
   };
 
 
-  /* --- Seiten veröffentlichen --- */
+  /* --- Publish sites --- */
   function sitePill(s) {
     var st = s.state || {};
     if (st.status === "running") return el("span", { class: "pill run" }, st.action === "undo" ? "macht rückgängig …" : "veröffentlicht …");

@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mnemosyneum Job-Auslöser</title>
-<!-- Job-Auslöser (Sprint 035, ADR-0075): Sprints und Aufträge vom Handy
-     starten und verfolgen, ohne SSH. Ausgeliefert von scripts/jobs/job_api.py
-     unter "/" bzw. "/jobs" (gleicher Ursprung, deshalb keine CORS-Regeln);
-     spricht /v1/jobs an. Der API-Schlüssel bleibt im localStorage dieses
-     Geräts ("mnemoJobApiKey") und wird mit allen App-Seiten geteilt. -->
+<!-- Job trigger (sprint 035, ADR-0075): start and follow sprints and tasks from the phone,
+     without SSH. Served by scripts/jobs/job_api.py
+     under "/" or "/jobs" (same origin, hence no CORS rules);
+     talks to /v1/jobs. The API key stays in this device's localStorage
+     ("mnemoJobApiKey") and is shared with all app pages. -->
 <style>
   :root {
     color-scheme: light dark;
@@ -171,7 +171,7 @@
 (function () {
   "use strict";
 
-  /* --- API-Schlüssel (geteilt mit allen App-Seiten) --- */
+  /* --- API key (shared with all app pages) --- */
   var apiKeyInput = document.getElementById("apiKey");
   var saved = localStorage.getItem("mnemoJobApiKey");
   if (saved) apiKeyInput.value = saved;
@@ -265,7 +265,7 @@
     });
   });
 
-  /* --- Auftrag absenden (force: Sperre durch "mnemo doctor" übergehen) --- */
+  /* --- Submit a job (force: override the block by "mnemo doctor") --- */
   function submitJob(force) {
     var mode = document.querySelector('input[name="mode"]:checked');
     if (!mode) {

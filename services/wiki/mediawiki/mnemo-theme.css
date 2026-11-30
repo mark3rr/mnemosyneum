@@ -1,7 +1,7 @@
-/* Mnemosyneum HUD-Theme für MediaWiki / Vector 2022 (ADR-0090).
-   Passend zum Dashboard und zu den Job-API-Oberflächen. Baut auf dem
-   Vector-Nachtmodus auf (Standard per LocalSettings: vector-theme=night)
-   und setzt Farben, Hintergrund, Überschriften, Tabellen und Code. */
+/* Mnemosyneum HUD theme for MediaWiki / Vector 2022 (ADR-0090).
+   Matching the dashboard and the Job API UIs. Builds on the
+   Vector night mode (default via LocalSettings: vector-theme=night)
+   and sets colors, background, headings, tables and code. */
 
 :root, html.skin-theme-clientpref-night, html.skin-theme-clientpref-os {
   --hud-bg: #060912;
@@ -75,7 +75,7 @@ body::after {
   background: linear-gradient(90deg, transparent, rgba(72,224,255,.6), rgba(155,123,255,.6), transparent);
 }
 
-/* Überschriften */
+/* Headings */
 .mw-first-heading, h1.firstHeading {
   font-family: inherit !important; font-weight: 700; letter-spacing: .04em; border: none !important;
   background: linear-gradient(90deg, var(--hud-fg), var(--hud-cyan) 55%, var(--hud-violet));
@@ -115,7 +115,7 @@ body::after {
 .wikitable > tr > th, .wikitable > tr > td, .wikitable > * > tr > th, .wikitable > * > tr > td,
 .mw-parser-output table td, .mw-parser-output table th { border-color: var(--hud-line) !important; }
 
-/* Seitenleiste, Inhaltsverzeichnis, Menüs */
+/* Sidebar, table of contents, menus */
 .vector-pinnable-element, .vector-toc, .vector-menu-dropdown .vector-menu-content, .vector-dropdown-content {
   background: rgba(10, 16, 32, .8) !important; border-color: var(--hud-line) !important; border-radius: 12px;
 }
@@ -127,8 +127,8 @@ body::after {
 .cdx-text-input__input:focus { border-color: var(--hud-cyan) !important; box-shadow: 0 0 0 3px rgba(72,224,255,.18) !important; }
 .mw-logo-wordmark { color: var(--hud-fg) !important; letter-spacing: .14em; text-transform: uppercase; font-weight: 700; }
 .mw-logo-icon { border-radius: 10px; filter: drop-shadow(0 0 8px rgba(72,224,255,.35)); }
-/* Die Wiki-Seiten beginnen mit derselben Überschrift wie der Seitentitel
-   (aus docs/wiki/*.md) -- doppelt, im Inhalt ausblenden. */
+/* The wiki pages start with the same heading as the page title
+   (from docs/wiki/*.md) -- duplicated, hide it in the content. */
 .mw-parser-output > meta:first-child + h1, .mw-parser-output > h1:first-child,
 .mw-parser-output > meta:first-child + .mw-heading1, .mw-parser-output > .mw-heading1:first-child { display: none; }
 .mw-parser-output h1, .mw-heading1 h1 { font-family: inherit !important; }

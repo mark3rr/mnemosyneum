@@ -246,7 +246,7 @@
 (function () {
   "use strict";
 
-  /* --- Grundlagen: API-Schlüssel, Meldungen, API-Aufrufe --- */
+  /* --- Basics: API key, messages, API calls --- */
   var $ = function (id) { return document.getElementById(id); };
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
@@ -282,7 +282,7 @@
   function fmt(v, d) { return v == null ? "–" : v.toLocaleString("de-DE", { maximumFractionDigits: d == null ? 0 : d, minimumFractionDigits: d || 0 }); }
   function dur(s) { var h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return h + ":" + (m < 10 ? "0" : "") + m; }
 
-  /* --- Übersicht: Kennzahlen-Kacheln --- */
+  /* --- Overview: metric tiles --- */
   var METRICS = [
     ["resting_hr", "Ruhepuls", "bpm", 0, "#fb7185", "line"],
     ["hrv_ms", "HRV", "ms", 0, "#9b7bff", "line"],
@@ -301,7 +301,7 @@
     $("next").disabled = $("today").disabled = !endDate;
     Array.prototype.forEach.call(document.querySelectorAll(".perlbl"), function (e) { e.textContent = e.textContent.replace(/pro (Woche|Tag)/, "pro " + per); });
     $("zWeeklyLbl").textContent = "Pulszonen pro " + per; $("wkTitle").textContent = "Training pro " + per;
-    // Ein-Tages-Ansicht: Balken „pro Tag“ hätten nur einen Balken -> ausblenden
+    // Single-day view: "per day" bars would have only one bar -> hide them
     $("zWeeklyLbl").hidden = $("zWeeklyBox").hidden = $("perCharts").hidden = d.days === 1;
     $("weekly").closest(".card").hidden = d.days === 1;
     var k = $("kpis"); k.innerHTML = "";
@@ -432,7 +432,7 @@
     if (labels.length) { x.fillText(labels[0], 4, h - 2); var lw = x.measureText(labels[labels.length - 1]).width; x.fillText(labels[labels.length - 1], w - lw - 4, h - 2); }
     return mx; }
 
-  /* --- Training, Erholung, Ernährung --- */
+  /* --- Training, recovery, nutrition --- */
   function renderTraining(t) {
     var card = $("cardTraining"); if (!t || !t.totals || !t.totals.count) { card.hidden = true; return; } card.hidden = false;
     var T = t.totals, k = $("trKpis"); k.innerHTML = "";

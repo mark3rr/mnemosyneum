@@ -1,8 +1,8 @@
-/* Mnemosyneum Start-Knopf für Mnemo-Chat (Open WebUI).
-   Open WebUI lädt /static/loader.js (im Original leer) -- Caddy liefert stattdessen
-   diese Datei aus (services/system/proxy/Caddyfile, Snippet chat_home).
-   Kompakter runder Knopf links, oberhalb des Eingabefelds; wird erneut eingefügt,
-   falls die Single-Page-App den Body neu aufbaut. Ziel wie home-button.html. */
+/* Mnemosyneum start button for Mnemo chat (Open WebUI).
+   Open WebUI loads /static/loader.js (empty in the original) -- Caddy serves
+   this file instead (services/system/proxy/Caddyfile, snippet chat_home).
+   Compact round button on the left, above the input field; re-inserted
+   if the single-page app rebuilds the body. Target like home-button.html. */
 (function () {
   "use strict";
   var h = location.hostname;

@@ -6,30 +6,30 @@
 <title>Wissenskarte · Mnemosyneum</title>
 <!--
   =============================================================================
-  Wissenskarte als Liste (ADR-0122, umgebaut nach ADR-0127)
+  Knowledge map as a list (ADR-0122, rebuilt per ADR-0127)
   =============================================================================
-  Ausgeliefert vom Dashboard-Ordner (Caddy file_server) unter /wissenskarte.html
-  (Kachel „Wissenskarte"). Zeigt alle Wissensobjekte als durchsuchbare Liste;
-  je Eintrag drei Aktionen:
-    Auffrischen   Quelle neu kuratieren lassen (Hintergrund)
-    Vergessen     Objekt ENDGUELTIG loeschen (mit Rueckfrage)
-    Privat        Schalter privat / oeffentlich (Tag in Objekt, Quelle, Qdrant)
+  Served from the dashboard folder (Caddy file_server) under /wissenskarte.html
+  (tile "Wissenskarte"). Shows all knowledge objects as a searchable list;
+  three actions per entry:
+    Auffrischen   have the source re-curated (background)
+    Vergessen     delete the object PERMANENTLY (with confirmation)
+    Privat        switch private / public (tag in object, source, Qdrant)
 
-  Warum Liste statt Punktwolke: Die 2D-Karte war am Handy kaum bedienbar
-  (dichte Punkte, Treffen per Finger) -- der Nutzer will Objekte finden und
-  verwalten, nicht Cluster betrachten (ADR-0127).
+  Why a list instead of a point cloud: the 2D map was hardly usable on a phone
+  (dense points, hitting them with a finger) -- the user wants to find and
+  manage objects, not look at clusters (ADR-0127).
 
-  Daten:  GET  /v1/knowledge/wissenskarte  -> generated/wissenskarte.json
-          (nachts von der Nachtschicht erzeugt; die Seite rechnet nichts).
-  Aktionen (nur Verwalter, API-Schluessel in localStorage "mnemoJobApiKey"):
+  Data:   GET  /v1/knowledge/wissenskarte  -> generated/wissenskarte.json
+          (generated at night by the night shift; the page computes nothing).
+  Actions (administrators only, API key in localStorage "mnemoJobApiKey"):
           POST /v1/knowledge/wissenskarte/auffrischen {wissensobjekt_id}
           POST /v1/knowledge/wissenskarte/vergessen   {wissensobjekt_id}
           POST /v1/knowledge/wissenskarte/privat      {wissensobjekt_id, privat}
-  Abhaengigkeit: mnemo-icons.js (Kopf-Icon).
+  Dependency: mnemo-icons.js (header icon).
   =============================================================================
 -->
 <style>
-  /* --- Farbwelt wie das Dashboard (dunkel, Cyan/Violett) ------------------- */
+  /* --- Color scheme like the dashboard (dark, cyan/violet) ------------------ */
   :root{
     --bg:#060912; --fg:#e6ecff; --muted:#8593b8; --card:#101a30; --border:#2a3858;
     --accent:#48e0ff; --ok:#4ade80; --warn:#fbbf24; --rot:#fb7185;
@@ -37,7 +37,7 @@
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--fg);
     font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
-  /* --- Kopf und Werkzeugleiste (bleiben beim Scrollen oben) ---------------- */
+  /* --- Header and toolbar (stay on top when scrolling) ---------------------- */
   .oben{position:sticky;top:0;background:var(--bg);z-index:3;border-bottom:1px solid var(--border)}
   .kopf{display:flex;align-items:center;gap:10px;padding:10px 12px}
   .kopf h1{font-size:1.1rem;margin:0;flex:1;display:flex;align-items:center;gap:8px}
@@ -64,7 +64,7 @@
   .knoepfe button:disabled{opacity:.5;cursor:default}
   .auffrischen{border-color:var(--accent)!important;color:var(--accent)!important}
   .vergessen{border-color:var(--rot)!important;color:var(--rot)!important}
-  /* Privat-Schalter: Zustand als Farbe UND Text (nicht nur Farbe). */
+  /* Private switch: state as color AND text (not just color). */
   .privat-an{border-color:var(--warn)!important;color:var(--warn)!important}
   .privat-aus{color:var(--muted)!important}
   .mehr{display:block;margin:14px auto;padding:10px 18px;border-radius:10px;background:var(--card);
@@ -128,7 +128,7 @@
     if (body){ opt.headers["Content-Type"]="application/json"; opt.body=JSON.stringify(body); }
     return fetch("/v1"+path, opt).then(function(r){
       return r.json().catch(function(){ return {}; }).then(function(j){
-        // Die Job API antwortet mit {error:{code,message}} -- die Meldung
+        // The Job API answers with {error:{code,message}} -- the message
         // steckt eine Ebene tiefer (sonst stuende "[object Object]" im Toast).
         var e=j.error||{};
         if(!r.ok){ throw new Error((typeof e==="string"?e:e.message) || j.message || ("HTTP "+r.status)); }

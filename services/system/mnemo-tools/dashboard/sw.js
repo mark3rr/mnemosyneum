@@ -1,22 +1,22 @@
-// Mnemosyneum-App -- Service Worker (ADR-0105).
+// Mnemosyneum app -- service worker (ADR-0105).
 //
-// Bewusst minimal:
-//  - Seiten (Navigation) immer zuerst aus dem Netz -- Inhalte und neue
-//    Kacheln sollen nie veralten (das Dashboard hatte genau dieses Problem,
-//    Sprint 036). Nur wenn das Netz fehlt/hängt: Offline-Hinweisseite.
-//  - API-Antworten (/v1/*, /api/*) werden nie zwischengespeichert
-//    (enthalten u. a. Gesundheitsdaten).
-//  - Web Push: Benachrichtigung anzeigen, Tipp öffnet die passende Seite.
-// Neue Version ausrollen: VERSION erhöhen (alte Caches werden gelöscht).
+// Deliberately minimal:
+//  - pages (navigation) always network first -- content and new
+//    tiles should never go stale (the dashboard had exactly this problem,
+//    sprint 036). Only if the network is missing/hangs: offline notice page.
+//  - API responses (/v1/*, /api/*) are never cached
+//    (they contain health data, among other things).
+//  - Web Push: show the notification, a tap opens the matching page.
+// Rolling out a new version: increase VERSION (old caches are deleted).
 "use strict";
 
-/* --- Konfiguration --- */
-var VERSION = "mnemo-app-v2";  // v2: notificationclick oeffnet externe Links (ADR-0123)
+/* --- Configuration --- */
+var VERSION = "mnemo-app-v2";  // v2: notificationclick opens external links (ADR-0123)
 var OFFLINE = "/offline.html";
 var SHELL = [OFFLINE, "/favicon.svg", "/icon-192.png", "/apple-touch-icon.png", "/manifest.webmanifest"];
 var NAV_TIMEOUT_MS = 12000;
 
-/* --- Lebenszyklus: Installieren und Aufräumen alter Caches --- */
+/* --- Life cycle: install and clean up old caches --- */
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));
 });
@@ -27,7 +27,7 @@ self.addEventListener("activate", function (e) {
   }).then(function () { return self.clients.claim(); }));
 });
 
-/* --- Abrufe: Netz zuerst, Offline-Seite als Rückfall --- */
+/* --- Fetches: network first, offline page as fallback --- */
 function withTimeout(promise, ms) {
   return new Promise(function (resolve, reject) {
     var t = setTimeout(function () { reject(new Error("timeout")); }, ms);
@@ -40,7 +40,7 @@ self.addEventListener("fetch", function (e) {
   if (req.method !== "GET") return;
   var url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (/^\/(v1|api)\//.test(url.pathname)) return; // nie cachen, Browser macht's direkt
+  if (/^\/(v1|api)\//.test(url.pathname)) return; // never cache, the browser fetches it directly
 
   if (req.mode === "navigate") {
     e.respondWith(withTimeout(fetch(req), NAV_TIMEOUT_MS).catch(function () {
@@ -49,12 +49,12 @@ self.addEventListener("fetch", function (e) {
     return;
   }
   if (SHELL.indexOf(url.pathname) >= 0) {
-    // Netz zuerst (Icons/Manifest bleiben aktuell), Cache nur als Rückfall.
+    // Network first (icons/manifest stay current), cache only as a fallback.
     e.respondWith(fetch(req).catch(function () { return caches.match(url.pathname); }));
   }
 });
 
-/* --- Web Push: Benachrichtigung anzeigen, Tipp öffnet die Zielseite --- */
+/* --- Web Push: show the notification, a tap opens the target page --- */
 self.addEventListener("push", function (e) {
   var d = {};
   try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data && e.data.text() }; }
@@ -70,10 +70,10 @@ self.addEventListener("push", function (e) {
 self.addEventListener("notificationclick", function (e) {
   e.notification.close();
   var roh = (e.notification.data && e.notification.data.url) || "/";
-  // Preisalarm (ADR-0123): ist der Ziel-Link eine absolute URL mit FREMDEM
-  // Ursprung (z. B. die Amazon-Angebotsseite), in einem NEUEN Fenster oeffnen
-  // -- nie die laufende App dorthin wegnavigieren. Relative Pfade wie "/jobs"
-  // oder "/backup" bleiben unveraendert (Sprint-/Backup-Mitteilungen).
+  // Price alarm (ADR-0123): if the target link is an absolute URL with a FOREIGN
+  // origin (e.g. the Amazon offer page), open it in a NEW window
+  // -- never navigate the running app away to it. Relative paths like "/jobs"
+  // or "/backup" stay unchanged (sprint/backup notifications).
   if (/^https?:\/\//i.test(roh) && roh.indexOf(self.location.origin) !== 0) {
     e.waitUntil(self.clients.openWindow(roh));
     return;

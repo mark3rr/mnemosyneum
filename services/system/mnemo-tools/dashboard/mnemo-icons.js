@@ -1,21 +1,21 @@
 // =============================================================================
-// Mnemosyneum -- Gemeinsame Icon-Quelle (Linien-SVG im einheitlichen Stil)
+// Mnemosyneum -- shared icon source (line SVG in a uniform style)
 // -----------------------------------------------------------------------------
-// Wo genutzt: index.html (Dashboard-Kacheln) und steuern.html (große Knöpfe)
-//             binden diese Datei ein; der Flyer (flyer.html) zeichnet dieselben
-//             Pfade fest ein, die nativen Apps (iPhone/Watch) spiegeln sie.
-// Warum eine Datei: EIN Design überall -- früher hatte jede Oberfläche ihre
-//             eigene Kopie bzw. zeigte Emoji; neue Icons kommen jetzt nur hier
-//             dazu und erscheinen überall gleich.
-// Nutzung:   window.mnemoIconFor(name) -> fertiges "<svg…>…</svg>" oder null
-//             (null = kein passendes Icon; die Seite nimmt dann ihr Emoji).
-//             Alle Symbole: viewBox 24, nur Striche (kein fill), currentColor
-//             über CSS; Zuordnung Dienstname -> Icon unten in iconFor().
+// Used by:   index.html (dashboard tiles) and steuern.html (big buttons)
+//             include this file; the flyer (flyer.html) hard-codes the same
+//             paths, the native apps (iPhone/Watch) mirror them.
+// Why one file: ONE design everywhere -- formerly every UI had its
+//             own copy or showed emoji; new icons are now added only here
+//             and appear the same everywhere.
+// Usage:     window.mnemoIconFor(name) -> finished "<svg…>…</svg>" or null
+//             (null = no matching icon; the page then uses its emoji).
+//             All icons: viewBox 24, strokes only (no fill), currentColor
+//             via CSS; mapping service name -> icon below in iconFor().
 // =============================================================================
 (function (global) {
   "use strict";
 
-  // --- Symbolsatz: Schlüssel -> innere SVG-Zeichnung (ohne <svg>-Hülle) -------
+  // --- Icon set: key -> inner SVG drawing (without the <svg> wrapper) ---------
   var ICONS = {
     chat: '<path d="M4 5h16v10H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
     wiki: '<path d="M4 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4z"/><path d="M20 4h-4a2 2 0 0 0-2 2"/><path d="M20 4v14h-6"/>',
@@ -37,20 +37,20 @@
     backup: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 4v5M12 15v5M4 12h5M15 12h5"/>',
     home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
     camera: '<path d="M3 7h3l2-2h8l2 2h3v12H3z"/><circle cx="12" cy="13" r="3.5"/>',
-    cube: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',          // ADR-0119: 3D aus Fotos
+    cube: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',          // ADR-0119: 3D from photos
     chip: '<rect x="7" y="7" width="10" height="10" rx="1.5"/><rect x="10" y="10" width="4" height="4"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/>',  // ADR-0121: externes LLM
     mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21M8.5 21h7"/>',
     sliders: '<path d="M4 6h8M16 6h4M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="14" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
     stack: '<path d="M12 3l8 4-8 4-8-4z"/><path d="M4 12l8 4 8-4"/><path d="M4 17l8 4 8-4"/>',
     nas: '<rect x="4" y="3" width="16" height="7" rx="2"/><rect x="4" y="14" width="16" height="7" rx="2"/><path d="M8 6.5h.01M8 17.5h.01M12 6.5h4M12 17.5h4"/>',
-    map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/>',  // ADR-0122: Wissenskarte (Streu-/Kartenbild)
-    search: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',  // Recherche/Suche (Wissen-Seite)
-    bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>'  // ADR-0123: Alarme (Glocke)
+    map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/>',  // ADR-0122: knowledge map (scatter/map picture)
+    search: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',  // research/search (knowledge page)
+    bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>'  // ADR-0123: alarms (bell)
   };
 
-  // --- Zuordnung Dienstname -> Symbol ----------------------------------------
-  // Reihenfolge wichtig: Spezifisches zuerst (z. B. "3D aus Fotos" vor /foto/,
-  // sonst bekäme es das Foto-Symbol).
+  // --- Mapping service name -> icon -------------------------------------------
+  // Order matters: specific first (e.g. "3D aus Fotos" before /foto/,
+  // otherwise it would get the photo icon).
   function iconFor(name) {
     var n = (name || "").toLowerCase();
     var key = /3d aus|3d-modell/.test(n) ? "cube" : /externes llm|externes modell|\bllm\b/.test(n) ? "chip" :
@@ -61,7 +61,7 @@
       /wissenskarte|karte|wissen visual/.test(n) ? "map" : /wissen|knowledge/.test(n) ? "brain" : /backup/.test(n) ? "backup" : /icloud/.test(n) ? "cloud" : /gesundheit|health/.test(n) ? "health" : /nachtschicht/.test(n) ? "moon" :
       /coding|coder/.test(n) ? "code" : /webprojekt|website/.test(n) ? "globe" : /pi-hole|pihole|dns|sicherheit/.test(n) ? "shield" : /octoprint|octopi|3d-druck|drucker/.test(n) ? "printer" :
       /home assistant|homeassistant/.test(n) ? "home" : /kamera|camera|webcam/.test(n) ? "camera" : /openmediavault|\bomv\b|nas/.test(n) ? "nas" :
-      /alarm|wecker|benachrichtig/.test(n) ? "bell" : null;  // ADR-0123: Alarme/Preiswecker
+      /alarm|wecker|benachrichtig/.test(n) ? "bell" : null;  // ADR-0123: alarms/price alerts
     return key ? '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[key] + "</svg>" : null;
   }
 

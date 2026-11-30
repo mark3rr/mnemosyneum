@@ -1,30 +1,30 @@
 <!doctype html>
 <!--
   =============================================================================
-  Mnemosyneum -- VPN einrichten: Profil-Generator (.mobileconfig) + Anleitung
+  Mnemosyneum -- set up VPN: profile generator (.mobileconfig) + guide
   =============================================================================
-  Zweck:
-    Erzeugt für iPhone, iPad und Mac ein Konfigurationsprofil für das IPSec-VPN
-    der FRITZ!Box -- wahlweise "bei Bedarf", "immer, außer im Heim-WLAN"
-    (praktisch Always-on) oder "immer". Darunter: Anleitung für WireGuard und
-    für iOS-Kurzbefehle-Automationen (Heim-WLAN -> VPN trennen usw.).
+  Purpose:
+    Generates a configuration profile for the FRITZ!Box IPSec VPN for iPhone, iPad and Mac
+    -- either "on demand", "always, except on home WiFi"
+    (practically always-on) or "always". Below: guide for WireGuard and
+    for iOS Shortcuts automations (home WiFi -> disconnect VPN etc.).
 
-  Sicherheit:
-    Das Profil entsteht komplett in diesem Browser (Blob + Download-Link).
-    Es gibt bewusst KEIN Backend: Shared Secret und Passwort verlassen das
-    Gerät nie. Nach dem Erzeugen werden die Geheimnis-Felder geleert.
+  Security:
+    The profile is created entirely in this browser (blob + download link).
+    There is deliberately NO backend: shared secret and password never leave the
+    device. After generating, the secret fields are cleared.
 
-  Wo es läuft:
-    - Dashboard:  https://<server>/vpn-profil/  (Caddy, handle_path /vpn-profil/*)
-    - Webspace:   <versteckter Ordner>/vpn-profil/ (publish-webspace.py)
-    - im Installationspaket (keine festen Adressen mehr: DNS-Server, WLAN-Namen
-      usw. trägt jeder selbst ein)
+  Where it runs:
+    - dashboard:  https://<server>/vpn-profil/  (Caddy, handle_path /vpn-profil/*)
+    - webspace:   <hidden folder>/vpn-profil/ (publish-webspace.py)
+    - in the installation package (no fixed addresses any more: DNS servers, WiFi names
+      etc. everyone enters themselves)
 
-  Hintergrund "Always-on": Das echte Apple-"Always On VPN" gibt es nur für
-  betreute (supervised) Firmengeräte mit IKEv2. Für private Geräte erreicht man
-  dasselbe mit On-Demand-Regeln: in jedem Netz verbinden, im Heim-WLAN trennen.
+  Background "always-on": Apple's real "Always On VPN" only exists for
+  supervised company devices with IKEv2. For private devices you achieve
+  the same with on-demand rules: connect in every network, disconnect on home WiFi.
 
-  Verwandt: ADR-0075/0076/0080, Wiki "Von unterwegs zugreifen (VPN)" und
+  Related: ADR-0075/0076/0080, wiki "Von unterwegs zugreifen (VPN)" and
   "VPN immer an (Always-on) und iOS-Automationen".
   =============================================================================
 -->
@@ -37,7 +37,7 @@
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <style>
   /* ---------------------------------------------------------------------------
-     Farben & Schriften -- wie Dashboard und Flyer
+     Colors & fonts -- like dashboard and flyer
      --------------------------------------------------------------------------- */
   :root {
     --bg: #060912; --panel: rgba(16, 24, 44, .72); --line: rgba(120, 160, 255, .14); --line2: rgba(120, 160, 255, .28);
@@ -46,10 +46,10 @@
     --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   }
   * { box-sizing: border-box; }
-  html { background: var(--bg); }            /* Farbe nur am <html>, sonst verdeckt <body> die Hintergrund-Ebene */
+  html { background: var(--bg); }            /* color only on <html>, otherwise <body> hides the background layer */
   body { margin: 0; color: var(--fg); font-family: var(--sans); line-height: 1.5; }
 
-  /* Hintergrund: Gitterfläche + zwei Lichtflecken (gleiches Motiv wie das Dashboard) */
+  /* Background: grid surface + two light spots (same motif as the dashboard) */
   .bg { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
   .bg::before { content: ""; position: absolute; inset: -50% -50% 0; transform-origin: 50% 100%;
     background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
@@ -61,7 +61,7 @@
   @keyframes drift { to { background-position: 0 46px, 0 0; } }
 
   /* ---------------------------------------------------------------------------
-     Layout, Überschriften, Karten
+     Layout, headings, cards
      --------------------------------------------------------------------------- */
   .page { max-width: 720px; margin: 0 auto; padding: 28px 16px 56px; }
   .back { font-family: var(--mono); font-size: .78rem; color: var(--muted); text-decoration: none; }
@@ -73,13 +73,13 @@
   h3 { margin: 0 0 6px; font-size: 1rem; }
   p { margin: 8px 0; } .muted { color: var(--muted); font-size: .9rem; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; backdrop-filter: blur(8px); margin-bottom: 12px; }
-  .note { border-color: rgba(74,222,128,.35); }                          /* grüner Rand: Sicherheitshinweis */
-  .tip { border-color: rgba(72,224,255,.4); }                            /* cyan: Empfehlung */
+  .note { border-color: rgba(74,222,128,.35); }                          /* green border: security note */
+  .tip { border-color: rgba(72,224,255,.4); }                            /* cyan: recommendation */
   code { font-family: var(--mono); font-size: .84em; color: #cfe6ff; background: rgba(4,8,18,.7); border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; }
   a { color: var(--cyan); }
 
   /* ---------------------------------------------------------------------------
-     Formular
+     Form
      --------------------------------------------------------------------------- */
   label { display: block; font-size: .85rem; color: var(--muted); margin: 14px 0 5px; }
   input[type=text], input[type=password] { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line2);
@@ -100,7 +100,7 @@
   [hidden] { display: none !important; }
 
   /* ---------------------------------------------------------------------------
-     Anleitungen: nummerierte Schritte (Nummer per CSS-Zähler)
+     Guides: numbered steps (number via CSS counter)
      --------------------------------------------------------------------------- */
   ol.steps { list-style: none; counter-reset: s; padding: 0; margin: 10px 0 0; display: grid; gap: 8px; }
   ol.steps li { counter-increment: s; position: relative; padding: 2px 0 2px 40px; min-height: 28px; }
@@ -235,15 +235,15 @@
   "use strict";
 
   // ---------------------------------------------------------------------------
-  // Kleine Helfer
+  // Small helpers
   // ---------------------------------------------------------------------------
   var $ = function (id) { return document.getElementById(id); };
   var uuid = function () { return crypto.randomUUID().toUpperCase(); };
-  // XML-sicher machen (Werte landen in einer plist)
+  // Make XML-safe (values end up in a plist)
   var esc = function (s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); };
-  // Kommaliste -> bereinigtes Array
+  // Comma list -> cleaned array
   var list = function (s) { return s.split(",").map(function (x) { return x.trim(); }).filter(Boolean); };
-  // UTF-8-sicheres Base64 (Shared Secret wird in der plist als <data> erwartet)
+  // UTF-8-safe Base64 (the shared secret is expected as <data> in the plist)
   function base64Utf8(str) {
     var bytes = new TextEncoder().encode(str), bin = "";
     for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
@@ -254,7 +254,7 @@
   };
 
   // ---------------------------------------------------------------------------
-  // "Anzeigen"-Knöpfe für die Geheimnis-Felder
+  // "Anzeigen" buttons for the secret fields
   // ---------------------------------------------------------------------------
   document.querySelectorAll("[data-toggle]").forEach(function (btn) {
     btn.addEventListener("click", function () {
@@ -265,7 +265,7 @@
   });
 
   // ---------------------------------------------------------------------------
-  // Je nach Modus nur die passenden Zusatzfelder zeigen
+  // Show only the matching extra fields per mode
   // ---------------------------------------------------------------------------
   function mode() { return document.querySelector("input[name=mode]:checked").value; }
   function updateMode() { $("homeBox").hidden = mode() !== "home"; $("domainBox").hidden = mode() !== "domain"; }
@@ -273,10 +273,10 @@
   updateMode();
 
   // ---------------------------------------------------------------------------
-  // On-Demand-Regeln je Modus (Apple: VPN-Payload, OnDemandRules)
-  //   home   : im Heim-WLAN trennen, sonst in WLAN und Mobilfunk verbinden
-  //   always : immer verbinden
-  //   domain : bisheriges, bewährtes Verhalten -- verbinden bei Zugriff auf die Domains
+  // On-demand rules per mode (Apple: VPN payload, OnDemandRules)
+  //   home   : disconnect on home WiFi, otherwise connect on WiFi and cellular
+  //   always : always connect
+  //   domain : previous, proven behavior -- connect when accessing the domains
   // ---------------------------------------------------------------------------
   function onDemandBlock(m, ssids, domains) {
     var I = "                ";
@@ -295,8 +295,8 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Profil zusammenbauen (Apple Configuration Profile, XML-plist, VPNType IPSec
-  // mit XAuth -- passt zum IPSec-Zugang der FRITZ!Box)
+  // Assemble the profile (Apple configuration profile, XML plist, VPNType IPSec
+  // with XAuth -- matches the FRITZ!Box IPSec access)
   // ---------------------------------------------------------------------------
   function buildProfile(o) {
     var vpnId = uuid(), profId = uuid();
@@ -342,7 +342,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Formular: Profil erzeugen, als Datei anbieten, Geheimnisse sofort leeren
+  // Form: generate the profile, offer it as a file, clear the secrets immediately
   // ---------------------------------------------------------------------------
   $("profileForm").addEventListener("submit", function (e) {
     e.preventDefault();
@@ -364,7 +364,7 @@
     result.hidden = false;
     result.innerHTML = '<p>✅ Profil für <code>' + esc(o.server) + '</code> erzeugt.</p>' +
       '<a class="download" href="' + URL.createObjectURL(blob) + '" download="' + esc(o.name.replace(/[^\w.-]+/g, "-")) + '.mobileconfig">Profil herunterladen</a>';
-    $("secret").value = ""; $("password").value = "";   // stecken jetzt nur noch in der Datei
+    $("secret").value = ""; $("password").value = "";   // now only contained in the file
   });
 })();
 </script>

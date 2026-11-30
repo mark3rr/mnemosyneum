@@ -6,40 +6,40 @@
 <title>Alarme · Mnemosyneum</title>
 <!--
   =============================================================================
-  Alarme -- Oberflaeche des generischen Alarm-Agenten (ADR-0123)
+  Alarme -- UI of the generic alarm agent (ADR-0123)
   =============================================================================
-  Ausgeliefert von der Job API (scripts/jobs/job_api.py) unter /alarme, auch auf
-  dem App-Ursprung. Aufbau wie die anderen Seiten (Externes LLM, 3D): eigenes
-  <style>, danach /theme.css; API-Schluessel wie ueberall aus localStorage
-  ("mnemoJobApiKey"). Alle Aktionen sind Verwaltern vorbehalten.
+  Served by the Job API (scripts/jobs/job_api.py) under /alarme, also on
+  the app origin. Structure like the other pages (external LLM, 3D): own
+  <style>, then /theme.css; API key from localStorage as everywhere
+  ("mnemoJobApiKey"). All actions are reserved for administrators.
 
-  Was die Seite kann:
-    - Waechter anlegen/bearbeiten/aktivieren (Titel, Typ, Suchbegriff/URL,
-      Schwelle, Intervall, Quellen) und ihren Status sehen (letzter Preis,
-      zuletzt gemeldet).
-    - Eine Regel als Freitext "Wenn ..., dann ..." eingeben: der Server deutet
-      sie mit dem lokalen (oder aktiven externen) LLM in GENAU EINEN Waechter,
-      zeigt die Deutung und uebernimmt sie erst nach Bestaetigung ins Formular.
-      Gespeichert wird nur ueber "Alle speichern" -- nie still.
-    - Push-Lage anzeigen; ohne Abo der Hinweis, die App zum Home-Bildschirm
-      hinzuzufuegen und Benachrichtigungen zu erlauben.
+  What the page can do:
+    - create/edit/enable watchers (title, type, search term/URL,
+      threshold, interval, sources) and see their status (last price,
+      last notified).
+    - enter a rule as free text "Wenn ..., dann ...": the server interprets
+      it with the local (or active external) LLM into EXACTLY ONE watcher,
+      shows the interpretation and only takes it into the form after confirmation.
+      Saving only happens via "Alle speichern" -- never silently.
+    - show the push situation; without a subscription the hint to add the app to the home
+      screen and allow notifications.
 
-  Datenwege (alle mit API-Schluessel, nur Verwalter):
-    GET  /v1/alarme              -> Waechter + Laufzeitzustand + Push-Abos
-    POST /v1/alarme              -> komplette, validierte Waechter-Liste speichern
-    POST /v1/alarme/deuten       -> Freitext -> ein Waechter (ohne zu speichern)
-    POST /v1/alarme/preis-test   -> fuer die Eingaben live den Preis lesen
-    POST /v1/alarme/pruefen      -> alle Waechter jetzt pruefen (Hintergrund)
-    POST /v1/push/test           -> Test-Benachrichtigung an alle Abos
+  Data paths (all with API key, administrators only):
+    GET  /v1/alarme              -> watchers + runtime state + push subscriptions
+    POST /v1/alarme              -> save the complete, validated watcher list
+    POST /v1/alarme/deuten       -> free text -> one watcher (without saving)
+    POST /v1/alarme/preis-test   -> read the price live for the inputs
+    POST /v1/alarme/pruefen      -> check all watchers now (background)
+    POST /v1/push/test           -> test notification to all subscriptions
 
-  Hinweis zur Reichweite: Web-Push erreicht iPhone/Watch ueber die PWA (zum
-  Home-Bildschirm hinzugefuegte Web-App) und den Browser. Echter nativer Push
-  in die iOS-/Watch-Apps braeuchte zusaetzlich APNs -- das ist NICHT Teil
-  dieser Funktion (moeglicher Folgeschritt).
+  Note on reach: Web Push reaches iPhone/Watch via the PWA (web app added to the
+  home screen) and the browser. Real native push
+  into the iOS/Watch apps would additionally need APNs -- that is NOT part
+  of this feature (possible next step).
   =============================================================================
 -->
 <style>
-  /* Farbwelt wie die uebrigen Job-API-Seiten (dunkles HUD). */
+  /* Color scheme like the other Job API pages (dark HUD). */
   :root { --bg:#060912; --fg:#e6ecff; --muted:#8593b8; --card:#101a30; --border:#2a3858; --accent:#48e0ff; --accent-fg:#04121a; --danger:#fb7185; --ok:#4ade80; --warn:#fbbf24; }
   * { box-sizing: border-box; }
   body { margin: 0 auto; padding: 16px 16px 72px; background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; max-width: 760px; }
@@ -85,17 +85,17 @@
     passend ist.</p>
   <div id="voiceHinweis" class="hinweis"></div>
 
-  <!-- API-Schluessel (nur zum Bedienen dieser Seite) -->
+  <!-- API key (only for operating this page) -->
   <div class="card">
     <label for="apiKey">Mnemosyneum-API-Schlüssel</label>
     <input id="apiKey" type="password" placeholder="X-Mnemo-Api-Key" autocomplete="off">
     <p class="hinweis">Wird im Browser gemerkt. Anlegen/Bearbeiten ist Verwaltern vorbehalten.</p>
   </div>
 
-  <!-- Push-Lage: wird nach dem Laden gefuellt -->
+  <!-- Push situation: filled after loading -->
   <div id="pushBanner"></div>
 
-  <!-- Freitext-Regel "Wenn ..., dann ..." -->
+  <!-- Free-text rule "Wenn ..., dann ..." -->
   <div class="card">
     <h2>Regel in eigenen Worten</h2>
     <p class="hinweis" style="margin-top:0">Schreib die Regel als Satz &ndash; das lokale KI-Modell macht einen
@@ -114,7 +114,7 @@
     </div>
   </div>
 
-  <!-- Liste der Waechter (strukturierter Editor) -->
+  <!-- List of watchers (structured editor) -->
   <div class="waechter-kopf" style="margin:4px 0 10px">
     <h2 style="margin:0">Waechter</h2>
     <select id="neuTyp" aria-label="Typ des neuen Alarms" style="padding:9px 10px;border-radius:8px;border:1px solid var(--border);background:transparent;color:inherit">
@@ -137,7 +137,7 @@
 <script>
 (function () {
   "use strict";
-  // --- kleine Helfer --------------------------------------------------------
+  // --- small helpers --------------------------------------------------------
   function $(id) { return document.getElementById(id); }
   function el(tag, attrs, text) {
     var e = document.createElement(tag);
@@ -156,16 +156,16 @@
   function kopf() { return { "X-Mnemo-Api-Key": (keyInput.value || "").trim(), "Content-Type": "application/json" }; }
   function setStatus(id, text, cls) { var s = $(id); s.textContent = text || ""; s.className = cls || ""; }
 
-  // --- ein Waechter als editierbare Karte -----------------------------------
-  // Jede Karte traegt ihre Eingabefelder; beim Speichern werden alle Karten zur
-  // Liste eingesammelt und als Ganzes an den Server geschickt (der validiert).
+  // --- one watcher as an editable card --------------------------------------
+  // Every card carries its input fields; when saving, all cards are collected into
+  // the list and sent to the server as a whole (which validates).
   function karte(w) {
     w = w || {};
     var p = w.parameter || {};
     var z = w.zustand || {};
     var box = el("div", { "class": "card waechter" });
 
-    // Kopf: Titel + Aktiv-Schalter + Entfernen
+    // Header: title + active switch + remove
     var kopfZeile = el("div", { "class": "waechter-kopf" });
     var titelWrap = el("div"); titelWrap.style.flex = "1";
     var titel = el("input", { type: "text", "data-f": "titel", placeholder: "Titel (z. B. RTX 5060 Ti 16GB)" });
@@ -178,18 +178,18 @@
 
     box.appendChild(el("div", { "data-id": "", "class": "hinweis" }, "ID: " + (esc(w.id) || "(wird aus dem Titel gebildet)")));
 
-    // Aktiv
+    // Active
     var aktivZeile = el("div", { "class": "reihe" });
     var aktiv = el("input", { type: "checkbox", "data-f": "aktiv" }); if (w.aktiv !== false) { aktiv.checked = true; }
     aktivZeile.appendChild(aktiv); aktivZeile.appendChild(el("label", null, "Aktiv"));
     box.appendChild(aktivZeile);
 
-    // Typ der Karte (preis | dienst_offline | ressource | systemd_fehler)
+    // Type of the card (preis | dienst_offline | ressource | systemd_fehler)
     var typ = w.typ || "preis";
     box.setAttribute("data-typ", typ);
     box.appendChild(el("div", { "class": "hinweis" }, "Typ: " + (TYP_NAMEN[typ] || typ)));
 
-    // Melde-Kanaele: Benachrichtigung (Push) und/oder gesprochene Ansage
+    // Notification channels: notification (push) and/or spoken announcement
     box.appendChild(el("label", null, "Melden per"));
     var kZeile = el("div", { "class": "reihe" });
     var gewaehlt = w.kanaele || ["push"];
@@ -200,14 +200,14 @@
     });
     box.appendChild(kZeile);
 
-    // Lokale Typen haben nur wenige Felder -> eigene, kurze Karte
+    // Local types have only few fields -> own, short card
     if (typ !== "preis") {
       lokaleFelder(box, typ, w, p);
       box.appendChild(zustandZeile(z, typ));
       return box;
     }
 
-    // KI-Gegenpruefung: Such-Treffer vor dem Melden vom Sprachmodell bestaetigen lassen
+    // AI cross-check: have search hits confirmed by the language model before notifying
     var kiZeile = el("div", { "class": "reihe" });
     var ki = el("input", { type: "checkbox", "data-f": "ki_gegenpruefung" });
     if (w.ki_gegenpruefung) { ki.checked = true; }
@@ -215,7 +215,7 @@
     kiZeile.appendChild(el("label", null, "KI-Gegenpruefung vor dem Melden (bei Suche empfohlen)"));
     box.appendChild(kiZeile);
 
-    // Beim Tippen auf die Benachrichtigung zum Angebot springen (ADR-0123).
+    // On tapping the notification jump to the offer (ADR-0123).
     var tippZeile = el("div", { "class": "reihe" });
     var tipp = el("input", { type: "checkbox", "data-f": "bei_tipp_link_oeffnen" });
     if (w.bei_tipp_link_oeffnen) { tipp.checked = true; }
@@ -223,20 +223,20 @@
     tippZeile.appendChild(el("label", null, "Beim Tippen auf die Benachrichtigung zum Angebot springen"));
     box.appendChild(tippZeile);
 
-    // Produkt-URL (genau) wird bevorzugt; Suchbegriff (ungenau) nur als Fallback.
+    // The product URL (exact) is preferred; the search term (fuzzy) only as a fallback.
     box.appendChild(el("label", null, "Produkt-URL (genau, empfohlen - nur amazon.de / geizhals.de)"));
     var url = el("input", { type: "text", "data-f": "url", placeholder: "https://www.amazon.de/dp/... (punktgenau)" });
     url.value = esc(p.url); box.appendChild(url);
     box.appendChild(el("label", null, "Suchbegriff (ungenau - Titel-Filter greift)"));
     var such = el("input", { type: "text", "data-f": "suchbegriff", placeholder: "RTX 5060 Ti 16GB" });
     such.value = esc(p.suchbegriff); box.appendChild(such);
-    // Pflicht-Tokens: nur Treffer, deren Titel ALLE enthalten, zaehlen bei der Suche.
+    // Mandatory tokens: only hits whose title contains ALL of them count in the search.
     box.appendChild(el("label", null, "Titel muss enthalten (Suche, kommagetrennt)"));
     var tokenInput = el("input", { type: "text", "data-f": "titel_muss_enthalten",
       placeholder: "z. B. 5060, ti, 16gb (leer = aus Suchbegriff)" });
     tokenInput.value = (p.titel_muss_enthalten || []).join(", "); box.appendChild(tokenInput);
 
-    // Schwelle / Intervall / Plausibilitaet
+    // Threshold / interval / plausibility
     var sp = el("div", { "class": "spalten" });
     sp.appendChild(feld("Schwelle (Euro, melden wenn darunter)", "number", "schwelle", w.schwelle != null ? w.schwelle : 600));
     sp.appendChild(feld("Pruefen alle (Sekunden, mind. 1800)", "number", "intervall_sek", w.intervall_sek || 10800));
@@ -246,7 +246,7 @@
     sp2.appendChild(feld("Plausibel bis (Euro)", "number", "preis_max", p.preis_max != null ? p.preis_max : 1500));
     box.appendChild(sp2);
 
-    // Quellen
+    // Sources
     box.appendChild(el("label", null, "Preisquellen"));
     var qZeile = el("div", { "class": "reihe" });
     var quellen = (p.quellen || ["amazon", "geizhals"]);
@@ -258,7 +258,7 @@
     });
     box.appendChild(qZeile);
 
-    // Live-Preis testen
+    // Test the live price
     var testBtn = el("button", { type: "button", "class": "sek" }, "Preis jetzt lesen");
     var testOut = el("div", { "class": "status-zeile" });
     testBtn.addEventListener("click", function () {
@@ -275,16 +275,16 @@
     var testZeile = el("div", { "class": "knoepfe" }); testZeile.appendChild(testBtn);
     box.appendChild(testZeile); box.appendChild(testOut);
 
-    // Laufzeitzustand (letzter Preis, zuletzt gemeldet)
+    // Runtime state (last price, last notified)
     box.appendChild(zustandZeile(z, typ));
     return box;
   }
 
-  // Anzeigenamen der Typen
+  // Display names of the types
   var TYP_NAMEN = { preis: "Preis", dienst_offline: "Dienst laeuft nicht",
                     ressource: "Auslastung", systemd_fehler: "Fehlgeschlagene Dienste" };
 
-  // Felder der lokalen Typen (laufen im Sekundentakt, fast Echtzeit)
+  // Fields of the local types (run every second, almost real time)
   function lokaleFelder(box, typ, w, p) {
     if (typ === "dienst_offline") {
       box.appendChild(el("label", null, "Container- oder Dienstname"));
@@ -331,7 +331,7 @@
   function sammleParameter(box) {
     var quellen = [];
     box.querySelectorAll('[data-q]').forEach(function (cb) { if (cb.checked) { quellen.push(cb.getAttribute("data-q")); } });
-    // Pflicht-Tokens aus dem Feld: an Komma/Leerzeichen trennen, leeres filtern.
+    // Mandatory tokens from the field: split at comma/space, filter empty ones.
     var tokens = txt(box, "titel_muss_enthalten").split(/[,\s]+/).filter(function (t) { return t; });
     return { suchbegriff: txt(box, "suchbegriff"), url: txt(box, "url"), quellen: quellen,
              preis_min: num(box, "preis_min"), preis_max: num(box, "preis_max"),
@@ -365,8 +365,8 @@
     var teile = (d.detail || []).map(function (q) {
       var name = q.quelle === "amazon" ? "Amazon" : "Geizhals";
       if (!q.ok) { return name + ": nicht lesbar (" + esc(q.grund) + ")"; }
-      // Bei der Suche den erkannten Produkttitel mitzeigen -- so faellt ein
-      // falscher Treffer sofort auf.
+      // For the search also show the detected product title -- so a
+      // wrong hit stands out immediately.
       var titel = q.titel ? (" - " + esc(q.titel)) : "";
       return name + ": " + q.preis.toFixed(2) + " Euro" + titel;
     });
@@ -395,7 +395,7 @@
     catch (e) { return esc(iso); }
   }
 
-  // --- Laden / Anzeigen -----------------------------------------------------
+  // --- Load / display -------------------------------------------------------
   function laden() {
     if (!(keyInput.value || "").trim()) { return; }
     fetch("/v1/alarme", { headers: { "X-Mnemo-Api-Key": keyInput.value.trim() } })
@@ -422,7 +422,7 @@
     }
   }
 
-  // --- Freitext deuten ------------------------------------------------------
+  // --- Interpret free text --------------------------------------------------
   var letzteDeutung = null;
   $("deuten").addEventListener("click", function () {
     var text = ($("freitext").value || "").trim();
@@ -448,7 +448,7 @@
   });
   $("deutungVerwerfen").addEventListener("click", function () { $("deutungBox").style.display = "none"; letzteDeutung = null; });
 
-  // --- Neuer leerer Waechter ------------------------------------------------
+  // --- New empty watcher ----------------------------------------------------
   $("neu").addEventListener("click", function () {
     var typ = $("neuTyp").value;
     if (typ === "preis") {
@@ -459,7 +459,7 @@
     }
   });
 
-  // --- Speichern / Pruefen / Test-Push --------------------------------------
+  // --- Save / check / test push ---------------------------------------------
   $("speichern").addEventListener("click", function () {
     var waechter = [];
     $("liste").querySelectorAll(".waechter").forEach(function (box) { waechter.push(sammleWaechter(box)); });

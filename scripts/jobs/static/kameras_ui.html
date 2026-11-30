@@ -6,24 +6,24 @@
 <title>Kameras · Mnemosyneum</title>
 <!--
   =============================================================================
-  Kameras -- eigene Kameras ansehen (ADR-0117)
+  Kameras -- view your own cameras (ADR-0117)
   =============================================================================
-  Ausgeliefert von der Job API (scripts/jobs/job_api.py) unter /kameras, auch
-  auf dem App-Ursprung (Caddy leitet /kameras weiter). Aufbau wie die anderen
-  Seiten (Nachtschicht, Backup): seiteneigenes <style>, danach /theme.css.
+  Served by the Job API (scripts/jobs/job_api.py) under /kameras, also
+  on the app origin (Caddy forwards /kameras). Structure like the other
+  pages (night shift, backup): page-specific <style>, then /theme.css.
 
-  Zeigt nur die EIGENEN, in Home Assistant eingebundenen Kameras. Es gibt
-  bewusst keinen Weg, fremde Kameras einzutragen.
+  Shows only your OWN cameras integrated in Home Assistant. There is
+  deliberately no way to add foreign cameras.
 
-  Zwei Ansichten je Kamera:
-   - Standbild (Vorgabe): sparsam, alle paar Sekunden erneuert. Bei Ring ist
-     das ein Poster-Bild (letztes Bewegungsbild), kein Live-Video.
-   - Live (Knopf): echter MJPEG-Stream von Home Assistant, nur auf Abruf und
-     mit Auto-Stopp -- bei Ring kostet Dauerstream Akku und Cloud-Zugriffe.
+  Two views per camera:
+   - Still image (default): economical, refreshed every few seconds. For Ring
+     this is a poster image (last motion image), not live video.
+   - Live (button): real MJPEG stream from Home Assistant, only on demand and
+     with auto stop -- for Ring a continuous stream costs battery and cloud requests.
 
-  Bilder/Streams laufen über <img src=…>, das keinen Schlüssel-Header schicken
-  kann. Darum holt die Seite mit dem API-Schlüssel ein kurzlebiges Ticket
-  (GET /v1/kameras/ticket) und hängt es an die Bild-/Stream-URL.
+  Images/streams go through <img src=…>, which can't send a key header.
+  So the page uses the API key to fetch a short-lived ticket
+  (GET /v1/kameras/ticket) and appends it to the image/stream URL.
   API: GET /v1/kameras · /v1/kameras/ticket · /v1/kameras/<id>/{bild,stream}
   =============================================================================
 -->
@@ -64,7 +64,7 @@
     Die <b>Ring</b>-Türkamera liefert über Home Assistant <b>kein Live-Bild</b>, nur das letzte Bewegungsbild –
     daher dort nur das Standbild. Nur im Heimnetz oder über VPN.</p>
 
-  <!-- API-Schlüssel (gleicher Speicher wie die anderen Seiten) -->
+  <!-- API key (same storage as the other pages) -->
   <div class="card">
     <label for="apiKey">API-Schlüssel</label>
     <div class="row"><input type="password" id="apiKey" autocomplete="off" placeholder="X-Mnemo-Api-Key"><button type="button" class="secondary" id="saveKey">Merken</button></div>
@@ -90,17 +90,17 @@
   keyInput.value = lsGet("mnemoJobApiKey") || "";
   $("saveKey").onclick = function () { lsSet("mnemoJobApiKey", keyInput.value.trim()); starten(); };
 
-  var SNAP_INTERVALL = 5000;    // Standbild-Erneuerung
-  var LIVE_MAX = 120000;        // Live stoppt nach 2 min automatisch (Akku schonen)
+  var SNAP_INTERVALL = 5000;    // still image refresh
+  var LIVE_MAX = 120000;        // live stops automatically after 2 min (saves battery)
   var kameras = [];             // [{id, name, verfuegbar}]
-  var ticket = null;            // kurzlebiges Ticket für die Bild-/Stream-URLs
-  var live = {};                // id -> {timer} solange die Kamera live ist
+  var ticket = null;            // short-lived ticket for the image/stream URLs
+  var live = {};                // id -> {timer} while the camera is live
   var snapTimer = null;
 
   function meldung(text) { var m = $("meldung"); if (!text) { m.hidden = true; return; } m.hidden = false; m.textContent = text; }
   function key() { return keyInput.value.trim(); }
 
-  // Aufruf mit Schlüssel-Header (Liste + Ticket)
+  // Call with key header (list + ticket)
   function api(path) {
     return fetch("/v1" + path, { headers: { "X-Mnemo-Api-Key": key() }, cache: "no-store" })
       .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error((j.error && j.error.message) || ("HTTP " + r.status)); return j; }); });
@@ -110,7 +110,7 @@
   function streamUrl(id) { return "/v1/kameras/" + encodeURIComponent(id) + "/stream?ticket=" + encodeURIComponent(ticket); }
 
   function kachelHtml(c) {
-    // Live-Knopf nur bei echten Live-Kameras; bei Ring (nur Standbild) eine ehrliche Notiz
+    // Live button only for real live cameras; for Ring (still image only) an honest note
     var rechts = c.live ? '<button type="button" class="secondary mini" data-live>Live</button>'
                         : '<span class="stand" title="Ring liefert über Home Assistant kein Live-Bild">nur Standbild</span>';
     return '<div class="cam" data-id="' + esc(c.id) + '">' +
@@ -122,7 +122,7 @@
 
   function kachel(id) { return document.querySelector('.cam[data-id="' + id.replace(/"/g, '\\"') + '"]'); }
 
-  // Ein <img> in die Bildbox setzen (einmalig), Referenz zurückgeben
+  // Put an <img> into the image box (once), return the reference
   function imgElement(k) {
     var box = k.querySelector(".bildbox");
     var img = box.querySelector("img");
@@ -130,7 +130,7 @@
     return img;
   }
 
-  // Standbild erneuern (nur Kameras, die nicht gerade live sind)
+  // Refresh the still image (only cameras that aren't live right now)
   function snapshot(c) {
     if (live[c.id] || !ticket) return;
     var k = kachel(c.id); if (!k) return;
@@ -141,14 +141,14 @@
   }
   function alleSnapshots() { if (document.hidden || !key()) return; kameras.forEach(snapshot); }
 
-  // Live an/aus
+  // Live on/off
   function liveStart(c) {
     var k = kachel(c.id); if (!k || !ticket) return;
     var box = k.querySelector(".bildbox");
     var img = imgElement(k);
     img.onload = null;
     img.onerror = function () { meldung("Live für „" + c.name + "“ nicht möglich."); liveStop(c); };
-    img.src = streamUrl(c.id);                         // MJPEG-Stream direkt ins <img>
+    img.src = streamUrl(c.id);                         // MJPEG stream directly into the <img>
     if (!box.querySelector(".live-marke")) { var m = document.createElement("div"); m.className = "live-marke"; m.textContent = "LIVE"; box.appendChild(m); }
     k.querySelector("[data-live]").textContent = "Stopp";
     k.querySelector("[data-stand]").textContent = "live";
@@ -158,9 +158,9 @@
     var st = live[c.id]; if (st) { clearTimeout(st.timer); delete live[c.id]; }
     var k = kachel(c.id); if (!k) return;
     var marke = k.querySelector(".live-marke"); if (marke) marke.remove();
-    var img = k.querySelector("img"); if (img) img.src = "";        // Stream-Verbindung schließen
+    var img = k.querySelector("img"); if (img) img.src = "";        // close the stream connection
     k.querySelector("[data-live]").textContent = "Live";
-    snapshot(c);                                                    // zurück zum Standbild
+    snapshot(c);                                                    // back to the still image
   }
 
   function raster() {
@@ -168,12 +168,12 @@
       '<div class="card">Keine Kameras in Home Assistant gefunden.</div>';
     kameras.forEach(function (c) {
       var k = kachel(c.id); if (!k) return;
-      var b = k.querySelector("[data-live]");          // nur bei Live-Kameras vorhanden
+      var b = k.querySelector("[data-live]");          // only present for live cameras
       if (b) b.onclick = function () { if (live[c.id]) liveStop(c); else liveStart(c); };
     });
   }
 
-  // Ticket holen/erneuern (vor Ablauf, 180 s Gültigkeit serverseitig)
+  // Fetch/renew the ticket (before expiry, 180 s validity on the server)
   function ticketHolen() { return api("/kameras/ticket").then(function (j) { ticket = j.ticket; }); }
 
   function starten() {
@@ -189,7 +189,7 @@
   $("neu").onclick = alleSnapshots;
   $("auto").onchange = snapTakt;
   document.addEventListener("visibilitychange", function () { if (!document.hidden) alleSnapshots(); });
-  setInterval(function () { if (key()) ticketHolen(); }, 150000);   // Ticket rechtzeitig erneuern
+  setInterval(function () { if (key()) ticketHolen(); }, 150000);   // renew the ticket in time
 
   starten();
   snapTakt();

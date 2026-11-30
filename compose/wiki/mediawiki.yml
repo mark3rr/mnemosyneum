@@ -50,7 +50,7 @@ services:
     # deliberately when a MediaWiki update is wanted. Wiki *content* is
     # regenerable from docs/wiki/ (ADR-0026); this pin protects the
     # running install/schema from an unplanned point-release swap.
-    # Sicherheitsupdate 2026-11-14 (ADR-0112): vorab mit Trivy geprüft, Tag + Digest
+    # Security update 2026-11-14 (ADR-0112): checked with Trivy beforehand, tag + digest
     image: mediawiki:1.43.11@sha256:324da5c8abe249bf7229ca6a4e0e689fab06b028eaa9f3a3820cce375611cf83
     container_name: mediawiki
     restart: unless-stopped

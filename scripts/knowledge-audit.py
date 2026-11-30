@@ -38,7 +38,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 WIKI_DIR = REPO_ROOT / "docs" / "wiki"
 SOURCES_DIR = REPO_ROOT / "knowledge" / "sources"
 KNOWLEDGE_DIR = REPO_ROOT / "knowledge"
-NON_OBJECT_DIRS = {"sources", "topics", "curators"}  # ADR-0106: Objekte liegen nicht mehr nur in it/
+NON_OBJECT_DIRS = {"sources", "topics", "curators"}  # ADR-0106: objects no longer live only in it/
 EXCLUDED = {"VORLAGE.md"}
 
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)]+)\)")

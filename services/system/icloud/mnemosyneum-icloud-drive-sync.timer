@@ -1,4 +1,4 @@
-# Täglich 03:30 (ADR-0092); verpasste Läufe werden nachgeholt.
+# Daily at 03:30 (ADR-0092); missed runs are caught up.
 [Unit]
 Description=Mnemosyneum: iCloud Drive täglich abgleichen
 

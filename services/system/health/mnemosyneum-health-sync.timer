@@ -1,4 +1,4 @@
-# Stündlich (ADR-0099)
+# Hourly (ADR-0099)
 [Unit]
 Description=Mnemosyneum: Gesundheitsdaten stündlich abgleichen
 

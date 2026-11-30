@@ -1,4 +1,4 @@
-# Strava-Aktivitäten abgleichen (ADR-0099) -- tut nichts, solange Strava nicht verbunden ist.
+# Sync Strava activities (ADR-0099) -- does nothing as long as Strava isn't connected.
 [Unit]
 Description=Mnemosyneum: Gesundheitsdaten (Strava) abgleichen
 After=network-online.target

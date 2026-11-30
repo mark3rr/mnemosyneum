@@ -1,11 +1,11 @@
 # =============================================================================
-# Mnemosyneum -- Zeitplan fuer das naechtliche Wake-Word-Update (systemd-Timer)
+# Mnemosyneum -- schedule for the nightly wake word update (systemd timer)
 # -----------------------------------------------------------------------------
-# Datei : scripts/systemd/mnemosyneum-wakeword-update.timer (Paket-Vorlage)
-# Zweck : Startet mnemosyneum-wakeword-update.service einmal nachts (03:30, mit
-#         Streuung). Das Skript entscheidet selbst, ob neue Aufnahmen ein
-#         Neutraining rechtfertigen -- sonst beendet es sich sofort.
-# Install: Der Installer aktiviert diesen Timer automatisch (systemd-Schleife).
+# File  : scripts/systemd/mnemosyneum-wakeword-update.timer (package template)
+# Purpose: starts mnemosyneum-wakeword-update.service once at night (03:30, with
+#         jitter). The script decides itself whether new recordings justify
+#         retraining -- otherwise it ends immediately.
+# Install: the installer enables this timer automatically (systemd loop).
 # =============================================================================
 [Unit]
 Description=Mnemosyneum: naechtlicher Wake-Word-Update-Lauf

@@ -1,5 +1,5 @@
-# Nachtschicht alle 10 Minuten anstoßen (ADR-0107). Außerhalb des Zeitfensters
-# beendet sich der Lauf sofort; läuft er noch, startet systemd keinen zweiten.
+# Trigger the night shift every 10 minutes (ADR-0107). Outside the time window
+# the run ends immediately; if it is still running, systemd doesn't start a second one.
 [Unit]
 Description=Mnemosyneum Nachtschicht: alle 10 Minuten prüfen
 

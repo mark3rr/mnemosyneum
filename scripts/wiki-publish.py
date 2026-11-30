@@ -194,11 +194,11 @@ PRIVATE_MARKER = "<!-- privat -->"
 
 
 def is_private_article(rel, text):
-    """ADR-0106: MediaWiki ist ohne Anmeldung lesbar -- private Inhalte
-    duerfen nie dorthin. Ein Artikel gilt als privat, wenn er die Zeile
-    <!-- privat --> enthaelt oder seine registrierte Wissensquelle
-    (knowledge/sources/wiki-<slug>.json) nach derselben Regel wie die
-    Suche privat ist (scripts/rag/core.py:is_private)."""
+    """ADR-0106: MediaWiki is readable without login -- private content
+    must never go there. An article counts as private if it contains the line
+    <!-- privat --> or its registered knowledge source
+    (knowledge/sources/wiki-<slug>.json) is private by the same rule as the
+    search (scripts/rag/core.py:is_private)."""
     if PRIVATE_MARKER in text:
         return True
     slug = "wiki-" + re.sub(r"[^a-z0-9]+", "-", str(rel.with_suffix("")).lower()).strip("-")

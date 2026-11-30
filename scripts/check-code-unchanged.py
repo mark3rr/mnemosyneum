@@ -85,6 +85,9 @@ def normalize(path: str, src: str) -> str:
     if suffix == ".py" or src.startswith("#!/usr/bin/env python"):
         return strip_python(src)
     # PHP templates mix PHP and HTML, so '<!-- -->' comments count as comments too.
+    if suffix == ".php":
+        # PHP also allows '#' line comments (used in MediaWiki settings files).
+        src = "\n".join(l for l in src.splitlines() if not l.lstrip().startswith("#"))
     if suffix in (".html", ".htm", ".xml", ".svg", ".php"):
         return strip_html(src)
     if suffix in SLASH_SUFFIXES:

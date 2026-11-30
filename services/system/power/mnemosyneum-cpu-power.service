@@ -1,7 +1,7 @@
-# CPU-Energieprofil (ADR-0091): amd-pstate-epp stand auf "performance" --
-# der Ryzen taktete bei jeder Last voll hoch (laut, warm). Für einen
-# 24/7-Server "balance_power": kaum langsamer, deutlich kühler/leiser.
-# Installation: cp nach /etc/systemd/system/, systemctl enable --now.
+# CPU energy profile (ADR-0091): amd-pstate-epp was set to "performance" --
+# the Ryzen clocked up fully on every load (loud, warm). For a
+# 24/7 server "balance_power": hardly slower, much cooler/quieter.
+# Installation: cp to /etc/systemd/system/, systemctl enable --now.
 [Unit]
 Description=Mnemosyneum: CPU-Energieprofil balance_power
 After=multi-user.target

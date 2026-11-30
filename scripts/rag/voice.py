@@ -33,10 +33,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from rag import core
 
 VOICE_MODEL_DIR = core.REPO_ROOT / "services" / "voice" / "piper-voices"
-# Standardstimme seit 15.11.2026 (ADR-0115-Nachtrag): Thorsten -- dieselbe
-# Stimme wie in Home Assistant Assist, damit alle Sprachwege gleich klingen.
-# Die übrigen Piper-Stimmen wurden auf Wunsch des Eigentümers entfernt. Nur
-# der Rückfall für Aufrufer ohne Stimmangabe; ändern ohne Code siehe
+# Default voice since 2026-11-15 (ADR-0115 addendum): Thorsten -- the same
+# voice as in Home Assistant Assist, so all voice paths sound the same.
+# The other Piper voices were removed at the owner's request. Only
+# the fallback for callers without a voice setting; to change it without code see
 # docs/wiki/04-betrieb/tts-stimme-wechseln.md.
 DEFAULT_VOICE_ID = "de_DE-thorsten-medium"
 WHISPER_MODEL_SIZE = "base"

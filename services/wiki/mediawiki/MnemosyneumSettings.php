@@ -1,22 +1,22 @@
 <?php
-# Mnemosyneum-Anpassungen für MediaWiki (ADR-0090/0094/0097).
-# Versioniert im Repo; LocalSettings.php (wegen Geheimnissen NICHT in Git)
-# bindet diese Datei am Ende ein:
+# Mnemosyneum customizations for MediaWiki (ADR-0090/0094/0097).
+# Versioned in the repo; LocalSettings.php (NOT in Git because of secrets)
+# includes this file at the end:
 #   require_once "$IP/MnemosyneumSettings.php";
-# Per Compose eingebunden (compose/wiki/mediawiki.yml) zusammen mit
-# mnemo-theme.css, mnemo-logo.svg und mnemo-home-button.html.
+# Mounted via Compose (compose/wiki/mediawiki.yml) together with
+# mnemo-theme.css, mnemo-logo.svg and mnemo-home-button.html.
 
-# Eigenes Logo statt des MediaWiki-Platzhalters
+# Own logo instead of the MediaWiki placeholder
 $wgLogos = [
 	'1x' => "/mnemo-logo.svg",
 	'icon' => "/mnemo-logo.svg",
 ];
 
-# Vector-2022-Nachtmodus als Standard (darauf baut das HUD-Theme auf)
+# Vector 2022 night mode as default (the HUD theme builds on it)
 $wgVectorNightMode = [ 'logged_in' => true, 'logged_out' => true ];
 $wgDefaultUserOptions['vector-theme'] = 'night';
 
-# HUD-Theme + Start-Knopf zurück zum Dashboard
+# HUD theme + start button back to the dashboard
 $wgHooks['BeforePageDisplay'][] = static function ( $out, $skin ) {
 	$v = @filemtime( '/var/www/html/mnemo-theme.css' ) ?: 1;
 	$out->addStyle( '/mnemo-theme.css?v=' . $v );

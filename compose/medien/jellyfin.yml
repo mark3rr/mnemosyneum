@@ -65,7 +65,7 @@ services:
     # Sprint 022 -- same digest-pinning pattern as vaultwarden.yml/
     # navidrome.yml/compose/ki/ollama.yml. Pinned to the image that was
     # actually running and verified healthy at pin time.
-    # Sicherheitsupdate 2026-11-14 (ADR-0112): vorab mit Trivy geprüft, Tag + Digest
+    # Security update 2026-11-14 (ADR-0112): checked with Trivy beforehand, tag + digest
     image: jellyfin/jellyfin:12.4.20261026-211555@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771
     container_name: jellyfin
     restart: unless-stopped

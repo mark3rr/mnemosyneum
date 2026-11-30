@@ -1,19 +1,19 @@
 # =============================================================================
-# Mnemosyneum -- Host-Transkript-Dienst (systemd-Unit)
+# Mnemosyneum -- host transcript service (systemd unit)
 # -----------------------------------------------------------------------------
-# Datei : scripts/systemd/mnemo-transkript.service
-# Zweck : Startet services/ki/transkript/transkript_dienst.py als dauerhaften
-#         Host-Dienst. Liefert dem YouTube-Curator (n8n) Transkripte zu
-#         Medien-URLs (yt-dlp -> Whisper). Erreichbar unter 0.0.0.0:5072, aus
+# File  : scripts/systemd/mnemo-transkript.service
+# Purpose: starts services/ki/transkript/transkript_dienst.py as a permanent
+#         host service. Provides the YouTube curator (n8n) with transcripts for
+#         media URLs (yt-dlp -> Whisper). Reachable on 0.0.0.0:5072, from
 #         n8n via host.docker.internal:5072 (extra_hosts in ollama.yml).
-# Install: ln/cp nach /etc/systemd/system/, `systemctl enable --now
-#          mnemo-transkript` -- macht der Installer (scripts/install/
-#          mnemosyneum-install.sh) automatisch. Siehe curatoren.md.
+# Install: ln/cp to /etc/systemd/system/, `systemctl enable --now
+#          mnemo-transkript` -- the installer (scripts/install/
+#          mnemosyneum-install.sh) does this automatically. See curatoren.md.
 #
-# Fremddaten-Kapselung (globale Regel): Der Dienst verarbeitet Drittinhalte
-# (fremdes Audio/Transkripte), darum eigener, unprivilegierter Benutzer und
-# eine gehaertete Ausfuehrung -- kein Schreibzugriff ausserhalb des eigenen
-# Zustandsverzeichnisses, keine neuen Privilegien, eigenes /tmp.
+# Third-party data isolation (global rule): the service processes third-party content
+# (foreign audio/transcripts), hence its own unprivileged user and
+# hardened execution -- no write access outside its own
+# state directory, no new privileges, own /tmp.
 # =============================================================================
 [Unit]
 Description=Mnemosyneum Transkript-Dienst (YouTube/Medien -> Text, Port 5072)
@@ -25,7 +25,7 @@ Type=simple
 User=mnemo-transkript
 Group=mnemo-transkript
 WorkingDirectory=/var/lib/mnemo-transkript
-# HF-Cache im eigenen Zustandsverzeichnis; offline, Modell wird vorab geseedet.
+# HF cache in its own state directory; offline, the model is seeded beforehand.
 Environment=HF_HOME=/var/lib/mnemo-transkript/.cache/huggingface
 Environment=HF_HUB_OFFLINE=1
 Environment=TRANSKRIPT_MODELL=small

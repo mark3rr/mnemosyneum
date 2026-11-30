@@ -23,9 +23,9 @@ class Filter:
 
     def __init__(self):
         self.valves = self.Valves()
-        # Quellenblock je Chat zwischen inlet und outlet merken: er wird der
-        # fertigen Antwort deterministisch angehängt, statt darauf zu hoffen,
-        # dass das Modell ihn aus dem System-Prompt abschreibt.
+        # Remember the source block per chat between inlet and outlet: it is
+        # appended deterministically to the finished answer, instead of hoping
+        # that the model copies it from the system prompt.
         self._footers: dict[str, str] = {}
 
     @staticmethod
@@ -90,9 +90,9 @@ class Filter:
                 "automatisch unter deine Antwort gesetzt."
             )
             self._footers[self._chat_key(body, __user__)] = core.format_sources_footer(hits)
-            # Quellen sofort als native Open-WebUI-Quellen (Chips unter der Antwort,
-            # mit anklickbarem Original-Link) -- der Textblock aus outlet() wird
-            # bei gestreamten Antworten erst nach dem Neuladen sichtbar.
+            # Sources immediately as native Open WebUI sources (chips under the answer,
+            # with clickable original link) -- the text block from outlet() only
+            # becomes visible after reloading for streamed answers.
             if __event_emitter__:
                 seen = set()
                 for h in hits:
@@ -120,8 +120,8 @@ class Filter:
         for m in reversed(body.get("messages", [])):
             if m.get("role") == "assistant":
                 content = m.get("content") or ""
-                # Vom Modell abgeschriebene Kontextliste ("[3] Titel (docs/...)") entfernen --
-                # die Quellen stehen ohnehin im angehängten Block.
+                # Remove a context list copied by the model ("[3] Titel (docs/...)") --
+                # the sources are in the appended block anyway.
                 import re as _re
                 content = _re.sub(r"(?m)^\s*(?:[-*]\s*)?\[\d+\][^\n]*\n?", "", content)
                 content = _re.sub(r"(?m)^[^\n]*\(docs/[^)\n]*\)[^\n]*\n?", "", content)

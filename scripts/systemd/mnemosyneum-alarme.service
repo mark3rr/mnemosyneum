@@ -1,17 +1,17 @@
 # =============================================================================
-# Mnemosyneum -- Alarm-Agent als Dauerdienst (systemd-Unit)
+# Mnemosyneum -- alarm agent as a long-running service (systemd unit)
 # -----------------------------------------------------------------------------
-# Datei : scripts/systemd/mnemosyneum-alarme.service (Paket-Vorlage)
-# Zweck : Laesst scripts/jobs/alarme_manager.py dauerhaft laufen ("dienst").
-#         Der Agent schaut alle paar Sekunden, welche Waechter faellig sind:
-#         lokale Bedingungen (Dienst laeuft nicht, Auslastung, fehlgeschlagene
-#         Dienste) im Sekundentakt = nahezu Echtzeit; Preis-Waechter bewusst
-#         hart gedrosselt (mind. 30 min, Shops sperren haeufige Abrufe).
-#         Gemeldet wird per Web-Push und/oder Ansage ueber Home Assistant
+# File  : scripts/systemd/mnemosyneum-alarme.service (package template)
+# Purpose: keeps scripts/jobs/alarme_manager.py running permanently ("dienst").
+#         The agent checks every few seconds which watchers are due:
+#         local conditions (service not running, load, failed
+#         services) every second = almost real time; price watchers deliberately
+#         strictly throttled (min. 30 min, shops block frequent requests).
+#         Notification via Web Push and/or announcement via Home Assistant
 #         (ADR-0123).
-# Install: Der Installer aktiviert die Unit ueber die systemd-Schleife.
-# Rechte : laeuft als root wie die Job API (Push-Abos/Konfig lesen, docker und
-#          systemctl abfragen); schreibt nur generated/alarme/state.json.
+# Install: the installer enables the unit via the systemd loop.
+# Rights : runs as root like the Job API (reads push subscriptions/config, queries docker and
+#          systemctl); only writes generated/alarme/state.json.
 # =============================================================================
 [Unit]
 Description=Mnemosyneum: Alarm-Agent (ueberwacht Bedingungen, meldet per Push/Ansage)

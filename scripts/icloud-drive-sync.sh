@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# iCloud Drive -> Archive/documents/iCloud-Drive, einseitig (ADR-0092).
-# Gestartet vom Timer mnemosyneum-icloud-drive-sync.timer oder von der
-# Seite /icloud (scripts/jobs/icloud_manager.py: drive_sync).
+# iCloud Drive -> Archive/documents/iCloud-Drive, one-way (ADR-0092).
+# Started by the timer mnemosyneum-icloud-drive-sync.timer or by the
+# page /icloud (scripts/jobs/icloud_manager.py: drive_sync).
 #
-# `rclone sync` spiegelt iCloud Drive; was dort gelöscht oder überschrieben
-# wird, landet per --backup-dir in iCloud-Drive-geloescht/<Datum>/ statt zu
-# verschwinden. In die iCloud wird nie geschrieben.
+# `rclone sync` mirrors iCloud Drive; whatever is deleted or overwritten there
+# lands via --backup-dir in iCloud-Drive-geloescht/<date>/ instead of
+# disappearing. Nothing is ever written to iCloud.
 set -u
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ARCHIVE=/srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc/Archive

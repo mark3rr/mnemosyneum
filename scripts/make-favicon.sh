@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Erzeugt die Favicons von mnemo-start (Dashboard) aus favicon.svg:
-#   favicon.ico (16/32/48 px, PNG-Einträge) und apple-touch-icon.png (180 px,
-#   ohne abgerundete Ecken -- iOS maskiert selbst), dazu die App-Icons des
-#   Web-App-Manifests (ADR-0105): icon-192.png, icon-512.png und
-#   icon-maskable-512.png (Logo auf ~74 % verkleinert = innerhalb der
-#   "Safe Zone", Hintergrund randlos -- Android/Chromium schneiden zu).
-# Rendering per headless Chromium (keine zusätzliche Abhängigkeit wie
-# ImageMagick/PIL nötig). Aufruf: scripts/make-favicon.sh
+# Generates the favicons of mnemo-start (dashboard) from favicon.svg:
+#   favicon.ico (16/32/48 px, PNG entries) and apple-touch-icon.png (180 px,
+#   without rounded corners -- iOS masks itself), plus the app icons of the
+#   web app manifest (ADR-0105): icon-192.png, icon-512.png and
+#   icon-maskable-512.png (logo scaled to ~74 % = within the
+#   "safe zone", background borderless -- Android/Chromium crop).
+# Rendering via headless Chromium (no additional dependency like
+# ImageMagick/PIL needed). Usage: scripts/make-favicon.sh
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")/.." && pwd)/services/system/mnemo-tools/dashboard"
 SVG="$DIR/favicon.svg"

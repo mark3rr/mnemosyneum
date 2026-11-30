@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 # =============================================================================
-# Mnemosyneum -- 3D aus Fotos: Ende-zu-Ende-Test über die Job-API (ADR-0119)
+# Mnemosyneum -- 3D from photos: end-to-end test via the Job API (ADR-0119)
 # -----------------------------------------------------------------------------
-# Datei   : scripts/3d-aus-fotos/e2e-test.py
-# Aufruf  : sudo scripts/3d-aus-fotos/e2e-test.py --modus schnell --fotos bild.png
+# File    : scripts/3d-aus-fotos/e2e-test.py
+# Usage   : sudo scripts/3d-aus-fotos/e2e-test.py --modus schnell --fotos bild.png
 #           sudo scripts/3d-aus-fotos/e2e-test.py --modus genau --ordner ./fotos/
-#           Option --spur: Testmarke in Name + PNG-Textfeld des ersten Fotos;
-#           danach isolation-check.py --spur MARKE (Marke darf nirgends auftauchen)
-# Abhängig: laufende Job-API (127.0.0.1:5070), Verwalter-Schlüssel aus
-#           config/mnemo/job-api-clients.json (deshalb sudo), nur Standardbibliothek
+#           option --spur: test marker in the name + PNG text field of the first photo;
+#           then isolation-check.py --spur MARKER (the marker must appear nowhere)
+# Requires: running Job API (127.0.0.1:5070), administrator key from
+#           config/mnemo/job-api-clients.json (hence sudo), standard library only
 #
-# Geht genau den Weg der Seite /3d: Auftrag anlegen, Fotos einzeln hochladen,
-# starten, Fortschritt abfragen, Ticket holen, GLB/OBJ-ZIP herunterladen und
-# prüfen (glTF-Kennung, ZIP lesbar), Auftrag löschen. Zusätzlich die
-# Absicherung: ohne Schlüssel 401, falsches Format 415, fremdes Ticket 401.
+# Follows exactly the path of the page /3d: create a job, upload photos one by one,
+# start, poll progress, fetch a ticket, download GLB/OBJ ZIP and
+# check them (glTF signature, ZIP readable), delete the job. Additionally the
+# protection: without key 401, wrong format 415, foreign ticket 401.
 # =============================================================================
 from __future__ import annotations
 

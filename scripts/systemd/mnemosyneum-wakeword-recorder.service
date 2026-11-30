@@ -1,16 +1,16 @@
 # =============================================================================
-# Mnemosyneum -- Wake-Word-Aufnahmeseite (systemd-Unit)
+# Mnemosyneum -- wake word recording page (systemd unit)
 # -----------------------------------------------------------------------------
-# Datei : scripts/systemd/mnemosyneum-wakeword-recorder.service (Paket-Vorlage)
-# Zweck : Startet den Aufnahmedienst (generated/wakeword/recorder.py) dauerhaft.
-#         Familie spricht Weckwort- und Negativ-Beispiele per Handy/Browser ein;
-#         der Caddy-Proxy liefert die Seite unter /nemo-sammeln/ aus (HTTPS fuers
-#         Mikrofon noetig). Clips landen als 16-kHz-WAV im Training.
-# Install: Der Installer (scripts/install/mnemosyneum-install.sh) rollt zuvor die
-#          Skripte nach generated/wakeword/ aus und aktiviert diese Unit per
-#          systemd-Schleife automatisch.
-# Privat : Die Aufnahmen (samples_real*/) sind persoenliche Sprachdaten und
-#          liegen ausschliesslich unter generated/ -- NIE im Git/Paket.
+# File  : scripts/systemd/mnemosyneum-wakeword-recorder.service (package template)
+# Purpose: starts the recording service (generated/wakeword/recorder.py) permanently.
+#         The family records wake word and negative examples via phone/browser;
+#         the Caddy proxy serves the page under /nemo-sammeln/ (HTTPS needed for the
+#         microphone). Clips land in training as 16 kHz WAV.
+# Install: the installer (scripts/install/mnemosyneum-install.sh) first rolls out the
+#          scripts to generated/wakeword/ and enables this unit automatically via the
+#          systemd loop.
+# Private: the recordings (samples_real*/) are personal voice data and
+#          live exclusively under generated/ -- NEVER in Git/the package.
 # =============================================================================
 [Unit]
 Description=Mnemosyneum Wake-Word-Aufnahmeseite (Port 5071)

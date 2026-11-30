@@ -1,12 +1,12 @@
-"""Nachtschicht -- gemeinsame Helfer für die Aufgaben (ADR-0107).
+"""Night shift -- shared helpers for the tasks (ADR-0107).
 
-  ollama()          Textgenerierung mit keep_alive=1m; merkt sich das Modell als
-                    "eigenes" (bedingungen.fremde_modelle unterscheidet so
-                    Nachtschicht-Last von Nutzer-Aktivität)
-  push()            Web-Push an die Mnemosyneum-App (scripts/jobs/push_notify.py)
-  pipeline_starten() Wissenspipeline + Index im Hintergrund (wie die Job API)
-  dienstnutzer_besitz() neue Dateien dem Dienstnutzer geben (Pipeline-Container
-                    läuft unter dessen uid und schreibt Status zurück)
+  ollama()          text generation with keep_alive=1m; remembers the model as
+                    "own" (so bedingungen.fremde_modelle distinguishes
+                    night shift load from user activity)
+  push()            Web Push to the Mnemosyneum app (scripts/jobs/push_notify.py)
+  pipeline_starten() knowledge pipeline + index in the background (like the Job API)
+  dienstnutzer_besitz() give new files to the service user (the pipeline container
+                    runs under its uid and writes status back)
 """
 from __future__ import annotations
 

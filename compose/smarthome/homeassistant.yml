@@ -1,9 +1,9 @@
-# Home Assistant -- Smart-Home-Zentrale des Mnemosyneums.
+# Home Assistant -- smart home hub of the Mnemosyneum.
 # Start: docker compose -p smarthome -f compose/smarthome/homeassistant.yml up -d
-# Host-Netzwerk, weil HA mDNS/SSDP-Discovery und lokale Integrationen
-# (Zigbee2MQTT über Mosquitto, siehe die Nachbardateien) direkt im LAN
-# braucht. Konfiguration liegt im Repo unter services/smarthome/homeassistant/.
-# Bezug: ADR-0043 (Ask-API-Anbindung), ADR-0071 (Versions-Review).
+# Host network, because HA needs mDNS/SSDP discovery and local integrations
+# (Zigbee2MQTT via Mosquitto, see the neighbouring files) directly in the LAN.
+# Configuration lives in the repo under services/smarthome/homeassistant/.
+# Related: ADR-0043 (Ask API connection), ADR-0071 (version review).
 services:
   homeassistant:
     # Pinned Sprint 031 (Revisionssprint): was `:stable` (rolling). Now an
@@ -16,7 +16,7 @@ services:
     # a verified rollback (cold config tar + the retained 2026.6.4 image).
     # Bump this deliberately, reading the HA release notes' breaking
     # changes for every skipped version first.
-    # Sicherheitsupdate 2026-11-14 (ADR-0112): vorab mit Trivy geprüft, Tag + Digest
+    # Security update 2026-11-14 (ADR-0112): checked with Trivy beforehand, tag + digest
     image: ghcr.io/home-assistant/home-assistant:2026.11.1@sha256:6785d1eca68747a524c156faae1b139ed415c07357386ae6fe17291986e59e82
     container_name: homeassistant
     restart: unless-stopped

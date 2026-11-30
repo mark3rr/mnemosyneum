@@ -1,12 +1,12 @@
 # =============================================================================
-# Mnemosyneum -- 3D aus Fotos: Ergebnis als GLB und OBJ ablegen (ADR-0119)
+# Mnemosyneum -- 3D from photos: store the result as GLB and OBJ (ADR-0119)
 # -----------------------------------------------------------------------------
-# Datei   : services/ki/3d-aus-fotos/worker/ausgabe.py
-# Aufruf  : von schnell.py und genau.py (im Container)
+# File    : services/ki/3d-aus-fotos/worker/ausgabe.py
+# Called by: schnell.py and genau.py (in the container)
 #
-# GLB (binäres glTF) ist das Format für die Browser-Vorschau (<model-viewer>)
-# und für die meisten 3D-Programme; OBJ wird als ZIP geliefert, weil zu
-# einem texturierten OBJ immer noch .mtl und Texturbilder gehören.
+# GLB (binary glTF) is the format for the browser preview (<model-viewer>)
+# and for most 3D programs; OBJ is delivered as a ZIP, because a
+# textured OBJ always also needs .mtl and texture images.
 # =============================================================================
 from __future__ import annotations
 

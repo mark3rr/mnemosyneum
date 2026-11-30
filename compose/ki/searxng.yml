@@ -1,7 +1,7 @@
-# SearXNG -- Metasuchmaschine für den „Wissen“-Crawler (ADR-0102).
+# SearXNG -- meta search engine for the "Wissen" crawler (ADR-0102).
 # Start: docker compose -p ki -f compose/ki/searxng.yml up -d
-# Nur an 127.0.0.1 gebunden: die Job API (Host) fragt per JSON an,
-# von außen ist die Suche nicht erreichbar.
+# Bound to 127.0.0.1 only: the Job API (host) queries it via JSON,
+# the search is not reachable from outside.
 services:
   searxng:
     # Datums-Tag 2026.10.27 (≥ 1 Woche alt), per Digest gepinnt

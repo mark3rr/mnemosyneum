@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
 """Privat-Merker abgleichen (ADR-0082).
 
-Ein Thema mit dem Tag "privat" (knowledge/topics/<id>.json) markiert alles,
-was dazu gehoert, als nur fuer den Eigentuemer bestimmt. Dieses Skript
-uebertraegt den Tag auf
+A topic with the tag "privat" (knowledge/topics/<id>.json) marks everything
+that belongs to it as meant for the owner only. This script
+carries the tag over to
 
   - alle Quellen (knowledge/sources/*.json), deren "topics" ein privates
     Thema enthalten, und
   - alle Wissensobjekte (knowledge/<sammlung>/*.json) mit einem privaten
     Thema.
 
-Ausnahme (ADR-0106): Quellen/Wissensobjekte mit dem Tag "oeffentlich"
-(z. B. allgemeine Fachrecherche in einem privaten Thema) bleiben
-oeffentlich und bekommen kein "privat". Dieselbe Regel wertet
-scripts/rag/core.py:is_private() beim Indexieren aus -- dieses Skript
-macht sie nur in den Dateien sichtbar.
+Exception (ADR-0106): sources/knowledge objects with the tag "oeffentlich"
+(e.g. general research in a private topic) stay
+public and get no "privat". The same rule is evaluated by
+scripts/rag/core.py:is_private() during indexing -- this script
+only makes it visible in the files.
 
 Idempotent, aendert nur fehlende Tags (Inhalte/Pruefsummen bleiben
 unberuehrt, die Pipeline versioniert deshalb nichts neu). Entfernt nie
@@ -70,7 +70,7 @@ def main() -> int:
         changed += 1
         print(("würde markieren: " if args.dry_run else "markiert: ") + str(f.relative_to(REPO_ROOT)))
         if not args.dry_run:
-            # Pipeline-Container laeuft als uid 1000 und muss die Datei weiter schreiben koennen.
+            # The pipeline container runs as uid 1000 and must still be able to write the file.
             st = f.stat()
             f.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n")
             subprocess.run(["chown", f"{st.st_uid}:{st.st_gid}", str(f)], check=False)

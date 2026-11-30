@@ -7,7 +7,7 @@
 #               (Sprint 021, ADR-0057). Selected over PhotoPrism/Ente/
 #               Nextcloud Memories for native iPhone auto-backup and
 #               Live Photo support -- see docs/media/MEDIA_MIGRATION_PLAN.md
-#               Abschnitt 3.
+#               section 3.
 #
 # Components
 #   - immich-server            : API + web UI
@@ -26,7 +26,7 @@
 # The photo library itself (Archive/media/photos) is mounted
 # read-only and added inside Immich as an "External Library" rather
 # than uploaded/copied -- Immich indexes it in place, the originals
-# on disk are never modified (Sprintauftrag: "Keine Originaldateien
+# on disk are never modified (sprint order: "Keine Originaldateien
 # verändern").
 #
 # Reached via mnemo-proxy on :2443 (TLS, see services/system/proxy/Caddyfile);
@@ -44,7 +44,7 @@ services:
     # an Immich upgrade can run irreversible DB migrations -- pinning all
     # four here makes the next update a deliberate, release-notes-read
     # step (see docs/TODO.md) instead of a `docker compose pull` surprise.
-    # Sicherheitsupdate 2026-11-14 (ADR-0112): vorab mit Trivy geprüft, Tag + Digest
+    # Security update 2026-11-14 (ADR-0112): checked with Trivy beforehand, tag + digest
     image: ghcr.io/immich-app/immich-server:v3.4.1@sha256:7c489add298fc2f92cda4c777de6462aa206877e04087b815f62c7664af0b53b
     container_name: immich-server
     restart: unless-stopped
@@ -70,7 +70,7 @@ services:
   immich-machine-learning:
     # Pinned Sprint 031 -- see the immich-server comment above; this
     # image's version must match immich-server.
-    # Sicherheitsupdate 2026-11-14 (ADR-0112): vorab mit Trivy geprüft, Tag + Digest
+    # Security update 2026-11-14 (ADR-0112): checked with Trivy beforehand, tag + digest
     image: ghcr.io/immich-app/immich-machine-learning:v3.4.1@sha256:8adebf414256f6e4f837bfbb66fa94f14f4da7260e3a1d65cbba49e4e35d8764
     container_name: immich-machine-learning
     restart: unless-stopped

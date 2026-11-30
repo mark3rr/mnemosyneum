@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-# Lädt die gemeinsamen Trainingsdaten einmalig: Raumhall (RIR), Hintergrund-
-# geräusche (FMA, AudioSet) und die vorberechneten Negativ-Datensätze.
-# Quelle: microWakeWord basic_training_notebook (Zellen 4 und 8).
-# Aufruf mit dem venv-Python: ./venv/bin/python download_shared.py
+# Downloads the shared training data once: room reverb (RIR), background
+# noise (FMA, AudioSet) and the precomputed negative datasets.
+# Source: microWakeWord basic_training_notebook (cells 4 and 8).
+# Run with the venv Python: ./venv/bin/python download_shared.py
 import os, subprocess, sys
 from pathlib import Path
 import numpy as np, scipy.io.wavfile, datasets
@@ -46,7 +46,7 @@ def fma():
 
 
 def audioset():
-    # Nur EIN Teil (bal_train09) -- reicht als Hintergrund, hält den Download klein.
+    # Only ONE part (bal_train09) -- enough as background, keeps the download small.
     if not Path("audioset/audio").exists():
         Path("audioset").mkdir(exist_ok=True)
         try:

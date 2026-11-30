@@ -1,15 +1,15 @@
 # =============================================================================
-# Mnemosyneum -- Naechtliches Wake-Word-Update (systemd-Unit, oneshot)
+# Mnemosyneum -- nightly wake word update (systemd unit, oneshot)
 # -----------------------------------------------------------------------------
-# Datei : scripts/systemd/mnemosyneum-wakeword-update.service (Paket-Vorlage)
-# Zweck : Startet generated/wakeword/naechtliche-aktualisierung.sh. Liegen neue
-#         Aufnahmen vor, wird ein kombiniertes Modell (synthetisch + echte
-#         Positive + Negative) trainiert, die Firmware gebaut und per OTA aufs
-#         Geraet gespielt. Die getunte Erkennungsschwelle bleibt erhalten.
-# Trigger: via mnemosyneum-wakeword-update.timer (nachts). Nicht direkt
-#          "enable"-t -- der Timer startet die Unit.
-# Privat : OTA-Ziel-IP kommt zur Laufzeit aus config/mnemo/zugaenge/
-#          voice-pe-nemo.json (Feld "geraet_ip"); keine LAN-IP im Paket.
+# File  : scripts/systemd/mnemosyneum-wakeword-update.service (package template)
+# Purpose: starts generated/wakeword/naechtliche-aktualisierung.sh. If there are new
+#         recordings, a combined model (synthetic + real
+#         positives + negatives) is trained, the firmware built and flashed via OTA
+#         to the device. The tuned detection threshold is kept.
+# Trigger: via mnemosyneum-wakeword-update.timer (at night). Not directly
+#          "enable"d -- the timer starts the unit.
+# Private: the OTA target IP comes at runtime from config/mnemo/zugaenge/
+#          voice-pe-nemo.json (field "geraet_ip"); no LAN IP in the package.
 # =============================================================================
 [Unit]
 Description=Mnemosyneum: Wake-Word "Nemo" naechtlich aktualisieren (bei neuen Aufnahmen)

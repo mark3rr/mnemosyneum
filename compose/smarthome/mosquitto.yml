@@ -1,9 +1,9 @@
-# Mosquitto -- MQTT-Broker für Zigbee2MQTT und Home Assistant.
+# Mosquitto -- MQTT broker for Zigbee2MQTT and Home Assistant.
 # Start: docker compose -p smarthome -f compose/smarthome/mosquitto.yml up -d
-# Host-Netzwerk (Port 1883), damit HA und Zigbee2MQTT -- beide ebenfalls
-# im Host-Netz -- ihn unter localhost erreichen. Konfiguration, Daten und
-# Log liegen im Repo unter services/smarthome/mosquitto/.
-# Anmeldung (ADR-0112): Benutzer/Passwortdatei erzeugt scripts/mqtt-zugang.sh.
+# Host network (port 1883), so HA and Zigbee2MQTT -- both also
+# in the host network -- reach it via localhost. Configuration, data and
+# log live in the repo under services/smarthome/mosquitto/.
+# Authentication (ADR-0112): users/password file are created by scripts/mqtt-zugang.sh.
 services:
   mosquitto:
     # Pinned Sprint 031 (Revisionssprint): was `:2` (rolling within the
@@ -12,7 +12,7 @@ services:
     # compose/ki/ollama.yml and compose/security/vaultwarden.yml. Same
     # image, no behavior change; re-pin deliberately when a Mosquitto
     # update is actually wanted.
-    # Sicherheitsupdate 2026-11-14 (ADR-0112): vorab mit Trivy geprüft, Tag + Digest
+    # Security update 2026-11-14 (ADR-0112): checked with Trivy beforehand, tag + digest
     image: eclipse-mosquitto:2.1.2-alpine@sha256:75d6662dee52c947dc9dd9c29f1d8d7ffef78ddaf38001caa09755681e8bbc98
     container_name: mosquitto
     restart: unless-stopped

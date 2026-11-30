@@ -106,9 +106,23 @@ it reported.
 | **Service not running** | a container or systemd service isn't running | container/service name |
 | **Load** | CPU, memory, GPU or disk is above the threshold | metric, threshold in percent, path for disks |
 | **Failed services** | any systemd service has failed | optional ignore list |
+| **3D printer** | a print has finished or the printer reports an error | "Melden bei" (print finished / print error), entity prefix from Home Assistant |
 
 Create new ones: choose the type on the page and **+ Neu**, or write the rule in your own
 words ("If the disk is more than 90 % full, tell me").
+
+### 3D printer (OctoPrint)
+
+Reads the state via Home Assistant's OctoPrint integration (no connection of its
+own to the printer). The **entity prefix** is the part between the dot and
+`_printing` in the entities, e.g. `werkstatt_octoprint` for
+`binary_sensor.werkstatt_octoprint_printing`.
+
+- **Print finished**: once per print, as soon as the job has reached 100 % and the
+  printer no longer prints. No repeat the next day; the watcher is armed again
+  with the next print.
+- **Print error**: when OctoPrint reports an error (e.g. "Offline after error").
+- Printer off or OctoPrint unreachable: no notification (no false alarm).
 
 ### Triple protection against false price alarms
 

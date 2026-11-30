@@ -113,9 +113,24 @@ oder nach 24 Stunden als Erinnerung. Gegen Flattern gibt es die
 | **Dienst läuft nicht** | ein Container oder systemd-Dienst nicht läuft | Container-/Dienstname |
 | **Auslastung** | CPU, Arbeitsspeicher, GPU oder Platte über der Schwelle liegt | Messwert, Schwelle in Prozent, bei Platte der Pfad |
 | **Fehlgeschlagene Dienste** | irgendein systemd-Dienst fehlgeschlagen ist | optional eine Ignorier-Liste |
+| **3D-Drucker** | ein Druck fertig ist bzw. der Drucker einen Fehler meldet | „Melden bei“ (Druck fertig / Druckfehler), Entitäts-Präfix aus Home Assistant |
 
 Neu anlegen: auf der Seite den Typ wählen und **+ Neu**, oder die Regel in
 eigenen Worten schreiben („Wenn die Platte über 90 % voll ist, sag es mir“).
+
+### 3D-Drucker (OctoPrint)
+
+Liest den Zustand über die OctoPrint-Integration von Home Assistant (keine
+eigene Verbindung zum Drucker). Das **Entitäts-Präfix** ist der Teil zwischen
+Punkt und `_printing` in den Entitäten, z. B. `werkstatt_octoprint` bei
+`binary_sensor.werkstatt_octoprint_printing`.
+
+- **Druck fertig**: einmal pro Druck, sobald der Auftrag 100 % erreicht hat und
+  der Drucker nicht mehr druckt. Keine Wiederholung am nächsten Tag; der
+  Wächter ist erst beim nächsten Druck wieder scharf.
+- **Druckfehler**: wenn OctoPrint einen Fehler meldet (z. B. „Offline after
+  error“).
+- Drucker aus oder OctoPrint nicht erreichbar: keine Meldung (kein Fehlalarm).
 
 ### Dreifacher Schutz vor falschen Preisalarmen
 

@@ -82,7 +82,7 @@ USER_AGENT = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
 # a check function + a parameter validator + default/minimum interval
 # (see TYP_REGISTRY below). New types are added only there;
 # validation admits only these types and their fields.
-TYPEN = ("preis", "dienst_offline", "ressource", "systemd_fehler")
+TYPEN = ("preis", "dienst_offline", "ressource", "systemd_fehler", "drucker")
 # Allowed price sources (whitelist) -> fixed search URL builders. A rule
 # must never become an arbitrary URL; only these shops can be fetched.
 PREIS_QUELLEN = ("amazon", "geizhals")
@@ -188,7 +188,13 @@ _TYP_DEFAULTS = {
     "dienst_offline": {"intervall": 30,    "min_intervall": 10, "entprellung": 1, "braucht_schwelle": False},
     "ressource":      {"intervall": 30,    "min_intervall": 10, "entprellung": 3, "braucht_schwelle": True},
     "systemd_fehler": {"intervall": 60,    "min_intervall": 30, "entprellung": 1, "braucht_schwelle": False},
+    "drucker":        {"intervall": 30,    "min_intervall": 10, "entprellung": 1, "braucht_schwelle": False},
 }
+# Types whose condition describes a finished EVENT (e.g. "print done"): notify
+# exactly once per occurrence -- no daily repeat via COOLDOWN_STUNDEN while the
+# printer just sits there finished. Re-armed when the condition goes away
+# (next print starts).
+_EINMALIG_JE_EREIGNIS = {"drucker"}
 
 
 def validiere_waechter(roh: dict) -> dict:
@@ -339,6 +345,18 @@ def _validiere_parameter(typ: str, p: dict) -> dict:
             ign = ign.split()
         ignoriere = [str(u).strip()[:80] for u in ign if str(u).strip()][:30]
         return {"ignoriere": ignoriere}
+
+    if typ == "drucker":
+        # 3D printer via Home Assistant's OctoPrint integration (ADR-0137). Only an
+        # entity prefix (e.g. "werkstatt_octoprint") -- the check builds the fixed
+        # entity IDs itself, so no arbitrary HA entity or URL can be addressed.
+        praefix = str(p.get("praefix") or "").strip().lower()[:64]
+        if not re.fullmatch(r"[a-z0-9_]{1,64}", praefix):
+            raise AlarmError("drucker: Feld 'praefix' = Entitaets-Praefix aus Home Assistant, z. B. werkstatt_octoprint")
+        ereignis = str(p.get("ereignis") or "fertig").strip().lower()
+        if ereignis not in ("fertig", "fehler"):
+            raise AlarmError("drucker: ereignis muss 'fertig' oder 'fehler' sein")
+        return {"praefix": praefix, "ereignis": ereignis}
 
     raise AlarmError(f"keine Parameter-Regeln fuer Typ {typ}")  # pragma: no cover
 
@@ -805,14 +823,71 @@ def _pruefe_preis(w: dict) -> dict:
     return res
 
 
+def _ha_zustaende(entity_ids: list[str]) -> dict | None:
+    """Read entity states from Home Assistant (read-only REST, local token).
+    Returns {entity_id: state dict} or None if HA is unreachable."""
+    try:
+        token = HA_TOKEN_DATEI.read_text().strip()
+    except OSError:
+        return None
+    erg = {}
+    for eid in entity_ids:
+        req = urllib.request.Request(f"{HA_URL}/api/states/{eid}",
+                                     headers={"Authorization": f"Bearer {token}"})
+        try:
+            with urllib.request.urlopen(req, timeout=5) as r:
+                erg[eid] = json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            if e.code == 404:          # entity doesn't exist -> treated as unknown
+                erg[eid] = {"state": "unknown", "attributes": {}}
+                continue
+            return None
+        except (OSError, ValueError):
+            return None
+    return erg
+
+
+def _pruefe_drucker(w: dict) -> dict:
+    """3D printer (OctoPrint via Home Assistant, ADR-0137).
+    ereignis "fertig": the last job reached 100 % and the printer no longer prints.
+    ereignis "fehler": OctoPrint reports an error (error sensor or error state).
+    Printer switched off / OctoPrint unavailable counts as "not readable" -- never
+    a false alarm, and the watcher keeps its state until the printer is back."""
+    p = w["parameter"]; pre = p["praefix"]
+    ids = {"druckt": f"binary_sensor.{pre}_printing", "fehler": f"binary_sensor.{pre}_printing_error",
+           "zustand": f"sensor.{pre}_current_state", "prozent": f"sensor.{pre}_job_percentage",
+           "datei": f"sensor.{pre}_current_file"}
+    z = _ha_zustaende(list(ids.values()))
+    if z is None:
+        return {"lesbar": False, "verletzt": False, "wert": None, "text": ""}
+    st = {k: str(z[v].get("state", "unknown")) for k, v in ids.items()}
+    if st["zustand"] in ("unavailable", "unknown") and st["druckt"] in ("unavailable", "unknown"):
+        return {"lesbar": False, "verletzt": False, "wert": None, "text": ""}
+    datei = st["datei"] if st["datei"] not in ("unavailable", "unknown", "None", "") else ""
+    datei = re.sub(r"\.gcode$", "", datei)
+    if p["ereignis"] == "fehler":
+        fehler = st["fehler"] == "on" or "error" in st["zustand"].lower()
+        return {"lesbar": True, "verletzt": fehler, "wert": st["zustand"],
+                "text": f"3D-Druck: Fehler ({st['zustand']})" + (f" -- {datei}" if datei else "")}
+    try:
+        prozent = float(st["prozent"])
+    except ValueError:
+        prozent = 0.0
+    fertig = st["druckt"] == "off" and prozent >= 100 and "error" not in st["zustand"].lower()
+    return {"lesbar": True, "verletzt": fertig, "wert": round(prozent, 1),
+            "text": "3D-Druck fertig" + (f": {datei}" if datei else "")}
+
+
 TYP_REGISTRY = {
     "preis": _pruefe_preis,
     "dienst_offline": _pruefe_dienst_offline,
     "ressource": _pruefe_ressource,
     "systemd_fehler": _pruefe_systemd_fehler,
+    "drucker": _pruefe_drucker,
 }
 _MELDE_TITEL = {"preis": "Preisalarm", "dienst_offline": "Dienst ausgefallen",
-                "ressource": "Ressourcen-Alarm", "systemd_fehler": "Dienstfehler"}
+                "ressource": "Ressourcen-Alarm", "systemd_fehler": "Dienstfehler",
+                "drucker": "3D-Drucker"}
 
 
 # --- Notification channels (push, voice) -------------------------------------
@@ -909,6 +984,8 @@ def _ein_waechter(waechter: dict, state: dict, jetzt: float, *,
     if res["lesbar"] and res["verletzt"]:
         st["verletzt_folge"] = st.get("verletzt_folge", 0) + 1
         cooldown_vorbei = (jetzt - st.get("zuletzt_gemeldet_epoch", 0)) >= COOLDOWN_STUNDEN * 3600
+        if waechter["typ"] in _EINMALIG_JE_EREIGNIS:
+            cooldown_vorbei = False      # one notification per event, see _EINMALIG_JE_EREIGNIS
         if st["verletzt_folge"] >= waechter.get("entprellung", 1) and (not st.get("ausgeloest") or cooldown_vorbei):
             st["letzte_meldung"] = _melden(waechter, res["text"], tipp_url)
             st["ausgeloest"] = True

@@ -122,6 +122,7 @@
       <option value="dienst_offline">Dienst laeuft nicht</option>
       <option value="ressource">Auslastung</option>
       <option value="systemd_fehler">Fehlgeschlagene Dienste</option>
+      <option value="drucker">3D-Drucker</option>
     </select>
     <button id="neu" type="button" class="sek">+ Neu</button>
   </div>
@@ -184,7 +185,7 @@
     aktivZeile.appendChild(aktiv); aktivZeile.appendChild(el("label", null, "Aktiv"));
     box.appendChild(aktivZeile);
 
-    // Type of the card (preis | dienst_offline | ressource | systemd_fehler)
+    // Type of the card (preis | dienst_offline | ressource | systemd_fehler | drucker)
     var typ = w.typ || "preis";
     box.setAttribute("data-typ", typ);
     box.appendChild(el("div", { "class": "hinweis" }, "Typ: " + (TYP_NAMEN[typ] || typ)));
@@ -282,7 +283,8 @@
 
   // Display names of the types
   var TYP_NAMEN = { preis: "Preis", dienst_offline: "Dienst laeuft nicht",
-                    ressource: "Auslastung", systemd_fehler: "Fehlgeschlagene Dienste" };
+                    ressource: "Auslastung", systemd_fehler: "Fehlgeschlagene Dienste",
+                    drucker: "3D-Drucker" };
 
   // Fields of the local types (run every second, almost real time)
   function lokaleFelder(box, typ, w, p) {
@@ -301,6 +303,17 @@
       sp.appendChild(feld("Schwelle (Prozent, melden wenn darueber)", "number", "schwelle", w.schwelle != null ? w.schwelle : 90));
       sp.appendChild(feld("Pfad (nur Platte, leer = /)", "text", "ziel", p.ziel || ""));
       box.appendChild(sp);
+    } else if (typ === "drucker") {
+      // 3D printer via Home Assistant's OctoPrint integration (ADR-0137)
+      box.appendChild(el("label", null, "Melden bei"));
+      var ev = el("select", { "data-f": "ereignis" });
+      [["fertig", "Druck fertig"], ["fehler", "Druckfehler"]].forEach(function (m) {
+        var o = el("option", { value: m[0] }, m[1]); if ((p.ereignis || "fertig") === m[0]) { o.selected = true; } ev.appendChild(o);
+      });
+      box.appendChild(ev);
+      box.appendChild(el("label", null, "Entitaets-Praefix in Home Assistant (z. B. werkstatt_octoprint)"));
+      var pr = el("input", { type: "text", "data-f": "praefix", placeholder: "werkstatt_octoprint" });
+      pr.value = esc(p.praefix); box.appendChild(pr);
     } else {
       box.appendChild(el("label", null, "Diese Dienste ignorieren (kommagetrennt, optional)"));
       var ig = el("input", { type: "text", "data-f": "ignoriere" });
@@ -355,6 +368,8 @@
     } else if (typ === "ressource") {
       w.schwelle = num(box, "schwelle");
       w.parameter = { messwert: box.querySelector('[data-f="messwert"]').value, ziel: txt(box, "ziel") };
+    } else if (typ === "drucker") {
+      w.parameter = { ereignis: box.querySelector('[data-f="ereignis"]').value, praefix: txt(box, "praefix") };
     } else {
       w.parameter = { ignoriere: txt(box, "ignoriere").split(/[,\s]+/).filter(function (t) { return t; }) };
     }

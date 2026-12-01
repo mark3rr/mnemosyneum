@@ -4,7 +4,7 @@
 # Debian's driver package ships no nvidia-persistenced unit, hence this oneshot.
 # Installation: via scripts/install/mnemosyneum-install.sh (skipped without nvidia-smi).
 [Unit]
-Description=Mnemosyneum: GPU-Persistenzmodus (L4 im Leerlauf auf P8)
+Description=Mnemosyneum: GPU-Persistenzmodus (Leerlauf im Sparmodus P8)
 After=multi-user.target
 
 [Service]

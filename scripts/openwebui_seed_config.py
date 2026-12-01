@@ -63,7 +63,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 # Central model choice (config/mnemo/ki-modelle.json) -- one source for the
 # default chat model, its num_ctx and the coder base below.
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
-from rag.core import ki_modelle  # noqa: E402
+from rag.core import ki_modelle, ki_modelle_roh  # noqa: E402
 
 KI = ki_modelle()
 CHAT, CODER = KI["chat"], KI["coder"]
@@ -81,6 +81,9 @@ CONFIG_SEEDS: dict[str, object] = {
     # Open WebUI stores this as a comma-separated string, not a JSON
     # list (open_webui/main.py: `((await Config.get('ui.default_models')) or '').split(',')`).
     "ui.default_models": CHAT["modell"],
+    # Read-aloud voice via the TTS bridge (scripts/rag/tts_server.py): the
+    # central answer voice from ki-modelle.json ("stimme"), Thorsten otherwise.
+    "audio.tts.voice": ki_modelle_roh().get("stimme") or "de_DE-thorsten-medium",
     "ui.prompt_suggestions": [
         {
             "title": ["Erklaere mir kurz", "wie Mnemosyneum funktioniert"],

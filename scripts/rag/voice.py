@@ -25,21 +25,36 @@ speaker integration is future work (`docs/TODO.md`).
 """
 from __future__ import annotations
 
+import json
+import os
+import socket
 import subprocess
 import sys
+import wave
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from rag import core
 
 VOICE_MODEL_DIR = core.REPO_ROOT / "services" / "voice" / "piper-voices"
-# Default voice since 2026-11-15 (ADR-0115 addendum): Thorsten -- the same
-# voice as in Home Assistant Assist, so all voice paths sound the same.
-# The other Piper voices were removed at the owner's request. Only
-# the fallback for callers without a voice setting; to change it without code see
+# Thorsten (Piper) is the fallback voice since 2026-11-15 (ADR-0115 addendum):
+# used when no central voice is configured and whenever OmniVoice is
+# unreachable. The answer voice itself is chosen centrally (ADR-0139), see
 # docs/wiki/04-betrieb/tts-stimme-wechseln.md.
-DEFAULT_VOICE_ID = "de_DE-thorsten-medium"
+PIPER_FALLBACK_VOICE_ID = "de_DE-thorsten-medium"
+# The default can be overridden centrally: "stimme" in config/mnemo/ki-modelle.json
+# (e.g. "omnivoice-lena"); without that entry Thorsten stays the default.
+DEFAULT_VOICE_ID = core.ki_modelle_roh().get("stimme") or PIPER_FALLBACK_VOICE_ID
 WHISPER_MODEL_SIZE = "base"
+
+# --- OmniVoice (optional, Wyoming service wyoming-omnivoice) ------------------
+# Natural voices described in words or cloned (one folder per voice under
+# stimmen/de_DE/). Offered as voice ids "omnivoice-<name>". On a GPU a
+# sentence takes ~1.5 s (CPU: ~18 s, too slow as an answer voice).
+OMNIVOICE_PREFIX = "omnivoice-"
+OMNIVOICE_ADDR = (os.environ.get("MNEMO_OMNIVOICE_HOST", "127.0.0.1"),
+                  int(os.environ.get("MNEMO_OMNIVOICE_PORT", "10201")))
+OMNIVOICE_VOICE_DIR = core.REPO_ROOT / "services" / "smarthome" / "sprache" / "omnivoice" / "stimmen" / "de_DE"
 
 
 def list_voices() -> list[dict[str, str]]:
@@ -54,6 +69,9 @@ def list_voices() -> list[dict[str, str]]:
     for onnx_path in sorted(VOICE_MODEL_DIR.glob("*.onnx")):
         if onnx_path.with_suffix(".onnx.json").exists():
             voices.append({"id": onnx_path.stem, "name": onnx_path.stem})
+    if OMNIVOICE_VOICE_DIR.is_dir():
+        for folder in sorted(p for p in OMNIVOICE_VOICE_DIR.iterdir() if p.is_dir()):
+            voices.append({"id": OMNIVOICE_PREFIX + folder.name, "name": f"{folder.name} (OmniVoice)"})
     return voices
 
 
@@ -68,7 +86,7 @@ def resolve_voice_path(voice_id: str | None) -> Path:
     a real OpenAI TTS integration.
     """
     installed = {v["id"] for v in list_voices()}
-    resolved_id = voice_id if voice_id in installed else DEFAULT_VOICE_ID
+    resolved_id = voice_id if voice_id in installed else PIPER_FALLBACK_VOICE_ID
     return VOICE_MODEL_DIR / f"{resolved_id}.onnx"
 
 
@@ -111,7 +129,50 @@ def transcribe(audio_path: Path) -> str:
     return " ".join(seg.text.strip() for seg in segments).strip()
 
 
+def _wyoming_event(sock: socket.socket, kind: str, data: dict) -> None:
+    raw = json.dumps(data).encode()
+    sock.sendall(json.dumps({"type": kind, "data_length": len(raw)}).encode() + b"\n" + raw)
+
+
+def _omnivoice_synthesize(text: str, out_path: Path, name: str) -> None:
+    """Speak via the Wyoming protocol (JSON header line + data + payload)."""
+    with socket.create_connection(OMNIVOICE_ADDR, timeout=60) as sock:
+        stream = sock.makefile("rb")
+        _wyoming_event(sock, "synthesize", {"text": text, "voice": {"name": name}})
+        audio, rate, width, channels = b"", 24000, 2, 1
+        while True:
+            header = json.loads(stream.readline() or b"{}")
+            if not header:
+                raise RuntimeError("OmniVoice: Verbindung vorzeitig beendet")
+            data = header.get("data") or {}
+            if header.get("data_length"):
+                data = json.loads(stream.read(header["data_length"]))
+            payload = stream.read(header["payload_length"]) if header.get("payload_length") else b""
+            if header["type"] == "audio-start":
+                rate, width, channels = data.get("rate", rate), data.get("width", width), data.get("channels", channels)
+            elif header["type"] == "audio-chunk":
+                audio += payload
+            elif header["type"] == "audio-stop":
+                break
+    if not audio:
+        raise RuntimeError("OmniVoice: keine Audiodaten")
+    with wave.open(str(out_path), "wb") as w:
+        w.setnchannels(channels)
+        w.setsampwidth(width)
+        w.setframerate(rate)
+        w.writeframes(audio)
+
+
 def synthesize(text: str, out_path: Path, voice: str | None = None) -> None:
+    voice = voice or DEFAULT_VOICE_ID
+    if voice.startswith(OMNIVOICE_PREFIX):
+        try:
+            _omnivoice_synthesize(text, out_path, voice[len(OMNIVOICE_PREFIX):])
+            return
+        except (OSError, RuntimeError, ValueError) as exc:
+            # OmniVoice down or overloaded: speak with Piper rather than not at all.
+            print(f"OmniVoice nicht verfügbar ({exc}) -- Piper-Fallback", file=sys.stderr)
+            voice = PIPER_FALLBACK_VOICE_ID
     piper_voice = resolve_voice_path(voice)
     if not piper_voice.exists():
         raise FileNotFoundError(

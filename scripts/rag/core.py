@@ -58,6 +58,17 @@ SOURCES_DIR = KNOWLEDGE_DIR / "sources"
 
 
 
+def ki_modelle_roh() -> dict:
+    """ki-modelle.json as stored (incl. optional keys like "stimme"), {} if missing."""
+    for kandidat in (REPO_ROOT / "config" / "mnemo" / "ki-modelle.json",
+                     Path(__file__).with_name("ki-modelle.json")):
+        try:
+            return json.loads(kandidat.read_text())
+        except (OSError, ValueError):
+            continue
+    return {}
+
+
 def ki_modelle() -> dict:
     """Central model choice (config/mnemo/ki-modelle.json, see its .example).
 
@@ -68,14 +79,8 @@ def ki_modelle() -> dict:
     """
     standard = {"chat": {"modell": "qwen3:8b", "num_ctx": 8192},
                 "coder": {"modell": "qwen2.5-coder:7b", "num_ctx": 8192}}
-    for kandidat in (REPO_ROOT / "config" / "mnemo" / "ki-modelle.json",
-                     Path(__file__).with_name("ki-modelle.json")):
-        try:
-            daten = json.loads(kandidat.read_text())
-            return {k: {**standard[k], **daten.get(k, {})} for k in standard}
-        except (OSError, ValueError):
-            continue
-    return standard
+    daten = ki_modelle_roh()
+    return {k: {**standard[k], **daten.get(k, {})} for k in standard}
 
 
 OLLAMA_URL = "http://ollama:11434" if Path("/.dockerenv").exists() else "http://localhost:11434"

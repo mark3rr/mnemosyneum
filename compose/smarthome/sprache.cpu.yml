@@ -1,0 +1,21 @@
+# =============================================================================
+# Mnemosyneum
+# -----------------------------------------------------------------------------
+# File        : compose/smarthome/sprache.cpu.yml
+# Purpose     : overlay for sprache.yml on servers WITHOUT an NVIDIA GPU
+#               (pattern of ADR-0110). OmniVoice falls back to the unmodified
+#               upstream image and computes on the CPU (~18 s per sentence).
+# Usage       : automatically by scripts/install/mnemosyneum-install.sh
+#               (function compose), by hand:
+#                 docker compose -p smarthome -f compose/smarthome/sprache.yml \
+#                   -f compose/smarthome/sprache.cpu.yml --profile omnivoice up -d
+# Requirement : Docker Compose >= 2.24 (!reset).
+# =============================================================================
+services:
+  wyoming-omnivoice:
+    build: !reset null
+    image: rhasspy/wyoming-piper:2.5.3-omnivoice@sha256:c738c44e36ed811bd3859a08d5b822201375ce65660061355bb11c520c0ca8a5
+    command: >-
+      --backend omnivoice --uri tcp://0.0.0.0:10200 --data-dir /data --download-dir /data
+      --omnivoice-ref-dir /data/stimmen --omnivoice-steps 16
+    deploy: !reset {}

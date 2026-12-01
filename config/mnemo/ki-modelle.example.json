@@ -1,5 +1,12 @@
 {
-  "_kommentar": "Zentrale Wahl der lokalen KI-Modelle (Ollama). Vorlage für 6-GB-Grafikkarten; der Installer kopiert sie nach ki-modelle.json (gitignored, pro Host). Gelesen von scripts/rag/core.py (auch im Open-WebUI-Container), Open-WebUI-Seed, Chat-Import, Alarme, Nachtschicht. num_ctx: Kontextfenster in Tokens -- groesser = mehr Wissen pro Antwort, braucht mehr Grafikspeicher.",
-  "chat": {"modell": "qwen3:8b", "num_ctx": 8192},
-  "coder": {"modell": "qwen2.5-coder:7b", "num_ctx": 8192}
+  "_kommentar": "Zentrale Wahl der lokalen KI-Modelle (Ollama). Vorlage für 6-GB-Grafikkarten; der Installer kopiert sie nach ki-modelle.json (gitignored, pro Host). Gelesen von scripts/rag/core.py (auch im Open-WebUI-Container), Open-WebUI-Seed, Chat-Import, Alarme, Nachtschicht. num_ctx: Kontextfenster in Tokens -- groesser = mehr Wissen pro Antwort, braucht mehr Grafikspeicher. stimme: Standard-Antwortstimme (Piper-ID wie de_DE-thorsten-medium oder omnivoice-<name>; OmniVoice nur mit GPU sinnvoll).",
+  "chat": {
+    "modell": "qwen3:8b",
+    "num_ctx": 8192
+  },
+  "coder": {
+    "modell": "qwen2.5-coder:7b",
+    "num_ctx": 8192
+  },
+  "stimme": "de_DE-thorsten-medium"
 }

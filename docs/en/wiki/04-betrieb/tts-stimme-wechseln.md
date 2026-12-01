@@ -51,11 +51,23 @@ Installed voices live as file pairs (`.onnx` + `.onnx.json`) under
 (Open WebUI, `mnemo voice`, Home Assistant Assist). More voices can be installed at any
 time (see below).
 
-**Second speech engine OmniVoice** (optional): voices created from a description
-("female, young") or cloned from a short recording, more natural than Piper, but about
-18 s per sentence on the CPU – so not for answers, but for announcements without time
-pressure. Selectable in Home Assistant as "omnivoice"; setup see
-[Voice via Home Assistant](../07-sprache-ueberall/sprache-home-assistant.md).
+**Second speech engine OmniVoice** (optional, ADR-0115, ADR-0139): voices created
+from a description ("female, young") or cloned from a short recording, more natural
+than Piper. One folder per voice under
+`services/smarthome/sprache/omnivoice/stimmen/de_DE/`. In Open WebUI they appear as
+`omnivoice-<name>`, in Home Assistant as the "omnivoice" speech output (language
+"de-DE"). Setup see [Voice via Home Assistant](../07-sprache-ueberall/sprache-home-assistant.md).
+
+- **With an NVIDIA graphics card** OmniVoice runs on the GPU: about 1.5 s per
+  sentence (measured), good enough as the answer voice.
+- **Without a graphics card** it needs ~18 s per sentence, then better only for
+  announcements without time pressure.
+
+**Central answer voice:** `"stimme"` in `config/mnemo/ki-modelle.json`, e.g.
+`"omnivoice-lena"` or `"de_DE-thorsten-medium"` (template default). It applies to
+`mnemo voice` and as the default for Open WebUI (`scripts/openwebui_seed_config.py
+--force`) and Home Assistant (`scripts/sprache-einrichten.py`). If OmniVoice is not
+reachable, Thorsten speaks automatically.
 
 Which installed voice is **active** you see in Open WebUI itself (see next section).
 
@@ -75,9 +87,9 @@ Open WebUI stores the selection permanently (in `services/ki/openwebui/data/webu
 table `config`, key `audio.tts.voice`) – it survives restarts of Open WebUI or the server.
 
 **For `mnemo voice` in the terminal** the drop-down doesn't apply – the terminal voice
-dialogue always uses `DEFAULT_VOICE_ID` in `scripts/rag/voice.py` (currently
-`de_DE-thorsten-medium`). Changing that remains a code edit of this one constant (see
-"Undo").
+dialogue always uses `DEFAULT_VOICE_ID` in `scripts/rag/voice.py`. It comes from
+`"stimme"` in `config/mnemo/ki-modelle.json`, without that entry it is
+`de_DE-thorsten-medium`. Changing the file is enough, no code edit needed.
 
 ---
 
@@ -140,9 +152,10 @@ downloaded again (see [Restore](wiederherstellung.md)).
 1. In Open WebUI → Admin Panel → Settings → Audio → Voice: choose the previous voice from
    the drop-down, Save. No restart, no file change.
 2. For the **default voice** (used by `mnemo voice` and every call without an explicit
-   voice): open `scripts/rag/voice.py`, set `DEFAULT_VOICE_ID` back to the voice ID you
-   want, then `systemctl restart mnemo-tts-bridge.service` (only here is a restart needed,
-   since it's a code edit).
+   voice): set `"stimme"` in `config/mnemo/ki-modelle.json` to the voice ID you want
+   (e.g. `"de_DE-thorsten-medium"` again), then
+   `systemctl restart mnemo-tts-bridge.service`. For Home Assistant also run
+   `scripts/sprache-einrichten.py --token-datei <file>`.
 
 The old voice file doesn't need to be downloaded again unless it was deleted manually –
 voice files aren't removed automatically when switching.

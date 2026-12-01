@@ -63,12 +63,25 @@ Seit 15.11.2026 ist nur noch Thorsten installiert; Eva K., Kerstin (low und
 medium), Ramona und der Mehrstimmen-Pool MLS wurden auf Wunsch entfernt.
 Weitere Stimmen lassen sich jederzeit wieder installieren (siehe unten).
 
-**Zweite Sprachausgabe OmniVoice** (optional, ADR-0115): Stimmen aus einer
-Beschreibung („weiblich, jung“) oder aus einer kurzen Aufnahme geklont,
-natürlicher als Piper, aber auf dem Prozessor ~18 s je Satz – deshalb nicht
-für Antworten, sondern für Ansagen ohne Zeitdruck. In Home Assistant als
-„omnivoice“ wählbar; Einrichtung siehe [Sprache über Home
+**Zweite Sprachausgabe OmniVoice** (optional, ADR-0115, ADR-0139): Stimmen
+aus einer Beschreibung („weiblich, jung“) oder aus einer kurzen Aufnahme
+geklont, natürlicher als Piper. Ein Ordner je Stimme unter
+`services/smarthome/sprache/omnivoice/stimmen/de_DE/`. In Open WebUI erscheinen
+sie als `omnivoice-<name>`, in Home Assistant als Sprachausgabe „omnivoice“
+(Sprache „de-DE“). Einrichtung siehe [Sprache über Home
 Assistant](../07-sprache-ueberall/sprache-home-assistant.md).
+
+- **Mit NVIDIA-Grafikkarte** läuft OmniVoice auf der GPU: etwa 1,5 s für
+  einen Satz (gemessen). Damit taugt sie als Antwortstimme.
+- **Ohne Grafikkarte** braucht sie ~18 s je Satz, dann besser nur für
+  Ansagen ohne Zeitdruck.
+
+**Zentrale Antwortstimme:** `"stimme"` in `config/mnemo/ki-modelle.json`,
+z. B. `"omnivoice-lena"` oder `"de_DE-thorsten-medium"` (Standard der
+Vorlage). Sie gilt für `mnemo voice` und als Vorgabe für Open WebUI
+(`scripts/openwebui_seed_config.py --force`) und Home Assistant
+(`scripts/sprache-einrichten.py`). Ist OmniVoice nicht erreichbar, spricht
+automatisch Thorsten.
 
 Welche der installierten Stimmen **aktiv** ist, siehst du in Open WebUI
 selbst (siehe nächster Abschnitt) — es gibt keinen separaten Ort mehr,
@@ -95,9 +108,10 @@ oder des Servers erhalten.
 
 **Für `mnemo voice` im Terminal** gilt das Dropdown nicht — der
 Terminal-Sprachdialog benutzt immer die in `scripts/rag/voice.py`
-hinterlegte `DEFAULT_VOICE_ID` (aktuell `de_DE-thorsten-medium`). Das
-terminalseitig zu ändern bleibt ein Code-Edit dieser einen Konstante
-(siehe "Rückgängig machen" unten für die gleiche Vorgehensweise).
+hinterlegte `DEFAULT_VOICE_ID`. Sie kommt aus `"stimme"` in
+`config/mnemo/ki-modelle.json`, ohne diesen Eintrag ist es
+`de_DE-thorsten-medium`. Zum Ändern genügt die Datei, Code muss nicht
+angefasst werden.
 
 ---
 
@@ -184,12 +198,11 @@ werden (siehe [Wiederherstellung](wiederherstellung.md)).
    die vorherige Stimme aus dem Dropdown auswählen, Speichern. Kein
    Neustart, keine Datei-Änderung nötig.
 2. Für die **Standardstimme** (die `mnemo voice` im Terminal und jeder
-   Aufruf ohne explizite Stimmenauswahl benutzt): `scripts/rag/voice.py`
-   öffnen, `DEFAULT_VOICE_ID` auf die gewünschte Stimmen-ID zurücksetzen
-   (z. B. wieder `"de_DE-thorsten-medium"`), dann
-   `systemctl restart mnemo-tts-bridge.service` (nur hier ist ein
-   Neustart nötig, da es sich um einen Code-Edit handelt, nicht um eine
-   Dropdown-Auswahl).
+   Aufruf ohne explizite Stimmenauswahl benutzt): in
+   `config/mnemo/ki-modelle.json` `"stimme"` auf die gewünschte Stimmen-ID
+   setzen (z. B. wieder `"de_DE-thorsten-medium"`), dann
+   `systemctl restart mnemo-tts-bridge.service`. Für Home Assistant
+   zusätzlich `scripts/sprache-einrichten.py --token-datei <datei>`.
 
 Die alte Stimmendatei muss dafür nicht neu heruntergeladen werden,
 solange sie nicht zwischenzeitlich manuell gelöscht wurde — Piper-

@@ -65,10 +65,15 @@ services:
       TZ: Europe/Berlin
 
   wyoming-omnivoice:
-    image: rhasspy/wyoming-piper:2.5.3-omnivoice@sha256:c738c44e36ed811bd3859a08d5b822201375ce65660061355bb11c520c0ca8a5
+    # GPU build of the pinned upstream image (services/voice/omnivoice-gpu):
+    # adds onnxruntime-gpu, so a sentence takes ~1.5 s instead of ~18 s on
+    # the CPU (measured 2026-12-01). Hosts without NVIDIA: sprache.cpu.yml
+    # switches back to the upstream image (installer does that automatically).
+    build: ../../services/voice/omnivoice-gpu
+    image: mnemo/omnivoice-gpu:local
     container_name: wyoming-omnivoice
     restart: unless-stopped
-    profiles: ["omnivoice"]          # only on request: large model, slow on the CPU
+    profiles: ["omnivoice"]          # only on request: large model
     # Voices live as folders under stimmen/de_DE/<name>/ -- instruct.txt
     # (description) or ref.wav + ref.txt (clone). The model file must be under
     # <data-dir>/omnivoice/ (unlike stated in the README); on the first
@@ -77,7 +82,14 @@ services:
     # directory") -- for setup see wiki "Sprache über Home Assistant".
     command: >-
       --backend omnivoice --uri tcp://0.0.0.0:10200 --data-dir /data --download-dir /data
-      --omnivoice-ref-dir /data/stimmen --omnivoice-steps 16
+      --omnivoice-ref-dir /data/stimmen --omnivoice-steps 16 --use-cuda
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
     ports:
       - "127.0.0.1:10201:10200"
     volumes:

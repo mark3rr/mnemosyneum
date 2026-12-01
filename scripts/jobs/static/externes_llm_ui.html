@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Externes LLM · Mnemosyneum</title>
+<title data-en="External LLM · Mnemosyneum">Externes LLM · Mnemosyneum</title>
+<!-- Language switch DE/EN (ADR-0136); the fallback keeps the page German if the helper cannot load -->
+<script src="/mnemo-i18n.js"></script>
+<script>window.mnemoT = window.mnemoT || function (de) { return de; }; window.mnemoLang = window.mnemoLang || "de";</script>
 <!--
   =============================================================================
   Externes LLM -- einen externen, OpenAI-kompatiblen Anbieter per API-Key
@@ -51,35 +54,35 @@
 </style>
 </head>
 <body>
-  <h1>Externes LLM</h1>
-  <p class="sub">Optional ein externes, <b>OpenAI-kompatibles</b> Modell per API-Key anbinden
+  <h1 data-en="External LLM">Externes LLM</h1>
+  <p class="sub" data-en-html="Optionally connect an external, &lt;b&gt;OpenAI-compatible&lt;/b&gt; model via API key (OpenAI, OpenRouter, Mistral, Groq, Together, your own proxy …). &lt;b&gt;Local (Ollama) stays the default&lt;/b&gt; – the external model is only used when &quot;active&quot; is switched on, and on an error everything automatically falls back to local.">Optional ein externes, <b>OpenAI-kompatibles</b> Modell per API-Key anbinden
     (OpenAI, OpenRouter, Mistral, Groq, Together, eigener Proxy …). <b>Lokal (Ollama) bleibt
     Standard</b> – das externe Modell wird nur genutzt, wenn „aktiv“ eingeschaltet ist, und
     bei einem Fehler fällt alles automatisch auf lokal zurück.</p>
 
   <div class="card">
-    <label for="apiKey">Mnemosyneum-API-Schlüssel</label>
+    <label for="apiKey" data-en="Mnemosyneum API key">Mnemosyneum-API-Schlüssel</label>
     <input id="apiKey" type="password" placeholder="X-Mnemo-Api-Key" autocomplete="off">
-    <p class="hinweis">Nur zum Bedienen dieser Seite; wird im Browser gemerkt. Speichern/Testen ist Administratoren vorbehalten.</p>
+    <p class="hinweis" data-en="Only for operating this page; remembered in the browser. Saving/testing is reserved for administrators.">Nur zum Bedienen dieser Seite; wird im Browser gemerkt. Speichern/Testen ist Administratoren vorbehalten.</p>
   </div>
 
   <div class="card">
-    <label for="base">Base-URL (mit /v1)</label>
+    <label for="base" data-en="Base URL (with /v1)">Base-URL (mit /v1)</label>
     <input id="base" type="text" placeholder="https://api.openai.com/v1" autocomplete="off" spellcheck="false">
-    <label for="modell">Modell</label>
-    <input id="modell" type="text" placeholder="z. B. gpt-4o-mini, openrouter/… " autocomplete="off" spellcheck="false">
-    <label for="key">API-Key des Anbieters</label>
-    <input id="key" type="password" placeholder="(leer lassen = gespeicherten behalten)" autocomplete="off">
+    <label for="modell" data-en="Model">Modell</label>
+    <input id="modell" type="text" placeholder="z. B. gpt-4o-mini, openrouter/… " data-en-placeholder="e.g. gpt-4o-mini, openrouter/… " autocomplete="off" spellcheck="false">
+    <label for="key" data-en="Provider API key">API-Key des Anbieters</label>
+    <input id="key" type="password" placeholder="(leer lassen = gespeicherten behalten)" data-en-placeholder="(leave empty = keep the stored one)" autocomplete="off">
     <p class="hinweis" id="keyHinweis"></p>
 
-    <label>Nutzen für</label>
-    <div class="reihe"><input id="fuerAsk" type="checkbox"><label for="fuerAsk">Wissens-Chat &amp; Nemo (Ask-API)</label></div>
-    <div class="reihe"><input id="fuerWebui" type="checkbox"><label for="fuerWebui">Open WebUI (Chat-Fenster)</label></div>
-    <div class="reihe"><input id="aktiv" type="checkbox"><label for="aktiv"><b>Aktiv</b> – externes Modell verwenden</label></div>
+    <label data-en="Use for">Nutzen für</label>
+    <div class="reihe"><input id="fuerAsk" type="checkbox"><label for="fuerAsk" data-en="Knowledge chat &amp; Nemo (Ask API)">Wissens-Chat &amp; Nemo (Ask-API)</label></div>
+    <div class="reihe"><input id="fuerWebui" type="checkbox"><label for="fuerWebui" data-en="Open WebUI (chat window)">Open WebUI (Chat-Fenster)</label></div>
+    <div class="reihe"><input id="aktiv" type="checkbox"><label for="aktiv" data-en-html="&lt;b&gt;Active&lt;/b&gt; – use the external model"><b>Aktiv</b> – externes Modell verwenden</label></div>
 
     <div class="knoepfe">
-      <button id="speichern" type="button">Speichern</button>
-      <button id="testen" type="button" class="sek">Verbindung testen</button>
+      <button id="speichern" type="button" data-en="Save">Speichern</button>
+      <button id="testen" type="button" class="sek" data-en="Test connection">Verbindung testen</button>
     </div>
     <div id="status" aria-live="polite"></div>
   </div>
@@ -102,7 +105,7 @@
     return { "X-Mnemo-Api-Key": (keyInput.value || "").trim(), "Content-Type": "application/json" };
   }
 
-  // Aktuelle Einstellung laden (Key kommt nur maskiert zurueck).
+  // Load the current setting (the key only comes back masked).
   function laden() {
     fetch("/v1/externes-llm", { headers: { "X-Mnemo-Api-Key": (keyInput.value || "").trim() } })
       .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
@@ -113,10 +116,10 @@
         $("fuerWebui").checked = !!(d.nutzen_fuer && d.nutzen_fuer.open_webui);
         $("aktiv").checked = !!d.aktiv;
         $("keyHinweis").textContent = d.key_gesetzt
-          ? ("Gespeicherter Key: " + d.key_hinweis + " – Feld leer lassen, um ihn zu behalten.")
-          : "Noch kein Key gespeichert.";
+          ? (mnemoT("Gespeicherter Key: ", "Stored key: ") + d.key_hinweis + mnemoT(" – Feld leer lassen, um ihn zu behalten.", " – leave the field empty to keep it."))
+          : mnemoT("Noch kein Key gespeichert.", "No key stored yet.");
       })
-      .catch(function (e) { setStatus("Konnte Einstellung nicht laden (" + e + "). API-Schlüssel korrekt?", "fehler"); });
+      .catch(function (e) { setStatus(mnemoT("Konnte Einstellung nicht laden (", "Could not load the setting (") + e + mnemoT("). API-Schlüssel korrekt?", "). Is the API key correct?"), "fehler"); });
   }
 
   function koerper() {
@@ -124,34 +127,34 @@
       aktiv: $("aktiv").checked,
       base_url: $("base").value.trim(),
       modell: $("modell").value.trim(),
-      api_key: $("key").value.trim(),               // leer => Server behaelt bestehenden
+      api_key: $("key").value.trim(),               // empty => the server keeps the existing one
       nutzen_fuer: { ask_api: $("fuerAsk").checked, open_webui: $("fuerWebui").checked }
     });
   }
 
   $("speichern").addEventListener("click", function () {
-    setStatus("Speichere …", "");
+    setStatus(mnemoT("Speichere …", "Saving …"), "");
     fetch("/v1/externes-llm", { method: "POST", headers: kopf(), body: koerper() })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (res) {
-        if (!res.ok) { throw new Error((res.j && res.j.message) || "Fehler"); }
-        $("key").value = "";                         // Klartext-Key nicht stehen lassen
-        var extra = res.j.webui_angestossen ? " Open WebUI wird neu gestartet." : "";
-        setStatus("Gespeichert. Ask-API wirkt sofort." + extra, "ok");
+        if (!res.ok) { throw new Error((res.j && res.j.message) || mnemoT("Fehler", "Error")); }
+        $("key").value = "";                         // don't leave the plain-text key in the field
+        var extra = res.j.webui_angestossen ? mnemoT(" Open WebUI wird neu gestartet.", " Open WebUI is being restarted.") : "";
+        setStatus(mnemoT("Gespeichert. Ask-API wirkt sofort.", "Saved. The Ask API uses it immediately.") + extra, "ok");
         laden();
       })
-      .catch(function (e) { setStatus("Speichern fehlgeschlagen: " + e.message, "fehler"); });
+      .catch(function (e) { setStatus(mnemoT("Speichern fehlgeschlagen: ", "Saving failed: ") + e.message, "fehler"); });
   });
 
   $("testen").addEventListener("click", function () {
-    setStatus("Teste Verbindung …", "");
+    setStatus(mnemoT("Teste Verbindung …", "Testing connection …"), "");
     fetch("/v1/externes-llm/test", { method: "POST", headers: kopf(), body: koerper() })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (res) {
-        if (res.ok && res.j.ok) { setStatus("Verbindung ok – der Anbieter antwortet.", "ok"); }
-        else { setStatus("Keine Verbindung: " + ((res.j && res.j.fehler) || (res.j && res.j.message) || "unbekannt"), "fehler"); }
+        if (res.ok && res.j.ok) { setStatus(mnemoT("Verbindung ok – der Anbieter antwortet.", "Connection ok – the provider answers."), "ok"); }
+        else { setStatus(mnemoT("Keine Verbindung: ", "No connection: ") + ((res.j && res.j.fehler) || (res.j && res.j.message) || mnemoT("unbekannt", "unknown")), "fehler"); }
       })
-      .catch(function (e) { setStatus("Test fehlgeschlagen: " + e.message, "fehler"); });
+      .catch(function (e) { setStatus(mnemoT("Test fehlgeschlagen: ", "Test failed: ") + e.message, "fehler"); });
   });
 
   if (keyInput.value) { laden(); }

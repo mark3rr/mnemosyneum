@@ -20,7 +20,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#060912">
 <meta name="robots" content="noindex, nofollow">
-<title>Alexa-Sprachmodell · Mnemosyneum</title>
+<title data-en="Alexa voice model · Mnemosyneum">Alexa-Sprachmodell · Mnemosyneum</title>
+<!-- Language switch DE/EN (ADR-0136); the fallback keeps the page German if the helper cannot load -->
+<script src="/mnemo-i18n.js"></script>
+<script>window.mnemoT = window.mnemoT || function (de) { return de; }; window.mnemoLang = window.mnemoLang || "de";</script>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
   /* --- Farben & Schriften wie im Dashboard --------------------------------- */
@@ -56,35 +59,35 @@
 <body>
 <main class="page">
   <a class="back" href="/">← Dashboard</a>
-  <h1>ALEXA-SPRACHMODELL</h1>
+  <h1 data-en="ALEXA VOICE MODEL">ALEXA-SPRACHMODELL</h1>
 
-  <h2>So einfügen</h2>
+  <h2 data-en="How to insert">So einfügen</h2>
   <div class="panel">
     <ol>
-      <li><button type="button" class="knopf" id="kopieren">Sprachmodell kopieren</button><span class="status" id="status" aria-live="polite"></span></li>
-      <li>Alexa Developer Console → Skill <b>Mnemosyneum</b> → <b>Build</b> → <b>Interaction Model</b> → <b>JSON Editor</b></li>
-      <li>Alles markieren und ersetzen (einfügen) → <b>Save</b> → <b>Build skill</b> (ca. 1 Minute)</li>
+      <li><button type="button" class="knopf" id="kopieren" data-en="Copy voice model">Sprachmodell kopieren</button><span class="status" id="status" aria-live="polite"></span></li>
+      <li data-en-html="Alexa Developer Console → skill &lt;b&gt;Mnemosyneum&lt;/b&gt; → &lt;b&gt;Build&lt;/b&gt; → &lt;b&gt;Interaction Model&lt;/b&gt; → &lt;b&gt;JSON Editor&lt;/b&gt;">Alexa Developer Console → Skill <b>Mnemosyneum</b> → <b>Build</b> → <b>Interaction Model</b> → <b>JSON Editor</b></li>
+      <li data-en-html="Select everything and replace it (paste) → &lt;b&gt;Save&lt;/b&gt; → &lt;b&gt;Build skill&lt;/b&gt; (about 1 minute)">Alles markieren und ersetzen (einfügen) → <b>Save</b> → <b>Build skill</b> (ca. 1 Minute)</li>
     </ol>
   </div>
 
-  <h2>Was drinsteht – Teil für Teil</h2>
+  <h2 data-en="What it contains – part by part">Was drinsteht – Teil für Teil</h2>
   <div class="panel">
-    <p><b>invocationName</b> <code id="aufruf">…</code> – das Wort, mit dem der Skill gerufen wird: „Alexa, starte <span id="aufruf2">…</span>“.</p>
-    <p><b>AMAZON.StopIntent, CancelIntent, HelpIntent, YesIntent, NoIntent, FallbackIntent</b> – Amazons Standardabsichten:
+    <p><b>invocationName</b> <code id="aufruf">…</code> – <span data-en="the word that calls the skill: &quot;Alexa, open">das Wort, mit dem der Skill gerufen wird: „Alexa, starte</span> <span id="aufruf2">…</span><span data-en="&quot;.">“.</span></p>
+    <p data-en-html="&lt;b&gt;AMAZON.StopIntent, CancelIntent, HelpIntent, YesIntent, NoIntent, FallbackIntent&lt;/b&gt; – Amazon's standard intents: &quot;stop&quot;, &quot;cancel&quot;, &quot;help&quot;, &quot;yes&quot;, &quot;no&quot; and &quot;not understood&quot;. They must be included; the bridge answers them."><b>AMAZON.StopIntent, CancelIntent, HelpIntent, YesIntent, NoIntent, FallbackIntent</b> – Amazons Standardabsichten:
       „stopp“, „abbrechen“, „Hilfe“, „ja“, „nein“ und „nicht verstanden“. Sie müssen enthalten sein; die Brücke beantwortet sie.</p>
-    <p><b>WeiterIntent</b> – „weiter“, „und“, „sag es mir“ …: holt eine Antwort ab, die länger als Alexas Zeitlimit (~8 s) gebraucht hat.</p>
-    <p><b>Frage_…</b> – je Anfangswort eine Absicht mit dem Platzhalter <code>{frage}</code> (Typ <code>AMAZON.SearchQuery</code> = beliebiger Text).
+    <p data-en-html="&lt;b&gt;WeiterIntent&lt;/b&gt; – &quot;weiter&quot;, &quot;und&quot;, &quot;sag es mir&quot; …: fetches an answer that took longer than Alexa's time limit (~8 s)."><b>WeiterIntent</b> – „weiter“, „und“, „sag es mir“ …: holt eine Antwort ab, die länger als Alexas Zeitlimit (~8 s) gebraucht hat.</p>
+    <p data-en-html="&lt;b&gt;Frage_…&lt;/b&gt; – one intent per first word with the slot &lt;code&gt;{frage}&lt;/code&gt; (type &lt;code&gt;AMAZON.SearchQuery&lt;/code&gt; = any text). Amazon requires a fixed word before free text and only delivers the rest; so there is one entry per word, and the bridge reassembles the question (&quot;was&quot; + &quot;ist das Mnemosyneum&quot;)."><b>Frage_…</b> – je Anfangswort eine Absicht mit dem Platzhalter <code>{frage}</code> (Typ <code>AMAZON.SearchQuery</code> = beliebiger Text).
       Amazon verlangt vor freiem Text ein festes Wort und liefert nur den Rest; deshalb gibt es je Wort einen Eintrag,
       und die Brücke setzt die Frage wieder zusammen („was“ + „ist das Mnemosyneum“).</p>
     <p class="wortliste" id="woerter">…</p>
-    <p><b>Umlaute</b> stehen im JSON als <code>ä</code> (ä), <code>ö</code> (ö), <code>ü</code> (ü), <code>ß</code> (ß) –
+    <p data-en-html="&lt;b&gt;Umlauts&lt;/b&gt; are stored in the JSON as &lt;code&gt;\u00e4&lt;/code&gt; (ä), &lt;code&gt;\u00f6&lt;/code&gt; (ö), &lt;code&gt;\u00fc&lt;/code&gt; (ü), &lt;code&gt;\u00df&lt;/code&gt; (ß) – pure ASCII, so nothing gets corrupted when copying. Alexa reads them as normal umlauts."><b>Umlaute</b> stehen im JSON als <code>ä</code> (ä), <code>ö</code> (ö), <code>ü</code> (ü), <code>ß</code> (ß) –
       reines ASCII, damit beim Kopieren nichts verfälscht wird. Alexa liest sie als normale Umlaute.</p>
-    <p>Erzeugt von <code>alexa/skill-package/erzeugen.py</code>; die Liste der Anfangswörter steht nur in
+    <p data-en-html="Generated by &lt;code&gt;alexa/skill-package/erzeugen.py&lt;/code&gt;; the list of first words exists only in &lt;code&gt;alexa/bruecke/alexa_bruecke.py&lt;/code&gt; (TRAEGER) – so both sides always stay the same.">Erzeugt von <code>alexa/skill-package/erzeugen.py</code>; die Liste der Anfangswörter steht nur in
       <code>alexa/bruecke/alexa_bruecke.py</code> (TRAEGER) – beide Seiten bleiben so immer gleich.</p>
   </div>
 
-  <h2>Das JSON (zum Nachsehen)</h2>
-  <div class="panel"><pre id="roh">Lade …</pre></div>
+  <h2 data-en="The JSON (for reference)">Das JSON (zum Nachsehen)</h2>
+  <div class="panel"><pre id="roh" data-en="Loading …">Lade …</pre></div>
 </main>
 
 <script>
@@ -96,7 +99,7 @@
   // otherwise fallback via an invisible text field (older Safari versions)
   function kopieren() {
     var meldung = document.getElementById("status");
-    var fertig = function () { meldung.textContent = "kopiert ✓ – jetzt in der Console einfügen"; };
+    var fertig = function () { meldung.textContent = mnemoT("kopiert ✓ – jetzt in der Console einfügen", "copied ✓ – now paste it in the console"); };
     if (navigator.clipboard && window.isSecureContext) {
       navigator.clipboard.writeText(roh).then(fertig, rueckfall);
     } else {
@@ -106,7 +109,7 @@
       var feld = document.createElement("textarea");
       feld.value = roh; feld.setAttribute("readonly", ""); feld.style.position = "fixed"; feld.style.opacity = "0";
       document.body.appendChild(feld); feld.select();
-      try { document.execCommand("copy"); fertig(); } catch (e) { meldung.textContent = "bitte unten markieren und kopieren"; }
+      try { document.execCommand("copy"); fertig(); } catch (e) { meldung.textContent = mnemoT("bitte unten markieren und kopieren", "please select and copy it below"); }
       document.body.removeChild(feld);
     }
   }
@@ -122,11 +125,11 @@
       // Read the first words from the example sentences ("was {frage}" -> "was")
       var woerter = modell.intents.filter(function (i) { return i.name.indexOf("Frage_") === 0; })
         .map(function (i) { return i.samples[0].replace(" {frage}", ""); });
-      document.getElementById("woerter").textContent = "Anfangswörter: " + woerter.join(" · ");
+      document.getElementById("woerter").textContent = mnemoT("Anfangswörter: ", "First words: ") + woerter.join(" · ");
       document.getElementById("kopieren").addEventListener("click", kopieren);
     })
     .catch(function () {
-      document.getElementById("roh").textContent = "Noch nicht erzeugt: python3 alexa/skill-package/erzeugen.py";
+      document.getElementById("roh").textContent = mnemoT("Noch nicht erzeugt: ", "Not generated yet: ") + "python3 alexa/skill-package/erzeugen.py";
     });
 })();
 </script>

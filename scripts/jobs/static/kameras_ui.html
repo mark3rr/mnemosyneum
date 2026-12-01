@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kameras · Mnemosyneum</title>
+<title data-en="Cameras · Mnemosyneum">Kameras · Mnemosyneum</title>
+<!-- Language switch DE/EN (ADR-0136); the fallback keeps the page German if the helper cannot load -->
+<script src="/mnemo-i18n.js"></script>
+<script>window.mnemoT = window.mnemoT || function (de) { return de; }; window.mnemoLang = window.mnemoLang || "de";</script>
 <!--
   =============================================================================
   Kameras -- view your own cameras (ADR-0117)
@@ -58,23 +61,23 @@
 <link rel="stylesheet" href="/theme.css"><!-- HUD-Theme, ADR-0090 -->
 </head>
 <body>
-  <h1>Kameras</h1>
-  <p class="sub">Deine eigenen Kameras aus Home Assistant, alle paar Sekunden als Standbild erneuert.
+  <h1 data-en="Cameras">Kameras</h1>
+  <p class="sub" data-en-html="Your own cameras from Home Assistant, refreshed as a still image every few seconds. Cameras with real live video (e.g. the 3D printer) have a &lt;b&gt;Live&lt;/b&gt; button; it stops by itself. The &lt;b&gt;Ring&lt;/b&gt; doorbell camera delivers &lt;b&gt;no live image&lt;/b&gt; via Home Assistant, only the last motion image – so there it only shows the still image. Home network or VPN only.">Deine eigenen Kameras aus Home Assistant, alle paar Sekunden als Standbild erneuert.
     Kameras mit echtem Live-Video (z. B. der 3D-Drucker) haben einen <b>Live</b>-Knopf; er stoppt von selbst.
     Die <b>Ring</b>-Türkamera liefert über Home Assistant <b>kein Live-Bild</b>, nur das letzte Bewegungsbild –
     daher dort nur das Standbild. Nur im Heimnetz oder über VPN.</p>
 
   <!-- API key (same storage as the other pages) -->
   <div class="card">
-    <label for="apiKey">API-Schlüssel</label>
-    <div class="row"><input type="password" id="apiKey" autocomplete="off" placeholder="X-Mnemo-Api-Key"><button type="button" class="secondary" id="saveKey">Merken</button></div>
+    <label for="apiKey" data-en="API key">API-Schlüssel</label>
+    <div class="row"><input type="password" id="apiKey" autocomplete="off" placeholder="X-Mnemo-Api-Key"><button type="button" class="secondary" id="saveKey" data-en="Remember">Merken</button></div>
     <div class="warn" id="meldung" hidden></div>
-    <div class="hint">Derselbe Schlüssel wie für Aufträge, Backup und Wissen. Einmal eintragen und „Merken“.</div>
+    <div class="hint" data-en="The same key as for jobs, backup and knowledge. Enter it once and tap &quot;Remember&quot;.">Derselbe Schlüssel wie für Aufträge, Backup und Wissen. Einmal eintragen und „Merken“.</div>
   </div>
 
   <div class="toolbar">
-    <button type="button" class="secondary mini" id="neu">Standbilder aktualisieren</button>
-    <label class="switch"><input type="checkbox" id="auto" checked> automatisch (alle 5 s)</label>
+    <button type="button" class="secondary mini" id="neu" data-en="Refresh still images">Standbilder aktualisieren</button>
+    <label class="switch"><input type="checkbox" id="auto" checked> <span data-en="automatic (every 5 s)">automatisch (alle 5 s)</span></label>
   </div>
 
   <div class="grid" id="raster"></div>
@@ -112,9 +115,9 @@
   function kachelHtml(c) {
     // Live button only for real live cameras; for Ring (still image only) an honest note
     var rechts = c.live ? '<button type="button" class="secondary mini" data-live>Live</button>'
-                        : '<span class="stand" title="Ring liefert über Home Assistant kein Live-Bild">nur Standbild</span>';
+                        : '<span class="stand" title="' + mnemoT("Ring liefert über Home Assistant kein Live-Bild", "Ring delivers no live image via Home Assistant") + '">' + mnemoT("nur Standbild", "still image only") + '</span>';
     return '<div class="cam" data-id="' + esc(c.id) + '">' +
-      '<div class="bildbox"><div class="platzhalter">lädt …</div></div>' +
+      '<div class="bildbox"><div class="platzhalter">' + mnemoT("lädt …", "loading …") + '</div></div>' +
       '<div class="leiste"><b>' + esc(c.name) + '</b>' +
       '<span class="stand" data-stand>–</span>' + rechts +
       '</div></div>';
@@ -135,8 +138,8 @@
     if (live[c.id] || !ticket) return;
     var k = kachel(c.id); if (!k) return;
     var img = imgElement(k);
-    img.onload = function () { k.querySelector("[data-stand]").textContent = new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", second: "2-digit" }); };
-    img.onerror = function () { var b = k.querySelector(".bildbox"); if (b.querySelector("img") === img) b.innerHTML = '<div class="platzhalter">kein Bild</div>'; };
+    img.onload = function () { k.querySelector("[data-stand]").textContent = new Date().toLocaleTimeString(mnemoLang === "en" ? "en-GB" : "de-DE", { hour: "2-digit", minute: "2-digit", second: "2-digit" }); };
+    img.onerror = function () { var b = k.querySelector(".bildbox"); if (b.querySelector("img") === img) b.innerHTML = '<div class="platzhalter">' + mnemoT("kein Bild", "no image") + '</div>'; };
     img.src = bildUrl(c.id);
   }
   function alleSnapshots() { if (document.hidden || !key()) return; kameras.forEach(snapshot); }
@@ -147,10 +150,10 @@
     var box = k.querySelector(".bildbox");
     var img = imgElement(k);
     img.onload = null;
-    img.onerror = function () { meldung("Live für „" + c.name + "“ nicht möglich."); liveStop(c); };
+    img.onerror = function () { meldung(mnemoT("Live für „" + c.name + "“ nicht möglich.", "Live for \"" + c.name + "\" not possible.")); liveStop(c); };
     img.src = streamUrl(c.id);                         // MJPEG stream directly into the <img>
     if (!box.querySelector(".live-marke")) { var m = document.createElement("div"); m.className = "live-marke"; m.textContent = "LIVE"; box.appendChild(m); }
-    k.querySelector("[data-live]").textContent = "Stopp";
+    k.querySelector("[data-live]").textContent = mnemoT("Stopp", "Stop");
     k.querySelector("[data-stand]").textContent = "live";
     live[c.id] = { timer: setTimeout(function () { liveStop(c); }, LIVE_MAX) };
   }
@@ -165,7 +168,7 @@
 
   function raster() {
     $("raster").innerHTML = kameras.length ? kameras.map(kachelHtml).join("") :
-      '<div class="card">Keine Kameras in Home Assistant gefunden.</div>';
+      '<div class="card">' + mnemoT("Keine Kameras in Home Assistant gefunden.", "No cameras found in Home Assistant.") + '</div>';
     kameras.forEach(function (c) {
       var k = kachel(c.id); if (!k) return;
       var b = k.querySelector("[data-live]");          // only present for live cameras
@@ -178,10 +181,10 @@
 
   function starten() {
     meldung("");
-    if (!key()) { meldung("Bitte zuerst den API-Schlüssel eintragen und „Merken“ tippen."); return; }
+    if (!key()) { meldung(mnemoT("Bitte zuerst den API-Schlüssel eintragen und „Merken“ tippen.", "Please enter the API key first and tap \"Remember\".")); return; }
     Promise.all([api("/kameras"), ticketHolen()])
       .then(function (res) { kameras = res[0].kameras || []; raster(); alleSnapshots(); })
-      .catch(function (e) { meldung(/401|unauthor/i.test(e.message) ? "API-Schlüssel ist falsch oder fehlt." : ("Fehler: " + e.message)); });
+      .catch(function (e) { meldung(/401|unauthor/i.test(e.message) ? mnemoT("API-Schlüssel ist falsch oder fehlt.", "The API key is wrong or missing.") : (mnemoT("Fehler: ", "Error: ") + e.message)); });
   }
 
   function snapTakt() { if (snapTimer) clearInterval(snapTimer); snapTimer = $("auto").checked ? setInterval(alleSnapshots, SNAP_INTERVALL) : null; }

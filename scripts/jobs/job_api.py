@@ -113,6 +113,10 @@ WISSEN_UI_FILE = Path(__file__).resolve().parent / "static" / "wissen_ui.html"
 
 IMPORT_UI_FILE = Path(__file__).resolve().parent / "static" / "import_ui.html"
 THEME_CSS_FILE = Path(__file__).resolve().parent / "static" / "theme.css"
+# ADR-0136: language switch DE/EN. The file lives in the dashboard folder (served there
+# by Caddy on the app origin); this route makes it reachable when the Job API
+# pages are opened directly (mnemo-jobs.*, port 9443).
+I18N_JS_FILE = Path(__file__).resolve().parents[2] / "services" / "system" / "mnemo-tools" / "dashboard" / "mnemo-i18n.js"
 ICLOUD_UI_FILE = Path(__file__).resolve().parent / "static" / "icloud_ui.html"
 HEALTH_UI_FILE = Path(__file__).resolve().parent / "static" / "health_ui.html"
 BACKUP_UI_FILE = Path(__file__).resolve().parent / "static" / "backup_ui.html"
@@ -744,6 +748,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._handle_health()
             if bare == "/theme.css":  # ADR-0090: shared HUD theme of the interfaces
                 return self._serve_static(THEME_CSS_FILE, "text/css; charset=utf-8")
+            if bare == "/mnemo-i18n.js":  # ADR-0136: language switch (see I18N_JS_FILE)
+                return self._serve_static(I18N_JS_FILE, "text/javascript; charset=utf-8")
             self._error(404, "not_found", f"unknown or unversioned path (expected /{API_VERSION}/...)")
             return
 

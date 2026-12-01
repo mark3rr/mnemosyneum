@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Container · Mnemosyneum</title>
+<title data-en="Containers · Mnemosyneum">Container · Mnemosyneum</title>
+<!-- Language switch DE/EN (ADR-0136); the fallback keeps the page German if the helper cannot load -->
+<script src="/mnemo-i18n.js"></script>
+<script>window.mnemoT = window.mnemoT || function (de) { return de; }; window.mnemoLang = window.mnemoLang || "de";</script>
 <!--
   =============================================================================
   Container-Übersicht -- welche Container es gibt und welche laufen (oder nicht)
@@ -42,11 +45,11 @@
 <body>
   <div class="kopf">
     <a class="zurueck" href="./">‹ Dashboard</a>
-    <h1>Container</h1>
+    <h1 data-en="Containers">Container</h1>
   </div>
-  <p class="summe" id="summe">lädt …</p>
+  <p class="summe" id="summe" data-en="loading …">lädt …</p>
   <ul id="liste"></ul>
-  <p class="hinweis"><span class="punkt ok" style="display:inline-block"></span> läuft · <span class="punkt warn" style="display:inline-block"></span> läuft, aber „unhealthy" · <span class="punkt rot" style="display:inline-block"></span> gestoppt. Aktualisiert sich automatisch.</p>
+  <p class="hinweis" data-en-html="&lt;span class=&quot;punkt ok&quot; style=&quot;display:inline-block&quot;&gt;&lt;/span&gt; running · &lt;span class=&quot;punkt warn&quot; style=&quot;display:inline-block&quot;&gt;&lt;/span&gt; running, but &quot;unhealthy&quot; · &lt;span class=&quot;punkt rot&quot; style=&quot;display:inline-block&quot;&gt;&lt;/span&gt; stopped. Updates automatically."><span class="punkt ok" style="display:inline-block"></span> läuft · <span class="punkt warn" style="display:inline-block"></span> läuft, aber „unhealthy" · <span class="punkt rot" style="display:inline-block"></span> gestoppt. Aktualisiert sich automatisch.</p>
 
   <script>
     "use strict";
@@ -60,15 +63,15 @@
         var items=c.items||[];
         var laufen=items.filter(function(x){return x.running;}).length;
         document.getElementById("summe").innerHTML=
-          "<b>"+laufen+"</b> von <b>"+(c.gesamt!=null?c.gesamt:items.length)+"</b> Containern laufen"+
-          (c.healthy!=null ? " · "+c.healthy+" gesund" : "");
+          "<b>"+laufen+"</b> "+mnemoT("von","of")+" <b>"+(c.gesamt!=null?c.gesamt:items.length)+"</b> "+mnemoT("Containern laufen","containers running")+
+          (c.healthy!=null ? " · "+c.healthy+" "+mnemoT("gesund","healthy") : "");
         document.getElementById("liste").innerHTML = items.map(function(x){
-          var st = x.running ? (x.healthy ? "läuft" : "läuft (unhealthy)") : "gestoppt";
+          var st = x.running ? (x.healthy ? mnemoT("läuft","running") : mnemoT("läuft (unhealthy)","running (unhealthy)")) : mnemoT("gestoppt","stopped");
           return '<li><span class="punkt '+klasse(x)+'"></span>'+
             '<span class="name">'+esc(x.name)+'</span>'+
             '<span class="stat" title="'+esc(x.status)+'">'+st+'</span></li>';
-        }).join("") || '<li><span class="stat">Keine Container gemeldet.</span></li>';
-      }).catch(function(){ document.getElementById("summe").textContent="Konnte Status nicht laden."; });
+        }).join("") || '<li><span class="stat">'+mnemoT("Keine Container gemeldet.","No containers reported.")+'</span></li>';
+      }).catch(function(){ document.getElementById("summe").textContent=mnemoT("Konnte Status nicht laden.","Could not load the status."); });
     }
     laden(); setInterval(laden, 8000);
   </script>

@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mnemosyneum Job-Auslöser</title>
+<title data-en="Mnemosyneum job trigger">Mnemosyneum Job-Auslöser</title>
+<!-- Language switch DE/EN (ADR-0136); the fallback keeps the page German if the helper cannot load -->
+<script src="/mnemo-i18n.js"></script>
+<script>window.mnemoT = window.mnemoT || function (de) { return de; }; window.mnemoLang = window.mnemoLang || "de";</script>
 <!-- Job trigger (sprint 035, ADR-0075): start and follow sprints and tasks from the phone,
      without SSH. Served by scripts/jobs/job_api.py
      under "/" or "/jobs" (same origin, hence no CORS rules);
@@ -104,67 +107,67 @@
 </head>
 <body>
 
-<h1>Mnemosyneum: Sprint/Task starten</h1>
-<p class="hint">Löst denselben Mechanismus aus wie <code>mnemo sprint</code>/<code>task</code> im Terminal — über die Job API (ADR-0075).</p>
+<h1 data-en="Mnemosyneum: start sprint/task">Mnemosyneum: Sprint/Task starten</h1>
+<p data-en-html="Triggers the same mechanism as &lt;code&gt;mnemo sprint&lt;/code&gt;/&lt;code&gt;task&lt;/code&gt; in the terminal — via the Job API (ADR-0075)." class="hint">Löst denselben Mechanismus aus wie <code>mnemo sprint</code>/<code>task</code> im Terminal — über die Job API (ADR-0075).</p>
 
 <div class="card">
-  <label for="apiKey">API-Schlüssel</label>
+  <label data-en="API key" for="apiKey">API-Schlüssel</label>
   <div class="row">
     <input type="password" id="apiKey" autocomplete="off" placeholder="X-Mnemo-Api-Key">
-    <button class="secondary" id="saveKey" type="button">Merken</button>
+    <button class="secondary" id="saveKey" type="button" data-en="Remember">Merken</button>
   </div>
-  <div id="keySaved">✓ in diesem Browser gespeichert (nur lokal, nicht gesendet außer bei Anfragen)</div>
+  <div data-en="✓ saved in this browser (local only, not sent except with requests)" id="keySaved">✓ in diesem Browser gespeichert (nur lokal, nicht gesendet außer bei Anfragen)</div>
 </div>
 
 <div class="card">
   <form id="jobForm">
-    <label for="kind">Art</label>
+    <label data-en="Type" for="kind">Art</label>
     <select id="kind">
-      <option value="task">Task (kleinere Aufgabe)</option>
-      <option value="sprint">Sprint (größerer Auftrag)</option>
+      <option data-en="Task (smaller job)" value="task">Task (kleinere Aufgabe)</option>
+      <option data-en="Sprint (larger job)" value="sprint">Sprint (größerer Auftrag)</option>
     </select>
 
-    <label for="title">Titel</label>
-    <input type="text" id="title" required placeholder="Kurzer Titel">
+    <label data-en="Title" for="title">Titel</label>
+    <input type="text" id="title" required placeholder="Kurzer Titel" data-en-placeholder="Short title">
 
-    <label for="description">Beschreibung</label>
-    <textarea id="description" required placeholder="Was soll gemacht werden?"></textarea>
+    <label data-en="Description" for="description">Beschreibung</label>
+    <textarea id="description" required placeholder="Was soll gemacht werden?" data-en-placeholder="What should be done?"></textarea>
 
-    <label for="hints">Hinweise (optional)</label>
-    <textarea id="hints" placeholder="Zusätzliche Hinweise, falls nötig"></textarea>
+    <label data-en="Notes (optional)" for="hints">Hinweise (optional)</label>
+    <textarea id="hints" placeholder="Zusätzliche Hinweise, falls nötig" data-en-placeholder="Additional notes, if needed"></textarea>
 
-    <h2>Berechtigungsmodus — bitte jedes Mal bewusst wählen</h2>
+    <h2 data-en="Permission mode — please choose deliberately every time">Berechtigungsmodus — bitte jedes Mal bewusst wählen</h2>
     <div class="mode-choice">
       <label>
         <input type="radio" name="mode" value="supervised">
-        <span><strong>Supervised</strong><small>Dateien/Bash-Befehle ohne Rückfrage erlaubt, aber nicht der volle Freifahrtschein.</small></span>
+        <span><strong>Supervised</strong><small data-en="Files/bash commands allowed without asking, but not a full free pass.">Dateien/Bash-Befehle ohne Rückfrage erlaubt, aber nicht der volle Freifahrtschein.</small></span>
       </label>
       <label>
         <input type="radio" name="mode" value="autonomous">
-        <span><strong>Autonomous</strong><small>Vollständige Freigabe, jede Berechtigungsprüfung übersprungen.</small></span>
+        <span><strong>Autonomous</strong><small data-en="Full permission, every permission check skipped.">Vollständige Freigabe, jede Berechtigungsprüfung übersprungen.</small></span>
       </label>
     </div>
 
-    <button type="submit" id="submitBtn">Auftrag starten</button>
+    <button type="submit" id="submitBtn" data-en="Start job">Auftrag starten</button>
   </form>
 
   <div id="doctorBox" class="doctor-box" hidden>
-    <strong>⚠️ mnemo doctor hat Probleme gefunden</strong>
+    <strong data-en="⚠️ mnemo doctor found problems">⚠️ mnemo doctor hat Probleme gefunden</strong>
     <pre id="doctorOutput"></pre>
-    <button class="secondary" id="forceBtn" type="button">Trotzdem starten</button>
+    <button class="secondary" id="forceBtn" type="button" data-en="Start anyway">Trotzdem starten</button>
   </div>
 
   <div id="result" hidden></div>
 </div>
 
 <div class="card">
-  <h2 style="margin-top:0">Status abrufen</h2>
+  <h2 data-en="Get status" style="margin-top:0">Status abrufen</h2>
   <div class="row">
-    <input type="text" id="jobIdInput" placeholder="Job-ID">
-    <button class="secondary" id="checkStatusBtn" type="button">Prüfen</button>
+    <input type="text" id="jobIdInput" placeholder="Job-ID" data-en-placeholder="Job ID">
+    <button class="secondary" id="checkStatusBtn" type="button" data-en="Check">Prüfen</button>
   </div>
   <pre id="statusOutput" hidden></pre>
-  <button class="secondary" id="cancelBtn" type="button" hidden>Auftrag abbrechen</button>
+  <button class="secondary" id="cancelBtn" type="button" hidden data-en="Cancel job">Auftrag abbrechen</button>
 </div>
 
 <script>
@@ -185,7 +188,7 @@
 
   function apiKey() { return apiKeyInput.value.trim(); }
 
-  /* --- Statusanzeige und Polling --- */
+  /* --- Status display and polling --- */
   function pillHtml(status) {
     var cls = status === "FINISHED" ? "ok" : (status === "FAILED" || status === "CANCELLED") ? "err" : "pending";
     return '<span class="pill ' + cls + '">' + status + "</span>";
@@ -201,11 +204,11 @@
 
   function renderStatus(targetEl, data) {
     var html = pillHtml(data.status) + " &nbsp; <code>" + data.id + "</code>";
-    if (data.phase) html += "<br>Phase: " + data.phase;
+    if (data.phase) html += "<br>" + mnemoT("Phase: ", "Phase: ") + data.phase;
     shownJobId = data.id;
     cancelBtn.hidden = isDone(data.status);
     if (data.status === "FINISHED" || data.status === "FAILED") {
-      html += "<br>Bericht: <code>" + data.report_file + "</code>";
+      html += "<br>" + mnemoT("Bericht: ", "Report: ") + "<code>" + data.report_file + "</code>";
       html += "<br>Log: <code>" + data.log_file + "</code>";
     }
     targetEl.innerHTML = html;
@@ -218,7 +221,7 @@
       return r.json().then(function (data) { return { ok: r.ok, data: data }; });
     }).then(function (res) {
       if (!res.ok) {
-        targetEl.innerHTML = '<span class="pill err">Fehler</span> ' + (res.data.error ? res.data.error.message : "unbekannt");
+        targetEl.innerHTML = '<span class="pill err">' + mnemoT("Fehler", "Error") + '</span> ' + (res.data.error ? res.data.error.message : mnemoT("unbekannt", "unknown"));
         stopPolling();
         return;
       }
@@ -227,7 +230,7 @@
         stopPolling();
       }
     }).catch(function (err) {
-      targetEl.innerHTML = '<span class="pill err">Netzwerkfehler</span> ' + err;
+      targetEl.innerHTML = '<span class="pill err">' + mnemoT("Netzwerkfehler", "Network error") + '</span> ' + err;
       stopPolling();
     });
   }
@@ -242,7 +245,7 @@
   });
 
   cancelBtn.addEventListener("click", function () {
-    if (!shownJobId || !confirm("Auftrag " + shownJobId + " wirklich abbrechen?")) return;
+    if (!shownJobId || !confirm(mnemoT("Auftrag " + shownJobId + " wirklich abbrechen?", "Really cancel job " + shownJobId + "?"))) return;
     var out = document.getElementById("statusOutput");
     cancelBtn.disabled = true;
     fetch("/v1/jobs/" + encodeURIComponent(shownJobId) + "/cancel", {
@@ -254,14 +257,14 @@
       cancelBtn.disabled = false;
       stopPolling();
       if (!res.ok) {
-        out.innerHTML = '<span class="pill err">Fehler</span> ' + (res.data.error ? res.data.error.message : "unbekannt");
+        out.innerHTML = '<span class="pill err">' + mnemoT("Fehler", "Error") + '</span> ' + (res.data.error ? res.data.error.message : mnemoT("unbekannt", "unknown"));
         cancelBtn.hidden = true;
         return;
       }
       renderStatus(out, res.data);
     }).catch(function (err) {
       cancelBtn.disabled = false;
-      out.innerHTML = '<span class="pill err">Netzwerkfehler</span> ' + err;
+      out.innerHTML = '<span class="pill err">' + mnemoT("Netzwerkfehler", "Network error") + '</span> ' + err;
     });
   });
 
@@ -269,11 +272,11 @@
   function submitJob(force) {
     var mode = document.querySelector('input[name="mode"]:checked');
     if (!mode) {
-      alert("Bitte einen Berechtigungsmodus auswählen (Supervised oder Autonomous).");
+      alert(mnemoT("Bitte einen Berechtigungsmodus auswählen (Supervised oder Autonomous).", "Please choose a permission mode (Supervised or Autonomous)."));
       return;
     }
     if (!apiKey()) {
-      alert("Bitte zuerst den API-Schlüssel eintragen.");
+      alert(mnemoT("Bitte zuerst den API-Schlüssel eintragen.", "Please enter the API key first."));
       return;
     }
     var body = {
@@ -287,7 +290,7 @@
 
     var submitBtn = document.getElementById("submitBtn");
     submitBtn.disabled = true;
-    submitBtn.textContent = "Wird gestartet …";
+    submitBtn.textContent = mnemoT("Wird gestartet …", "Starting …");
     document.getElementById("doctorBox").hidden = true;
 
     fetch("/v1/jobs", {
@@ -298,7 +301,7 @@
       return r.json().then(function (data) { return { status: r.status, data: data }; });
     }).then(function (res) {
       submitBtn.disabled = false;
-      submitBtn.textContent = "Auftrag starten";
+      submitBtn.textContent = mnemoT("Auftrag starten", "Start job");
 
       if (res.status === 409 && res.data.error && res.data.error.code === "doctor_blocked") {
         document.getElementById("doctorOutput").textContent = res.data.error.doctor_output || res.data.error.message;
@@ -308,15 +311,15 @@
         return;
       }
       if (res.status !== 202) {
-        var msg = (res.data.error && res.data.error.message) || "unbekannter Fehler";
+        var msg = (res.data.error && res.data.error.message) || mnemoT("unbekannter Fehler", "unknown error");
         document.getElementById("result").hidden = false;
-        document.getElementById("result").innerHTML = '<span class="pill err">Fehler</span> ' + msg;
+        document.getElementById("result").innerHTML = '<span class="pill err">' + mnemoT("Fehler", "Error") + '</span> ' + msg;
         return;
       }
 
       var result = document.getElementById("result");
       result.hidden = false;
-      result.innerHTML = '<span class="pill ok">Gestartet</span> Job-ID: <code>' + res.data.job_id + "</code>";
+      result.innerHTML = '<span class="pill ok">' + mnemoT("Gestartet", "Started") + '</span> ' + mnemoT("Job-ID: ", "Job ID: ") + '<code>' + res.data.job_id + "</code>";
       document.getElementById("jobIdInput").value = res.data.job_id;
 
       var out = document.getElementById("statusOutput");
@@ -326,9 +329,9 @@
       pollTimer = setInterval(function () { fetchStatus(res.data.job_id, out, true); }, 4000);
     }).catch(function (err) {
       submitBtn.disabled = false;
-      submitBtn.textContent = "Auftrag starten";
+      submitBtn.textContent = mnemoT("Auftrag starten", "Start job");
       document.getElementById("result").hidden = false;
-      document.getElementById("result").innerHTML = '<span class="pill err">Netzwerkfehler</span> ' + err;
+      document.getElementById("result").innerHTML = '<span class="pill err">' + mnemoT("Netzwerkfehler", "Network error") + '</span> ' + err;
     });
   }
 

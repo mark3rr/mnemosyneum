@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gesundheit · Mnemosyneum</title>
+<title data-en="Health · Mnemosyneum">Gesundheit · Mnemosyneum</title>
+<!-- Language switch DE/EN (ADR-0136); the fallback keeps the page German if the helper cannot load -->
+<script src="/mnemo-i18n.js"></script>
+<script>window.mnemoT = window.mnemoT || function (de) { return de; }; window.mnemoLang = window.mnemoLang || "de";</script>
 <!-- Gesundheitsdaten (ADR-0099): scripts/jobs/health_manager.py -- Apple Health (Export-ZIP) + Strava -->
 <style>
   :root { --bg:#060912; --fg:#e6ecff; --muted:#8593b8; --card:#101a30; --border:#2a3858; --accent:#48e0ff; --accent-fg:#04121a; --danger:#fb7185; --warn-bg:#2a2410; --warn-border:#7a661f; }
@@ -75,49 +78,49 @@
 <link rel="stylesheet" href="/theme.css"><!-- HUD-Theme, ADR-0090 -->
 </head>
 <body>
-  <h1>Gesundheit</h1>
-  <p class="sub">Deine Daten aus Apple Health und Strava – privat auf dem Mnemosyneum gespeichert (Private-Bereich, nicht in Git).</p>
+  <h1 data-en="Health">Gesundheit</h1>
+  <p data-en="Your data from Apple Health and Strava – stored privately on the Mnemosyneum (private area, not in Git)." class="sub">Deine Daten aus Apple Health und Strava – privat auf dem Mnemosyneum gespeichert (Private-Bereich, nicht in Git).</p>
 
   <div class="card">
-    <label for="apiKey" style="margin-top:0">API-Schlüssel</label>
-    <div class="row"><input type="password" id="apiKey" autocomplete="off" placeholder="X-Mnemo-Api-Key"><button type="button" class="secondary" id="saveKey">Merken</button></div>
+    <label data-en="API key" for="apiKey" style="margin-top:0">API-Schlüssel</label>
+    <div class="row"><input type="password" id="apiKey" autocomplete="off" placeholder="X-Mnemo-Api-Key"><button type="button" class="secondary" id="saveKey" data-en="Remember">Merken</button></div>
     <div class="hint" id="whoami"></div>
     <div class="warn" id="msg" hidden></div>
   </div>
 
   <div class="card" id="cardOverview">
-    <div class="head"><h2>Überblick</h2>
+    <div class="head"><h2 data-en="Overview">Überblick</h2>
       <div class="btns range" id="range">
-        <button type="button" class="secondary" data-d="1">Tag</button>
-        <button type="button" class="secondary" data-d="7">Woche</button>
-        <button type="button" class="secondary" data-d="30">30 T</button>
-        <button type="button" class="secondary on" data-d="90">90 T</button>
-        <button type="button" class="secondary" data-d="365">1 J</button>
-        <button type="button" class="secondary" data-d="1825">5 J</button>
+        <button type="button" class="secondary" data-d="1" data-en="Day">Tag</button>
+        <button type="button" class="secondary" data-d="7" data-en="Week">Woche</button>
+        <button type="button" class="secondary" data-d="30" data-en="30 d">30 T</button>
+        <button type="button" class="secondary on" data-d="90" data-en="90 d">90 T</button>
+        <button type="button" class="secondary" data-d="365" data-en="1 y">1 J</button>
+        <button type="button" class="secondary" data-d="1825" data-en="5 y">5 J</button>
       </div>
     </div>
-    <div class="nav"><button type="button" class="secondary" id="prev">‹</button><span class="lbl" id="periodLbl"></span><button type="button" class="secondary" id="next">›</button><button type="button" class="secondary" id="today">Heute</button></div>
+    <div class="nav"><button type="button" class="secondary" id="prev">‹</button><span class="lbl" id="periodLbl"></span><button type="button" class="secondary" id="next">›</button><button type="button" class="secondary" id="today" data-en="Today">Heute</button></div>
     <div class="kpis" id="kpis"></div>
-    <p class="hint" id="empty" hidden>Noch keine Daten – unten Apple Health importieren oder Strava verbinden.</p>
+    <p data-en="No data yet – import Apple Health below or connect Strava." class="hint" id="empty" hidden>Noch keine Daten – unten Apple Health importieren oder Strava verbinden.</p>
   </div>
 
   <div class="card" id="cardTraining">
-    <div class="head"><h2>Training</h2><span class="pill" id="trPill">–</span></div>
+    <div class="head"><h2 data-en="Training">Training</h2><span class="pill" id="trPill">–</span></div>
     <div class="kpis" id="trKpis"></div>
 
-    <div class="sub2">Zeit in Pulszonen</div>
+    <div data-en="Time in heart rate zones" class="sub2">Zeit in Pulszonen</div>
     <div class="zbar" id="zBar"></div>
-    <div class="tablewrap"><table id="zTable"><thead><tr><th>Zone</th><th class="r">Puls</th><th class="r">Zeit</th><th class="r">Anteil</th></tr></thead><tbody></tbody></table></div>
+    <div class="tablewrap"><table id="zTable"><thead><tr><th>Zone</th><th class="r" data-en="HR">Puls</th><th class="r" data-en="Time">Zeit</th><th class="r" data-en="Share">Anteil</th></tr></thead><tbody></tbody></table></div>
     <div class="hint" id="zHint"></div>
 
-    <div class="sub2" id="zWeeklyLbl">Pulszonen pro Woche</div>
+    <div class="sub2" id="zWeeklyLbl" data-en="Heart rate zones per week">Pulszonen pro Woche</div>
     <div class="chart" id="zWeeklyBox"><canvas id="zWeekly" style="height:160px"></canvas></div>
 
-    <div class="sub2">Form · Fitness · Ermüdung</div>
+    <div data-en="Form · fitness · fatigue" class="sub2">Form · Fitness · Ermüdung</div>
     <div class="chart"><canvas id="formChart" style="height:170px"></canvas></div>
-    <div class="legend"><span><i style="background:#48e0ff"></i>Fitness</span><span><i style="background:#fb7185"></i>Ermüdung</span><span><i style="background:#fbbf24"></i>Form</span></div>
+    <div class="legend"><span><i style="background:#48e0ff"></i>Fitness</span><span><i style="background:#fb7185"></i><span data-en="Fatigue">Ermüdung</span></span><span><i style="background:#fbbf24"></i>Form</span></div>
     <div class="rec" id="rec"></div>
-    <details class="how"><summary>Wie wird das berechnet?</summary><div>
+    <details class="how"><summary data-en="How is this calculated?">Wie wird das berechnet?</summary><div data-en-html="&lt;b&gt;Load of a workout&lt;/b&gt; = minutes in each heart rate zone × zone number (Z1 counts once … Z5 five times). One easy hour in Z2 gives 120, one hour in Z4 240. Without a heart rate curve the average heart rate is used.&lt;br&gt;&lt;b&gt;Fitness&lt;/b&gt; = your average load &lt;i&gt;per day&lt;/i&gt; over roughly the last 6 weeks (recent days count more). It rises slowly when you train regularly.&lt;br&gt;&lt;b&gt;Fatigue&lt;/b&gt; = the same, but only over roughly the last 7 days – reacts quickly to hard or long sessions and drops quickly again after rest days.&lt;br&gt;&lt;b&gt;Form&lt;/b&gt; = fitness − fatigue. Negative means: you recently did more than usual. Rated is the share of fitness: above +5 % fresh, −10 to +5 % balanced, −30 to −10 % productively loaded, below −30 % very fatigued.&lt;br&gt;Values apply to the evening of the last day in the period. The model only knows heart rate and duration – not sleep, stress, illness, muscles and joints. If you feel different from what is shown, your body is right.">
       <b>Belastung eines Trainings</b> = Minuten in jeder Pulszone × Zonennummer (Z1 zählt 1-fach … Z5 5-fach). Eine Stunde locker in Z2 ergibt also 120, eine Stunde in Z4 240. Ohne Pulsverlauf wird der Durchschnittspuls genommen.<br>
       <b>Fitness</b> = deine durchschnittliche Belastung <i>pro Tag</i> über etwa die letzten 6 Wochen (jüngere Tage zählen mehr). Sie steigt langsam, wenn du regelmäßig trainierst.<br>
       <b>Ermüdung</b> = dasselbe, aber nur über etwa die letzten 7 Tage – reagiert schnell auf harte oder lange Einheiten und sinkt nach Ruhetagen schnell wieder.<br>
@@ -126,31 +129,31 @@
     </div></details>
 
     <div class="charts" style="margin-top:12px" id="perCharts">
-      <div class="chart"><div class="t"><span class="perlbl">kcal pro Woche</span><span id="kcalMax"></span></div><canvas id="kcalWeekly"></canvas></div>
-      <div class="chart"><div class="t"><span class="perlbl">km pro Woche</span><span id="kmMax"></span></div><canvas id="kmWeekly"></canvas></div>
+      <div class="chart"><div class="t"><span class="perlbl" data-unit="kcal" data-en="kcal per week">kcal pro Woche</span><span id="kcalMax"></span></div><canvas id="kcalWeekly"></canvas></div>
+      <div class="chart"><div class="t"><span class="perlbl" data-unit="km" data-en="km per week">km pro Woche</span><span id="kmMax"></span></div><canvas id="kmWeekly"></canvas></div>
     </div>
 
-    <div class="sub2">Sportarten</div>
-    <div class="tablewrap"><table id="sports"><thead><tr><th>Sport</th><th class="r">Anzahl</th><th class="r">Zeit</th><th class="r">km</th><th class="r">Hm</th><th class="r">kcal</th></tr></thead><tbody></tbody></table></div>
+    <div data-en="Sports" class="sub2">Sportarten</div>
+    <div class="tablewrap"><table id="sports"><thead><tr><th>Sport</th><th class="r" data-en="Count">Anzahl</th><th class="r" data-en="Time">Zeit</th><th class="r">km</th><th class="r" data-en="Elev.">Hm</th><th class="r">kcal</th></tr></thead><tbody></tbody></table></div>
 
-    <div id="effBox"><div class="sub2">Aerobe Effizienz</div>
+    <div id="effBox"><div class="sub2" data-en="Aerobic efficiency">Aerobe Effizienz</div>
     <div class="charts" id="effCharts"></div>
-    <div class="hint">Meter pro Minute je Herzschlag (Trainings ab 20 Min.). Steigt die Linie, bist du bei gleichem Puls schneller – deine Grundlagenausdauer wird besser.</div></div>
+    <div data-en="Meters per minute per heartbeat (workouts from 20 min). If the line rises, you are faster at the same heart rate – your base endurance is improving." class="hint">Meter pro Minute je Herzschlag (Trainings ab 20 Min.). Steigt die Linie, bist du bei gleichem Puls schneller – deine Grundlagenausdauer wird besser.</div></div>
   </div>
 
   <div class="card" id="cardNutrition">
-    <div class="head"><h2>Ernährung</h2><span class="pill" id="nuPill">–</span></div>
+    <div class="head"><h2 data-en="Nutrition">Ernährung</h2><span class="pill" id="nuPill">–</span></div>
     <div id="nuData">
       <div class="kpis" id="nuKpis"></div>
-      <div class="sub2">Aufnahme vs. Verbrauch pro Tag</div>
+      <div data-en="Intake vs. burn per day" class="sub2">Aufnahme vs. Verbrauch pro Tag</div>
       <div class="chart"><canvas id="nuChart" style="height:170px"></canvas></div>
-      <div class="legend"><span><i style="background:#4ade80"></i>Aufnahme</span><span><i style="background:#f97316"></i>Verbrauch (Grundumsatz + aktiv)</span></div>
-      <div class="sub2">Makronährstoffe (Anteil an kcal)</div>
+      <div class="legend"><span><i style="background:#4ade80"></i><span data-en="Intake">Aufnahme</span></span><span><i style="background:#f97316"></i><span data-en="Burn (basal + active)">Verbrauch (Grundumsatz + aktiv)</span></span></div>
+      <div data-en="Macronutrients (share of kcal)" class="sub2">Makronährstoffe (Anteil an kcal)</div>
       <div class="zbar" id="nuMacro"></div>
       <div class="legend" id="nuMacroLeg"></div>
-      <div class="hint">Bilanz = Aufnahme − Verbrauch. ~7700 kcal entsprechen etwa 1 kg Körpergewicht. Tage mit weniger als 300 kcal gelten als nicht erfasst.</div>
+      <div data-en="Balance = intake − burn. ~7700 kcal correspond to about 1 kg of body weight. Days with fewer than 300 kcal count as not logged." class="hint">Bilanz = Aufnahme − Verbrauch. ~7700 kcal entsprechen etwa 1 kg Körpergewicht. Tage mit weniger als 300 kcal gelten als nicht erfasst.</div>
     </div>
-    <div id="nuEmpty" class="hint">
+    <div data-en-html="No nutrition data yet. &lt;b&gt;Yazio&lt;/b&gt; (or MyFitnessPal, Lifesum …) writes calories and macros to Apple Health – from there they come here with the next export:&lt;ol class=&quot;hint&quot;&gt;&lt;li&gt;Yazio → &lt;b&gt;Profile&lt;/b&gt; → Settings → Connections / &quot;Apps &amp;amp; Devices&quot; → connect &lt;b&gt;Apple Health&lt;/b&gt;.&lt;/li&gt;&lt;li&gt;In the Health prompt allow &lt;b&gt;Write&lt;/b&gt; for dietary energy, protein, carbohydrates, fat, sugar, fiber, water.&lt;/li&gt;&lt;li&gt;Then upload the Apple Health export below as usual.&lt;/li&gt;&lt;/ol&gt;" id="nuEmpty" class="hint">
       Noch keine Ernährungsdaten. <b>Yazio</b> (oder MyFitnessPal, Lifesum …) schreibt Kalorien und Makros in Apple Health – von dort kommen sie mit dem nächsten Export hierher:
       <ol class="hint"><li>Yazio → <b>Profil</b> → Einstellungen → Verbindungen / „Apps &amp; Geräte“ → <b>Apple Health</b> verbinden.</li>
       <li>In der Health-Abfrage <b>Schreiben</b> für Ernährungsenergie, Eiweiß, Kohlenhydrate, Fett, Zucker, Ballaststoffe, Wasser erlauben.</li>
@@ -159,46 +162,46 @@
   </div>
 
   <div class="card">
-    <div class="head"><h2>Verlauf</h2></div>
+    <div data-en-html="&lt;h2&gt;History&lt;/h2&gt;" class="head"><h2>Verlauf</h2></div>
     <div class="charts" id="charts"></div>
   </div>
 
   <div class="card">
-    <div class="head"><h2 id="wkTitle">Training pro Woche</h2><span class="pill" id="wkPill">Stunden</span></div>
+    <div class="head"><h2 id="wkTitle" data-en="Training per week">Training pro Woche</h2><span class="pill" id="wkPill" data-en="hours">Stunden</span></div>
     <div class="chart" style="padding:10px 12px"><canvas id="weekly" style="height:170px"></canvas></div>
     <div class="legend" id="wkLegend"></div>
   </div>
 
   <div class="card">
-    <div class="head"><h2>Letzte Trainings</h2></div>
-    <div class="tablewrap"><table id="workouts"><thead><tr><th>Datum</th><th>Sport</th><th>Name</th><th class="r">Dauer</th><th class="r">km</th><th class="r">Ø Puls</th><th class="r">kcal</th><th>Zonen</th><th>Quelle</th></tr></thead><tbody></tbody></table></div>
+    <div data-en-html="&lt;h2&gt;Recent workouts&lt;/h2&gt;" class="head"><h2>Letzte Trainings</h2></div>
+    <div class="tablewrap"><table id="workouts"><thead><tr><th data-en="Date">Datum</th><th>Sport</th><th>Name</th><th class="r" data-en="Duration">Dauer</th><th class="r">km</th><th class="r" data-en="Avg HR">Ø Puls</th><th class="r">kcal</th><th data-en="Zones">Zonen</th><th data-en="Source">Quelle</th></tr></thead><tbody></tbody></table></div>
   </div>
 
   <div class="card">
-    <div class="head"><h2>Apple Health importieren</h2><span class="pill" id="apPill">–</span></div>
+    <div class="head"><h2 data-en="Import Apple Health">Apple Health importieren</h2><span class="pill" id="apPill">–</span></div>
     <ol class="hint">
-      <li>iPhone: App <b>Health</b> → oben rechts dein <b>Profilbild</b> → ganz unten <b>„Alle Gesundheitsdaten exportieren“</b> → „Exportieren“ (dauert etwas).</li>
-      <li>Im Teilen-Menü <b>„In Dateien sichern“</b>, dann hier die Datei <code>Export.zip</code> auswählen.</li>
+      <li data-en-html="iPhone: app &lt;b&gt;Health&lt;/b&gt; → your &lt;b&gt;profile picture&lt;/b&gt; at the top right → at the very bottom &lt;b&gt;&quot;Export All Health Data&quot;&lt;/b&gt; → &quot;Export&quot; (takes a while).">iPhone: App <b>Health</b> → oben rechts dein <b>Profilbild</b> → ganz unten <b>„Alle Gesundheitsdaten exportieren“</b> → „Exportieren“ (dauert etwas).</li>
+      <li data-en-html="In the share menu &lt;b&gt;&quot;Save to Files&quot;&lt;/b&gt;, then choose the file &lt;code&gt;Export.zip&lt;/code&gt; here.">Im Teilen-Menü <b>„In Dateien sichern“</b>, dann hier die Datei <code>Export.zip</code> auswählen.</li>
     </ol>
     <input type="file" id="apFile" accept=".zip,application/zip">
-    <button type="button" id="apUpload" style="width:100%">Hochladen &amp; importieren</button>
+    <button type="button" id="apUpload" style="width:100%" data-en="Upload &amp; import">Hochladen &amp; importieren</button>
     <div class="bar" id="apBar" hidden><div></div></div>
     <div class="hint" id="apStatus"></div>
-    <div class="hint">Ein neuer Export ersetzt die bisherigen Apple-Werte (keine Dopplungen). Die ZIP wird nach dem Import gelöscht. Der Export dauert bei vielen Jahren Watch-Daten lange – er wird nur <b>einmal</b> für die Vergangenheit gebraucht; danach besser automatisch (unten).</div>
+    <div data-en-html="A new export replaces the previous Apple values (no duplicates). The ZIP is deleted after the import. The export takes long with many years of Watch data – it is only needed &lt;b&gt;once&lt;/b&gt; for the past; after that better automatically (below)." class="hint">Ein neuer Export ersetzt die bisherigen Apple-Werte (keine Dopplungen). Die ZIP wird nach dem Import gelöscht. Der Export dauert bei vielen Jahren Watch-Daten lange – er wird nur <b>einmal</b> für die Vergangenheit gebraucht; danach besser automatisch (unten).</div>
   </div>
 
   <div class="card">
-    <div class="head"><h2>Apple Health automatisch</h2><span class="pill" id="auPill">nicht eingerichtet</span></div>
-    <div class="hint">Mit der iPhone-App <b>„Health Auto Export – JSON+CSV“</b> (kostenpflichtiges Premium für Automationen) schickt dein iPhone neue Werte selbstständig hierher – nur die letzten Tage, in Sekunden statt eines kompletten Exports.</div>
+    <div class="head"><h2 data-en="Apple Health automatically">Apple Health automatisch</h2><span class="pill" id="auPill" data-en="not set up">nicht eingerichtet</span></div>
+    <div data-en-html="With the iPhone app &lt;b&gt;&quot;Health Auto Export – JSON+CSV&quot;&lt;/b&gt; (paid premium for automations) your iPhone sends new values here by itself – only the last days, in seconds instead of a complete export." class="hint">Mit der iPhone-App <b>„Health Auto Export – JSON+CSV“</b> (kostenpflichtiges Premium für Automationen) schickt dein iPhone neue Werte selbstständig hierher – nur die letzten Tage, in Sekunden statt eines kompletten Exports.</div>
     <ol class="hint">
-      <li>App installieren → <b>Automations</b> → <b>New Automation</b> → Typ <b>REST API</b>.</li>
+      <li data-en-html="Install the app → &lt;b&gt;Automations&lt;/b&gt; → &lt;b&gt;New Automation&lt;/b&gt; → type &lt;b&gt;REST API&lt;/b&gt;.">App installieren → <b>Automations</b> → <b>New Automation</b> → Typ <b>REST API</b>.</li>
       <li><b>URL:</b> <code id="auUrl">…</code></li>
-      <li><b>Headers</b> → hinzufügen: Key <code>X-Mnemo-Api-Key</code>, Value = dein API-Schlüssel (wie oben).</li>
-      <li><b>Data Type:</b> Health Metrics <i>und</i> Workouts (zwei Automationen, falls die App nur einen Typ je Automation erlaubt) · <b>Format:</b> JSON · <b>Aggregate Data:</b> an, <b>Aggregation:</b> Day · <b>Export Version:</b> 2 · <b>Date Range:</b> „Since last sync“ bzw. „Last 7 days“.</li>
-      <li>Metriken: alle (oder mindestens Schritte, Ruhepuls, HRV, Schlaf, Gewicht, Energie, Ernährung) · bei Workouts „Include Heart Rate Data“ an.</li>
-      <li><b>Sync Cadence:</b> z. B. stündlich · einmal <b>„Manual Export“</b> tippen zum Testen.</li>
+      <li data-en-html="&lt;b&gt;Headers&lt;/b&gt; → add: key &lt;code&gt;X-Mnemo-Api-Key&lt;/code&gt;, value = your API key (as above)."><b>Headers</b> → hinzufügen: Key <code>X-Mnemo-Api-Key</code>, Value = dein API-Schlüssel (wie oben).</li>
+      <li data-en-html="&lt;b&gt;Data Type:&lt;/b&gt; Health Metrics &lt;i&gt;and&lt;/i&gt; Workouts (two automations if the app only allows one type per automation) · &lt;b&gt;Format:&lt;/b&gt; JSON · &lt;b&gt;Aggregate Data:&lt;/b&gt; on, &lt;b&gt;Aggregation:&lt;/b&gt; Day · &lt;b&gt;Export Version:&lt;/b&gt; 2 · &lt;b&gt;Date Range:&lt;/b&gt; &quot;Since last sync&quot; or &quot;Last 7 days&quot;."><b>Data Type:</b> Health Metrics <i>und</i> Workouts (zwei Automationen, falls die App nur einen Typ je Automation erlaubt) · <b>Format:</b> JSON · <b>Aggregate Data:</b> an, <b>Aggregation:</b> Day · <b>Export Version:</b> 2 · <b>Date Range:</b> „Since last sync“ bzw. „Last 7 days“.</li>
+      <li data-en="Metrics: all (or at least steps, resting heart rate, HRV, sleep, weight, energy, nutrition) · for workouts switch on &quot;Include Heart Rate Data&quot;.">Metriken: alle (oder mindestens Schritte, Ruhepuls, HRV, Schlaf, Gewicht, Energie, Ernährung) · bei Workouts „Include Heart Rate Data“ an.</li>
+      <li data-en-html="&lt;b&gt;Sync Cadence:&lt;/b&gt; e.g. hourly · tap &lt;b&gt;&quot;Manual Export&quot;&lt;/b&gt; once to test."><b>Sync Cadence:</b> z. B. stündlich · einmal <b>„Manual Export“</b> tippen zum Testen.</li>
     </ol>
-    <div class="hint">Das iPhone muss den Mnemosyneum erreichen (WLAN zu Hause oder VPN). Gleiche Werte werden überschrieben, nicht doppelt gezählt; ein späterer Komplett-Export ersetzt alles wieder sauber.</div>
+    <div data-en="The iPhone must reach the Mnemosyneum (WiFi at home or VPN). Equal values are overwritten, not counted twice; a later complete export replaces everything cleanly again." class="hint">Das iPhone muss den Mnemosyneum erreichen (WLAN zu Hause oder VPN). Gleiche Werte werden überschrieben, nicht doppelt gezählt; ein späterer Komplett-Export ersetzt alles wieder sauber.</div>
     <div class="hint" id="auStatus"></div>
   </div>
 
@@ -206,39 +209,39 @@
     <div class="head"><h2>Strava</h2><span class="pill" id="stPill">–</span></div>
     <div id="stSetup">
       <ol class="hint">
-        <li>Auf <b>strava.com/settings/api</b> eine Anwendung anlegen: Name z. B. „Mnemosyneum“, Website beliebig, <b>Autorisierungs-Callback-Domain: <code id="cbDomain">…</code></b> (genau so: ohne <code>https://</code>, ohne Port, ohne Pfad)</li>
-        <li>Client-ID und Client-Secret hier eintragen und speichern.</li>
-        <li>„Mit Strava verbinden“ tippen und bei Strava zustimmen (Haken bei Aktivitäten lassen).</li>
+        <li data-en-html="Create an application on &lt;b&gt;strava.com/settings/api&lt;/b&gt;: name e.g. &quot;Mnemosyneum&quot;, any website, &lt;b&gt;Authorization Callback Domain: &lt;code id=&quot;cbDomain&quot;&gt;…&lt;/code&gt;&lt;/b&gt; (exactly like this: without &lt;code&gt;https://&lt;/code&gt;, without port, without path)">Auf <b>strava.com/settings/api</b> eine Anwendung anlegen: Name z. B. „Mnemosyneum“, Website beliebig, <b>Autorisierungs-Callback-Domain: <code id="cbDomain">…</code></b> (genau so: ohne <code>https://</code>, ohne Port, ohne Pfad)</li>
+        <li data-en="Enter the client ID and client secret here and save.">Client-ID und Client-Secret hier eintragen und speichern.</li>
+        <li data-en="Tap &quot;Connect with Strava&quot; and agree at Strava (keep the checkmark for activities).">„Mit Strava verbinden“ tippen und bei Strava zustimmen (Haken bei Aktivitäten lassen).</li>
       </ol>
-      <label for="stId">Client-ID</label><input type="text" id="stId" inputmode="numeric" autocomplete="off">
+      <label for="stId" data-en="Client ID">Client-ID</label><input type="text" id="stId" inputmode="numeric" autocomplete="off">
       <label for="stSecret">Client-Secret</label><input type="password" id="stSecret" autocomplete="off">
-      <button type="button" class="secondary" id="stSave">Speichern</button>
+      <button type="button" class="secondary" id="stSave" data-en="Save">Speichern</button>
     </div>
     <div class="btns">
-      <button type="button" id="stConnect">Mit Strava verbinden</button>
-      <button type="button" class="secondary" id="stSync">Jetzt abgleichen</button>
-      <button type="button" class="secondary" id="stFull">Alles neu laden</button>
-      <button type="button" class="danger" id="stDisconnect">Trennen</button>
+      <button type="button" id="stConnect" data-en="Connect with Strava">Mit Strava verbinden</button>
+      <button type="button" class="secondary" id="stSync" data-en="Sync now">Jetzt abgleichen</button>
+      <button type="button" class="secondary" id="stFull" data-en="Reload everything">Alles neu laden</button>
+      <button type="button" class="danger" id="stDisconnect" data-en="Disconnect">Trennen</button>
     </div>
     <div id="stPaste" hidden>
       <ol class="hint">
-        <li>Bei Strava auf <b>„Autorisieren“</b> tippen.</li>
-        <li>Danach zeigt Safari eine Fehlerseite („localhost“ nicht erreichbar) – <b>das ist richtig so</b>.</li>
-        <li>Dort die Adresszeile antippen, die ganze Adresse kopieren, hierher zurück und einfügen:</li>
+        <li data-en-html="Tap &lt;b&gt;&quot;Authorize&quot;&lt;/b&gt; at Strava.">Bei Strava auf <b>„Autorisieren“</b> tippen.</li>
+        <li data-en-html="Then Safari shows an error page (&quot;localhost&quot; unreachable) – &lt;b&gt;that is correct&lt;/b&gt;.">Danach zeigt Safari eine Fehlerseite („localhost“ nicht erreichbar) – <b>das ist richtig so</b>.</li>
+        <li data-en="Tap the address bar there, copy the whole address, come back here and paste it:">Dort die Adresszeile antippen, die ganze Adresse kopieren, hierher zurück und einfügen:</li>
       </ol>
-      <label for="stCode">Adresse von der Fehlerseite</label><input type="text" id="stCode" autocomplete="off" placeholder="http://localhost/health/strava/callback?state=…&amp;code=…">
-      <button type="button" id="stCodeOk" style="width:100%">Verbindung abschließen</button>
+      <label for="stCode" data-en="Address from the error page">Adresse von der Fehlerseite</label><input type="text" id="stCode" autocomplete="off" placeholder="http://localhost/health/strava/callback?state=…&amp;code=…">
+      <button type="button" id="stCodeOk" style="width:100%" data-en="Complete connection">Verbindung abschließen</button>
     </div>
     <div class="hint" id="stStatus"></div>
   </div>
 
   <div class="card" id="cardUsers" hidden>
-    <div class="head"><h2>Familie &amp; Nutzer</h2><span class="pill">nur Verwalter</span></div>
-    <div class="hint">Jede Person bekommt einen eigenen Schlüssel und sieht nur ihre eigenen Gesundheitsdaten (eigener Apple-Export, eigene Strava-Verbindung). Familien-Schlüssel gelten nur für diese Seite – nicht für Backup, Wissen oder Verwaltung.</div>
-    <div class="tablewrap"><table id="users"><thead><tr><th>Name</th><th>Kennung</th><th>Rolle</th><th></th></tr></thead><tbody></tbody></table></div>
-    <label for="nuId">Kennung (klein, ohne Leerzeichen)</label><input type="text" id="nuId" autocomplete="off" placeholder="z. B. nura" autocapitalize="none">
-    <label for="nuName">Name</label><input type="text" id="nuName" autocomplete="off" placeholder="z. B. Nura">
-    <button type="button" id="nuAdd" style="width:100%">Nutzer anlegen</button>
+    <div class="head"><h2 data-en="Family &amp; users">Familie &amp; Nutzer</h2><span class="pill" data-en="administrators only">nur Verwalter</span></div>
+    <div data-en="Each person gets their own key and only sees their own health data (own Apple export, own Strava connection). Family keys only apply to this page – not to backup, knowledge or administration." class="hint">Jede Person bekommt einen eigenen Schlüssel und sieht nur ihre eigenen Gesundheitsdaten (eigener Apple-Export, eigene Strava-Verbindung). Familien-Schlüssel gelten nur für diese Seite – nicht für Backup, Wissen oder Verwaltung.</div>
+    <div class="tablewrap"><table id="users"><thead><tr><th>Name</th><th data-en="ID">Kennung</th><th data-en="Role">Rolle</th><th></th></tr></thead><tbody></tbody></table></div>
+    <label for="nuId" data-en="ID (lower case, no spaces)">Kennung (klein, ohne Leerzeichen)</label><input type="text" id="nuId" autocomplete="off" placeholder="z. B. nura" data-en-placeholder="e.g. nura" autocapitalize="none">
+    <label for="nuName">Name</label><input type="text" id="nuName" autocomplete="off" placeholder="z. B. Nura" data-en-placeholder="e.g. Nura">
+    <button type="button" id="nuAdd" style="width:100%" data-en="Create user">Nutzer anlegen</button>
     <div class="warn" id="nuKey" hidden></div>
   </div>
 
@@ -260,14 +263,14 @@
       if (!r.ok) throw new Error((j.error && j.error.message) || "HTTP " + r.status); return j; }); });
   }
   var qs = new URLSearchParams(location.search);
-  if (qs.get("strava")) { var s = qs.get("strava"); msg(s === "verbunden" ? "Strava ist verbunden – die Aktivitäten werden gerade geladen." : "Strava: " + s.replace(/^fehler:/, "")); history.replaceState(null, "", location.pathname); }
+  if (qs.get("strava")) { var s = qs.get("strava"); msg(s === "verbunden" ? mnemoT("Strava ist verbunden – die Aktivitäten werden gerade geladen.", "Strava is connected – the activities are being loaded.") : "Strava: " + s.replace(/^fehler:/, "")); history.replaceState(null, "", location.pathname); }
   $("cbDomain").textContent = location.hostname;
 
-  /* --- Zeitraum und Formatierung --- */
-  var days = parseInt(lsGet("mnemoHealthDays") || "90", 10), data = null, endDate = null;  // endDate null = heute
+  /* --- Period and formatting --- */
+  var days = parseInt(lsGet("mnemoHealthDays") || "90", 10), data = null, endDate = null;  // endDate null = today
   function iso(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
   function parseD(s) { var p = s.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
-  function deDate(s, wd) { return parseD(s).toLocaleDateString("de-DE", wd ? { weekday: "short", day: "numeric", month: "short", year: "numeric" } : { day: "numeric", month: "short", year: "numeric" }); }
+  function deDate(s, wd) { return parseD(s).toLocaleDateString(mnemoLang === "en" ? "en-GB" : "de-DE", wd ? { weekday: "short", day: "numeric", month: "short", year: "numeric" } : { day: "numeric", month: "short", year: "numeric" }); }
   Array.prototype.forEach.call(document.querySelectorAll("#range button"), function (b) {
     b.classList.toggle("on", parseInt(b.dataset.d, 10) === days);
     b.onclick = function () { days = parseInt(b.dataset.d, 10); lsSet("mnemoHealthDays", days); endDate = null;
@@ -279,28 +282,28 @@
   $("today").onclick = function () { endDate = null; load(); };
 
   function avgLast(series, n) { if (!series || !series.length) return null; var s = series.slice(-n), t = 0; s.forEach(function (p) { t += p[1]; }); return t / s.length; }
-  function fmt(v, d) { return v == null ? "–" : v.toLocaleString("de-DE", { maximumFractionDigits: d == null ? 0 : d, minimumFractionDigits: d || 0 }); }
+  function fmt(v, d) { return v == null ? "–" : v.toLocaleString(mnemoLang === "en" ? "en-GB" : "de-DE", { maximumFractionDigits: d == null ? 0 : d, minimumFractionDigits: d || 0 }); }
   function dur(s) { var h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return h + ":" + (m < 10 ? "0" : "") + m; }
 
   /* --- Overview: metric tiles --- */
   var METRICS = [
-    ["resting_hr", "Ruhepuls", "bpm", 0, "#fb7185", "line"],
+    ["resting_hr", mnemoT("Ruhepuls", "Resting HR"), "bpm", 0, "#fb7185", "line"],
     ["hrv_ms", "HRV", "ms", 0, "#9b7bff", "line"],
-    ["steps", "Schritte", "", 0, "#48e0ff", "bar"],
-    ["sleep_h", "Schlaf", "h", 1, "#7aa6ff", "bar"],
-    ["weight_kg", "Gewicht", "kg", 1, "#4ade80", "line"],
+    ["steps", mnemoT("Schritte", "Steps"), "", 0, "#48e0ff", "bar"],
+    ["sleep_h", mnemoT("Schlaf", "Sleep"), "h", 1, "#7aa6ff", "bar"],
+    ["weight_kg", mnemoT("Gewicht", "Weight"), "kg", 1, "#4ade80", "line"],
     ["vo2max", "VO₂max", "", 1, "#fbbf24", "line"],
-    ["active_kcal", "Aktive Energie", "kcal", 0, "#f97316", "bar"],
-    ["hr_avg", "Puls Ø/Tag", "bpm", 0, "#f472b6", "line"]
+    ["active_kcal", mnemoT("Aktive Energie", "Active energy"), "kcal", 0, "#f97316", "bar"],
+    ["hr_avg", mnemoT("Puls Ø/Tag", "Avg HR/day"), "bpm", 0, "#f472b6", "line"]
   ];
 
   function render(d) {
     data = d;
-    var short = d.days <= 7, per = d.bucket === "day" ? "Tag" : "Woche";
+    var short = d.days <= 7, per = d.bucket === "day" ? mnemoT("Tag", "day") : mnemoT("Woche", "week");
     $("periodLbl").textContent = d.days === 1 ? deDate(d.end, true) : deDate(d.since) + " – " + deDate(d.end);
     $("next").disabled = $("today").disabled = !endDate;
-    Array.prototype.forEach.call(document.querySelectorAll(".perlbl"), function (e) { e.textContent = e.textContent.replace(/pro (Woche|Tag)/, "pro " + per); });
-    $("zWeeklyLbl").textContent = "Pulszonen pro " + per; $("wkTitle").textContent = "Training pro " + per;
+    Array.prototype.forEach.call(document.querySelectorAll(".perlbl"), function (e) { e.textContent = e.dataset.unit + mnemoT(" pro ", " per ") + per; });
+    $("zWeeklyLbl").textContent = mnemoT("Pulszonen pro ", "Heart rate zones per ") + per; $("wkTitle").textContent = mnemoT("Training pro ", "Training per ") + per;
     // Single-day view: "per day" bars would have only one bar -> hide them
     $("zWeeklyLbl").hidden = $("zWeeklyBox").hidden = $("perCharts").hidden = d.days === 1;
     $("weekly").closest(".card").hidden = d.days === 1;
@@ -314,16 +317,16 @@
       var base = short ? avgLast(ctx, ctx.length) : (s.length > 14 ? avgLast(s.slice(0, -7), 7) : null);
       if (!short && !isLast) cur = avgLast(s, 7);
       var trend = base ? (cur - base) : null;
-      var lbl = isLast ? "zuletzt " + deDate(s[s.length - 1][0]) : d.days === 1 ? "an diesem Tag" : short ? "Ø im Zeitraum" : "Ø letzte 7 Tage";
+      var lbl = isLast ? mnemoT("zuletzt ", "last ") + deDate(s[s.length - 1][0]) : d.days === 1 ? mnemoT("an diesem Tag", "on this day") : short ? mnemoT("Ø im Zeitraum", "avg in period") : mnemoT("Ø letzte 7 Tage", "avg last 7 days");
       var el = document.createElement("div"); el.className = "kpi";
       el.innerHTML = '<div class="l">' + m[1] + '</div><div class="v">' + fmt(cur, m[3]) + ' <small>' + m[2] + '</small></div>' +
-        '<div class="d">' + lbl + (trend != null ? " · " + (trend > 0 ? "▲" : "▼") + " " + fmt(Math.abs(trend), m[3]) + (short ? " ggü. üblich" : "") : "") + '</div>';
+        '<div class="d">' + lbl + (trend != null ? " · " + (trend > 0 ? "▲" : "▼") + " " + fmt(Math.abs(trend), m[3]) + (short ? mnemoT(" ggü. üblich", " vs. usual") : "") : "") + '</div>';
       k.appendChild(el);
     });
     var ws = d.workouts || [], TT = d.training && d.training.totals;
     if (TT && TT.count) {
       var el2 = document.createElement("div"); el2.className = "kpi";
-      el2.innerHTML = '<div class="l">Trainings</div><div class="v">' + TT.count + ' <small>× · ' + fmt(TT.hours, 0) + ' h</small></div><div class="d">' + fmt(TT.km, 0) + ' km im Zeitraum</div>';
+      el2.innerHTML = '<div class="l">' + mnemoT("Trainings", "Workouts") + '</div><div class="v">' + TT.count + ' <small>× · ' + fmt(TT.hours, 0) + ' h</small></div><div class="d">' + fmt(TT.km, 0) + mnemoT(' km im Zeitraum', ' km in period') + '</div>';
       k.appendChild(el2); have++;
     }
     $("empty").hidden = have > 0;
@@ -331,7 +334,7 @@
     var c = $("charts"); c.innerHTML = "";
     METRICS.forEach(function (m) {
       var s = d.daily[m[0]]; if (!s || !s.length) return;
-      if (short) s = ((d.daily_ctx || {})[m[0]] || []).concat(s);   // Tag/Woche: mit den 30 Tagen davor als Kontext
+      if (short) s = ((d.daily_ctx || {})[m[0]] || []).concat(s);   // day/week: with the 30 days before as context
       if (s.length < 2) return;
       var box = document.createElement("div"); box.className = "chart";
       box.innerHTML = '<div class="t"><span>' + m[1] + '</span><span>' + fmt(Math.min.apply(null, s.map(function (p) { return p[1]; })), m[3]) + ' – ' + fmt(Math.max.apply(null, s.map(function (p) { return p[1]; })), m[3]) + ' ' + m[2] + '</span></div><canvas></canvas>';
@@ -354,29 +357,29 @@
     });
 
     var a = d.apple || {};
-    var amap = { importing: ["run", "importiert …"], done: ["ok", "importiert"], failed: ["err", "Fehler"] };
-    var am = amap[a.status] || ["", a.status === "auto" ? "nur automatisch" : "noch nie"];
+    var amap = { importing: ["run", mnemoT("importiert …", "importing …")], done: ["ok", mnemoT("importiert", "imported")], failed: ["err", mnemoT("Fehler", "error")] };
+    var am = amap[a.status] || ["", a.status === "auto" ? mnemoT("nur automatisch", "automatic only") : mnemoT("noch nie", "never")];
     $("apPill").className = "pill " + am[0]; $("apPill").textContent = am[1];
-    $("apStatus").textContent = a.status === "importing" ? "Läuft … " + fmt(a.records) + " Einträge gelesen"
-      : a.status === "done" ? "Zuletzt: " + new Date(a.finished * 1000).toLocaleString("de-DE") + " · " + fmt(a.records) + " Einträge, " + fmt(a.days) + " Tage (" + a.first_day + " bis " + a.last_day + "), " + fmt(a.workouts) + " Trainings"
+    $("apStatus").textContent = a.status === "importing" ? mnemoT("Läuft … ", "Running … ") + fmt(a.records) + mnemoT(" Einträge gelesen", " records read")
+      : a.status === "done" ? mnemoT("Zuletzt: ", "Last: ") + new Date(a.finished * 1000).toLocaleString(mnemoLang === "en" ? "en-GB" : "de-DE") + " · " + fmt(a.records) + mnemoT(" Einträge, ", " records, ") + fmt(a.days) + mnemoT(" Tage (", " days (") + a.first_day + mnemoT(" bis ", " to ") + a.last_day + "), " + fmt(a.workouts) + mnemoT(" Trainings", " workouts")
       : a.status === "failed" ? a.error : "";
     $("auUrl").textContent = location.origin + "/v1/health/apple/auto";
-    $("auPill").className = "pill " + (a.auto_last ? "ok" : ""); $("auPill").textContent = a.auto_last ? "aktiv" : "nicht eingerichtet";
-    $("auStatus").textContent = a.auto_last ? "Zuletzt empfangen: " + new Date(a.auto_last * 1000).toLocaleString("de-DE") + " · " + fmt(a.auto_values) + " Werte für " + fmt(a.auto_days) + " Tage, " + fmt(a.auto_workouts) + " Trainings" : "";
+    $("auPill").className = "pill " + (a.auto_last ? "ok" : ""); $("auPill").textContent = a.auto_last ? mnemoT("aktiv", "active") : mnemoT("nicht eingerichtet", "not set up");
+    $("auStatus").textContent = a.auto_last ? mnemoT("Zuletzt empfangen: ", "Last received: ") + new Date(a.auto_last * 1000).toLocaleString(mnemoLang === "en" ? "en-GB" : "de-DE") + " · " + fmt(a.auto_values) + mnemoT(" Werte für ", " values for ") + fmt(a.auto_days) + mnemoT(" Tage, ", " days, ") + fmt(a.auto_workouts) + mnemoT(" Trainings", " workouts") : "";
     var st = d.strava || {};
     $("stSetup").hidden = st.connected;
     $("stConnect").hidden = !st.app_configured || st.connected;
     if (st.connected) { $("stPaste").hidden = true; lsSet("mnemoStravaPaste", ""); }
     $("stSync").hidden = $("stFull").hidden = $("stDisconnect").hidden = !st.connected;
     $("stPill").className = "pill " + (st.connected ? "ok" : "");
-    $("stPill").textContent = st.connected ? "verbunden" : st.app_configured ? "App eingetragen" : "nicht eingerichtet";
+    $("stPill").textContent = st.connected ? mnemoT("verbunden", "connected") : st.app_configured ? mnemoT("App eingetragen", "app entered") : mnemoT("nicht eingerichtet", "not set up");
     $("stStatus").textContent = st.connected ? ((st.athlete && st.athlete.firstname ? st.athlete.firstname + " · " : "") +
-      (st.last_sync ? "letzter Abgleich " + new Date(st.last_sync * 1000).toLocaleString("de-DE") + " (" + (st.last_sync_count || 0) + " Aktivitäten)" : "noch kein Abgleich") + " · danach stündlich automatisch") : "";
+      (st.last_sync ? mnemoT("letzter Abgleich ", "last sync ") + new Date(st.last_sync * 1000).toLocaleString(mnemoLang === "en" ? "en-GB" : "de-DE") + " (" + (st.last_sync_count || 0) + mnemoT(" Aktivitäten)", " activities)") : mnemoT("noch kein Abgleich", "no sync yet")) + mnemoT(" · danach stündlich automatisch", " · then automatically every hour")) : "";
     if (st.client_id && !$("stId").value) $("stId").value = st.client_id;
     if (a.status === "importing") setTimeout(load, 4000);
   }
 
-  /* --- Diagramme (Canvas) --- */
+  /* --- Charts (canvas) --- */
   function prep(cv) { var dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
     cv.width = w * dpr; cv.height = h * dpr; var x = cv.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0); return [x, w, h]; }
   function draw(cv, s, col, kind) {
@@ -393,13 +396,16 @@
     } else {
       x.beginPath(); s.forEach(function (p, i) { i ? x.lineTo(X(p[0]), Y(p[1])) : x.moveTo(X(p[0]), Y(p[1])); });
       x.strokeStyle = col; x.lineWidth = 1.8; x.shadowColor = col; x.shadowBlur = 6; x.stroke(); x.shadowBlur = 0;
-      if (s.length > 7) { // gleitender 7-Tage-Schnitt
+      if (s.length > 7) { // moving 7-day average
         x.beginPath(); s.forEach(function (p, i) { var a = s.slice(Math.max(0, i - 6), i + 1), t = 0; a.forEach(function (q) { t += q[1]; });
           var yy = Y(t / a.length); i ? x.lineTo(X(p[0]), yy) : x.moveTo(X(p[0]), yy); });
         x.strokeStyle = "rgba(230,236,255,.55)"; x.lineWidth = 1.2; x.stroke(); }
     }
   }
   var SPORT_COL = { Rad: "#48e0ff", Gehen: "#4ade80", Laufen: "#fb7185", Kraft: "#fbbf24", Schwimmen: "#7aa6ff", Sonstiges: "#9b7bff" };
+  // Display names of the sport groups (the server keys stay German, see SPORT_COL)
+  var SPORT_EN = { Rad: "Cycling", Gehen: "Walking", Laufen: "Running", Kraft: "Strength", Schwimmen: "Swimming", Sonstiges: "Other" };
+  function sportName(g) { return mnemoT(g, SPORT_EN[g]); }
   function drawWeekly(wk) {
     var cv = $("weekly"), r = prep(cv), x = r[0], w = r[1], h = r[2];
     var sports = Object.keys(SPORT_COL), mx = 1;
@@ -413,11 +419,11 @@
     x.fillText(fmt(mx, 1) + " h", 4, 10);
     if (wk.length) { x.fillText(wk[0].week, 4, h - 3); var lw = x.measureText(wk[wk.length - 1].week).width; x.fillText(wk[wk.length - 1].week, w - lw - 4, h - 3); }
     var used = {}; wk.forEach(function (o) { sports.forEach(function (s) { if (o[s]) used[s] = 1; }); });
-    $("wkLegend").innerHTML = Object.keys(used).map(function (s) { return '<span><i style="background:' + SPORT_COL[s] + '"></i>' + s + "</span>"; }).join("");
+    $("wkLegend").innerHTML = Object.keys(used).map(function (s) { return '<span><i style="background:' + SPORT_COL[s] + '"></i>' + sportName(s) + "</span>"; }).join("");
   }
   var ZCOL = ["#7aa6ff", "#4ade80", "#fbbf24", "#f97316", "#fb7185"];
   function zMini(z) { var sp = document.createElement("span"); sp.className = "zmini";
-    if (!z) { sp.title = "kein Pulsverlauf"; return sp; }
+    if (!z) { sp.title = mnemoT("kein Pulsverlauf", "no heart rate curve"); return sp; }
     var t = z.reduce(function (a, b) { return a + b; }, 0) || 1;
     z.forEach(function (v, i) { if (!v) return; var e = document.createElement("i"); e.style.width = (v / t * 100) + "%"; e.style.background = ZCOL[i]; sp.appendChild(e); });
     sp.title = z.map(function (v, i) { return "Z" + (i + 1) + " " + dur(v); }).join(" · "); return sp; }
@@ -436,12 +442,12 @@
   function renderTraining(t) {
     var card = $("cardTraining"); if (!t || !t.totals || !t.totals.count) { card.hidden = true; return; } card.hidden = false;
     var T = t.totals, k = $("trKpis"); k.innerHTML = "";
-    kpi(k, "Trainings", fmt(T.count), "", fmt(T.hours, 0) + " h gesamt");
-    kpi(k, "Distanz", fmt(T.km, 0), "km", fmt(T.elev) + " Hm");
-    kpi(k, "Energie", fmt(T.kcal), "kcal", T.kcal_n < T.count ? "aus " + T.kcal_n + " von " + T.count + " Trainings" : "alle Trainings");
-    kpi(k, "Ø Puls", fmt(T.avg_hr), "bpm", "max. " + fmt(T.max_hr) + " bpm");
-    kpi(k, "Belastung", fmt(T.load), "TRIMP", data.days > 1 ? "Ø " + fmt(T.load / Math.max(1, data.days)) + " pro Tag" : "an diesem Tag");
-    var cov = t.zone_coverage; $("trPill").textContent = cov.with_hr + "/" + cov.total + " mit Pulsverlauf";
+    kpi(k, mnemoT("Trainings", "Workouts"), fmt(T.count), "", fmt(T.hours, 0) + mnemoT(" h gesamt", " h total"));
+    kpi(k, mnemoT("Distanz", "Distance"), fmt(T.km, 0), "km", fmt(T.elev) + mnemoT(" Hm", " m elev."));
+    kpi(k, mnemoT("Energie", "Energy"), fmt(T.kcal), "kcal", T.kcal_n < T.count ? mnemoT("aus ", "from ") + T.kcal_n + mnemoT(" von ", " of ") + T.count + mnemoT(" Trainings", " workouts") : mnemoT("alle Trainings", "all workouts"));
+    kpi(k, mnemoT("Ø Puls", "Avg HR"), fmt(T.avg_hr), "bpm", "max. " + fmt(T.max_hr) + " bpm");
+    kpi(k, mnemoT("Belastung", "Load"), fmt(T.load), "TRIMP", data.days > 1 ? "Ø " + fmt(T.load / Math.max(1, data.days)) + mnemoT(" pro Tag", " per day") : mnemoT("an diesem Tag", "on this day"));
+    var cov = t.zone_coverage; $("trPill").textContent = cov.with_hr + "/" + cov.total + mnemoT(" mit Pulsverlauf", " with HR curve");
     // Zonen
     var zt = t.zone_s.reduce(function (a, b) { return a + b; }, 0);
     $("zBar").innerHTML = zt ? t.zone_s.map(function (v, i) { return '<div style="width:' + (v / zt * 100) + '%;background:' + ZCOL[i] + '" title="' + t.zones[i].name + '"></div>'; }).join("") : "";
@@ -449,8 +455,8 @@
     t.zones.forEach(function (z, i) { var tr = document.createElement("tr"); tr.className = "zrow";
       tr.innerHTML = '<td><i style="background:' + ZCOL[i] + '"></i>' + z.name + '</td><td class="r">' + (z.hi < 0 ? "≥ " + z.lo : z.lo + "–" + z.hi) + '</td><td class="r">' + dur(t.zone_s[i]) + '</td><td class="r">' + (zt ? fmt(t.zone_s[i] / zt * 100, 0) : 0) + ' %</td>'; tb.appendChild(tr); });
     var base = zt ? (t.zone_s[0] + t.zone_s[1]) / zt * 100 : 0;
-    $("zHint").textContent = (zt ? "Grundlage (Z1+Z2): " + fmt(base, 0) + " % – als Faustregel gelten ~80 % locker / 20 % intensiv. " : "Noch keine Pulsverläufe – werden von Strava nachgeladen. ") +
-      "Zonen: " + t.zone_source + "." + (data.strava && data.strava.details_pending ? " Noch " + data.strava.details_pending + " Aktivitäten werden im Hintergrund nachgeladen (Strava-Limit)." : "");
+    $("zHint").textContent = (zt ? mnemoT("Grundlage (Z1+Z2): ", "Base (Z1+Z2): ") + fmt(base, 0) + mnemoT(" % – als Faustregel gelten ~80 % locker / 20 % intensiv. ", " % – rule of thumb: ~80 % easy / 20 % intense. ") : mnemoT("Noch keine Pulsverläufe – werden von Strava nachgeladen. ", "No heart rate curves yet – being fetched from Strava. ")) +
+      mnemoT("Zonen: ", "Zones: ") + t.zone_source + "." + (data.strava && data.strava.details_pending ? mnemoT(" Noch ", " ") + data.strava.details_pending + mnemoT(" Aktivitäten werden im Hintergrund nachgeladen (Strava-Limit).", " more activities are being fetched in the background (Strava limit).") : "");
     // Zonen pro Woche
     var cv = $("zWeekly"), r = prep(cv), x = r[0], w = r[1], h = r[2], wk = t.weekly, mx = 0.1;
     wk.forEach(function (o) { mx = Math.max(mx, o.zones.reduce(function (a, b) { return a + b; }, 0)); });
@@ -477,14 +483,14 @@
     // Sportarten
     tb = document.querySelector("#sports tbody"); tb.innerHTML = "";
     t.sports.forEach(function (sp) { var tr = document.createElement("tr");
-      tr.innerHTML = '<td><span style="color:' + (SPORT_COL[sp.group] || "#9b7bff") + '">●</span> ' + sp.group + '</td><td class="r">' + sp.count + '</td><td class="r">' + fmt(sp.hours, 1) + ' h</td><td class="r">' + fmt(sp.km, 0) + '</td><td class="r">' + fmt(sp.elev) + '</td><td class="r">' + fmt(sp.kcal) + '</td>'; tb.appendChild(tr); });
+      tr.innerHTML = '<td><span style="color:' + (SPORT_COL[sp.group] || "#9b7bff") + '">●</span> ' + sportName(sp.group) + '</td><td class="r">' + sp.count + '</td><td class="r">' + fmt(sp.hours, 1) + ' h</td><td class="r">' + fmt(sp.km, 0) + '</td><td class="r">' + fmt(sp.elev) + '</td><td class="r">' + fmt(sp.kcal) + '</td>'; tb.appendChild(tr); });
     // Effizienz
     var ec = $("effCharts"); ec.innerHTML = "";
     ["Gehen", "Laufen", "Rad"].forEach(function (g) {
       var s = t.efficiency.filter(function (p) { return p[1] === g; }).map(function (p) { return [p[0], p[2]]; });
       if (s.length < 5) return;
       var box = document.createElement("div"); box.className = "chart";
-      box.innerHTML = '<div class="t"><span>' + g + '</span><span>' + s.length + ' Trainings</span></div><canvas></canvas>'; ec.appendChild(box);
+      box.innerHTML = '<div class="t"><span>' + sportName(g) + '</span><span>' + s.length + mnemoT(' Trainings', ' workouts') + '</span></div><canvas></canvas>'; ec.appendChild(box);
       draw(box.querySelector("canvas"), s, SPORT_COL[g], "line");
     });
     $("effBox").hidden = !ec.children.length;
@@ -493,28 +499,31 @@
   function esc(v) { var e = document.createElement("span"); e.textContent = v == null ? "" : String(v); return e.innerHTML; }
   function renderRecovery(r) {
     var box = $("rec"); if (!r) { box.hidden = true; return; } box.hidden = false;
-    var pos = Math.max(0, Math.min(100, (r.rel + 60) / 80 * 100));   // Skala -60 % … +20 %
-    var h = '<div class="st" style="color:' + REC_COL[r.colour] + '">' + esc(r.state) + ' <span style="color:var(--muted);font-weight:400;font-size:.8rem">· Form ' + (r.rel > 0 ? "+" : "") + r.rel + ' %</span></div>' +
-      '<div class="scale"><i style="left:calc(' + pos + '% - 2px)"></i></div><div class="scale-l"><span>stark ermüdet</span><span>produktiv</span><span>ausgewogen</span><span>frisch</span></div>' +
-      '<p><b>Was die Zahlen heißen:</b> Im Schnitt der letzten ~6 Wochen hast du pro Tag eine Belastung von <b style="color:#48e0ff">' + r.ctl + '</b> gehabt (Fitness). ' +
+    var pos = Math.max(0, Math.min(100, (r.rel + 60) / 80 * 100));   // scale -60 % … +20 %
+    var h = '<div class="st" style="color:' + REC_COL[r.colour] + '">' + esc(r.state) + ' <span style="color:var(--muted);font-weight:400;font-size:.8rem">· ' + mnemoT("Form ", "form ") + (r.rel > 0 ? "+" : "") + r.rel + ' %</span></div>' +
+      '<div class="scale"><i style="left:calc(' + pos + '% - 2px)"></i></div><div class="scale-l"><span>' + mnemoT("stark ermüdet", "very fatigued") + '</span><span>' + mnemoT("produktiv", "productive") + '</span><span>' + mnemoT("ausgewogen", "balanced") + '</span><span>' + mnemoT("frisch", "fresh") + '</span></div>' +
+      mnemoT('<p><b>Was die Zahlen heißen:</b> Im Schnitt der letzten ~6 Wochen hast du pro Tag eine Belastung von <b style="color:#48e0ff">' + r.ctl + '</b> gehabt (Fitness). ' +
       'In den letzten 7 Tagen waren es Ø <b style="color:#fb7185">' + r.avg7 + '</b> pro Tag (geglättet: Ermüdung ' + r.atl + '). ' +
-      'Die Differenz <b style="color:#fbbf24">' + (r.tsb > 0 ? "+" : "") + r.tsb + '</b> ist deine Form – das sind ' + (r.rel > 0 ? "+" : "") + r.rel + ' % deiner Fitness.</p>';
-    if (r.top7 && r.top7.length) h += '<p><b>Größte Belastungen der letzten 7 Tage:</b> ' + r.top7.map(function (x) { return esc(x.name) + " (" + deDate(x.date) + ", " + x.load + ")"; }).join(" · ") + '</p>';
-    h += '<p><b>Empfehlung:</b> ' + esc(r.advice) + '</p>';
-    if (r.signals && r.signals.length) h += '<p><b>Körpersignale:</b> ' + r.signals.map(esc).join(" ") + '</p>';
+      'Die Differenz <b style="color:#fbbf24">' + (r.tsb > 0 ? "+" : "") + r.tsb + '</b> ist deine Form – das sind ' + (r.rel > 0 ? "+" : "") + r.rel + ' % deiner Fitness.</p>',
+      '<p><b>What the numbers mean:</b> on average over the last ~6 weeks you had a load of <b style="color:#48e0ff">' + r.ctl + '</b> per day (fitness). ' +
+      'In the last 7 days it was avg <b style="color:#fb7185">' + r.avg7 + '</b> per day (smoothed: fatigue ' + r.atl + '). ' +
+      'The difference <b style="color:#fbbf24">' + (r.tsb > 0 ? "+" : "") + r.tsb + '</b> is your form – that is ' + (r.rel > 0 ? "+" : "") + r.rel + ' % of your fitness.</p>');
+    if (r.top7 && r.top7.length) h += '<p><b>' + mnemoT("Größte Belastungen der letzten 7 Tage:", "Biggest loads of the last 7 days:") + '</b> ' + r.top7.map(function (x) { return esc(x.name) + " (" + deDate(x.date) + ", " + x.load + ")"; }).join(" · ") + '</p>';
+    h += '<p><b>' + mnemoT("Empfehlung:", "Recommendation:") + '</b> ' + esc(r.advice) + '</p>';
+    if (r.signals && r.signals.length) h += '<p><b>' + mnemoT("Körpersignale:", "Body signals:") + '</b> ' + r.signals.map(esc).join(" ") + '</p>';
     box.innerHTML = h;
   }
   function renderNutrition(n) {
     var has = n && n.days && n.days.length;
     $("nuData").hidden = !has; $("nuEmpty").hidden = !!has;
-    $("nuPill").textContent = has ? n.logged_days + " Tage erfasst" : "keine Daten";
+    $("nuPill").textContent = has ? n.logged_days + mnemoT(" Tage erfasst", " days logged") : mnemoT("keine Daten", "no data");
     if (!has) return;
     var k = $("nuKpis"); k.innerHTML = "";
-    kpi(k, "Aufnahme", fmt(n.avg_intake), "kcal/Tag", "Ø der erfassten Tage");
-    if (n.avg_burn != null) kpi(k, "Verbrauch", fmt(n.avg_burn), "kcal/Tag", "Grundumsatz + aktiv");
-    if (n.avg_balance != null) kpi(k, "Bilanz", (n.avg_balance > 0 ? "+" : "") + fmt(n.avg_balance), "kcal/Tag", "≈ " + (n.kg_per_week > 0 ? "+" : "") + fmt(n.kg_per_week, 2) + " kg pro Woche");
-    kpi(k, "Eiweiß", fmt(n.avg_protein), "g/Tag", n.protein_per_kg ? fmt(n.protein_per_kg, 1) + " g pro kg Körpergewicht" : "");
-    if (n.avg_water) kpi(k, "Wasser", fmt(n.avg_water, 1), "l/Tag", "");
+    kpi(k, mnemoT("Aufnahme", "Intake"), fmt(n.avg_intake), mnemoT("kcal/Tag", "kcal/day"), mnemoT("Ø der erfassten Tage", "avg of logged days"));
+    if (n.avg_burn != null) kpi(k, mnemoT("Verbrauch", "Burn"), fmt(n.avg_burn), mnemoT("kcal/Tag", "kcal/day"), mnemoT("Grundumsatz + aktiv", "basal + active"));
+    if (n.avg_balance != null) kpi(k, mnemoT("Bilanz", "Balance"), (n.avg_balance > 0 ? "+" : "") + fmt(n.avg_balance), mnemoT("kcal/Tag", "kcal/day"), "≈ " + (n.kg_per_week > 0 ? "+" : "") + fmt(n.kg_per_week, 2) + mnemoT(" kg pro Woche", " kg per week"));
+    kpi(k, mnemoT("Eiweiß", "Protein"), fmt(n.avg_protein), mnemoT("g/Tag", "g/day"), n.protein_per_kg ? fmt(n.protein_per_kg, 1) + mnemoT(" g pro kg Körpergewicht", " g per kg body weight") : "");
+    if (n.avg_water) kpi(k, mnemoT("Wasser", "Water"), fmt(n.avg_water, 1), mnemoT("l/Tag", "l/day"), "");
     var D = n.days, cv = $("nuChart"), r = prep(cv), x = r[0], w = r[1], h = r[2], mx = 1;
     D.forEach(function (o) { mx = Math.max(mx, o.intake, o.burn || 0); });
     var bw = Math.max(1, (w - 8) / D.length * 0.7);
@@ -524,20 +533,20 @@
     x.strokeStyle = "#f97316"; x.lineWidth = 1.8; x.stroke();
     x.fillStyle = "#8593b8"; x.font = "10px ui-monospace, Menlo, monospace"; x.fillText(fmt(mx) + " kcal", 4, 10);
     x.fillText(D[0].date, 4, h - 2); var lw = x.measureText(D[D.length - 1].date).width; x.fillText(D[D.length - 1].date, w - lw - 4, h - 2);
-    var mp = n.macro_pct, MC = { protein: ["Eiweiß", "#fb7185"], carbs: ["Kohlenhydrate", "#fbbf24"], fat: ["Fett", "#7aa6ff"] };
+    var mp = n.macro_pct, MC = { protein: [mnemoT("Eiweiß", "Protein"), "#fb7185"], carbs: [mnemoT("Kohlenhydrate", "Carbohydrates"), "#fbbf24"], fat: [mnemoT("Fett", "Fat"), "#7aa6ff"] };
     $("nuMacro").innerHTML = Object.keys(MC).map(function (m) { return '<div style="width:' + mp[m] + '%;background:' + MC[m][1] + '"></div>'; }).join("");
     $("nuMacroLeg").innerHTML = Object.keys(MC).map(function (m) { return '<span><i style="background:' + MC[m][1] + '"></i>' + MC[m][0] + " " + mp[m] + " %</span>"; }).join("");
   }
 
-  /* --- Daten laden (Nutzer, eigene Daten) --- */
+  /* --- Load data (users, own data) --- */
   function loadUsers() {
     api("GET", "/users").then(function (j) {
       var tb = document.querySelector("#users tbody"); tb.innerHTML = "";
       j.users.forEach(function (u) { var tr = document.createElement("tr");
-        tr.innerHTML = "<td></td><td><code></code></td><td>" + (u.admin ? "Verwalter" : "Gesundheit") + (u.enabled ? "" : " · gesperrt") + "</td><td></td>";
+        tr.innerHTML = "<td></td><td><code></code></td><td>" + (u.admin ? mnemoT("Verwalter", "administrator") : mnemoT("Gesundheit", "health")) + (u.enabled ? "" : mnemoT(" · gesperrt", " · locked")) + "</td><td></td>";
         tr.children[0].textContent = u.name; tr.children[1].firstChild.textContent = u.id;
         if (!u.admin) { var b = document.createElement("button"); b.type = "button"; b.className = "secondary"; b.style.margin = "0"; b.style.padding = "4px 10px";
-          b.textContent = u.enabled ? "Sperren" : "Entsperren";
+          b.textContent = u.enabled ? mnemoT("Sperren", "Lock") : mnemoT("Entsperren", "Unlock");
           b.onclick = function () { act(b, "/users/" + u.id + (u.enabled ? "/disable" : "/enable"), {}, loadUsers); }; tr.children[3].appendChild(b); }
         tb.appendChild(tr); });
     }).catch(function () {});
@@ -546,51 +555,51 @@
     act(this, "/users", { id: $("nuId").value, name: $("nuName").value, scopes: ["health"] }, function (u) {
       $("nuId").value = $("nuName").value = "";
       var box = $("nuKey"); box.hidden = false;
-      box.innerHTML = "<b></b> angelegt. Schlüssel (wird nur jetzt angezeigt – in Vaultwarden speichern und weitergeben):<br><code style='word-break:break-all'></code><br>Die Person öffnet diese Seite, trägt den Schlüssel oben ein und tippt „Merken“.";
+      box.innerHTML = mnemoT("<b></b> angelegt. Schlüssel (wird nur jetzt angezeigt – in Vaultwarden speichern und weitergeben):<br><code style='word-break:break-all'></code><br>Die Person öffnet diese Seite, trägt den Schlüssel oben ein und tippt „Merken“.", "<b></b> created. Key (shown only now – store it in Vaultwarden and pass it on):<br><code style='word-break:break-all'></code><br>The person opens this page, enters the key above and taps \"Remember\".");
       box.querySelector("b").textContent = u.name; box.querySelector("code").textContent = u.key; loadUsers(); });
   };
   function loadMe() {
     api("GET", "/me").then(function (me) {
-      $("whoami").textContent = "Angemeldet als " + me.name + (me.admin ? " (Verwalter)" : "") + " – du siehst nur deine eigenen Daten.";
+      $("whoami").textContent = mnemoT("Angemeldet als ", "Logged in as ") + me.name + (me.admin ? mnemoT(" (Verwalter)", " (administrator)") : "") + mnemoT(" – du siehst nur deine eigenen Daten.", " – you only see your own data.");
       $("cardUsers").hidden = !me.admin; if (me.admin) loadUsers();
     }).catch(function () { $("whoami").textContent = ""; });
   }
   window.addEventListener("resize", function () { if (data) render(data); });
 
   function load() {
-    if (!key.value.trim()) { msg("Bitte zuerst den API-Schlüssel eintragen und „Merken“ tippen."); return; }
+    if (!key.value.trim()) { msg(mnemoT("Bitte zuerst den API-Schlüssel eintragen und „Merken“ tippen.", "Please enter the API key first and tap \"Remember\".")); return; }
     loadMe();
     api("GET", "/health/summary?days=" + days + (endDate ? "&end=" + endDate : "")).then(function (d) { if (!qs.get("strava")) msg(""); render(d); })
-      .catch(function (e) { msg(/401|unauthor/i.test(e.message) ? "API-Schlüssel ist falsch oder fehlt." : e.message); });
+      .catch(function (e) { msg(/401|unauthor/i.test(e.message) ? mnemoT("API-Schlüssel ist falsch oder fehlt.", "The API key is wrong or missing.") : e.message); });
   }
 
-  /* --- Apple-Health-Export (ZIP) hochladen, mit Fortschrittsbalken --- */
+  /* --- Upload the Apple Health export (ZIP), with progress bar --- */
   $("apUpload").onclick = function () {
-    var f = $("apFile").files[0]; if (!f) { msg("Bitte zuerst die Export.zip auswählen."); return; }
+    var f = $("apFile").files[0]; if (!f) { msg(mnemoT("Bitte zuerst die Export.zip auswählen.", "Please choose the Export.zip first.")); return; }
     var btn = this; btn.disabled = true; $("apBar").hidden = false;
     var xhr = new XMLHttpRequest(); xhr.open("POST", "/v1/health/apple/upload");
     xhr.setRequestHeader("X-Mnemo-Api-Key", key.value.trim()); xhr.setRequestHeader("X-Filename", encodeURIComponent(f.name));
     xhr.upload.onprogress = function (e) { if (e.lengthComputable) $("apBar").firstElementChild.style.width = (e.loaded / e.total * 100) + "%"; };
     xhr.onload = function () { btn.disabled = false; $("apBar").hidden = true;
-      if (xhr.status === 202) { msg("Hochgeladen – der Import läuft im Hintergrund."); load(); }
-      else { try { msg(JSON.parse(xhr.responseText).error.message); } catch (e) { msg("Upload fehlgeschlagen (" + xhr.status + ")"); } } };
-    xhr.onerror = function () { btn.disabled = false; $("apBar").hidden = true; msg("Netzwerkfehler beim Hochladen"); };
+      if (xhr.status === 202) { msg(mnemoT("Hochgeladen – der Import läuft im Hintergrund.", "Uploaded – the import runs in the background.")); load(); }
+      else { try { msg(JSON.parse(xhr.responseText).error.message); } catch (e) { msg(mnemoT("Upload fehlgeschlagen (", "Upload failed (") + xhr.status + ")"); } } };
+    xhr.onerror = function () { btn.disabled = false; $("apBar").hidden = true; msg(mnemoT("Netzwerkfehler beim Hochladen", "Network error while uploading")); };
     xhr.send(f);
   };
 
-  /* --- Aktionen: Strava verbinden und abgleichen --- */
+  /* --- Actions: connect and sync Strava --- */
   function act(btn, path, body, after) { btn.disabled = true;
     api("POST", path, body).then(function (j) { btn.disabled = false; if (after) after(j); else load(); })
       .catch(function (e) { btn.disabled = false; msg(e.message); }); }
-  $("stSave").onclick = function () { act(this, "/health/strava/app", { client_id: $("stId").value, client_secret: $("stSecret").value }, function () { $("stSecret").value = ""; msg("Gespeichert – jetzt „Mit Strava verbinden“."); load(); }); };
+  $("stSave").onclick = function () { act(this, "/health/strava/app", { client_id: $("stId").value, client_secret: $("stSecret").value }, function () { $("stSecret").value = ""; msg(mnemoT("Gespeichert – jetzt „Mit Strava verbinden“.", "Saved – now \"Connect with Strava\".")); load(); }); };
   $("stConnect").onclick = function () { act(this, "/health/strava/authorize", { redirect_uri: location.origin + "/health/strava/callback" }, function (j) {
     if (j.mode === "paste") { lsSet("mnemoStravaPaste", "1"); $("stPaste").hidden = false; window.open(j.url, "_blank") || (location.href = j.url); }
     else location.href = j.url; }); };
-  $("stCodeOk").onclick = function () { act(this, "/health/strava/code", { url: $("stCode").value }, function () { $("stCode").value = ""; $("stPaste").hidden = true; lsSet("mnemoStravaPaste", ""); msg("Strava verbunden – alle Aktivitäten werden geladen …"); setTimeout(load, 8000); }); };
+  $("stCodeOk").onclick = function () { act(this, "/health/strava/code", { url: $("stCode").value }, function () { $("stCode").value = ""; $("stPaste").hidden = true; lsSet("mnemoStravaPaste", ""); msg(mnemoT("Strava verbunden – alle Aktivitäten werden geladen …", "Strava connected – all activities are being loaded …")); setTimeout(load, 8000); }); };
   if (lsGet("mnemoStravaPaste") === "1") $("stPaste").hidden = false;
-  $("stSync").onclick = function () { act(this, "/health/strava/sync", {}, function () { msg("Abgleich gestartet."); setTimeout(load, 5000); }); };
-  $("stFull").onclick = function () { act(this, "/health/strava/sync", { full: true }, function () { msg("Alle Aktivitäten werden neu geladen …"); setTimeout(load, 8000); }); };
-  $("stDisconnect").onclick = function () { if (confirm("Strava trennen? Bereits geladene Aktivitäten bleiben erhalten.")) act(this, "/health/strava/disconnect", {}); };
+  $("stSync").onclick = function () { act(this, "/health/strava/sync", {}, function () { msg(mnemoT("Abgleich gestartet.", "Sync started.")); setTimeout(load, 5000); }); };
+  $("stFull").onclick = function () { act(this, "/health/strava/sync", { full: true }, function () { msg(mnemoT("Alle Aktivitäten werden neu geladen …", "All activities are being reloaded …")); setTimeout(load, 8000); }); };
+  $("stDisconnect").onclick = function () { if (confirm(mnemoT("Strava trennen? Bereits geladene Aktivitäten bleiben erhalten.", "Disconnect Strava? Activities already loaded are kept."))) act(this, "/health/strava/disconnect", {}); };
   load();
 })();
 </script>

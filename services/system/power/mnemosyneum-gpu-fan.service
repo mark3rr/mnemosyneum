@@ -1,0 +1,18 @@
+# GPU fan control: drives a mainboard fan header by GPU temperature, for
+# passively cooled GPUs cooled by a fan on a board header. Script:
+# scripts/gpu-fan-control.sh. Starts only when the host-specific config
+# /etc/mnemosyneum/gpu-fan.conf exists (chip, PWM channel) -- so on hosts
+# without such a setup the unit stays inactive. Wiki: 04-betrieb/gpu-luefter.md
+[Unit]
+Description=Mnemosyneum: GPU-Lüfterregelung nach GPU-Temperatur
+After=multi-user.target systemd-modules-load.service
+ConditionPathExists=/etc/mnemosyneum/gpu-fan.conf
+
+[Service]
+Type=simple
+ExecStart=/Mnemosyneum/scripts/gpu-fan-control.sh
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

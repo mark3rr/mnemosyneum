@@ -83,6 +83,7 @@ If you open this wiki for the first time, read
 - [Certificate on Windows](04-betrieb/zertifikat-windows.md)
 - [Accessing Mnemosyneum from away (VPN)](04-betrieb/vpn-zugriff.md) – WireGuard via the router, automatic connection
 - [VPN always on and iOS automations](04-betrieb/vpn-always-on.md) – profile generator, WireGuard, shortcuts
+- [Controlling a GPU fan by GPU temperature](04-betrieb/gpu-luefter.md) – for passively cooled cards with a fan shroud on the mainboard
 - [Monitoring](04-betrieb/monitoring.md) – current state
 - [Changing the speech output voice](04-betrieb/tts-stimme-wechseln.md) – which Piper voice is active and how to change it
 - [TTS engines compared: Piper vs. Chatterbox Multilingual](04-betrieb/tts-engines-evaluierung.md) – test report

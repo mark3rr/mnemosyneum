@@ -97,6 +97,8 @@ Wenn du dieses Wiki zum ersten Mal aufschlägst: lies zuerst
 - [Von unterwegs auf Mnemosyneum zugreifen (VPN)](04-betrieb/vpn-zugriff.md)
   — WireGuard über die FRITZ!Box einrichten, automatisches Verbinden
   (On-Demand)
+- [GPU-Lüfter nach GPU-Temperatur regeln](04-betrieb/gpu-luefter.md) — für
+  passiv gekühlte Karten mit Lüfteraufsatz am Mainboard
 - [Monitoring](04-betrieb/monitoring.md) — aktueller Stand (noch kein
   eigener Dienst)
 - [Die Sprachausgabe-Stimme wechseln](04-betrieb/tts-stimme-wechseln.md) —

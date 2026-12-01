@@ -43,12 +43,10 @@
     document.documentElement.lang = lang;
     if (lang !== "en") return;
     var scope = root || document;
-    // Elements whose text a page script already replaced (it then used mnemoT
-    // itself) are left alone -- data-de-orig holds the original German text.
-    scope.querySelectorAll("[data-en]").forEach(function (el) {
-      if (el.hasAttribute("data-de-orig") && el.textContent !== el.getAttribute("data-de-orig")) return;
-      el.textContent = el.getAttribute("data-en");
-    });
+    // Pitfall: never put data-en on an element a page script fills while loading
+    // (e.g. a button label that depends on a tab) -- this would overwrite it.
+    // Such texts use mnemoT() in the script instead.
+    scope.querySelectorAll("[data-en]").forEach(function (el) { el.textContent = el.getAttribute("data-en"); });
     scope.querySelectorAll("[data-en-html]").forEach(function (el) { el.innerHTML = el.getAttribute("data-en-html"); });
     ["aria-label", "title", "placeholder"].forEach(function (attr) {
       scope.querySelectorAll("[data-en-" + attr + "]").forEach(function (el) {

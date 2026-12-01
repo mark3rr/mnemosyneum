@@ -44,6 +44,12 @@ mit aktuellem Status.
 - **Neues Gerät lässt sich nicht koppeln:** "Permit join" muss aktiv
   sein, während das Gerät selbst in den Kopplungsmodus versetzt wird
   (Timing).
+- **Stick abgezogen oder kurz getrennt:** Zigbee2MQTT beendet sich dabei.
+  Sobald der Stick wieder steckt, startet eine udev-Regel den Container
+  automatisch neu (`99-mnemosyneum-zigbee.rules` →
+  `mnemosyneum-zigbee-reconnect`). Docker allein schafft das nicht: Sein
+  Neustartversuch kommt, solange der Stick noch fehlt, und danach gibt es
+  auf. Prüfen mit `journalctl -u mnemosyneum-zigbee-reconnect`.
 
 ---
 

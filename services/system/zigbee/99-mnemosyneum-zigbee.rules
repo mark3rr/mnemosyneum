@@ -1,0 +1,9 @@
+# udev: start Zigbee2MQTT again whenever a Zigbee USB stick (re)appears.
+# Why: when the stick is unplugged, Zigbee2MQTT exits ("Adapter disconnected");
+# Docker's restart policy retries at once, fails because the mapped device
+# node is missing, and then gives up for good. This rule hands the "stick is
+# back" event to a systemd unit (udev itself must not run long commands).
+# Match is generic (ID_SERIAL contains "Zigbee"/"ZBDongle"), no stick serial.
+# Installation: mnemosyneum-install.sh -> /etc/udev/rules.d/, udevadm control --reload
+ACTION=="add", SUBSYSTEM=="tty", ENV{ID_SERIAL}=="*Zigbee*", TAG+="systemd", ENV{SYSTEMD_WANTS}+="mnemosyneum-zigbee-reconnect.service"
+ACTION=="add", SUBSYSTEM=="tty", ENV{ID_SERIAL}=="*ZBDongle*", TAG+="systemd", ENV{SYSTEMD_WANTS}+="mnemosyneum-zigbee-reconnect.service"

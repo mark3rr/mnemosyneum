@@ -929,11 +929,19 @@ phase_services() {
         [ "$(stat -f -c %T "${ARCHIVE:-/}/" 2>/dev/null)" = btrfs ] || { info "übersprungen: $b (Datenordner nicht auf Btrfs)"; continue; } ;;
     esac
     units+=("$u")
-    # Enable timers instead of their service units; permanent services directly
-    if [[ "$b" == *.timer ]]; then enable+=("$b")
+    # Enable timers instead of their service units; permanent services directly.
+    # The Zigbee reconnect unit has no [Install]: udev pulls it in on demand.
+    if [[ "$b" == mnemosyneum-zigbee-reconnect.service ]]; then :
+    elif [[ "$b" == *.timer ]]; then enable+=("$b")
     elif [ ! -f "${u%.service}.timer" ]; then enable+=("$b"); fi
   done
   for u in "${units[@]}"; do run install -m 0644 "$u" /etc/systemd/system/; done
+  # udev rules (e.g. Zigbee stick re-plug -> restart Zigbee2MQTT)
+  local r
+  for r in "$REPO_ROOT"/services/system/*/*.rules; do
+    [ -f "$r" ] && run install -m 0644 "$r" /etc/udev/rules.d/
+  done
+  run udevadm control --reload
   run systemctl daemon-reload
   for u in "${enable[@]}"; do run systemctl enable --now "$u" >/dev/null && ok "aktiv: $u"; done
 }

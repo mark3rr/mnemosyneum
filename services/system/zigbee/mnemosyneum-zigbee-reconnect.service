@@ -1,0 +1,14 @@
+# Started by udev (99-mnemosyneum-zigbee.rules) when a Zigbee stick appears:
+# brings the zigbee2mqtt container back after the stick was unplugged.
+# The short wait lets the /dev/serial/by-id link settle before Docker maps it.
+# "docker start" on a running container is a no-op (e.g. at boot).
+# Not enabled itself -- only pulled in via SYSTEMD_WANTS from udev.
+[Unit]
+Description=Mnemosyneum: Zigbee2MQTT nach Wiedereinstecken des Sticks starten
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStartPre=/bin/sleep 3
+ExecStart=/usr/bin/docker start zigbee2mqtt

@@ -44,6 +44,12 @@ status.
   resolves itself within a minute or two.
 - **A new device won't pair:** "Permit join" must be active while the device
   itself is put into pairing mode (timing).
+- **Stick unplugged or briefly disconnected:** Zigbee2MQTT exits when that
+  happens. As soon as the stick is back, a udev rule restarts the container
+  automatically (`99-mnemosyneum-zigbee.rules` →
+  `mnemosyneum-zigbee-reconnect`). Docker alone can't do this: its restart
+  attempt comes while the stick is still missing, and then it gives up. Check
+  with `journalctl -u mnemosyneum-zigbee-reconnect`.
 
 ---
 

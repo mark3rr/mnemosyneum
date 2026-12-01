@@ -79,7 +79,7 @@ Struktur `/AI` in die Repository-Struktur (`services/ki/`,
 
 ## Test
 
-- [x] Ollama: GPU-Erkennung bestätigt (`library=CUDA`, `compute=7.5`, GTX 1660)
+- [x] Ollama: GPU-Erkennung bestätigt (`library=CUDA`)
 - [x] Ollama: Modellstart + reale Inferenz (`ollama run llama3:latest`, korrekte Antwort, VRAM-Nutzung via `nvidia-smi` bestätigt)
 - [x] Ollama: Modell-Kontinuität (`ollama list` zeigt weiterhin `qwen3:8b` und `llama3:latest`)
 - [x] Open WebUI: HTTP 200, erreicht Ollama intern über `ai-network`, Nutzerkonto erhalten (`SELECT count(*) FROM user` = 1)

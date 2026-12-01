@@ -16,7 +16,7 @@
 # verändern, die Vorversion unverändert -- sie ist für genau diese
 # Bibliotheksstände geschrieben (Projekt-Image damals: Ubuntu 22.04).
 #
-# Warum nur Prozessor (kein CUDA): Die GTX 1660 gehört dem Chat-Modell
+# Warum nur Prozessor (kein CUDA): Eine kleine GPU (6 GB) gehört dem Chat-Modell
 # (Ollama); der Treiber 535 kann zudem nur CUDA <= 12.2, aktuelle
 # COLMAP-CUDA-Images brauchen 12.9. COLMAP (SIFT, Abgleich, Posen) und
 # OpenMVS (Dichte, Netz, Textur) laufen auf dem Prozessor zuverlässig --

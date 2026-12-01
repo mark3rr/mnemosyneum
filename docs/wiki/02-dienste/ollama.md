@@ -93,7 +93,7 @@ Server-Hardware aus, keine Cloud-Anbindung nötig.
 
 ### Architektur und Einordnung
 
-Ein Container mit GPU-Zugriff (NVIDIA GTX 1660), Modelle liegen als
+Ein Container mit GPU-Zugriff (NVIDIA), Modelle liegen als
 Binärdaten außerhalb von Git. Volle Architektur:
 `developer-kit/DOCKER.md`, Abschnitt "GPU Access".
 

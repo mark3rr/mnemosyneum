@@ -15,8 +15,8 @@
 #               full inventory, categorization decisions and role split
 #               vs. Immich/Navidrome.
 #
-# Hardware acceleration: the host's only GPU is an NVIDIA GeForce GTX 1660
-# (Turing, confirmed via `docker exec ollama nvidia-smi -L`), already used
+# Hardware acceleration: the host's NVIDIA GPU (NVENC/NVDEC; check with
+# `docker exec ollama nvidia-smi -L`), already used
 # by Ollama (compose/ki/ollama.yml) via the same `nvidia` Docker runtime
 # (developer-kit/DOCKER.md, "GPU Access") -- no separate driver/toolkit
 # install needed. NVENC/NVDEC is pre-enabled in the seeded

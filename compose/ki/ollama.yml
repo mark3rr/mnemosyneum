@@ -43,7 +43,7 @@ services:
     environment:
       # ADR-0086: Flash Attention + 8-bit KV cache halve the context
       # memory, so qwen3:8b fits with num_ctx 8192 completely into the
-      # GTX 1660's 6 GB (default f16 cache: only 4096 fit; 8192 spilled
+      # a 6 GB GPU's memory (default f16 cache: only 4096 fit; 8192 spilled
       # 16 % onto the CPU). Needed so RAG context from long imported
       # chats is not silently truncated away.
       - OLLAMA_FLASH_ATTENTION=1

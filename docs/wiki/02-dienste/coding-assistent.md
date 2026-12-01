@@ -13,7 +13,7 @@ Autovervollständigung beim Tippen.
 | `qwen2.5-coder:7b` → **Mnemo-Coder** | ~4,7 GB | Chat: erklären, schreiben, Fehler finden |
 | `qwen2.5-coder:1.5b` | ~1 GB | Autovervollständigung im Editor (sehr schnell) |
 
-Beide passen in die 6 GB der GTX 1660. „Mnemo-Coder“ ist ein eigenes
+Beide passen schon auf eine Grafikkarte mit 6 GB. „Mnemo-Coder“ ist ein eigenes
 Modell in Open WebUI mit fester Anweisung: Deutsch, sauberer Code mit
 Kommentaren, nachfragen statt raten (eingerichtet von
 `scripts/openwebui_seed_config.py`, Installer-Phase `ai`).

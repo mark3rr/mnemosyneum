@@ -51,9 +51,9 @@ QDRANT_URL = "http://qdrant:6333" if Path("/.dockerenv").exists() else "http://l
 # ADR-0088: bge-m3 (multilingual, 1024 dims, long context) instead of the
 # English-centric all-minilm (384 dims, ~256-token window) -- most of the
 # knowledge base is German. Runs on the CPU (num_gpu 0): at 1.1 GB it does
-# not fit next to qwen3:8b on the 6 GB GTX 1660, and a GPU embedder would
+# not fit next to qwen3:8b on a 6 GB GPU, and a GPU embedder would
 # make Ollama swap models on every chat turn. A query embeds in ~0.13 s on
-# the Ryzen 5 5600G, bulk indexing at ~13 chunks/s.
+# a 6-core desktop CPU, bulk indexing at ~13 chunks/s.
 EMBEDDING_MODEL = "bge-m3"
 VECTOR_SIZE = 1024
 EMBED_OPTIONS = {"num_gpu": 0, "num_thread": 4}  # ADR-0091: 4 of 12 threads -- quieter, the GPU is the bottleneck anyway
@@ -833,7 +833,7 @@ def expand_context(hits: list[Hit], window: int = 2, full_if_chunks_lte: int = 3
 
 
 # ADR-0086: what qwen3:8b can actually see. Open WebUI runs it with
-# num_ctx 8192 (the most that fits the GTX 1660 fully, with q8 KV cache);
+# num_ctx 8192 (the most that fits a 6 GB GPU fully, with q8 KV cache);
 # German Markdown tokenizes at roughly 3 chars/token, so ~15,000 chars of
 # context (~5,000 tokens) leave room for instructions, chat history and
 # the answer. Before this, expand_context() could hand over a whole long
@@ -987,7 +987,7 @@ _LANGUAGE_RULE = (
 # ADR-0115: short answers for voice devices (Alexa bridge, Assist/satellites).
 # ONE place for the speed knobs, so not every voice path maintains its own
 # values: less knowledge in the prompt (reading it costs most of the time on the
-# GTX 1660, ADR-0114), at most three sentences, model stays loaded.
+# 6 GB GPU, ADR-0114), at most three sentences, model stays loaded.
 KURZ = {"top_k": 3, "max_context_chars": 2500, "max_tokens": 130, "keep_alive": "15m"}
 _KURZ_REGEL = " Antworte in höchstens drei Sätzen."
 

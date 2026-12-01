@@ -13,7 +13,7 @@
 # guesses the invisible sides; color comes as coarse vertex colors, no
 # real photo texture. Good for a quick impression, not for measurements.
 #
-# GPU: the GTX 1660 (6 GB) belongs to the chat model. Therefore:
+# GPU: on a small (6 GB) card the GPU belongs to the chat model. Therefore:
 #   - computation in a CHILD PROCESS: after it ends the GPU memory is
 #     completely free again (no permanently loaded model on the GPU).
 #   - only if enough is free (DREID_GPU_MIN_FREI_MB), otherwise CPU.

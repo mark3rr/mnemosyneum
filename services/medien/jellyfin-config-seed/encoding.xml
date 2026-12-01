@@ -4,7 +4,7 @@
   ADR-0058). Copied into Archive/appdata/jellyfin/config/encoding.xml
   BEFORE the container's first start (Jellyfin only writes its own
   default copy if the file is absent) so NVENC/NVDEC hardware
-  transcoding is pre-enabled for the host's GTX 1660 (Turing) instead of
+  transcoding is pre-enabled for the host's NVIDIA GPU instead of
   requiring a manual Dashboard -> Playback click. This is
   infrastructure/system configuration, not personal library data --
   same category as compose settings, not something the Sprintauftrag's

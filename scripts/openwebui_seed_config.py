@@ -102,7 +102,7 @@ CONFIG_SEEDS: dict[str, object] = {
 # instead, so it applies identically to every current and future model
 # without needing a DB row per model.
 # num_ctx 8192 (ADR-0086): Ollama's default (4096) truncated RAG context
-# from long imported chats; 8192 is the most that fits the GTX 1660 fully
+# from long imported chats; 8192 is the most that fits a 6 GB GPU fully
 # with OLLAMA_FLASH_ATTENTION + q8_0 KV cache (compose/ki/ollama.yml).
 # Filter "valves" (ADR-0098): relevance threshold matching the embedding model
 # bge-m3 (0.35 was calibrated for all-minilm); top_k unchanged at 5.
@@ -119,8 +119,8 @@ except (OSError, json.JSONDecodeError):
 MODEL_PARAM_SEEDS: dict[str, dict] = {
     "qwen3:8b": {"think": False, "function_calling": "legacy", "num_ctx": 8192},
     "llama3:latest": {"function_calling": "legacy", "num_ctx": 8192},
-    # 2026-11-12: local coding assistant (fits completely into the GTX 1660's
-    # 6 GB with 8192 context); base for "Mnemo-Coder" below.
+    # 2026-11-12: local coding assistant (fits completely into a 6 GB GPU
+    # with 8192 context); base for "Mnemo-Coder" below.
     "qwen2.5-coder:7b": {"function_calling": "legacy", "num_ctx": 8192},
 }
 

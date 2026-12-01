@@ -149,7 +149,7 @@ weiter. Siehe [TLS/Zertifikate](../04-betrieb/tls-zertifikate.md).
 
 ### Abhängigkeiten
 
-Host-GPU (NVIDIA GTX 1660) für Hardware-Transcoding. `mnemo-proxy`
+Host-GPU (NVIDIA) für Hardware-Transcoding. `mnemo-proxy`
 muss laufen, um von außen erreichbar zu sein.
 
 ### Healthcheck

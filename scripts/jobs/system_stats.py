@@ -26,9 +26,23 @@ from pathlib import Path
 INTERVAL = 2.0          # seconds between fast measurements
 SLOW_EVERY = 5          # disks/containers/models only every 5th round
 HISTORY = 90            # history points (= 3 minutes at 2 s)
-# Network card and disks of the reference system (see inventory/);
-# adapt here on other hardware.
-NET_IFACE = "enp42s0"
+
+
+def _default_iface() -> str:
+    """Interface of the IPv4 default route, so no host-specific card name is hard-coded."""
+    try:
+        for line in Path("/proc/net/route").read_text().splitlines()[1:]:
+            f = line.split()
+            if f[1] == "00000000":
+                return f[0]
+    except OSError:
+        pass
+    return "eth0"
+
+
+# Network card (auto-detected) and data disks of the reference system;
+# adapt DISKS on other hosts.
+NET_IFACE = os.environ.get("MNEMO_NET_IFACE") or _default_iface()
 DISKS = [
     ("System", "/"),
     ("Archive", "/srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc"),

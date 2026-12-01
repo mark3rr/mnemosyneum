@@ -106,6 +106,43 @@ def _num(v: str) -> float | None:
         return None
 
 
+def _fan_conf() -> dict:
+    """Host-local fan mapping of mnemosyneum-gpu-fan (shell KEY=value lines), {} without it."""
+    conf = {}
+    for line in _read(str(GPU_FAN_CONF)).splitlines():
+        if "=" in line and not line.lstrip().startswith("#"):
+            k, v = line.split("=", 1)
+            conf[k.strip()] = v.split("#", 1)[0].strip().strip('"')
+    return conf
+
+
+def _fans() -> list[dict]:
+    """All spinning mainboard fans: label, RPM, PWM % and role.
+
+    Role comes from the fan-control config: its GPU channels -> "gpu", its
+    case channels -> "case"; a label containing "CPU" -> "cpu"; else "other".
+    Headers reading 0 RPM (nothing connected) are left out.
+    """
+    conf = _fan_conf()
+    roles = {c: "gpu" for c in conf.get("GPU_FAN_PWM", "").split()}
+    roles.update({c: "case" for c in conf.get("GPU_FAN_CASE_PWM", "").split()})
+    out = []
+    for h in sorted(Path("/sys/class/hwmon").glob("hwmon*")):
+        managed = _read(str(h / "name")) == conf.get("GPU_FAN_HWMON")
+        for f in sorted(h.glob("fan*_input"), key=lambda p: int(p.name[3:-6])):
+            n = f.name[3:-6]
+            rpm = _read(str(f))
+            if not rpm.isdigit() or int(rpm) == 0:
+                continue
+            label = _read(str(h / f"fan{n}_label")) or f"Fan {n}"
+            pwm = _read(str(h / f"pwm{n}"))
+            role = roles.get(n) if managed else None
+            out.append({"label": label, "rpm": int(rpm),
+                        "pwm_pct": round(int(pwm) * 100 / 255) if pwm.isdigit() else None,
+                        "role": role or ("cpu" if "cpu" in label.lower() else "other")})
+    return out
+
+
 def _board_fans() -> list[int | None]:
     """RPM of the mainboard headers that cool passive GPUs, in GPU order.
 
@@ -114,11 +151,7 @@ def _board_fans() -> list[int | None]:
     the hwmon chip and one PWM channel per GPU (GPU_FAN_PWM="3 2" -> GPU0 on
     pwm3/fan3, GPU1 on pwm2/fan2). Without that config: empty list.
     """
-    conf = {}
-    for line in _read(str(GPU_FAN_CONF)).splitlines():
-        if "=" in line and not line.lstrip().startswith("#"):
-            k, v = line.split("=", 1)
-            conf[k.strip()] = v.split("#", 1)[0].strip().strip('"')
+    conf = _fan_conf()
     chip, channels = conf.get("GPU_FAN_HWMON"), conf.get("GPU_FAN_PWM", "").split()
     if not chip or not channels:
         return []
@@ -387,6 +420,7 @@ def _loop() -> None:
                             "threads": len(cores), "model": _cpu_model()},
                     "mem": mem,
                     "temps": _temps(),
+                    "fans": _fans(),  # mainboard fans with role (cpu/gpu/case/other)
                     "gpu": gpu,      # summary (compat for single-GPU clients)
                     "gpus": gpus,    # one entry per card
                     "net": {"iface": NET_IFACE, "rx": round(rx), "tx": round(tx)},

@@ -430,6 +430,12 @@ function mnemoMain() {
       "<dt>CPU</dt><dd>" + (cpu.model || "").replace(/ with Radeon Graphics/, "") + "</dd>" +
       "<dt>" + mnemoT("Netz", "Network") + " ↓ / ↑</dt><dd>" + rate(net.rx || 0) + " / " + rate(net.tx || 0) + "</dd>" +
       "<dt>NVMe</dt><dd>" + tempC(t.nvme, 65) + "</dd>" +
+      // Mainboard fans by role (system_stats "fans"); role names instead of
+      // board-specific header labels, which mean nothing to the reader.
+      ((s.fans || []).length ? "<dt>" + mnemoT("Lüfter", "Fans") + "</dt><dd>" + s.fans.map(function (f) {
+        var name = { cpu: "CPU", gpu: "GPU", "case": mnemoT("Gehäuse", "Case") }[f.role] || f.label;
+        return name + " " + f.rpm + " rpm" + (f.pwm_pct != null ? " (" + f.pwm_pct + "%)" : "");
+      }).join(" · ") + "</dd>" : "") +
       // One line per GPU, so a second card shows up without layout changes.
       (s.gpus || []).map(function (g) {
         return "<dt>GPU " + g.index + "</dt><dd>" + g.name.replace(/^NVIDIA /, "") + " · " + tempC(g.temp, 80) + " · " +

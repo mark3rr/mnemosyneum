@@ -25,6 +25,11 @@ GPU_FAN_HWMON=""        # hwmon chip name as in /sys/class/hwmon/*/name (require
 GPU_FAN_PWM=""          # PWM channel(s) (required). One channel: follows the
                         # hottest GPU. Several ("3 2"): channel i follows GPU i.
 GPU_FAN_MODULE=""       # optional kernel module to load first
+GPU_FAN_CASE_PWM=""     # optional case-fan channel(s), e.g. "2": they follow the
+                        # hotter of GPU and CPU so the card gets fresh air
+GPU_FAN_CASE_MIN=110    # case-fan floor (~43 %), roughly the BIOS idle value
+CPU_TEMP_LOW=50         # case-fan CPU curve: floor up to here (degC) ...
+CPU_TEMP_HIGH=80        # ... full speed from here
 GPU_FAN_TEMP_LOW=45     # minimum speed up to here (degC)
 GPU_FAN_TEMP_HIGH=75    # full speed from here; datacentre GPUs throttle ~85 degC
 GPU_FAN_PWM_MIN=90      # ~35 %: most PWM fans start reliably and stay quiet
@@ -51,17 +56,18 @@ find_hwmon() {
 
 HWMON=$(find_hwmon) || { echo "hwmon '$GPU_FAN_HWMON' not found" >&2; exit 1; }
 read -ra CHANNELS <<< "$GPU_FAN_PWM"
-for c in "${CHANNELS[@]}"; do
+read -ra CASE_CHANNELS <<< "$GPU_FAN_CASE_PWM"
+for c in "${CHANNELS[@]}" "${CASE_CHANNELS[@]}"; do
   [ -w "$HWMON/pwm$c" ] || { echo "$HWMON/pwm$c is not writable (read-only driver?)" >&2; exit 1; }
 done
 
 # Hand control back to the BIOS on exit so no fan stays stuck on a stale
 # manual value.
-restore_bios() { local c; for c in "${CHANNELS[@]}"; do echo "$BIOS_AUTO" > "$HWMON/pwm${c}_enable"; done; }
+restore_bios() { local c; for c in "${CHANNELS[@]}" "${CASE_CHANNELS[@]}"; do echo "$BIOS_AUTO" > "$HWMON/pwm${c}_enable"; done; }
 trap 'restore_bios; exit 0' TERM INT
 trap restore_bios EXIT
 
-for c in "${CHANNELS[@]}"; do echo 1 > "$HWMON/pwm${c}_enable"; done
+for c in "${CHANNELS[@]}" "${CASE_CHANNELS[@]}"; do echo 1 > "$HWMON/pwm${c}_enable"; done
 
 # --- Curve: linear between TEMP_LOW and TEMP_HIGH ----------------------------
 pwm_for_temp() {
@@ -70,6 +76,26 @@ pwm_for_temp() {
   elif [ "$t" -ge "$GPU_FAN_TEMP_HIGH" ]; then echo "$PWM_MAX"
   else echo $(( GPU_FAN_PWM_MIN + (t - GPU_FAN_TEMP_LOW) * (PWM_MAX - GPU_FAN_PWM_MIN) / (GPU_FAN_TEMP_HIGH - GPU_FAN_TEMP_LOW) ))
   fi
+}
+
+# Generic linear curve: value $1 between $2 (-> pwm $4) and $3 (-> 255).
+linear() {
+  local t=$1 lo=$2 hi=$3 min=$4
+  if   [ "$t" -le "$lo" ]; then echo "$min"
+  elif [ "$t" -ge "$hi" ]; then echo "$PWM_MAX"
+  else echo $(( min + (t - lo) * (PWM_MAX - min) / (hi - lo) ))
+  fi
+}
+
+# CPU temperature in whole degC from the first k10temp/coretemp sensor (0 if none).
+cpu_temp() {
+  local h
+  for h in /sys/class/hwmon/hwmon*; do
+    case "$(cat "$h/name" 2>/dev/null)" in
+      k10temp|coretemp) echo $(( $(cat "$h/temp1_input") / 1000 )); return ;;
+    esac
+  done
+  echo 0
 }
 
 # --- Control loop ------------------------------------------------------------
@@ -86,6 +112,18 @@ while true; do
     for i in "${!CHANNELS[@]}"; do
       pwm_or_max "${temps[$i]:-}" > "$HWMON/pwm${CHANNELS[$i]}"
     done
+  fi
+  # Case fans: the hotter demand of GPU and CPU wins, never below the floor.
+  if [ "${#CASE_CHANNELS[@]}" -gt 0 ]; then
+    hottest=$(printf '%s\n' "${temps[@]}" | sort -n | tail -1)
+    if [[ "$hottest" =~ ^[0-9]+$ ]]; then
+      gpu_need=$(linear "$hottest" "$GPU_FAN_TEMP_LOW" "$GPU_FAN_TEMP_HIGH" "$GPU_FAN_CASE_MIN")
+    else
+      gpu_need=$PWM_MAX
+    fi
+    cpu_need=$(linear "$(cpu_temp)" "$CPU_TEMP_LOW" "$CPU_TEMP_HIGH" "$GPU_FAN_CASE_MIN")
+    case_pwm=$(( gpu_need > cpu_need ? gpu_need : cpu_need ))
+    for c in "${CASE_CHANNELS[@]}"; do echo "$case_pwm" > "$HWMON/pwm$c"; done
   fi
   sleep "$INTERVAL"
 done

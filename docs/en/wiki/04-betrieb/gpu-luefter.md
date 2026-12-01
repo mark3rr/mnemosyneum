@@ -61,6 +61,11 @@ hottest card. With one channel per card (`GPU_FAN_PWM="3 2"`) channel 3
 follows GPU 0 and channel 2 follows GPU 1. For cards without their own fan
 the dashboard shows that header's speed (rpm).
 
+**Case fans too:** with `GPU_FAN_CASE_PWM=2` (the case fans' channel)
+they speed up as soon as the GPU gets warm. Because they also cool the CPU,
+the higher demand of GPU (45–75 °C) and CPU (50–80 °C) wins. They never run
+below `GPU_FAN_CASE_MIN` (default 110 ≈ 43 %).
+
 **If the airflow is not enough** (the card reaches 85 °C or more at full
 fan speed and throttles), you can cap its power in
 `/etc/mnemosyneum/gpu.conf`. The `mnemosyneum-gpu-persistence` service applies

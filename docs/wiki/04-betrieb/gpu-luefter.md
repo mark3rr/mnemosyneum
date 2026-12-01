@@ -61,6 +61,11 @@ heißesten Karte. Mit einem Kanal je Karte (`GPU_FAN_PWM="3 2"`) folgt Kanal 3
 der GPU 0 und Kanal 2 der GPU 1. Das Dashboard zeigt bei Karten ohne eigenen
 Lüfter die Drehzahl dieses Anschlusses an (U/min).
 
+**Gehäuselüfter mitregeln:** Mit `GPU_FAN_CASE_PWM=2` (Kanal der
+Gehäuselüfter) drehen diese mit, sobald die GPU warm wird. Weil sie auch die
+CPU kühlen, zählt der höhere Bedarf von GPU (45–75 °C) und CPU (50–80 °C).
+Sie laufen nie unter `GPU_FAN_CASE_MIN` (Standard 110 ≈ 43 %).
+
 **Reicht der Luftstrom nicht** (die Karte erreicht trotz voller Drehzahl
 85 °C oder mehr und drosselt), kann man in `/etc/mnemosyneum/gpu.conf` die
 Leistung begrenzen. Der Dienst `mnemosyneum-gpu-persistence` setzt die Werte

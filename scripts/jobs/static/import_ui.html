@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mnemosyneum Chat-Import</title>
+<title data-en="Mnemosyneum chat import">Mnemosyneum Chat-Import</title>
+<!-- Language switch DE/EN (ADR-0136); the fallback keeps the page German if the helper cannot load -->
+<script src="/mnemo-i18n.js"></script>
+<script>window.mnemoT = window.mnemoT || function (de) { return de; }; window.mnemoLang = window.mnemoLang || "de";</script>
 <!-- Chat-Import (ADR-0078): ChatGPT-/Claude-Datenexport (ZIP) hochladen,
      Unterhaltungen auswählen und als externe Quellen übernehmen.
      Ausgeliefert von scripts/jobs/job_api.py unter "/import", Backend
@@ -80,63 +83,63 @@
 </head>
 <body>
 
-<h1>Chat-Export importieren</h1>
-<p class="hint">Importiert deine Unterhaltungen aus <strong>ChatGPT</strong> oder <strong>Claude</strong> in die Wissensdatenbank. Projekte werden Themen zugeordnet; fehlende Themen werden neu angelegt. Siehe auch <a href="/wissen">Wissen hinzufügen</a>.</p>
+<h1 data-en="Import chat export">Chat-Export importieren</h1>
+<p data-en-html="Imports your conversations from &lt;strong&gt;ChatGPT&lt;/strong&gt; or &lt;strong&gt;Claude&lt;/strong&gt; into the knowledge base. Projects are mapped to topics; missing topics are created. See also &lt;a href=&quot;/wissen&quot;&gt;Add knowledge&lt;/a&gt;." class="hint">Importiert deine Unterhaltungen aus <strong>ChatGPT</strong> oder <strong>Claude</strong> in die Wissensdatenbank. Projekte werden Themen zugeordnet; fehlende Themen werden neu angelegt. Siehe auch <a href="/wissen">Wissen hinzufügen</a>.</p>
 
 <div class="card">
-  <label for="apiKey" style="margin-top:0">API-Schlüssel</label>
+  <label data-en="API key" for="apiKey" style="margin-top:0">API-Schlüssel</label>
   <div class="row">
     <input type="password" id="apiKey" autocomplete="off" placeholder="X-Mnemo-Api-Key">
-    <button class="secondary" id="saveKey" type="button">Merken</button>
+    <button class="secondary" id="saveKey" type="button" data-en="Remember">Merken</button>
   </div>
 </div>
 
-<!-- Schritt 1: Upload -->
+<!-- Step 1: upload -->
 <div class="card" id="stepUpload">
-  <h2>1. ZIP-Datei hochladen</h2>
+  <h2 data-en="1. Upload the ZIP file">1. ZIP-Datei hochladen</h2>
   <input type="file" id="file" accept=".zip,application/zip,application/x-zip-compressed">
-  <p class="hint">ChatGPT: Einstellungen → Datenkontrollen → Daten exportieren (Link kommt per E-Mail).<br>
+  <p data-en-html="ChatGPT: Settings → Data controls → Export data (the link comes by email).&lt;br&gt;Claude: Settings → Privacy → Export data.&lt;br&gt;Upload the ZIP file unchanged, don&#x27;t unpack it." class="hint">ChatGPT: Einstellungen → Datenkontrollen → Daten exportieren (Link kommt per E-Mail).<br>
   Claude: Einstellungen → Datenschutz → Daten exportieren.<br>
   Die ZIP-Datei unverändert hochladen, nicht entpacken.</p>
-  <button id="uploadBtn" type="button">Hochladen</button>
+  <button id="uploadBtn" type="button" data-en="Upload">Hochladen</button>
   <div id="uploadProgress" hidden>
     <div class="bar"><div id="uploadBar"></div></div>
     <p class="hint" id="uploadText"></p>
   </div>
 </div>
 
-<!-- Schritt 1b: Analyse -->
+<!-- Step 1b: analysis -->
 <div class="card" id="stepAnalyse" hidden>
-  <h2>Export wird analysiert …</h2>
+  <h2 data-en="Analysing the export …">Export wird analysiert …</h2>
   <div class="bar"><div id="analyseBar"></div></div>
-  <p class="hint" id="analyseText">Unterhaltungen werden gelesen.</p>
-  <p class="hint">Du kannst die Seite schließen und später wieder öffnen -- es geht hier weiter.</p>
+  <p class="hint" id="analyseText" data-en="Reading conversations.">Unterhaltungen werden gelesen.</p>
+  <p data-en="You can close the page and open it again later -- it continues here." class="hint">Du kannst die Seite schließen und später wieder öffnen -- es geht hier weiter.</p>
 </div>
 
-<!-- Schritt 2: Zuordnung -->
+<!-- Step 2: mapping -->
 <div class="card" id="stepMap" hidden>
-  <h2>2. Projekte Themen zuordnen</h2>
+  <h2 data-en="2. Map projects to topics">2. Projekte Themen zuordnen</h2>
   <p class="hint" id="mapIntro"></p>
   <div id="groups"></div>
-  <label for="minMessages">Unterhaltungen mit weniger als … Nachrichten weglassen</label>
+  <label data-en="Leave out conversations with fewer than … messages" for="minMessages">Unterhaltungen mit weniger als … Nachrichten weglassen</label>
   <input type="number" id="minMessages" min="1" max="50" value="2">
-  <p class="hint">Filtert Einzeiler wie „Hallo“ oder abgebrochene Chats heraus.</p>
+  <p data-en="Filters out one-liners like &quot;Hello&quot; or aborted chats." class="hint">Filtert Einzeiler wie „Hallo“ oder abgebrochene Chats heraus.</p>
   <div class="warn" id="durationWarn" hidden></div>
-  <button id="commitBtn" type="button">Importieren</button>
+  <button id="commitBtn" type="button" data-en="Import">Importieren</button>
 </div>
 
-<!-- Schritt 3: Import / Ergebnis -->
+<!-- Step 3: import / result -->
 <div class="card" id="stepImport" hidden>
-  <h2 id="importTitle">3. Import läuft …</h2>
+  <h2 id="importTitle" data-en="3. Import running …">3. Import läuft …</h2>
   <div class="bar" id="importBarWrap"><div id="importBar"></div></div>
   <p class="hint" id="importText"></p>
   <div id="resultBox" hidden></div>
-  <button class="secondary" id="newImportBtn" type="button" hidden>Neuen Export hochladen</button>
+  <button class="secondary" id="newImportBtn" type="button" hidden data-en="Upload a new export">Neuen Export hochladen</button>
 </div>
 
 <div class="card" id="stepError" hidden>
-  <span class="pill err">Fehler</span> <span id="errorText"></span>
-  <button class="secondary" id="retryBtn" type="button">Neu beginnen</button>
+  <span class="pill err" data-en="Error">Fehler</span> <span id="errorText"></span>
+  <button class="secondary" id="retryBtn" type="button" data-en="Start over">Neu beginnen</button>
 </div>
 
 <script>
@@ -177,8 +180,8 @@
   /* --- Upload --- */
   $("uploadBtn").addEventListener("click", function () {
     var f = $("file").files[0];
-    if (!apiKey()) { alert("Bitte zuerst den API-Schlüssel eintragen."); return; }
-    if (!f) { alert("Bitte eine ZIP-Datei wählen."); return; }
+    if (!apiKey()) { alert(mnemoT("Bitte zuerst den API-Schlüssel eintragen.", "Please enter the API key first.")); return; }
+    if (!f) { alert(mnemoT("Bitte eine ZIP-Datei wählen.", "Please choose a ZIP file.")); return; }
     lsSet(LS_KEY, apiKey());
     var xhr = new XMLHttpRequest();
     xhr.open("POST", "/v1/imports");
@@ -190,7 +193,7 @@
     xhr.upload.onprogress = function (e) {
       if (!e.lengthComputable) return;
       $("uploadBar").style.width = (100 * e.loaded / e.total).toFixed(1) + "%";
-      $("uploadText").textContent = fmtBytes(e.loaded) + " von " + fmtBytes(e.total) + " hochgeladen";
+      $("uploadText").textContent = fmtBytes(e.loaded) + mnemoT(" von ", " of ") + fmtBytes(e.total) + mnemoT(" hochgeladen", " uploaded");
     };
     xhr.onload = function () {
       $("uploadBtn").disabled = false;
@@ -199,7 +202,7 @@
       if (xhr.status !== 202) { fail((d.error && d.error.message) || ("HTTP " + xhr.status)); return; }
       startPolling(d.import_id);
     };
-    xhr.onerror = function () { $("uploadBtn").disabled = false; fail("Netzwerkfehler beim Hochladen -- bist du im WLAN/VPN?"); };
+    xhr.onerror = function () { $("uploadBtn").disabled = false; fail(mnemoT("Netzwerkfehler beim Hochladen -- bist du im WLAN/VPN?", "Network error while uploading -- are you on WiFi/VPN?")); };
     xhr.send(f);
   });
 
@@ -211,7 +214,7 @@
   function poll() {
     api("GET", "/v1/imports/" + currentId).then(function (res) {
       if (res.status === 404) { lsSet(LS_IMPORT, null); show("stepUpload"); return; }
-      if (res.status !== 200) { fail((res.data.error && res.data.error.message) || "Status nicht abrufbar"); return; }
+      if (res.status !== 200) { fail((res.data.error && res.data.error.message) || mnemoT("Status nicht abrufbar", "Status not available")); return; }
       render(res.data);
       if (["analysing", "suggesting", "importing"].indexOf(res.data.status) >= 0) pollTimer = setTimeout(poll, 2500);
     }).catch(function () { pollTimer = setTimeout(poll, 5000); });
@@ -219,16 +222,17 @@
 
   function render(s) {
     lastState = s;
-    if (s.status === "failed") { fail(s.error || "Analyse fehlgeschlagen"); return; }
+    if (s.status === "failed") { fail(s.error || mnemoT("Analyse fehlgeschlagen", "Analysis failed")); return; }
     if (s.status === "analysing" || s.status === "suggesting") {
       show("stepAnalyse");
       if (s.status === "analysing") {
-        $("analyseText").textContent = "Unterhaltungen werden gelesen …";
+        $("analyseText").textContent = mnemoT("Unterhaltungen werden gelesen …", "Reading conversations …");
         $("analyseBar").style.width = "5%";
       } else {
         var p = s.suggest_progress || { done: 0, total: 0 };
-        $("analyseText").textContent = s.provider_label + "-Export mit " + s.total_conversations +
-          " Unterhaltungen erkannt. KI schlägt Themen vor: " + p.done + " von " + p.total + " Projekten.";
+        $("analyseText").textContent = mnemoT(s.provider_label + "-Export mit " + s.total_conversations +
+          " Unterhaltungen erkannt. KI schlägt Themen vor: " + p.done + " von " + p.total + " Projekten.",
+          s.provider_label + " export with " + s.total_conversations + " conversations detected. AI suggests topics: " + p.done + " of " + p.total + " projects.");
         $("analyseBar").style.width = (p.total ? 10 + 90 * p.done / p.total : 100) + "%";
       }
       return;
@@ -239,25 +243,25 @@
       if (s.status !== "ready") {
         var w = $("durationWarn"); w.hidden = false;
         w.textContent = s.status === "interrupted"
-          ? "Der letzte Import wurde unterbrochen (Neustart). Einfach erneut auf Importieren tippen -- bereits importierte Chats werden erkannt und nicht doppelt angelegt."
-          : "Import fehlgeschlagen: " + (s.error || "") + " -- Zuordnung prüfen und erneut versuchen.";
+          ? mnemoT("Der letzte Import wurde unterbrochen (Neustart). Einfach erneut auf Importieren tippen -- bereits importierte Chats werden erkannt und nicht doppelt angelegt.", "The last import was interrupted (restart). Simply tap Import again -- chats already imported are detected and not created twice.")
+          : mnemoT("Import fehlgeschlagen: ", "Import failed: ") + (s.error || "") + mnemoT(" -- Zuordnung prüfen und erneut versuchen.", " -- check the mapping and try again.");
       }
       return;
     }
     if (s.status === "importing" || s.status === "done") renderImport(s);
   }
 
-  /* --- Zuordnung --- */
+  /* --- Mapping --- */
   function topicSelect(topics, selected, allowSkip) {
     var sel = el("select");
-    sel.appendChild(el("option", { value: "" }, "– Thema wählen –"));
+    sel.appendChild(el("option", { value: "" }, mnemoT("– Thema wählen –", "– choose a topic –")));
     topics.forEach(function (t) {
       var o = el("option", { value: t.id }, t.name);
       if (t.id === selected) o.selected = true;
       sel.appendChild(o);
     });
-    sel.appendChild(el("option", { value: "__new" }, "＋ Neues Thema anlegen …"));
-    if (allowSkip) sel.appendChild(el("option", { value: "__skip" }, "✕ Nicht importieren"));
+    sel.appendChild(el("option", { value: "__new" }, mnemoT("＋ Neues Thema anlegen …", "＋ Create a new topic …")));
+    if (allowSkip) sel.appendChild(el("option", { value: "__skip" }, mnemoT("✕ Nicht importieren", "✕ Don't import")));
     return sel;
   }
 
@@ -266,8 +270,9 @@
     var box = $("groups"); box.innerHTML = "";
     var total = 0;
     s.groups.forEach(function (g) { total += g.conversations; });
-    $("mapIntro").textContent = s.provider_label + "-Export „" + decodeURIComponent(s.filename || "") + "“: " +
-      total + " Unterhaltungen in " + s.groups.length + " Gruppen. Vorschläge der KI sind markiert -- prüfe und ändere sie bei Bedarf.";
+    $("mapIntro").textContent = mnemoT(s.provider_label + "-Export „" + decodeURIComponent(s.filename || "") + "“: " +
+      total + " Unterhaltungen in " + s.groups.length + " Gruppen. Vorschläge der KI sind markiert -- prüfe und ändere sie bei Bedarf.",
+      s.provider_label + " export \"" + decodeURIComponent(s.filename || "") + "\": " + total + " conversations in " + s.groups.length + " groups. AI suggestions are marked -- check and change them if needed.");
 
     s.groups.forEach(function (g) {
       var wrap = el("div", { class: "group" });
@@ -276,14 +281,14 @@
       var isUngrouped = g.key === "_ohne_projekt";
 
       var head = el("div", { class: "group-head" });
-      head.appendChild(el("strong", null, isUngrouped ? "Ohne Projekt" : (g.name || sug.project_name || g.kind)));
-      var cnt = g.conversations + " Chats" + (g.doc_count ? " · " + g.doc_count + " Dokumente" : "") +
-        (g.short ? " (+" + g.short + " kurze)" : "");
+      head.appendChild(el("strong", null, isUngrouped ? mnemoT("Ohne Projekt", "No project") : (g.name || sug.project_name || g.kind)));
+      var cnt = g.conversations + " Chats" + (g.doc_count ? " · " + g.doc_count + mnemoT(" Dokumente", " documents") : "") +
+        (g.short ? " (+" + g.short + mnemoT(" kurze)", " short)") : "");
       head.appendChild(el("span", { class: "count" }, cnt));
       wrap.appendChild(head);
 
       if (!isUngrouped) {
-        var nameLabel = el("label", null, g.name ? g.kind + "-Name" : g.kind + "-Name (im Export nicht enthalten -- Vorschlag der KI)");
+        var nameLabel = el("label", null, g.name ? g.kind + mnemoT("-Name", " name") : g.kind + mnemoT("-Name (im Export nicht enthalten -- Vorschlag der KI)", " name (not included in the export -- AI suggestion)"));
         var nameInput = el("input", { type: "text", class: "pname" });
         nameInput.value = g.name || sug.project_name || "";
         wrap.appendChild(nameLabel); wrap.appendChild(nameInput);
@@ -291,15 +296,15 @@
 
       if (g.titles && g.titles.length) {
         var det = el("details");
-        det.appendChild(el("summary", null, "Beispiel-Titel anzeigen"));
+        det.appendChild(el("summary", null, mnemoT("Beispiel-Titel anzeigen", "Show example titles")));
         var ul = el("ul");
         g.titles.slice(0, 15).forEach(function (t) { ul.appendChild(el("li", null, t)); });
         det.appendChild(ul);
         wrap.appendChild(det);
       }
 
-      var lab = el("label", null, isUngrouped ? "Thema für diese Chats" : "Thema");
-      if (sug.ok) { lab.appendChild(document.createTextNode(" ")); lab.appendChild(el("span", { class: "pill ai" }, "KI-Vorschlag")); }
+      var lab = el("label", null, isUngrouped ? mnemoT("Thema für diese Chats", "Topic for these chats") : mnemoT("Thema", "Topic"));
+      if (sug.ok) { lab.appendChild(document.createTextNode(" ")); lab.appendChild(el("span", { class: "pill ai" }, mnemoT("KI-Vorschlag", "AI suggestion"))); }
       wrap.appendChild(lab);
       var preselect = sug.topic_id || (sug.new_topic ? "__new" : "");
       var sel = topicSelect(s.topics, preselect, true);
@@ -308,12 +313,12 @@
       wrap.appendChild(sel);
 
       var nt = el("div", { class: "newtopic" });
-      nt.appendChild(el("label", null, "Name des neuen Themas"));
-      var ntName = el("input", { type: "text", class: "ntname", placeholder: "z. B. Elektronik" });
+      nt.appendChild(el("label", null, mnemoT("Name des neuen Themas", "Name of the new topic")));
+      var ntName = el("input", { type: "text", class: "ntname", placeholder: mnemoT("z. B. Elektronik", "e.g. electronics") });
       ntName.value = (sug.new_topic && sug.new_topic.name) || (!isUngrouped ? (g.name || sug.project_name || "") : "");
       nt.appendChild(ntName);
-      nt.appendChild(el("label", null, "Kurzbeschreibung"));
-      var ntDesc = el("textarea", { class: "ntdesc", placeholder: "Wofür ist dieses Thema?" });
+      nt.appendChild(el("label", null, mnemoT("Kurzbeschreibung", "Short description")));
+      var ntDesc = el("textarea", { class: "ntdesc", placeholder: mnemoT("Wofür ist dieses Thema?", "What is this topic for?") });
       ntDesc.value = (sug.new_topic && sug.new_topic.description) || "";
       nt.appendChild(ntDesc);
       wrap.appendChild(nt);
@@ -325,7 +330,7 @@
         var cb = el("input", { type: "checkbox", class: "auto" });
         cb.checked = true;
         ck.appendChild(cb);
-        ck.appendChild(document.createTextNode("KI ordnet jeden Chat einzeln einem vorhandenen Thema zu. Das oben gewählte Thema gilt nur für Chats, zu denen nichts passt."));
+        ck.appendChild(document.createTextNode(mnemoT("KI ordnet jeden Chat einzeln einem vorhandenen Thema zu. Das oben gewählte Thema gilt nur für Chats, zu denen nichts passt.", "The AI maps each chat individually to an existing topic. The topic chosen above only applies to chats that match nothing.")));
         wrap.appendChild(ck);
         cb.addEventListener("change", updateWarn);
         if (!preselect) { sel.value = "__new"; ntName.value = "Allgemein"; ntDesc.value = "Sonstige Unterhaltungen mit KI-Assistenten ohne eigenes Thema."; }
@@ -345,10 +350,10 @@
       if (sel.value === "__skip") entry.action = "skip";
       else if (sel.value === "__new") {
         var n = w.querySelector(".ntname").value.trim();
-        if (!n) errors.push("Bei „" + (entry.project_name || "Ohne Projekt") + "“ fehlt der Name des neuen Themas.");
+        if (!n) errors.push(mnemoT("Bei „" + (entry.project_name || "Ohne Projekt") + "“ fehlt der Name des neuen Themas.", "\"" + (entry.project_name || "No project") + "\" is missing the name of the new topic."));
         entry.new_topic = { name: n, description: w.querySelector(".ntdesc").value.trim() };
       } else if (sel.value) entry.topic_id = sel.value;
-      else errors.push("Bei „" + (entry.project_name || "Ohne Projekt") + "“ ist kein Thema gewählt (oder „Nicht importieren“ wählen).");
+      else errors.push(mnemoT("Bei „" + (entry.project_name || "Ohne Projekt") + "“ ist kein Thema gewählt (oder „Nicht importieren“ wählen).", "No topic chosen for \"" + (entry.project_name || "No project") + "\" (or choose \"Don't import\")."));
       var auto = w.querySelector(".auto");
       if (auto && auto.checked && entry.action !== "skip") entry.auto = true;
       groups[key] = entry;
@@ -367,13 +372,13 @@
     });
     // Grobe Schaetzung: Pipeline ~15 s je Quelle mit qwen3:8b, Auto-Zuordnung ~4 s je Chat.
     var minutes = Math.round((n * 15 + autoN * 4) / 60);
-    $("commitBtn").textContent = "Importieren (" + n + " Einträge)";
+    $("commitBtn").textContent = mnemoT("Importieren (" + n + " Einträge)", "Import (" + n + " entries)");
     var w = $("durationWarn");
     if (lastState.status === "ready") {
       w.hidden = n < 30;
-      w.textContent = "Hinweis: Die Wissenspipeline verarbeitet die Einträge im Hintergrund nacheinander mit dem lokalen Modell -- grob geschätzt " +
-        (minutes > 90 ? "ca. " + Math.round(minutes / 60) + " Stunden" : "ca. " + minutes + " Minuten") +
-        ". Du kannst die Seite währenddessen schließen.";
+      w.textContent = mnemoT("Hinweis: Die Wissenspipeline verarbeitet die Einträge im Hintergrund nacheinander mit dem lokalen Modell -- grob geschätzt ", "Note: the knowledge pipeline processes the entries one after another in the background with the local model -- roughly ") +
+        (minutes > 90 ? mnemoT("ca. ", "about ") + Math.round(minutes / 60) + mnemoT(" Stunden", " hours") : mnemoT("ca. ", "about ") + minutes + mnemoT(" Minuten", " minutes")) +
+        mnemoT(". Du kannst die Seite währenddessen schließen.", ". You can close the page meanwhile.");
     }
   }
   $("minMessages").addEventListener("input", updateWarn);
@@ -386,34 +391,34 @@
       groups: m.groups, min_messages: parseInt($("minMessages").value, 10) || 2
     }).then(function (res) {
       $("commitBtn").disabled = false;
-      if (res.status !== 202) { alert("Fehler: " + ((res.data.error && res.data.error.message) || res.status)); return; }
+      if (res.status !== 202) { alert(mnemoT("Fehler: ", "Error: ") + ((res.data.error && res.data.error.message) || res.status)); return; }
       poll();
-    }).catch(function () { $("commitBtn").disabled = false; alert("Netzwerkfehler"); });
+    }).catch(function () { $("commitBtn").disabled = false; alert(mnemoT("Netzwerkfehler", "Network error")); });
   });
 
-  /* --- Import / Ergebnis --- */
+  /* --- Import / result --- */
   function renderImport(s) {
     show("stepImport");
     var p = s.import_progress || { done: 0, total: 0 };
     $("importBar").style.width = (p.total ? 100 * p.done / p.total : 0) + "%";
     if (s.status === "importing") {
-      $("importTitle").textContent = "3. Import läuft …";
-      $("importText").textContent = p.done + " von " + p.total + " Einträgen verarbeitet" +
-        ((lastState.mapping && hasAuto(lastState.mapping)) ? " (inkl. KI-Zuordnung einzelner Chats -- dauert etwas)" : "") + ".";
+      $("importTitle").textContent = mnemoT("3. Import läuft …", "3. Import running …");
+      $("importText").textContent = p.done + mnemoT(" von ", " of ") + p.total + mnemoT(" Einträgen verarbeitet", " entries processed") +
+        ((lastState.mapping && hasAuto(lastState.mapping)) ? mnemoT(" (inkl. KI-Zuordnung einzelner Chats -- dauert etwas)", " (incl. AI mapping of single chats -- takes a while)") : "") + ".";
       $("resultBox").hidden = true; $("newImportBtn").hidden = true;
       return;
     }
     var r = s.result || {};
-    $("importTitle").textContent = "Fertig";
+    $("importTitle").textContent = mnemoT("Fertig", "Done");
     $("importBarWrap").hidden = true;
     $("importText").textContent = (r.written + r.docs + r.updated) > 0
-      ? "Die Einträge werden jetzt im Hintergrund von der Wissenspipeline zusammengefasst und in den Suchindex aufgenommen. Danach findest du sie über die Suche bzw. Open WebUI."
-      : "Es gab nichts Neues zu importieren.";
+      ? mnemoT("Die Einträge werden jetzt im Hintergrund von der Wissenspipeline zusammengefasst und in den Suchindex aufgenommen. Danach findest du sie über die Suche bzw. Open WebUI.", "The entries are now summarized in the background by the knowledge pipeline and added to the search index. Afterwards you find them via search or Open WebUI.")
+      : mnemoT("Es gab nichts Neues zu importieren.", "There was nothing new to import.");
     var rows = [
-      ["Neue Unterhaltungen", r.written], ["Projektdokumente", r.docs], ["Aktualisiert (erneuter Import)", r.updated],
-      ["Unverändert (schon vorhanden)", r.unchanged], ["Davon per KI einzeln zugeordnet", r.auto_classified],
-      ["Ersatz-Thema verwendet", r.auto_fallback], ["Zu kurz, weggelassen", r.skipped_short],
-      ["Übersprungene Gruppen", r.skipped_group], ["Ohne Thema, weggelassen", r.no_topic]
+      [mnemoT("Neue Unterhaltungen", "New conversations"), r.written], [mnemoT("Projektdokumente", "Project documents"), r.docs], [mnemoT("Aktualisiert (erneuter Import)", "Updated (re-import)"), r.updated],
+      [mnemoT("Unverändert (schon vorhanden)", "Unchanged (already present)"), r.unchanged], [mnemoT("Davon per KI einzeln zugeordnet", "Of these mapped individually by AI"), r.auto_classified],
+      [mnemoT("Ersatz-Thema verwendet", "Fallback topic used"), r.auto_fallback], [mnemoT("Zu kurz, weggelassen", "Too short, left out"), r.skipped_short],
+      [mnemoT("Übersprungene Gruppen", "Skipped groups"), r.skipped_group], [mnemoT("Ohne Thema, weggelassen", "Without topic, left out"), r.no_topic]
     ];
     var t = el("table");
     rows.forEach(function (row) {
@@ -422,7 +427,7 @@
     });
     var box = $("resultBox"); box.innerHTML = ""; box.appendChild(t);
     if (r.topics_created && r.topics_created.length)
-      box.appendChild(el("p", { class: "hint" }, "Neu angelegte Themen: " + r.topics_created.join(", ")));
+      box.appendChild(el("p", { class: "hint" }, mnemoT("Neu angelegte Themen: ", "Newly created topics: ") + r.topics_created.join(", ")));
     box.hidden = false; $("newImportBtn").hidden = false;
   }
   function hasAuto(m) { return Object.keys(m.groups || {}).some(function (k) { return m.groups[k].auto; }); }

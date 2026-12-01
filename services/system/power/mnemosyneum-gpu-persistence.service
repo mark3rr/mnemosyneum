@@ -1,0 +1,17 @@
+# GPU persistence mode (2026-12-01, after installing the NVIDIA L4).
+# Without persistence the driver releases the GPU whenever no process holds
+# it; the passively cooled L4 then idled in P0 at ~33 W / 62 degC (measured).
+# With persistence enabled it drops to P8 at ~14 W. Debian's driver package
+# ships no nvidia-persistenced unit, hence this oneshot.
+# Installation: via scripts/install/mnemosyneum-install.sh (skipped without nvidia-smi).
+[Unit]
+Description=Mnemosyneum: GPU-Persistenzmodus (L4 im Leerlauf auf P8)
+After=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/nvidia-smi -pm 1
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

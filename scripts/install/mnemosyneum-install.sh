@@ -918,6 +918,7 @@ phase_services() {
     local b; b=$(basename "$u")
     case "$b" in
       mnemosyneum-leds-off.service) command -v openrgb >/dev/null || { info "übersprungen: $b (OpenRGB nicht installiert, nur für RGB-Hardware)"; continue; } ;;
+      mnemosyneum-gpu-persistence.service) command -v nvidia-smi >/dev/null || { info "übersprungen: $b (keine NVIDIA-GPU)"; continue; } ;;
       mnemosyneum-cpu-power.service) ls /sys/devices/system/cpu/cpufreq/policy0/energy_performance_preference >/dev/null 2>&1 || { info "übersprungen: $b (CPU ohne EPP)"; continue; } ;;
       # Snapshots and scrub require Btrfs data disks (reference server);
       # on ext4/xfs they would fail daily/monthly (VM test run, ADR-0110)

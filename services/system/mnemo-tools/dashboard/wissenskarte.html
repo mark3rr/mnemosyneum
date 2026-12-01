@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Wissenskarte · Mnemosyneum</title>
+<title data-en="Knowledge map · Mnemosyneum">Wissenskarte · Mnemosyneum</title>
+<!-- Language switch DE/EN (ADR-0136); the fallback keeps the page German if the helper cannot load -->
+<script src="/mnemo-i18n.js"></script>
+<script>window.mnemoT = window.mnemoT || function (de) { return de; }; window.mnemoLang = window.mnemoLang || "de";</script>
 <!--
   =============================================================================
   Knowledge map as a list (ADR-0122, rebuilt per ADR-0127)
@@ -79,26 +82,26 @@
   <div class="oben">
     <div class="kopf">
       <a class="zurueck" href="./">‹ Dashboard</a>
-      <h1><span id="kopficon"></span>Wissenskarte</h1>
+      <h1><span id="kopficon"></span><span data-en="Knowledge map">Wissenskarte</span></h1>
       <span class="zahl" id="zahl"></span>
     </div>
     <div class="leiste">
-      <input type="search" id="suche" placeholder="Titel oder Text suchen …" autocomplete="off">
-      <select id="thema"><option value="">Alle Themen</option></select>
+      <input type="search" id="suche" placeholder="Titel oder Text suchen …" data-en-placeholder="Search title or text …" autocomplete="off">
+      <select id="thema"><option value="" data-en="All topics">Alle Themen</option></select>
       <select id="sicht">
-        <option value="">Privat und öffentlich</option>
-        <option value="privat">Nur privat</option>
-        <option value="oeffentlich">Nur öffentlich</option>
+        <option value="" data-en="Private and public">Privat und öffentlich</option>
+        <option value="privat" data-en="Private only">Nur privat</option>
+        <option value="oeffentlich" data-en="Public only">Nur öffentlich</option>
       </select>
-      <input type="password" id="apiKey" autocomplete="off" placeholder="API-Schlüssel (Verwalter)">
-      <button type="button" id="merken">Merken</button>
+      <input type="password" id="apiKey" autocomplete="off" placeholder="API-Schlüssel (Verwalter)" data-en-placeholder="API key (administrator)">
+      <button type="button" id="merken" data-en="Remember">Merken</button>
     </div>
   </div>
 
   <main>
     <div id="liste"></div>
-    <div class="hinweis" id="hinweis">lädt …</div>
-    <button type="button" class="mehr" id="mehr" hidden>Weitere anzeigen</button>
+    <div class="hinweis" id="hinweis" data-en="loading …">lädt …</div>
+    <button type="button" class="mehr" id="mehr" hidden data-en="Show more">Weitere anzeigen</button>
   </main>
   <div class="toast" id="toast"></div>
 
@@ -116,7 +119,7 @@
 
   // Seitengroesse: ~1500 Objekte auf einmal ins DOM waeren am Handy traege.
   var SEITE = 100;
-  var WICHTIG = { low:"niedrig", medium:"mittel", high:"hoch" };
+  var WICHTIG = { low:mnemoT("niedrig","low"), medium:mnemoT("mittel","medium"), high:mnemoT("hoch","high") };
 
   var keyInput = $("apiKey");
   keyInput.value = lsGet("mnemoJobApiKey") || "";
@@ -149,23 +152,23 @@
   var alle = [], treffer = [], angezeigt = 0;
 
   function laden(){
-    $("hinweis").hidden=false; $("hinweis").textContent="lädt …"; $("liste").innerHTML="";
+    $("hinweis").hidden=false; $("hinweis").textContent=mnemoT("lädt …","loading …"); $("liste").innerHTML="";
     api("GET","/knowledge/wissenskarte").then(function(k){
       // Alphabetisch -- in einer Liste findet man so schneller als nach Lage.
-      alle = (k.objekte||[]).slice().sort(function(a,b){ return (a.titel||"").localeCompare(b.titel||"","de"); });
+      alle = (k.objekte||[]).slice().sort(function(a,b){ return (a.titel||"").localeCompare(b.titel||"",mnemoLang); });
       themenFuellen(k.themen||[]);
       if(k.hinweis && !alle.length) $("hinweis").textContent=k.hinweis;
       filtern();
     }).catch(function(e){
       $("hinweis").textContent = /HTTP 40[13]|Verwalter/.test(e.message)
-        ? "Bitte den Verwalter-API-Schlüssel oben eingeben und auf „Merken“ tippen."
-        : "Konnte die Liste nicht laden: " + e.message;
+        ? mnemoT("Bitte den Verwalter-API-Schlüssel oben eingeben und auf „Merken“ tippen.", "Please enter the administrator API key above and tap \"Remember\".")
+        : mnemoT("Konnte die Liste nicht laden: ", "Could not load the list: ") + e.message;
     });
   }
 
   function themenFuellen(themen){
     var sel=$("thema"), alt=sel.value;
-    sel.innerHTML='<option value="">Alle Themen</option>'+
+    sel.innerHTML='<option value="">'+mnemoT("Alle Themen","All topics")+'</option>'+
       themen.map(function(t){ return '<option value="'+esc(t)+'">'+esc(t)+'</option>'; }).join("");
     sel.value=alt;
   }
@@ -180,9 +183,9 @@
       return true;
     });
     $("liste").innerHTML=""; angezeigt=0;
-    $("zahl").textContent = treffer.length + " von " + alle.length;
+    $("zahl").textContent = treffer.length + mnemoT(" von "," of ") + alle.length;
     $("hinweis").hidden = treffer.length>0;
-    if(!treffer.length && alle.length) $("hinweis").textContent="Keine Treffer.";
+    if(!treffer.length && alle.length) $("hinweis").textContent=mnemoT("Keine Treffer.","No results.");
     weitere();
   }
 
@@ -203,11 +206,11 @@
       ? '<a href="'+esc(o.quelle_url)+'" target="_blank" rel="noopener">'+esc(o.titel)+' ↗</a>' : esc(o.titel);
     el.innerHTML =
       '<h2>'+titel+'</h2>'+
-      '<p class="meta">'+esc(o.thema)+' · Wichtigkeit '+esc(WICHTIG[o.wichtigkeit]||o.wichtigkeit||"–")+'</p>'+
+      '<p class="meta">'+esc(o.thema)+' · '+mnemoT("Wichtigkeit","importance")+' '+esc(WICHTIG[o.wichtigkeit]||o.wichtigkeit||"–")+'</p>'+
       (o.zusammenfassung_kurz ? '<p class="kurz">'+esc(o.zusammenfassung_kurz)+'</p>' : '')+
       '<div class="knoepfe">'+
-        '<button class="auffrischen">Auffrischen</button>'+
-        '<button class="vergessen">Vergessen</button>'+
+        '<button class="auffrischen">'+mnemoT("Auffrischen","Refresh")+'</button>'+
+        '<button class="vergessen">'+mnemoT("Vergessen","Forget")+'</button>'+
         '<button class="privat"></button>'+
       '</div>';
     var bAuf=el.querySelector(".auffrischen"), bVerg=el.querySelector(".vergessen"), bPriv=el.querySelector(".privat");
@@ -219,10 +222,10 @@
   }
 
   function privatKnopf(b, privat){
-    b.textContent = privat ? "Privat: ja" : "Privat: nein";
+    b.textContent = privat ? mnemoT("Privat: ja","Private: yes") : mnemoT("Privat: nein","Private: no");
     b.className = "privat " + (privat ? "privat-an" : "privat-aus");
-    b.title = privat ? "Nur für dich sichtbar -- tippen macht es öffentlich"
-                     : "Für alle Zugänge sichtbar -- tippen macht es privat";
+    b.title = privat ? mnemoT("Nur für dich sichtbar -- tippen macht es öffentlich","Visible only to you -- tap to make it public")
+                     : mnemoT("Für alle Zugänge sichtbar -- tippen macht es privat","Visible to all accounts -- tap to make it private");
   }
 
   // ===========================================================================
@@ -230,30 +233,31 @@
   // ===========================================================================
   function schluesselDa(){
     if(keyInput.value.trim()) return true;
-    toast("Bitte zuerst den API-Schlüssel eingeben.","err"); return false;
+    toast(mnemoT("Bitte zuerst den API-Schlüssel eingeben.","Please enter the API key first."),"err"); return false;
   }
 
   function auffrischen(o, b){
     if(!schluesselDa()) return;
     b.disabled=true;
     api("POST","/knowledge/wissenskarte/auffrischen",{wissensobjekt_id:o.id})
-      .then(function(){ toast("Auffrischen angestoßen -- läuft im Hintergrund.","ok"); })
-      .catch(function(e){ toast("Fehler: "+e.message,"err"); })
+      .then(function(){ toast(mnemoT("Auffrischen angestoßen -- läuft im Hintergrund.","Refresh triggered -- running in the background."),"ok"); })
+      .catch(function(e){ toast(mnemoT("Fehler: ","Error: ")+e.message,"err"); })
       .then(function(){ b.disabled=false; });
   }
 
   function vergessen(o, el, b){
     if(!schluesselDa()) return;
-    if(!window.confirm('"'+o.titel+'"\n\nWirklich vergessen? Das Wissensobjekt wird vollständig '+
-                       'gelöscht und lässt sich nicht wiederherstellen.')) return;
+    if(!window.confirm('"'+o.titel+'"\n\n'+mnemoT('Wirklich vergessen? Das Wissensobjekt wird vollständig '+
+                       'gelöscht und lässt sich nicht wiederherstellen.', 'Really forget? The knowledge object is deleted '+
+                       'completely and cannot be restored.'))) return;
     b.disabled=true;
     api("POST","/knowledge/wissenskarte/vergessen",{wissensobjekt_id:o.id}).then(function(){
       alle=alle.filter(function(x){ return x.id!==o.id; });
       treffer=treffer.filter(function(x){ return x.id!==o.id; });
       el.remove(); angezeigt--;
-      $("zahl").textContent = treffer.length + " von " + alle.length;
-      toast("Vergessen -- Objekt vollständig entfernt.","ok");
-    }).catch(function(e){ toast("Fehler: "+e.message,"err"); b.disabled=false; });
+      $("zahl").textContent = treffer.length + mnemoT(" von "," of ") + alle.length;
+      toast(mnemoT("Vergessen -- Objekt vollständig entfernt.","Forgotten -- object removed completely."),"ok");
+    }).catch(function(e){ toast(mnemoT("Fehler: ","Error: ")+e.message,"err"); b.disabled=false; });
   }
 
   function privatUmschalten(o, b){
@@ -261,8 +265,8 @@
     var neu=!o.privat; b.disabled=true;
     api("POST","/knowledge/wissenskarte/privat",{wissensobjekt_id:o.id, privat:neu}).then(function(){
       o.privat=neu; privatKnopf(b, neu);
-      toast(neu ? "Als privat markiert." : "Als öffentlich markiert.","ok");
-    }).catch(function(e){ toast("Fehler: "+e.message,"err"); })
+      toast(neu ? mnemoT("Als privat markiert.","Marked as private.") : mnemoT("Als öffentlich markiert.","Marked as public."),"ok");
+    }).catch(function(e){ toast(mnemoT("Fehler: ","Error: ")+e.message,"err"); })
       .then(function(){ b.disabled=false; });
   }
 

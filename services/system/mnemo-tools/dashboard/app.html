@@ -7,7 +7,10 @@
 <meta name="apple-mobile-web-app-title" content="Mnemosyneum">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<title>Mnemosyneum – App & Benachrichtigungen</title>
+<title data-en="Mnemosyneum – app & notifications">Mnemosyneum – App & Benachrichtigungen</title>
+<!-- Language switch DE/EN (ADR-0136); the fallback keeps the page German if the helper cannot load -->
+<script src="/mnemo-i18n.js"></script>
+<script>window.mnemoT = window.mnemoT || function (de) { return de; }; window.mnemoLang = window.mnemoLang || "de";</script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -45,42 +48,42 @@
 <link rel="stylesheet" href="/theme.css"><!-- HUD-Theme der Job-API-Seiten, ADR-0090 -->
 </head>
 <body>
-<h1>App &amp; Benachrichtigungen</h1>
-<p class="hint">Mnemosyneum als App auf dem Home-Bildschirm und Push-Mitteilungen bei fertigen/fehlgeschlagenen Jobs und Backup-Fehlern.</p>
+<h1 data-en="App &amp; notifications">App &amp; Benachrichtigungen</h1>
+<p data-en="Mnemosyneum as an app on the home screen and push notifications for finished/failed jobs and backup errors." class="hint">Mnemosyneum als App auf dem Home-Bildschirm und Push-Mitteilungen bei fertigen/fehlgeschlagenen Jobs und Backup-Fehlern.</p>
 
 <div class="card">
   <h2>App</h2>
   <div class="status"><span class="dot" id="appDot"></span><span id="appText">…</span></div>
   <div id="installHelp" hidden>
-    <p class="hint">So installierst du sie auf dem iPhone (Safari):</p>
+    <p data-en="How to install it on the iPhone (Safari):" class="hint">So installierst du sie auf dem iPhone (Safari):</p>
     <ol>
-      <li>Unten auf <strong>Teilen</strong> (Quadrat mit Pfeil) tippen.</li>
-      <li><strong>Zum Home-Bildschirm</strong> wählen, Name „Mnemosyneum“ lassen, <strong>Hinzufügen</strong>.</li>
-      <li>Die App vom Home-Bildschirm aus öffnen und hier Benachrichtigungen aktivieren.</li>
+      <li data-en-html="Tap &lt;strong&gt;Share&lt;/strong&gt; at the bottom (square with arrow).">Unten auf <strong>Teilen</strong> (Quadrat mit Pfeil) tippen.</li>
+      <li data-en-html="Choose &lt;strong&gt;Add to Home Screen&lt;/strong&gt;, keep the name &quot;Mnemosyneum&quot;, &lt;strong&gt;Add&lt;/strong&gt;."><strong>Zum Home-Bildschirm</strong> wählen, Name „Mnemosyneum“ lassen, <strong>Hinzufügen</strong>.</li>
+      <li data-en="Open the app from the home screen and enable notifications here.">Die App vom Home-Bildschirm aus öffnen und hier Benachrichtigungen aktivieren.</li>
     </ol>
   </div>
 </div>
 
 <div class="card">
-  <label for="apiKey">API-Schlüssel (Verwalter)</label>
+  <label data-en="API key (administrator)" for="apiKey">API-Schlüssel (Verwalter)</label>
   <div class="row">
     <input type="password" id="apiKey" autocomplete="off" placeholder="X-Mnemo-Api-Key">
-    <button class="secondary" id="saveKey" type="button">Merken</button>
+    <button class="secondary" id="saveKey" type="button" data-en="Remember">Merken</button>
   </div>
-  <p class="hint">Derselbe Schlüssel wie auf den Seiten Jobs/Wissen/Backup. In der installierten App einmal neu eingeben – iOS trennt deren Speicher von Safari.</p>
+  <p data-en="The same key as on the Jobs/Knowledge/Backup pages. Enter it once more in the installed app – iOS keeps its storage separate from Safari." class="hint">Derselbe Schlüssel wie auf den Seiten Jobs/Wissen/Backup. In der installierten App einmal neu eingeben – iOS trennt deren Speicher von Safari.</p>
 </div>
 
 <div class="card">
-  <h2>Benachrichtigungen</h2>
+  <h2 data-en="Notifications">Benachrichtigungen</h2>
   <div class="status"><span class="dot" id="pushDot"></span><span id="pushText">…</span></div>
   <div class="buttons">
-    <button id="enable" type="button">Aktivieren</button>
-    <button id="test" type="button" class="secondary">Testnachricht</button>
-    <button id="disable" type="button" class="secondary">Auf diesem Gerät abmelden</button>
+    <button id="enable" type="button" data-en="Enable">Aktivieren</button>
+    <button id="test" type="button" class="secondary" data-en="Test message">Testnachricht</button>
+    <button id="disable" type="button" class="secondary" data-en="Unsubscribe on this device">Auf diesem Gerät abmelden</button>
   </div>
   <div id="msg"></div>
-  <p class="hint">Gemeldet wird: Sprint/Task fertig oder fehlgeschlagen, fehlgeschlagener Backup-Lauf. Tipp auf die Mitteilung öffnet die passende Seite.</p>
-  <h2 style="margin-top:16px">Angemeldete Geräte</h2>
+  <p data-en="Reported: sprint/task finished or failed, failed backup run. Tapping the notification opens the matching page." class="hint">Gemeldet wird: Sprint/Task fertig oder fehlgeschlagen, fehlgeschlagener Backup-Lauf. Tipp auf die Mitteilung öffnet die passende Seite.</p>
+  <h2 data-en="Registered devices" style="margin-top:16px">Angemeldete Geräte</h2>
   <ul class="devs" id="devs"><li>–</li></ul>
 </div>
 
@@ -91,7 +94,7 @@
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   var key = $("apiKey"); key.value = lsGet("mnemoJobApiKey") || "";
-  $("saveKey").onclick = function () { lsSet("mnemoJobApiKey", key.value.trim()); say("Schlüssel gespeichert."); refreshDevices(); };
+  $("saveKey").onclick = function () { lsSet("mnemoJobApiKey", key.value.trim()); say(mnemoT("Schlüssel gespeichert.", "Key saved.")); refreshDevices(); };
 
   function say(text, err) { var m = $("msg"); m.textContent = text || ""; m.className = err ? "err" : ""; }
   function api(method, path, body) {
@@ -117,7 +120,7 @@
   var standalone = window.navigator.standalone === true || (window.matchMedia && matchMedia("(display-mode: standalone)").matches);
   var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   $("appDot").className = "dot " + (standalone ? "ok" : "warn");
-  $("appText").textContent = standalone ? "Läuft als installierte App." : "Läuft im Browser.";
+  $("appText").textContent = standalone ? mnemoT("Läuft als installierte App.", "Running as an installed app.") : mnemoT("Läuft im Browser.", "Running in the browser.");
   $("installHelp").hidden = standalone || !ios;
 
   // ---- Push-Status
@@ -129,13 +132,13 @@
     $("disable").disabled = !sub;
     $("test").disabled = !supported;
     if (!supported) {
-      setPush("bad", ios && !standalone ? "Auf dem iPhone nur in der installierten App möglich (iOS 16.4+)." : "Dieser Browser unterstützt keine Web-Push-Mitteilungen.");
+      setPush("bad", ios && !standalone ? mnemoT("Auf dem iPhone nur in der installierten App möglich (iOS 16.4+).", "On the iPhone only possible in the installed app (iOS 16.4+).") : mnemoT("Dieser Browser unterstützt keine Web-Push-Mitteilungen.", "This browser doesn't support Web Push notifications."));
     } else if (Notification.permission === "denied") {
-      setPush("bad", "Mitteilungen sind blockiert – in den iOS-Einstellungen → Mitteilungen → Mnemosyneum erlauben.");
+      setPush("bad", mnemoT("Mitteilungen sind blockiert – in den iOS-Einstellungen → Mitteilungen → Mnemosyneum erlauben.", "Notifications are blocked – allow them in iOS Settings → Notifications → Mnemosyneum."));
     } else if (sub) {
-      setPush("ok", "Aktiv auf diesem Gerät.");
+      setPush("ok", mnemoT("Aktiv auf diesem Gerät.", "Active on this device."));
     } else {
-      setPush("", "Auf diesem Gerät nicht aktiviert.");
+      setPush("", mnemoT("Auf diesem Gerät nicht aktiviert.", "Not enabled on this device."));
     }
   }
   if (supported) {
@@ -149,15 +152,15 @@
   function deviceLabel() {
     var ua = navigator.userAgent;
     return (/iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) || ios ? "iPad" : /Android/.test(ua) ? "Android" : /Mac/.test(ua) ? "Mac" : "Browser") +
-      (standalone ? " (App)" : "") + " · " + new Date().toLocaleDateString("de-DE");
+      (standalone ? " (App)" : "") + " · " + new Date().toLocaleDateString(mnemoLang === "en" ? "en-GB" : "de-DE");
   }
 
   $("enable").onclick = function () {
-    if (!key.value.trim()) { say("Bitte zuerst den API-Schlüssel eingeben.", true); return; }
-    var btn = this; btn.disabled = true; say("Frage Erlaubnis an …");
+    if (!key.value.trim()) { say(mnemoT("Bitte zuerst den API-Schlüssel eingeben.", "Please enter the API key first."), true); return; }
+    var btn = this; btn.disabled = true; say(mnemoT("Frage Erlaubnis an …", "Asking for permission …"));
     // requestPermission muss direkt aus dem Tipp heraus kommen (iOS).
     Notification.requestPermission().then(function (perm) {
-      if (perm !== "granted") throw new Error("Keine Erlaubnis für Mitteilungen erteilt.");
+      if (perm !== "granted") throw new Error(mnemoT("Keine Erlaubnis für Mitteilungen erteilt.", "No permission for notifications granted."));
       return api("GET", "/push/key");
     }).then(function (j) {
       return (reg ? Promise.resolve(reg) : navigator.serviceWorker.ready).then(function (r) {
@@ -168,7 +171,7 @@
       sub = s;
       return api("POST", "/push/subscribe", { subscription: s.toJSON(), label: deviceLabel() });
     }).then(function () {
-      say("Aktiviert. Tipp auf „Testnachricht“ zum Prüfen.");
+      say(mnemoT("Aktiviert. Tipp auf „Testnachricht“ zum Prüfen.", "Enabled. Tap \"Test message\" to check."));
       lsSet("mnemoJobApiKey", key.value.trim());
       refreshDevices();
     }).catch(function (e) { say(e.message, true); }).then(render);
@@ -176,7 +179,7 @@
 
   $("test").onclick = function () {
     api("POST", "/push/test").then(function (j) {
-      say(j.sent ? "Gesendet an " + j.sent + " Gerät(e)." + (j.failed ? " " + j.failed + " fehlgeschlagen." : "") : "Kein Gerät erreicht (noch keins angemeldet?).", !j.sent);
+      say(j.sent ? mnemoT("Gesendet an " + j.sent + " Gerät(e).", "Sent to " + j.sent + " device(s).") + (j.failed ? " " + j.failed + mnemoT(" fehlgeschlagen.", " failed.") : "") : mnemoT("Kein Gerät erreicht (noch keins angemeldet?).", "No device reached (none registered yet?)."), !j.sent);
       refreshDevices();
     }).catch(function (e) { say(e.message, true); });
   };
@@ -187,7 +190,7 @@
     sub.unsubscribe().then(function () {
       sub = null; render();
       return api("POST", "/push/unsubscribe", { endpoint: endpoint });
-    }).then(function () { say("Auf diesem Gerät abgemeldet."); refreshDevices(); })
+    }).then(function () { say(mnemoT("Auf diesem Gerät abgemeldet.", "Unsubscribed on this device.")); refreshDevices(); })
       .catch(function (e) { say(e.message, true); });
   };
 
@@ -196,11 +199,11 @@
     api("GET", "/push/subscriptions").then(function (j) {
       var list = j.subscriptions || [];
       $("devs").innerHTML = "";
-      if (!list.length) { $("devs").innerHTML = "<li>noch keine</li>"; return; }
+      if (!list.length) { $("devs").innerHTML = "<li>" + mnemoT("noch keine", "none yet") + "</li>"; return; }
       list.forEach(function (s) {
         var li = document.createElement("li");
-        var b = document.createElement("b"); b.textContent = s.label || "Gerät";
-        li.appendChild(b); li.appendChild(document.createTextNode(" · " + s.host + " · seit " + (s.created || "").slice(0, 10)));
+        var b = document.createElement("b"); b.textContent = s.label || mnemoT("Gerät", "Device");
+        li.appendChild(b); li.appendChild(document.createTextNode(" · " + s.host + mnemoT(" · seit ", " · since ") + (s.created || "").slice(0, 10)));
         $("devs").appendChild(li);
       });
     }).catch(function (e) { $("devs").innerHTML = ""; var li = document.createElement("li"); li.textContent = e.message; $("devs").appendChild(li); });

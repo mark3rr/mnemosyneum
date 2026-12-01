@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Wissen · Mnemosyneum</title>
+<title data-en="Knowledge · Mnemosyneum">Wissen · Mnemosyneum</title>
+<!-- Language switch DE/EN (ADR-0136); the fallback keeps the page German if the helper cannot load -->
+<script src="/mnemo-i18n.js"></script>
+<script>window.mnemoT = window.mnemoT || function (de) { return de; }; window.mnemoLang = window.mnemoLang || "de";</script>
 <!-- Add knowledge: web page (ADR-0075), podcast/audio, video, research (ADR-0102) -->
 <style>
   :root { --bg:#060912; --fg:#e6ecff; --muted:#8593b8; --card:#101a30; --border:#2a3858; --accent:#48e0ff; --accent-fg:#04121a; --danger:#fb7185; --ok:#4ade80; }
@@ -51,79 +54,79 @@
 <link rel="stylesheet" href="/theme.css"><!-- HUD-Theme, ADR-0090 -->
 </head>
 <body>
-<h1>Wissen hinzufügen</h1>
-<p class="sub">Webseiten, Podcasts, Videos oder eine ganze Recherche zu einem Stichwort ins Mnemosyneum holen. Alles landet als Quelle in der Wissenspipeline (Zusammenfassung, Schlagworte, Suchindex) und ist danach im Chat abrufbar.</p>
+<h1 data-en="Add knowledge">Wissen hinzufügen</h1>
+<p data-en="Bring web pages, podcasts, videos or a whole research on a keyword into the Mnemosyneum. Everything lands as a source in the knowledge pipeline (summary, keywords, search index) and can then be retrieved in the chat." class="sub">Webseiten, Podcasts, Videos oder eine ganze Recherche zu einem Stichwort ins Mnemosyneum holen. Alles landet als Quelle in der Wissenspipeline (Zusammenfassung, Schlagworte, Suchindex) und ist danach im Chat abrufbar.</p>
 
 <div class="card">
-  <label for="apiKey" style="margin-top:0">API-Schlüssel</label>
-  <div class="row"><input type="password" id="apiKey" autocomplete="off" placeholder="X-Mnemo-Api-Key"><button class="secondary" id="saveKey" type="button">Merken</button></div>
+  <label data-en="API key" for="apiKey" style="margin-top:0">API-Schlüssel</label>
+  <div class="row"><input type="password" id="apiKey" autocomplete="off" placeholder="X-Mnemo-Api-Key"><button class="secondary" id="saveKey" type="button" data-en="Remember">Merken</button></div>
   <div class="warn" id="msg" hidden></div>
 </div>
 
 <div class="card">
   <div class="tabs" id="tabs">
-    <button type="button" data-t="url" class="secondary on"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>Webseite</button>
-    <button type="button" data-t="audio" class="secondary"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>Podcast / Audio</button>
+    <button type="button" data-t="url" class="secondary on"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span data-en="Web page">Webseite</span></button>
+    <button type="button" data-t="audio" class="secondary"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg><span data-en="Podcast / audio">Podcast / Audio</span></button>
     <button type="button" data-t="video" class="secondary"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg>Video</button>
-    <button type="button" data-t="crawl" class="secondary"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>Recherche</button>
+    <button type="button" data-t="crawl" class="secondary"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><span data-en="Research">Recherche</span></button>
   </div>
 
   <!-- shared fields -->
   <div id="srcBox">
     <label for="src" id="srcLbl" style="margin-top:0">Adresse der Webseite</label>
-    <div class="row"><input type="url" id="src" placeholder="https://…" autocomplete="off" autocapitalize="none"><button type="button" class="secondary" id="previewBtn" hidden>Prüfen</button></div>
+    <div class="row"><input type="url" id="src" placeholder="https://…" autocomplete="off" autocapitalize="none"><button type="button" class="secondary" id="previewBtn" hidden data-en="Check">Prüfen</button></div>
     <div id="preview" class="preview" hidden></div>
   </div>
 
   <div id="crawlBox" hidden>
-    <label for="query" style="margin-top:0">Stichwort / Frage</label>
-    <input type="text" id="query" placeholder="z. B. Meniskus Belastung Wandern" autocomplete="off">
-    <label>Tiefe – wie weit Links von den Suchtreffern aus gefolgt wird</label>
+    <label data-en="Keyword / question" for="query" style="margin-top:0">Stichwort / Frage</label>
+    <input type="text" id="query" placeholder="z. B. Meniskus Belastung Wandern" data-en-placeholder="e.g. meniscus strain hiking" autocomplete="off">
+    <label data-en="Depth – how far links are followed from the search hits">Tiefe – wie weit Links von den Suchtreffern aus gefolgt wird</label>
     <div class="slider"><input type="range" id="depth" min="0" max="6" value="1"><b id="depthV">1</b></div>
     <div class="hint" id="depthHint" style="margin-top:2px"></div>
-    <label>Umfang – höchstens so viele Seiten speichern</label>
+    <label data-en="Scope – store at most this many pages">Umfang – höchstens so viele Seiten speichern</label>
     <div class="slider"><input type="range" id="maxPages" min="3" max="100" step="1" value="15"><b id="maxPagesV">15</b></div>
-    <label class="check"><input type="checkbox" id="sameDomain" checked> Links nur innerhalb derselben Website folgen</label>
-    <div class="hint">Gesucht wird über die eigene Suchmaschine (SearXNG) auf dem Mnemosyneum. Gespeichert werden nur Seiten mit genug Text, die das Stichwort wirklich behandeln; bereits vorhandene Adressen und doppelte Inhalte werden übersprungen, <code>robots.txt</code> wird beachtet.</div>
+    <label class="check"><input type="checkbox" id="sameDomain" checked> <span data-en="Only follow links within the same website">Links nur innerhalb derselben Website folgen</span></label>
+    <div data-en-html="The search uses our own search engine (SearXNG) on the Mnemosyneum. Only pages with enough text that really cover the keyword are stored; addresses already present and duplicate content are skipped, &lt;code&gt;robots.txt&lt;/code&gt; is respected." class="hint">Gesucht wird über die eigene Suchmaschine (SearXNG) auf dem Mnemosyneum. Gespeichert werden nur Seiten mit genug Text, die das Stichwort wirklich behandeln; bereits vorhandene Adressen und doppelte Inhalte werden übersprungen, <code>robots.txt</code> wird beachtet.</div>
   </div>
 
   <div id="mediaOpts" hidden>
-    <label>Text gewinnen aus</label>
+    <label data-en="Get the text from">Text gewinnen aus</label>
     <div class="radio" id="preferBox">
-      <label><input type="radio" name="prefer" value="auto" checked> automatisch</label>
-      <label><input type="radio" name="prefer" value="subtitles"> nur Untertitel</label>
-      <label><input type="radio" name="prefer" value="whisper"> immer Spracherkennung</label>
+      <label><input type="radio" name="prefer" value="auto" checked> <span data-en="automatic">automatisch</span></label>
+      <label><input type="radio" name="prefer" value="subtitles"> <span data-en="subtitles only">nur Untertitel</span></label>
+      <label><input type="radio" name="prefer" value="whisper"> <span data-en="always speech recognition">immer Spracherkennung</span></label>
     </div>
-    <label for="model">Spracherkennung (Whisper, auf dem Prozessor)</label>
+    <label data-en="Speech recognition (Whisper, on the CPU)" for="model">Spracherkennung (Whisper, auf dem Prozessor)</label>
     <select id="model">
-      <option value="small" selected>small – gut und zügig (≈ ⅓ der Spielzeit)</option>
-      <option value="medium">medium – genauer, deutlich langsamer (≈ Spielzeit)</option>
-      <option value="base">base – schnell, ungenauer</option>
+      <option data-en="small – good and quick (≈ ⅓ of the running time)" value="small" selected>small – gut und zügig (≈ ⅓ der Spielzeit)</option>
+      <option data-en="medium – more accurate, much slower (≈ running time)" value="medium">medium – genauer, deutlich langsamer (≈ Spielzeit)</option>
+      <option data-en="base – fast, less accurate" value="base">base – schnell, ungenauer</option>
     </select>
-    <label for="lang">Sprache</label>
-    <select id="lang"><option value="">automatisch erkennen</option><option value="de">Deutsch</option><option value="en">Englisch</option></select>
+    <label data-en="Language" for="lang">Sprache</label>
+    <select id="lang"><option value="" data-en="detect automatically">automatisch erkennen</option><option value="de" data-en="German">Deutsch</option><option value="en" data-en="English">Englisch</option></select>
   </div>
 
-  <label for="topic">Thema</label>
-  <div class="row"><select id="topic"><option value="">↑ erst oben API-Schlüssel eintragen + „Merken“</option></select><button type="button" class="secondary" id="toggleNewTopic">＋ Neu</button></div>
+  <label data-en="Topic" for="topic">Thema</label>
+  <div class="row"><select id="topic"><option value="" data-en="↑ first enter the API key above + &quot;Remember&quot;">↑ erst oben API-Schlüssel eintragen + „Merken“</option></select><button type="button" class="secondary" id="toggleNewTopic" data-en="＋ New">＋ Neu</button></div>
   <div id="newTopicBox">
-    <label for="newTopicName">Name</label><input type="text" id="newTopicName" placeholder="z. B. Elektronik">
-    <label for="newTopicDesc">Beschreibung (optional)</label><textarea id="newTopicDesc" placeholder="Wofür ist dieses Thema?"></textarea>
-    <label for="newTopicCategory">Kategorie</label><input type="text" id="newTopicCategory" value="Domain">
-    <button type="button" id="createTopicBtn" style="width:100%">Thema anlegen</button>
+    <label for="newTopicName" data-en="Name">Name</label><input type="text" id="newTopicName" placeholder="z. B. Elektronik" data-en-placeholder="e.g. electronics">
+    <label for="newTopicDesc" data-en="Description (optional)">Beschreibung (optional)</label><textarea id="newTopicDesc" placeholder="Wofür ist dieses Thema?" data-en-placeholder="What is this topic for?"></textarea>
+    <label for="newTopicCategory" data-en="Category">Kategorie</label><input type="text" id="newTopicCategory" value="Domain">
+    <button type="button" id="createTopicBtn" style="width:100%" data-en="Create topic">Thema anlegen</button>
     <div class="hint" id="topicMsg"></div>
   </div>
-  <label for="tags">Schlagworte (optional, mit Komma getrennt)</label>
-  <input type="text" id="tags" placeholder="z. B. knie, wandern">
-  <label class="check"><input type="checkbox" id="privat"> privat (nur für mich – Schlagwort „privat“)</label>
+  <label data-en="Keywords (optional, comma-separated)" for="tags">Schlagworte (optional, mit Komma getrennt)</label>
+  <input type="text" id="tags" placeholder="z. B. knie, wandern" data-en-placeholder="e.g. knee, hiking">
+  <label class="check"><input type="checkbox" id="privat"> <span data-en="private (only for me – keyword &quot;privat&quot;)">privat (nur für mich – Schlagwort „privat“)</span></label>
 
-  <button type="button" id="go" style="width:100%">Hinzufügen</button>
+  <button type="button" id="go" style="width:100%" data-en="Add">Hinzufügen</button>
   <div class="hint" id="tabHint"></div>
 </div>
 
 <div class="card">
-  <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Aufträge</h2><button type="button" class="secondary" id="reload" style="margin:0;padding:6px 12px">Aktualisieren</button></div>
-  <div id="jobs"><p class="hint">Noch keine Aufträge.</p></div>
+  <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0" data-en="Jobs">Aufträge</h2><button type="button" class="secondary" id="reload" style="margin:0;padding:6px 12px" data-en="Refresh">Aktualisieren</button></div>
+  <div id="jobs"><p class="hint" data-en="No jobs yet.">Noch keine Aufträge.</p></div>
 </div>
 
 <script>
@@ -147,35 +150,36 @@
   /* --- Tabs --- */
   var tab = lsGet("mnemoWissenTab") || "url", feedEp = null, previewData = null;
   var HINTS = {
-    url: "Funktioniert für Wikipedia und die meisten normalen Webseiten – nicht bei Bot-/JavaScript-Schutz oder Paywall.",
-    audio: "Podcast-Feed (RSS), Folgen-Seite (z. B. Apple Podcasts, SoundCloud) oder direkte MP3-Adresse. Bei einem Feed die Folge auswählen. Spotify geht nicht (Kopierschutz).",
-    video: "YouTube, Vimeo, Mediatheken und viele weitere Seiten. Vorhandene Untertitel werden bevorzugt (Sekunden); sonst Spracherkennung.",
-    crawl: "Sucht im Netz, liest die besten Treffer und folgt ihren Links bis zur gewählten Tiefe. Jede Seite wird eine eigene Quelle mit dem Schlagwort „recherche:…“."
+    url: mnemoT("Funktioniert für Wikipedia und die meisten normalen Webseiten – nicht bei Bot-/JavaScript-Schutz oder Paywall.", "Works for Wikipedia and most normal web pages – not with bot/JavaScript protection or a paywall."),
+    audio: mnemoT("Podcast-Feed (RSS), Folgen-Seite (z. B. Apple Podcasts, SoundCloud) oder direkte MP3-Adresse. Bei einem Feed die Folge auswählen. Spotify geht nicht (Kopierschutz).", "Podcast feed (RSS), episode page (e.g. Apple Podcasts, SoundCloud) or a direct MP3 address. For a feed, choose the episode. Spotify doesn't work (copy protection)."),
+    video: mnemoT("YouTube, Vimeo, Mediatheken und viele weitere Seiten. Vorhandene Untertitel werden bevorzugt (Sekunden); sonst Spracherkennung.", "YouTube, Vimeo, broadcaster media libraries and many more sites. Existing subtitles are preferred (seconds); otherwise speech recognition."),
+    crawl: mnemoT("Sucht im Netz, liest die besten Treffer und folgt ihren Links bis zur gewählten Tiefe. Jede Seite wird eine eigene Quelle mit dem Schlagwort „recherche:…“.", "Searches the web, reads the best hits and follows their links up to the chosen depth. Every page becomes its own source with the keyword \"recherche:…\".")
   };
   function setTab(t) {
     tab = t; lsSet("mnemoWissenTab", t);
     Array.prototype.forEach.call(document.querySelectorAll("#tabs button"), function (b) { b.classList.toggle("on", b.dataset.t === t); });
     $("srcBox").hidden = t === "crawl"; $("crawlBox").hidden = t !== "crawl"; $("mediaOpts").hidden = !(t === "audio" || t === "video");
     $("previewBtn").hidden = !(t === "audio" || t === "video");
-    $("srcLbl").textContent = { url: "Adresse der Webseite", audio: "Adresse des Podcasts / der Folge", video: "Adresse des Videos" }[t] || "";
-    $("src").placeholder = { url: "https://de.wikipedia.org/wiki/…", audio: "https://…/feed.xml oder Folgen-Link", video: "https://www.youtube.com/watch?v=…" }[t] || "";
+    $("srcLbl").textContent = { url: mnemoT("Adresse der Webseite", "Address of the web page"), audio: mnemoT("Adresse des Podcasts / der Folge", "Address of the podcast / episode"), video: mnemoT("Adresse des Videos", "Address of the video") }[t] || "";
+    $("src").placeholder = { url: "https://de.wikipedia.org/wiki/…", audio: mnemoT("https://…/feed.xml oder Folgen-Link", "https://…/feed.xml or episode link"), video: "https://www.youtube.com/watch?v=…" }[t] || "";
     $("preferBox").parentNode.querySelector("label").hidden = t === "audio"; $("preferBox").hidden = t === "audio";
-    $("go").textContent = { url: "Hinzufügen", audio: "Transkribieren & hinzufügen", video: "Text holen & hinzufügen", crawl: "Recherche starten" }[t];
+    $("go").textContent = { url: mnemoT("Hinzufügen", "Add"), audio: mnemoT("Transkribieren & hinzufügen", "Transcribe & add"), video: mnemoT("Text holen & hinzufügen", "Get text & add"), crawl: mnemoT("Recherche starten", "Start research") }[t];
     $("tabHint").textContent = HINTS[t]; $("preview").hidden = true; feedEp = null; previewData = null;
   }
   Array.prototype.forEach.call(document.querySelectorAll("#tabs button"), function (b) { b.onclick = function () { setTab(b.dataset.t); }; });
 
   function depthHint() { var d = +$("depth").value; $("depthV").textContent = d;
-    $("depthHint").textContent = ["nur die Suchtreffer selbst", "Suchtreffer + Seiten, auf die sie verlinken", "zwei Link-Ebenen tief", "drei Ebenen – breit, dauert länger", "vier Ebenen – sehr breit", "fünf Ebenen – sehr breit, kann lange dauern", "sechs Ebenen – maximal, kann sehr lange dauern"][d]; }
+    $("depthHint").textContent = (mnemoLang === "en" ? ["only the search hits themselves", "search hits + pages they link to", "two link levels deep", "three levels – broad, takes longer", "four levels – very broad", "five levels – very broad, can take long", "six levels – maximum, can take very long"]
+      : ["nur die Suchtreffer selbst", "Suchtreffer + Seiten, auf die sie verlinken", "zwei Link-Ebenen tief", "drei Ebenen – breit, dauert länger", "vier Ebenen – sehr breit", "fünf Ebenen – sehr breit, kann lange dauern", "sechs Ebenen – maximal, kann sehr lange dauern"])[d]; }
   $("depth").oninput = depthHint; $("maxPages").oninput = function () { $("maxPagesV").textContent = this.value; }; depthHint();
 
   /* --- Topics --- */
   function loadTopics(sel) {
     return api("GET", "/topics").then(function (d) {
-      var s = $("topic"), keep = sel || s.value || lsGet("mnemoWissenTopic"); s.innerHTML = '<option value="">– Thema wählen –</option>';
+      var s = $("topic"), keep = sel || s.value || lsGet("mnemoWissenTopic"); s.innerHTML = '<option value="">' + mnemoT("– Thema wählen –", "– choose a topic –") + '</option>';
       (d.topics || []).forEach(function (t) { var o = document.createElement("option"); o.value = t.id; o.textContent = t.name + (t.category ? " (" + t.category + ")" : ""); s.appendChild(o); });
       if (keep) s.value = keep;
-    }).catch(function (e) { $("topic").innerHTML = '<option value="">Fehler – API-Schlüssel prüfen</option>'; msg(e.message); });
+    }).catch(function (e) { $("topic").innerHTML = '<option value="">' + mnemoT("Fehler – API-Schlüssel prüfen", "Error – check the API key") + '</option>'; msg(e.message); });
   }
   $("topic").onchange = function () { lsSet("mnemoWissenTopic", this.value); };
   $("toggleNewTopic").onclick = function () { var b = $("newTopicBox"), open = b.style.display !== "block";
@@ -183,28 +187,28 @@
   function topicMsg(t, err) { var m = $("topicMsg"); m.textContent = t; m.style.color = err ? "var(--danger)" : "var(--ok)"; }
   $("createTopicBtn").onclick = function () {
     var name = $("newTopicName").value.trim(), desc = $("newTopicDesc").value.trim();
-    if (!name) { topicMsg("Bitte einen Namen eingeben.", true); return; }
-    if (!key.value.trim()) { topicMsg("Bitte zuerst oben den API-Schlüssel eintragen.", true); return; }
-    var b = this; b.disabled = true; topicMsg("Lege an …");
+    if (!name) { topicMsg(mnemoT("Bitte einen Namen eingeben.", "Please enter a name."), true); return; }
+    if (!key.value.trim()) { topicMsg(mnemoT("Bitte zuerst oben den API-Schlüssel eintragen.", "Please enter the API key above first."), true); return; }
+    var b = this; b.disabled = true; topicMsg(mnemoT("Lege an …", "Creating …"));
     api("POST", "/topics", { name: name, description: desc || ("Wissen rund um " + name), category: $("newTopicCategory").value.trim() || "Domain" }).then(function (d) {
       b.disabled = false; $("newTopicName").value = $("newTopicDesc").value = "";
       lsSet("mnemoWissenTopic", d.topic.id);
-      loadTopics(d.topic.id).then(function () { topicMsg("Thema „" + d.topic.name + "“ angelegt und ausgewählt."); setTimeout(function () { $("newTopicBox").style.display = "none"; }, 1500); });
+      loadTopics(d.topic.id).then(function () { topicMsg(mnemoT("Thema „" + d.topic.name + "“ angelegt und ausgewählt.", "Topic \"" + d.topic.name + "\" created and selected.")); setTimeout(function () { $("newTopicBox").style.display = "none"; }, 1500); });
     }).catch(function (e) {
       b.disabled = false;
       if (/existiert bereits/.test(e.message)) {   // same topic already exists -> simply select it
-        var id = (e.message.match(/'([^']+)'/) || [])[1]; loadTopics(id); topicMsg("Das Thema gibt es schon – ist jetzt ausgewählt."); return; }
+        var id = (e.message.match(/'([^']+)'/) || [])[1]; loadTopics(id); topicMsg(mnemoT("Das Thema gibt es schon – ist jetzt ausgewählt.", "The topic already exists – it is now selected.")); return; }
       topicMsg(e.message, true);
     });
   };
 
   /* --- Preview (audio/video) --- */
   $("previewBtn").onclick = function () {
-    var url = $("src").value.trim(); if (!url) return; var b = this; b.disabled = true; b.textContent = "Prüfe …";
+    var url = $("src").value.trim(); if (!url) return; var b = this; b.disabled = true; b.textContent = mnemoT("Prüfe …", "Checking …");
     api("POST", "/knowledge/preview", { url: url }).then(function (p) {
-      b.disabled = false; b.textContent = "Prüfen"; previewData = p; var box = $("preview"); box.hidden = false; feedEp = null;
+      b.disabled = false; b.textContent = mnemoT("Prüfen", "Check"); previewData = p; var box = $("preview"); box.hidden = false; feedEp = null;
       if (p.type === "feed") {
-        box.innerHTML = "<b>" + esc(p.title) + "</b> – Podcast mit " + p.episodes.length + " Folgen. Folge auswählen:<div class='eps'></div>";
+        box.innerHTML = "<b>" + esc(p.title) + "</b> – " + mnemoT("Podcast mit " + p.episodes.length + " Folgen. Folge auswählen:", "podcast with " + p.episodes.length + " episodes. Choose an episode:") + "<div class='eps'></div>";
         var list = box.querySelector(".eps");
         p.episodes.forEach(function (e, i) {
           var row = document.createElement("label"); row.className = "ep";
@@ -216,33 +220,33 @@
       } else if (p.type === "media") {
         box.innerHTML = (p.thumbnail ? "<img src='" + esc(p.thumbnail) + "' alt=''>" : "") + "<b>" + esc(p.title) + "</b><br>" + esc(p.uploader || "") +
           (p.duration_s ? " · " + hms(p.duration_s) : "") + "<br>" +
-          (p.subtitles.length ? "Untertitel: " + esc(p.subtitles.slice(0, 8).join(", ")) : p.auto_captions.length ? "automatische Untertitel: " + esc(p.auto_captions.join(", ")) : "keine Untertitel – Spracherkennung") +
-          (p.duration_s && !p.subtitles.length && !p.auto_captions.length ? "<br><span class='hint'>Geschätzte Dauer mit Whisper small: ca. " + Math.max(1, Math.round(p.duration_s / 180)) + " Min.</span>" : "") + "<div style='clear:both'></div>";
+          (p.subtitles.length ? mnemoT("Untertitel: ", "Subtitles: ") + esc(p.subtitles.slice(0, 8).join(", ")) : p.auto_captions.length ? mnemoT("automatische Untertitel: ", "automatic subtitles: ") + esc(p.auto_captions.join(", ")) : mnemoT("keine Untertitel – Spracherkennung", "no subtitles – speech recognition")) +
+          (p.duration_s && !p.subtitles.length && !p.auto_captions.length ? "<br><span class='hint'>" + mnemoT("Geschätzte Dauer mit Whisper small: ca. ", "Estimated duration with Whisper small: approx. ") + Math.max(1, Math.round(p.duration_s / 180)) + " min.</span>" : "") + "<div style='clear:both'></div>";
       } else if (p.type === "drm") {
         // Spotify/Apple: copy-protected, not downloadable -- point to the RSS feed
         var h = esc(p.message);
         if (p.vorschlag) {
-          h += "<br><br>Passender RSS-Feed gefunden: <b>" + esc(p.vorschlag.titel) + "</b><br>" +
-               "<button type='button' class='secondary' id='useFeed' style='margin-top:8px'>Diesen RSS-Feed verwenden</button>";
+          h += "<br><br>" + mnemoT("Passender RSS-Feed gefunden: ", "Matching RSS feed found: ") + "<b>" + esc(p.vorschlag.titel) + "</b><br>" +
+               "<button type='button' class='secondary' id='useFeed' style='margin-top:8px'>" + mnemoT("Diesen RSS-Feed verwenden", "Use this RSS feed") + "</button>";
         } else if (p.titel) {
-          h += "<br><br>Suche den Podcast „<b>" + esc(p.titel) + "</b>“ bei deinem Podcast-Anbieter und nutze dessen RSS-Feed.";
+          h += "<br><br>" + mnemoT("Suche den Podcast „<b>" + esc(p.titel) + "</b>“ bei deinem Podcast-Anbieter und nutze dessen RSS-Feed.", "Search for the podcast \"<b>" + esc(p.titel) + "</b>\" with your podcast provider and use its RSS feed.");
         }
         box.innerHTML = h;
         if (p.vorschlag) $("useFeed").onclick = function () { $("src").value = p.vorschlag.feed_url; $("previewBtn").click(); };
       } else {
-        box.innerHTML = "Keine Audio-/Videodatei erkannt. Für normale Texte den Reiter „Webseite“ nehmen.";
+        box.innerHTML = mnemoT("Keine Audio-/Videodatei erkannt. Für normale Texte den Reiter „Webseite“ nehmen.", "No audio/video file detected. For normal texts use the \"Web page\" tab.");
       }
-    }).catch(function (e) { b.disabled = false; b.textContent = "Prüfen"; msg(e.message); });
+    }).catch(function (e) { b.disabled = false; b.textContent = mnemoT("Prüfen", "Check"); msg(e.message); });
   };
 
   /* --- Submit --- */
   function tags() { var t = $("tags").value.split(",").map(function (s) { return s.trim(); }).filter(Boolean); if ($("privat").checked && t.indexOf("privat") < 0) t.push("privat"); return t; }
   $("go").onclick = function () {
-    msg(""); var topic = $("topic").value; if (!topic) { msg("Bitte ein Thema wählen oder neu anlegen."); return; }
+    msg(""); var topic = $("topic").value; if (!topic) { msg(mnemoT("Bitte ein Thema wählen oder neu anlegen.", "Please choose a topic or create a new one.")); return; }
     var b = this; b.disabled = true; var p;
     if (tab === "url") {
       p = api("POST", "/knowledge/sources", { url: $("src").value.trim(), topic_id: topic, tags: tags() }).then(function (d) {
-        msg("Hinzugefügt: „" + d.title + "“ – wird im Hintergrund verarbeitet (Pipeline + Suchindex)."); $("src").value = ""; });
+        msg(mnemoT("Hinzugefügt: „" + d.title + "“ – wird im Hintergrund verarbeitet (Pipeline + Suchindex).", "Added: \"" + d.title + "\" – processed in the background (pipeline + search index).")); $("src").value = ""; });
     } else if (tab === "crawl") {
       p = api("POST", "/knowledge/crawl", { query: $("query").value.trim(), depth: +$("depth").value, max_pages: +$("maxPages").value,
         same_domain: $("sameDomain").checked, topic_id: topic, tags: tags(), language: "de" }).then(function () { $("query").value = ""; loadJobs(); });
@@ -250,7 +254,7 @@
       var url = $("src").value.trim(), body = { url: url, kind: tab, model: $("model").value, language: $("lang").value || null, topic_id: topic, tags: tags(),
         prefer: tab === "audio" ? "whisper" : (document.querySelector("input[name=prefer]:checked") || {}).value };
       if (previewData && previewData.type === "feed") {
-        if (!feedEp) { msg("Bitte eine Folge auswählen."); b.disabled = false; return; }
+        if (!feedEp) { msg(mnemoT("Bitte eine Folge auswählen.", "Please choose an episode.")); b.disabled = false; return; }
         body.url = feedEp.url; body.title = feedEp.title; body.podcast = feedEp._podcast; body.published = feedEp.published;
       }
       if (tab === "audio" && previewData && previewData.type === "media" && (previewData.subtitles.length || previewData.auto_captions.length)) body.prefer = "auto";
@@ -260,7 +264,7 @@
   };
 
   /* --- Jobs --- */
-  var ST = { queued: ["run", "wartet"], running: ["run", "läuft"], importing: ["run", "wird übernommen"], done: ["ok", "fertig"], failed: ["err", "Fehler"], cancelled: ["", "abgebrochen"] };
+  var ST = { queued: ["run", mnemoT("wartet", "waiting")], running: ["run", mnemoT("läuft", "running")], importing: ["run", mnemoT("wird übernommen", "importing")], done: ["ok", mnemoT("fertig", "done")], failed: ["err", mnemoT("Fehler", "error")], cancelled: ["", mnemoT("abgebrochen", "cancelled")] };
   var timer = null;
   function loadJobs() {
     if (!key.value.trim()) return;
@@ -275,27 +279,28 @@
         // We only mention the run state as an extra (the log stays silent for
         // minutes while embedding, "läuft" would otherwise often be wrong).
         var pb = document.createElement("div"); pb.className = "hint"; pb.style.margin = "0 0 8px";
-        pb.innerHTML = "⏳ Nachbearbeitung" + (p.laeuft ? " läuft" : "") + " – noch " + p.offen +
-          " Eintrag(e) werden ins durchsuchbare Wissen eingebettet (kann einige Minuten dauern).";
+        pb.innerHTML = mnemoT("⏳ Nachbearbeitung" + (p.laeuft ? " läuft" : "") + " – noch " + p.offen +
+          " Eintrag(e) werden ins durchsuchbare Wissen eingebettet (kann einige Minuten dauern).",
+          "⏳ Post-processing" + (p.laeuft ? " running" : "") + " – " + p.offen + " more entr(y/ies) being embedded into searchable knowledge (can take a few minutes).");
         box.appendChild(pb);
       }
-      if (!d.jobs.length) { box.insertAdjacentHTML("beforeend", '<p class="hint">Noch keine Aufträge.</p>'); }
+      if (!d.jobs.length) { box.insertAdjacentHTML("beforeend", '<p class="hint">' + mnemoT("Noch keine Aufträge.", "No jobs yet.") + '</p>'); }
       d.jobs.forEach(function (j) {
         var st = ST[j.status] || ["", j.status]; if (/queued|running|importing/.test(j.status)) busy = true;
         var el = document.createElement("div"); el.className = "job";
         var pct = j.total ? Math.min(100, (j.done || 0) / j.total * 100) : (j.status === "done" ? 100 : 0);
-        var unit = j.kind === "crawl" ? (j.done || 0) + " / " + (j.total || "?") + " Seiten" : (j.total ? hms(j.done) + " / " + hms(j.total) : "");
+        var unit = j.kind === "crawl" ? (j.done || 0) + " / " + (j.total || "?") + mnemoT(" Seiten", " pages") : (j.total ? hms(j.done) + " / " + hms(j.total) : "");
         el.innerHTML = '<div class="t"><span>' + (j.kind === "crawl" ? '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>' : '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>') + esc(j.label) + '</span><span class="pill ' + st[0] + '">' + st[1] + '</span></div>' +
-          '<div class="meta">' + new Date(j.created * 1000).toLocaleString("de-DE") + (j.step && /running/.test(j.status) ? " · " + esc(j.step) : "") + (unit && /running/.test(j.status) ? " · " + unit : "") +
-          (j.status === "done" ? " · " + (j.sources || []).length + " Quelle(n) übernommen – Pipeline läuft im Hintergrund" : "") + '</div>' +
+          '<div class="meta">' + new Date(j.created * 1000).toLocaleString(mnemoLang === "en" ? "en-GB" : "de-DE") + (j.step && /running/.test(j.status) ? " · " + esc(j.step) : "") + (unit && /running/.test(j.status) ? " · " + unit : "") +
+          (j.status === "done" ? " · " + (j.sources || []).length + mnemoT(" Quelle(n) übernommen – Pipeline läuft im Hintergrund", " source(s) imported – pipeline running in the background") : "") + '</div>' +
           // Transparency: how many pages were visited and why they were skipped.
           (j.kind === "crawl" && j.visited != null ?
-            '<div class="meta">' + (j.visited || 0) + ' besucht · ' + (j.done || 0) + ' gespeichert · übersprungen: ' +
-            (j.skipped_shop || 0) + ' Shop, ' + (j.skipped_pr || 0) + ' PR/Presse, ' + (j.skipped_known || 0) + ' bekannt</div>' : "") +
+            '<div class="meta">' + (j.visited || 0) + mnemoT(' besucht · ', ' visited · ') + (j.done || 0) + mnemoT(' gespeichert · übersprungen: ', ' saved · skipped: ') +
+            (j.skipped_shop || 0) + mnemoT(' Shop, ', ' shop, ') + (j.skipped_pr || 0) + mnemoT(' PR/Presse, ', ' PR/press, ') + (j.skipped_known || 0) + mnemoT(' bekannt', ' known') + '</div>' : "") +
           (/running|queued/.test(j.status) ? '<div class="bar"><div style="width:' + pct + '%"></div></div>' : "") +
           (j.error ? '<div class="hint" style="color:var(--danger)">' + esc(j.error) + '</div>' : "") +
-          ((j.log && j.log.length) || (j.sources && j.sources.length) ? '<details><summary>Details</summary><pre>' + esc((j.log || []).join("\n")) + (j.sources && j.sources.length ? "\n\nQuellen:\n" + esc(j.sources.join("\n")) : "") + '</pre></details>' : "");
-        if (/queued|running/.test(j.status)) { var c = document.createElement("button"); c.type = "button"; c.className = "danger"; c.textContent = "Abbrechen"; c.style.padding = "5px 12px";
+          ((j.log && j.log.length) || (j.sources && j.sources.length) ? '<details><summary>' + mnemoT("Details", "Details") + '</summary><pre>' + esc((j.log || []).join("\n")) + (j.sources && j.sources.length ? mnemoT("\n\nQuellen:\n", "\n\nSources:\n") + esc(j.sources.join("\n")) : "") + '</pre></details>' : "");
+        if (/queued|running/.test(j.status)) { var c = document.createElement("button"); c.type = "button"; c.className = "danger"; c.textContent = mnemoT("Abbrechen", "Cancel"); c.style.padding = "5px 12px";
           c.onclick = function () { api("POST", "/knowledge/jobs/" + j.id + "/cancel").then(loadJobs).catch(function (e) { msg(e.message); }); }; el.appendChild(c); }
         box.appendChild(el);
       });
@@ -304,7 +309,7 @@
   }
   $("reload").onclick = loadJobs;
 
-  function init() { if (!key.value.trim()) { msg("Bitte zuerst den API-Schlüssel eintragen und „Merken“ tippen. In der installierten App einmalig nötig (eigener Speicher, getrennt von Safari) – gilt dann für alle App-Seiten."); try { key.scrollIntoView({ block: "center" }); key.style.outline = "2px solid #f5b942"; } catch (e) {} return; } msg(""); loadTopics(); loadJobs(); }
+  function init() { if (!key.value.trim()) { msg(mnemoT("Bitte zuerst den API-Schlüssel eintragen und „Merken“ tippen. In der installierten App einmalig nötig (eigener Speicher, getrennt von Safari) – gilt dann für alle App-Seiten.", "Please enter the API key first and tap \"Remember\". Needed once in the installed app (own storage, separate from Safari) – then it applies to all app pages.")); try { key.scrollIntoView({ block: "center" }); key.style.outline = "2px solid #f5b942"; } catch (e) {} return; } msg(""); loadTopics(); loadJobs(); }
   setTab(tab); init();
 })();
 </script>

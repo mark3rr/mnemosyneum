@@ -53,6 +53,13 @@ Having read [Curators](curatoren.md) helps.
   `mnemo search --privat`. Other Open WebUI accounts, Home Assistant, Alexa, the
   Apple Watch and the wiki do **not** see it – they get answers as if this content
   didn't exist.
+- **Unlocking your account:** in `config/mnemo/privacy.json`, enter the e-mail
+  address of your Open WebUI account under `openwebui_owner_emails` (exactly as
+  you sign in; several separated by commas). Then run
+  `sudo python3 scripts/openwebui_seed_config.py`, which copies it into the
+  knowledge filter. The file stays only on your server, it never goes into git
+  or the installation package. The installer creates it empty: then nobody sees
+  private content.
 - You can also switch an object between private and public in the
   [knowledge map](wissenskarte.md).
 - **Check:** `python3 scripts/privat-check.py` reports `0 Fehler` (0 errors) when

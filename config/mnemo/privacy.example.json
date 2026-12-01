@@ -1,0 +1,5 @@
+{
+  "_doc": "ADR-0106: Wer private Wissensobjekte (Tag 'privat' oder privates Thema, Ausnahme Tag 'oeffentlich') sehen darf. Eigene Kopie: config/mnemo/privacy.json (gitignored, legt der Installer an). E-Mail-Adresse deines Open-WebUI-Kontos eintragen, danach: sudo python3 scripts/openwebui_seed_config.py. Leer = niemand sieht Privates.",
+  "owner": "",
+  "openwebui_owner_emails": []
+}

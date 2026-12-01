@@ -772,6 +772,12 @@ phase_stacks() {
   if [ ! -f "$REPO_ROOT/config/mnemo/ki-modelle.json" ]; then
     run cp "$REPO_ROOT/config/mnemo/ki-modelle.example.json" "$REPO_ROOT/config/mnemo/ki-modelle.json" && ok "KI-Modellwahl angelegt (config/mnemo/ki-modelle.json)"
   fi
+  # Private knowledge (ADR-0106): the owner's e-mail stays local (gitignored).
+  # The template is empty, i.e. fail-closed: nobody sees private objects until
+  # the owner enters their Open WebUI e-mail (wiki: Wissensobjekte).
+  if [ ! -f "$REPO_ROOT/config/mnemo/privacy.json" ]; then
+    run cp "$REPO_ROOT/config/mnemo/privacy.example.json" "$REPO_ROOT/config/mnemo/privacy.json" && ok "Privat-Freigabe angelegt (config/mnemo/privacy.json, noch leer)"
+  fi
 
   for spec in "${STACKS[@]}"; do
     proj=${spec%%:*}; file=${spec#*:}

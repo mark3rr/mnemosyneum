@@ -60,6 +60,13 @@ verarbeitet wird.
   `mnemo search --privat`. Andere Open-WebUI-Konten, Home Assistant,
   Alexa, die Apple Watch und das Wiki sehen sie **nicht** — sie
   bekommen die Antwort so, als gäbe es diese Inhalte nicht.
+- **Dein Konto freischalten:** In `config/mnemo/privacy.json` unter
+  `openwebui_owner_emails` die E-Mail-Adresse deines Open-WebUI-Kontos
+  eintragen (genau wie beim Anmelden, mehrere durch Komma getrennt).
+  Danach `sudo python3 scripts/openwebui_seed_config.py` ausführen, das
+  überträgt sie in den Wissensfilter. Die Datei bleibt nur auf deinem
+  Server, sie kommt weder ins Git noch ins Installationspaket. Der
+  Installer legt sie leer an: Dann sieht niemand Privates.
 - **Prüfen:** `python3 scripts/privat-check.py` meldet `0 Fehler`, wenn
   alles richtig abgeschirmt ist.
 

@@ -1,0 +1,11 @@
+{
+  "_hinweis": "Vorlage fuer die Anbindung eines externen, OpenAI-kompatiblen LLM (ADR). Der Installer kopiert diese Datei nach config/mnemo/zugaenge/externes-llm.json (0600, nicht im Git/Paket). Bearbeitet wird sie ueber die Dashboard-Kachel 'Externes LLM' -- den API-Key NIE hier eintragen oder committen.",
+  "aktiv": false,
+  "base_url": "",
+  "api_key": "",
+  "modell": "",
+  "nutzen_fuer": {
+    "ask_api": true,
+    "open_webui": true
+  }
+}

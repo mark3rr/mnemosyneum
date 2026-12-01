@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>3D aus Fotos · Mnemosyneum</title>
+<title data-en="3D from photos · Mnemosyneum">3D aus Fotos · Mnemosyneum</title>
+<!-- Language switch DE/EN (ADR-0136); the fallback keeps the page German if the helper cannot load -->
+<script src="/mnemo-i18n.js"></script>
+<script>window.mnemoT = window.mnemoT || function (de) { return de; }; window.mnemoLang = window.mnemoLang || "de";</script>
 <!--
   =============================================================================
   3D aus Fotos -- create a 3D model from photos of an object (ADR-0119)
@@ -76,42 +79,42 @@
         integrity="sha512-sqFFZexm5fGN74m4exdj9LnS8kwJf+MQDSIUOF2GLXaWRcKFg0t0OEjojfuSgzQ10wqLXRgnFiJk9C77r60UMg=="></script>
 </head>
 <body>
-  <h1>3D aus Fotos</h1>
-  <p class="sub">Aus Fotos eines Gegenstands ein 3D-Modell erzeugen – komplett auf dem eigenen Server, ohne Cloud.
+  <h1 data-en="3D from photos">3D aus Fotos</h1>
+  <p data-en-html="Create a 3D model from photos of an object – entirely on your own server, without cloud. Result as &lt;b&gt;.glb&lt;/b&gt; (preview, most 3D programs) and &lt;b&gt;.obj&lt;/b&gt; (as ZIP with texture). Photos are deleted right after computing, results after &lt;span id=&quot;frist&quot;&gt;7&lt;/span&gt; days. Home network or VPN only." class="sub">Aus Fotos eines Gegenstands ein 3D-Modell erzeugen – komplett auf dem eigenen Server, ohne Cloud.
     Ergebnis als <b>.glb</b> (Vorschau, die meisten 3D-Programme) und <b>.obj</b> (als ZIP mit Textur).
     Fotos werden nach der Berechnung sofort gelöscht, Ergebnisse nach <span id="frist">7</span> Tagen. Nur im Heimnetz oder über VPN.</p>
 
   <!-- API key (same storage as the other pages) -->
   <div class="card">
-    <label for="apiKey">API-Schlüssel</label>
-    <div class="row"><input type="password" id="apiKey" autocomplete="off" placeholder="X-Mnemo-Api-Key"><button type="button" class="secondary" id="saveKey">Merken</button></div>
+    <label data-en="API key" for="apiKey">API-Schlüssel</label>
+    <div class="row"><input type="password" id="apiKey" autocomplete="off" placeholder="X-Mnemo-Api-Key"><button type="button" class="secondary" id="saveKey" data-en="Remember">Merken</button></div>
     <div class="warn" id="meldung" hidden></div>
-    <div class="hint" id="dienstzeile">Derselbe Schlüssel wie für Aufträge, Backup und Wissen.</div>
+    <div data-en="The same key as for jobs, backup and knowledge." class="hint" id="dienstzeile">Derselbe Schlüssel wie für Aufträge, Backup und Wissen.</div>
   </div>
 
   <!-- New job -->
   <div class="card">
-    <h2>Neues Modell</h2>
+    <h2 data-en="New model">Neues Modell</h2>
     <div class="umschalter">
-      <label><input type="radio" name="modus" value="schnell" checked><span><b>Schnell (KI)</b></span>
-        <small>1 Foto, Ergebnis in Sekunden bis wenigen Minuten. Die KI <b>rät</b> die Rückseite, Farben sind grob – gut für einen schnellen Eindruck, nicht für Maße.</small></label>
-      <label><input type="radio" name="modus" value="genau"><span><b>Genau (Photogrammetrie)</b></span>
-        <small>20–50 Fotos rundherum, echte Form mit Fototextur. Dauert Minuten (je nach Anzahl auch länger). Glänzendes, Durchsichtiges und Einfarbiges klappt schlecht.</small></label>
+      <label><input type="radio" name="modus" value="schnell" checked><span data-en-html="&lt;b&gt;Fast (AI)&lt;/b&gt;"><b>Schnell (KI)</b></span>
+        <small data-en-html="1 photo, result in seconds to a few minutes. The AI &lt;b&gt;guesses&lt;/b&gt; the back side, colors are coarse – good for a quick impression, not for measurements.">1 Foto, Ergebnis in Sekunden bis wenigen Minuten. Die KI <b>rät</b> die Rückseite, Farben sind grob – gut für einen schnellen Eindruck, nicht für Maße.</small></label>
+      <label><input type="radio" name="modus" value="genau"><span data-en-html="&lt;b&gt;Accurate (photogrammetry)&lt;/b&gt;"><b>Genau (Photogrammetrie)</b></span>
+        <small data-en="20–50 photos all around, real shape with photo texture. Takes minutes (longer depending on the number). Shiny, transparent and single-colored objects work poorly.">20–50 Fotos rundherum, echte Form mit Fototextur. Dauert Minuten (je nach Anzahl auch länger). Glänzendes, Durchsichtiges und Einfarbiges klappt schlecht.</small></label>
     </div>
-    <label for="name">Name (optional)</label>
-    <input type="text" id="name" maxlength="60" placeholder="z. B. Vase">
+    <label data-en="Name (optional)" for="name">Name (optional)</label>
+    <input type="text" id="name" maxlength="60" placeholder="z. B. Vase" data-en-placeholder="e.g. vase">
     <div style="height:10px"></div>
-    <div class="ablage" id="ablage" tabindex="0">Fotos hierher ziehen oder <u>auswählen</u><br><small id="ablagehinweis"></small></div>
+    <div class="ablage" id="ablage" tabindex="0"><span data-en-html="Drag photos here or &lt;u&gt;choose&lt;/u&gt;">Fotos hierher ziehen oder <u>auswählen</u></span><br><small id="ablagehinweis"></small></div>
     <input type="file" id="datei" accept="image/jpeg,image/png,image/webp" multiple hidden>
     <div class="vorschaubilder" id="vorschaubilder"></div>
     <div class="aktionen">
-      <button type="button" id="los" disabled>Hochladen und starten</button>
-      <button type="button" class="secondary" id="leeren" hidden>Auswahl leeren</button>
+      <button type="button" id="los" disabled data-en="Upload and start">Hochladen und starten</button>
+      <button type="button" class="secondary" id="leeren" hidden data-en="Clear selection">Auswahl leeren</button>
     </div>
     <div class="zeile" id="hochladezeile"></div>
   </div>
 
-  <h2>Meine Modelle</h2>
+  <h2 data-en="My models">Meine Modelle</h2>
   <div id="liste"><div class="zeile">–</div></div>
 
 <script>
@@ -184,17 +187,17 @@
   function hinweisAktualisieren() {
     var m = modus(), min = grenzen.min_fotos[m], max = grenzen.max_fotos[m];
     $("ablagehinweis").textContent = m === "schnell"
-      ? "1 Foto genügt (das erste wird genutzt) · Gegenstand mittig, ruhiger Hintergrund · JPEG/PNG/WebP bis " + grenzen.max_foto_mb + " MB"
-      : min + "–" + max + " Fotos rundherum, jedes mit viel Überlappung zum nächsten, scharf, gleichmäßiges Licht · JPEG/PNG/WebP bis " + grenzen.max_foto_mb + " MB";
+      ? mnemoT("1 Foto genügt (das erste wird genutzt) · Gegenstand mittig, ruhiger Hintergrund · JPEG/PNG/WebP bis ", "1 photo is enough (the first one is used) · object centered, calm background · JPEG/PNG/WebP up to ") + grenzen.max_foto_mb + " MB"
+      : min + "–" + max + mnemoT(" Fotos rundherum, jedes mit viel Überlappung zum nächsten, scharf, gleichmäßiges Licht · JPEG/PNG/WebP bis ", " photos all around, each with lots of overlap to the next, sharp, even light · JPEG/PNG/WebP up to ") + grenzen.max_foto_mb + " MB";
     var n = auswahl.length;
     $("los").disabled = n < min || n > max;
     $("leeren").hidden = n === 0;
-    $("hochladezeile").textContent = n ? (n + " Foto(s) gewählt" + (n > max ? " – zu viele (höchstens " + max + ")" : n < min ? " – zu wenige (mindestens " + min + ")" : "")) : "";
+    $("hochladezeile").textContent = n ? (n + mnemoT(" Foto(s) gewählt", " photo(s) selected") + (n > max ? mnemoT(" – zu viele (höchstens ", " – too many (at most ") + max + ")" : n < min ? mnemoT(" – zu wenige (mindestens ", " – too few (at least ") + min + ")" : "")) : "";
   }
   function dateienDazu(liste) {
     Array.prototype.forEach.call(liste, function (f) {
-      if (!/^image\/(jpeg|png|webp)$/.test(f.type)) { meldung("Übersprungen (kein JPEG/PNG/WebP): " + f.name); return; }
-      if (f.size > grenzen.max_foto_mb * 1048576) { meldung("Zu groß (über " + grenzen.max_foto_mb + " MB): " + f.name); return; }
+      if (!/^image\/(jpeg|png|webp)$/.test(f.type)) { meldung(mnemoT("Übersprungen (kein JPEG/PNG/WebP): ", "Skipped (no JPEG/PNG/WebP): ") + f.name); return; }
+      if (f.size > grenzen.max_foto_mb * 1048576) { meldung(mnemoT("Zu groß (über ", "Too large (over ") + grenzen.max_foto_mb + " MB): " + f.name); return; }
       auswahl.push(f);
     });
     var box = $("vorschaubilder"); box.innerHTML = "";
@@ -237,72 +240,72 @@
       }
       function naechstes() {   // one after another: spares connection and server
         if (i >= fotos.length) return api("/3d/" + a.id + "/start", "POST");
-        $("hochladezeile").textContent = "Lade Foto " + (i + 1) + " von " + fotos.length + " …";
+        $("hochladezeile").textContent = mnemoT("Lade Foto ", "Uploading photo ") + (i + 1) + mnemoT(" von ", " of ") + fotos.length + " …";
         return ladeFoto(fotos[i++], 3).then(naechstes);
       }
       return naechstes().catch(function (e) { api("/3d/" + a.id + "/loeschen", "POST").catch(function () {}); throw e; });
     }).then(function () {
       auswahl = []; $("vorschaubilder").innerHTML = ""; $("name").value = "";
-      $("hochladezeile").textContent = "Gestartet.";
+      $("hochladezeile").textContent = mnemoT("Gestartet.", "Started.");
       laden();
-    }).catch(function (e) { meldung("Fehler: " + e.message); hinweisAktualisieren(); });
+    }).catch(function (e) { meldung(mnemoT("Fehler: ", "Error: ") + e.message); hinweisAktualisieren(); });
   };
 
   // --- Job list ----------------------------------------------------------------
-  var STATUS_TEXT = { hochladen: "wird hochgeladen", wartend: "wartet", laeuft: "läuft", fertig: "fertig", fehler: "Fehler", abgebrochen: "abgebrochen" };
+  var STATUS_TEXT = { hochladen: mnemoT("wird hochgeladen", "uploading"), wartend: mnemoT("wartet", "waiting"), laeuft: mnemoT("läuft", "running"), fertig: mnemoT("fertig", "done"), fehler: mnemoT("Fehler", "error"), abgebrochen: mnemoT("abgebrochen", "cancelled") };
   function dateiUrl(a, name, download) {
     return "/v1/3d/" + a.id + "/" + name + "?ticket=" + encodeURIComponent(ticket || "") + (download ? "&download=1" : "");
   }
   function auftragHtml(a) {
     var st = a.status || "?", fertig = st === "fertig";
-    var info = [a.modus === "genau" ? "Genau" : "Schnell", a.fotos + " Foto(s)"];
+    var info = [a.modus === "genau" ? mnemoT("Genau", "Accurate") : mnemoT("Schnell", "Fast"), a.fotos + mnemoT(" Foto(s)", " photo(s)")];
     if (a.geraet) info.push(a.geraet);
     if (a.dauer_s) info.push(Math.round(a.dauer_s) + " s");
-    if (a.flaechen) info.push(a.flaechen.toLocaleString("de-DE") + " Flächen");
+    if (a.flaechen) info.push(a.flaechen.toLocaleString(mnemoLang === "en" ? "en-GB" : "de-DE") + mnemoT(" Flächen", " faces"));
     var h = '<div class="auftrag" data-id="' + a.id + '"><div class="kopf"><b>' + esc(a.name) + '</b>' +
       '<span class="marke ' + (fertig ? "fertig" : st === "fehler" ? "fehler" : "") + '">' + esc(STATUS_TEXT[st] || st) + '</span></div>';
     if (!fertig && st !== "fehler" && st !== "abgebrochen")
       h += '<div class="balken"><div style="width:' + (a.fortschritt || 0) + '%"></div></div>';
     h += '<div class="zeile">' + esc(info.join(" · ")) + (a.schritt && !fertig ? " · " + esc(a.schritt) : "") + '</div>';
     if (a.meldung) h += '<div class="warn">' + esc(a.meldung) + '</div>';
-    (a.hinweise || []).forEach(function (t) { h += '<div class="zeile">Hinweis: ' + esc(t) + '</div>'; });
+    (a.hinweise || []).forEach(function (t) { h += '<div class="zeile">' + mnemoT("Hinweis: ", "Note: ") + esc(t) + '</div>'; });
     if (fertig && offeneVorschau[a.id] && ticket)
-      h += '<model-viewer src="' + dateiUrl(a, "modell.glb") + '" camera-controls touch-action="pan-y" auto-rotate shadow-intensity="0.6" exposure="1.1" alt="3D-Vorschau"></model-viewer>';
+      h += '<model-viewer src="' + dateiUrl(a, "modell.glb") + '" camera-controls touch-action="pan-y" auto-rotate shadow-intensity="0.6" exposure="1.1" alt="' + mnemoT("3D-Vorschau", "3D preview") + '"></model-viewer>';
     h += '<div class="aktionen">';
     if (fertig) {
-      h += '<button type="button" class="mini" data-aktion="vorschau">' + (offeneVorschau[a.id] ? "Vorschau zu" : "3D-Vorschau") + '</button>';
-      if ((a.dateien || []).indexOf("modell.glb") >= 0) h += '<a class="knopf secondary mini" download href="' + dateiUrl(a, "modell.glb", true) + '">.glb speichern</a>';
-      if ((a.dateien || []).indexOf("modell.obj.zip") >= 0) h += '<a class="knopf secondary mini" download href="' + dateiUrl(a, "modell.obj.zip", true) + '">.obj (ZIP) speichern</a>';
-      if (istAdmin) h += a.archiviert ? '<span class="zeile">im Archiv</span>' : '<button type="button" class="secondary mini" data-aktion="archiv" title="Nur das Modell, nie die Fotos">Im Archiv ablegen</button>';
+      h += '<button type="button" class="mini" data-aktion="vorschau">' + (offeneVorschau[a.id] ? mnemoT("Vorschau zu", "Close preview") : mnemoT("3D-Vorschau", "3D preview")) + '</button>';
+      if ((a.dateien || []).indexOf("modell.glb") >= 0) h += '<a class="knopf secondary mini" download href="' + dateiUrl(a, "modell.glb", true) + '">' + mnemoT(".glb speichern", "save .glb") + '</a>';
+      if ((a.dateien || []).indexOf("modell.obj.zip") >= 0) h += '<a class="knopf secondary mini" download href="' + dateiUrl(a, "modell.obj.zip", true) + '">' + mnemoT(".obj (ZIP) speichern", "save .obj (ZIP)") + '</a>';
+      if (istAdmin) h += a.archiviert ? '<span class="zeile">' + mnemoT("im Archiv", "in the archive") + '</span>' : '<button type="button" class="secondary mini" data-aktion="archiv" title="' + mnemoT("Nur das Modell, nie die Fotos", "Only the model, never the photos") + '">' + mnemoT("Im Archiv ablegen", "Store in archive") + '</button>';
     }
-    h += '<button type="button" class="gefahr mini" data-aktion="loeschen">' + (st === "laeuft" ? "Abbrechen" : "Löschen") + '</button>';
-    h += '</div><div class="zeile">wird spätestens am ' + esc(a.loeschen_am || "?") + ' gelöscht</div></div>';
+    h += '<button type="button" class="gefahr mini" data-aktion="loeschen">' + (st === "laeuft" ? mnemoT("Abbrechen", "Cancel") : mnemoT("Löschen", "Delete")) + '</button>';
+    h += '</div><div class="zeile">' + mnemoT("wird spätestens am ", "deleted on ") + esc(a.loeschen_am || "?") + mnemoT(" gelöscht", " at the latest") + '</div></div>';
     return h;
   }
   function zeichnen(auftraege) {
-    $("liste").innerHTML = auftraege.length ? auftraege.map(auftragHtml).join("") : '<div class="zeile">Noch keine Modelle.</div>';
+    $("liste").innerHTML = auftraege.length ? auftraege.map(auftragHtml).join("") : '<div class="zeile">' + mnemoT("Noch keine Modelle.", "No models yet.") + '</div>';
     document.querySelectorAll(".auftrag [data-aktion]").forEach(function (b) {
       b.onclick = function () {
         var id = b.closest(".auftrag").dataset.id, akt = b.dataset.aktion;
         if (akt === "vorschau") { offeneVorschau[id] = !offeneVorschau[id]; return laden(); }
-        if (akt === "loeschen" && !confirm("Modell und alle Daten dazu löschen?")) return;
+        if (akt === "loeschen" && !confirm(mnemoT("Modell und alle Daten dazu löschen?", "Delete the model and all its data?"))) return;
         b.disabled = true;
         api("/3d/" + id + "/" + akt, "POST").then(function (j) {
-          if (j.archiviert) meldung("Gespeichert unter: " + j.archiviert);
+          if (j.archiviert) meldung(mnemoT("Gespeichert unter: ", "Saved at: ") + j.archiviert);
           laden();
-        }).catch(function (e) { meldung("Fehler: " + e.message); b.disabled = false; });
+        }).catch(function (e) { meldung(mnemoT("Fehler: ", "Error: ") + e.message); b.disabled = false; });
       };
     });
   }
 
   // --- Loading and polling -----------------------------------------------------
   function dienstText(d) {
-    function teil(name, x) { return name + ": " + (x.laeuft ? "bereit" + (x.modelle_da === false ? " (Modell fehlt)" : "") : "läuft nicht"); }
-    if (!d.eingerichtet) return "3D aus Fotos ist auf diesem Server noch nicht eingerichtet (scripts/3d-aus-fotos/einrichten.sh).";
-    return teil("Schnell", d.schnell) + (d.schnell.gpu_sichtbar ? " (Grafikkarte, wenn frei)" : "") + " · " + teil("Genau", d.genau);
+    function teil(name, x) { return name + ": " + (x.laeuft ? mnemoT("bereit", "ready") + (x.modelle_da === false ? mnemoT(" (Modell fehlt)", " (model missing)") : "") : mnemoT("läuft nicht", "not running")); }
+    if (!d.eingerichtet) return mnemoT("3D aus Fotos ist auf diesem Server noch nicht eingerichtet", "3D from photos is not set up on this server yet") + " (scripts/3d-aus-fotos/einrichten.sh).";
+    return teil(mnemoT("Schnell", "Fast"), d.schnell) + (d.schnell.gpu_sichtbar ? mnemoT(" (Grafikkarte, wenn frei)", " (GPU, when free)") : "") + " · " + teil(mnemoT("Genau", "Accurate"), d.genau);
   }
   function laden() {
-    if (!key()) { meldung("Bitte zuerst den API-Schlüssel eintragen und „Merken“ tippen."); return; }
+    if (!key()) { meldung(mnemoT("Bitte zuerst den API-Schlüssel eintragen und „Merken“ tippen.", "Please enter the API key first and tap \"Remember\".")); return; }
     Promise.all([api("/3d"), api("/3d/ticket")]).then(function (r) {
       var d = r[0]; ticket = r[1].ticket; istAdmin = !!d.admin;
       grenzen = d.dienst.grenzen || grenzen; $("frist").textContent = grenzen.frist_tage || 7;
@@ -314,7 +317,7 @@
       hinweisAktualisieren();
       clearTimeout(pollTimer);
       pollTimer = aktiv ? setTimeout(laden, 3000) : null;   // only poll while something is running
-    }).catch(function (e) { meldung(/401|unauthor|invalid/i.test(e.message) ? "API-Schlüssel ist falsch oder fehlt." : ("Fehler: " + e.message)); });
+    }).catch(function (e) { meldung(/401|unauthor|invalid/i.test(e.message) ? mnemoT("API-Schlüssel ist falsch oder fehlt.", "The API key is wrong or missing.") : (mnemoT("Fehler: ", "Error: ") + e.message)); });
   }
   $("saveKey").onclick = function () { lsSet("mnemoJobApiKey", key()); meldung(""); laden(); };
   setInterval(function () { if (key() && !pollTimer) laden(); }, 300000);   // renew the ticket (10 min) in time

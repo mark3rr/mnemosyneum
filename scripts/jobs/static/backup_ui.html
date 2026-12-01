@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mnemosyneum Backup & Veröffentlichen</title>
+<title data-en="Mnemosyneum backup & publishing">Mnemosyneum Backup & Veröffentlichen</title>
+<!-- Language switch DE/EN (ADR-0136); the fallback keeps the page German if the helper cannot load -->
+<script src="/mnemo-i18n.js"></script>
+<script>window.mnemoT = window.mnemoT || function (de) { return de; }; window.mnemoLang = window.mnemoLang || "de";</script>
 <!-- Backup & publishing: manage connections and backup jobs based on rclone
      (ADR-0079) and upload small websites to the webspace
      (ADR-0081). Served by scripts/jobs/job_api.py under "/backup",
@@ -94,50 +97,50 @@
 </head>
 <body>
 
-<h1>Backup</h1>
-<p class="hint">Beliebige Verbindungen (SFTP, FTP(S), WebDAV, S3, USB …) und beliebige Jobs: Webspace auf das Mnemosyneum holen, oder Mnemosyneum-Daten – auf Wunsch verschlüsselt – zu einem externen Ziel senden. Alles optional. Siehe auch <a href="/wissen">Wissen</a> · <a href="/import">Chat-Import</a>.</p>
+<h1 data-en="Backup">Backup</h1>
+<p data-en-html="Any connections (SFTP, FTP(S), WebDAV, S3, USB …) and any jobs: fetch a webspace to the Mnemosyneum, or send Mnemosyneum data – encrypted if you like – to an external target. Everything optional. See also &lt;a href=&quot;/wissen&quot;&gt;Knowledge&lt;/a&gt; · &lt;a href=&quot;/import&quot;&gt;Chat import&lt;/a&gt;." class="hint">Beliebige Verbindungen (SFTP, FTP(S), WebDAV, S3, USB …) und beliebige Jobs: Webspace auf das Mnemosyneum holen, oder Mnemosyneum-Daten – auf Wunsch verschlüsselt – zu einem externen Ziel senden. Alles optional. Siehe auch <a href="/wissen">Wissen</a> · <a href="/import">Chat-Import</a>.</p>
 
 <div class="card">
-  <label for="apiKey" style="margin-top:0">API-Schlüssel</label>
+  <label for="apiKey" style="margin-top:0" data-en="API key">API-Schlüssel</label>
   <div class="row">
     <input type="password" id="apiKey" autocomplete="off" placeholder="X-Mnemo-Api-Key">
-    <button class="secondary shrink" id="saveKey" type="button" style="margin-top:0">Merken</button>
+    <button class="secondary shrink" id="saveKey" type="button" style="margin-top:0" data-en="Remember">Merken</button>
   </div>
-  <p class="hint">Derselbe Schlüssel wie bei „Wissen hinzufügen“ (in Vaultwarden). Der Browser merkt ihn sich je Adresse – unter einer neuen Adresse einmal neu eintragen.</p>
+  <p data-en="The same key as for &quot;Add knowledge&quot; (in Vaultwarden). The browser remembers it per address – enter it once more under a new address." class="hint">Derselbe Schlüssel wie bei „Wissen hinzufügen“ (in Vaultwarden). Der Browser merkt ihn sich je Adresse – unter einer neuen Adresse einmal neu eintragen.</p>
   <div class="warn" id="loadState" hidden></div>
 </div>
 
 <div class="card" id="setupCard" hidden>
-  <h2>Erste Schritte</h2>
-  <p class="hint">Zuerst die Zugangsdaten deines Webspace hinterlegen (Host, Benutzer, Passwort – stehen im Kundenbereich deines Hosters unter SFTP/SSH bzw. FTP). Danach kannst du Seiten veröffentlichen und Backups einrichten.</p>
-  <button type="button" id="setupConn">Verbindung zum Webspace einrichten</button>
+  <h2 data-en="First steps">Erste Schritte</h2>
+  <p data-en="First store your webspace&#x27;s credentials (host, user, password – found in your hoster&#x27;s customer area under SFTP/SSH or FTP). Then you can publish sites and set up backups." class="hint">Zuerst die Zugangsdaten deines Webspace hinterlegen (Host, Benutzer, Passwort – stehen im Kundenbereich deines Hosters unter SFTP/SSH bzw. FTP). Danach kannst du Seiten veröffentlichen und Backups einrichten.</p>
+  <button type="button" id="setupConn" data-en="Set up connection to the webspace">Verbindung zum Webspace einrichten</button>
 </div>
 
 <div class="card">
-  <div class="head"><h2>Seiten veröffentlichen</h2><button class="small" id="newSite" type="button">＋ Neue Seite</button></div>
-  <p class="hint">Kleine Websites direkt auf den Webspace laden – vom Handy (ZIP/Dateien) oder aus einem Ordner auf dem Mnemosyneum. Mit Vorschau und „Rückgängig“.</p>
-  <div id="sites"><p class="hint">Noch keine Seiten.</p></div>
+  <div class="head"><h2 data-en="Publish sites">Seiten veröffentlichen</h2><button class="small" id="newSite" type="button" data-en="＋ New site">＋ Neue Seite</button></div>
+  <p data-en="Upload small websites directly to the webspace – from the phone (ZIP/files) or from a folder on the Mnemosyneum. With preview and &quot;undo&quot;." class="hint">Kleine Websites direkt auf den Webspace laden – vom Handy (ZIP/Dateien) oder aus einem Ordner auf dem Mnemosyneum. Mit Vorschau und „Rückgängig“.</p>
+  <div id="sites"><p class="hint" data-en="No sites yet.">Noch keine Seiten.</p></div>
 </div>
 
 <div class="card">
-  <div class="head"><h2>Jobs</h2><button class="small" id="newJob" type="button">＋ Neuer Job</button></div>
-  <div id="jobs"><p class="hint">Noch keine Jobs.</p></div>
+  <div class="head"><h2>Jobs</h2><button class="small" id="newJob" type="button" data-en="＋ New job">＋ Neuer Job</button></div>
+  <div id="jobs"><p class="hint" data-en="No jobs yet.">Noch keine Jobs.</p></div>
 </div>
 
 <div class="card">
-  <div class="head"><h2>Verbindungen</h2><button class="small" id="newConn" type="button">＋ Neue Verbindung</button></div>
-  <div id="conns"><p class="hint">Noch keine Verbindungen. Lege zuerst eine an (z. B. SFTP zu deinem Webspace).</p></div>
+  <div class="head"><h2 data-en="Connections">Verbindungen</h2><button class="small" id="newConn" type="button" data-en="＋ New connection">＋ Neue Verbindung</button></div>
+  <div data-en-html="&lt;p class=&quot;hint&quot;&gt;No connections yet. Create one first (e.g. SFTP to your webspace).&lt;/p&gt;" id="conns"><p class="hint">Noch keine Verbindungen. Lege zuerst eine an (z. B. SFTP zu deinem Webspace).</p></div>
 </div>
 
-<!-- ============================================================ Verbindung -->
+<!-- ============================================================ Connection -->
 <dialog id="connDlg">
-  <h2 id="connDlgTitle">Verbindung</h2>
+  <h2 id="connDlgTitle" data-en="Connection">Verbindung</h2>
   <input type="hidden" id="c_id">
-  <label for="c_name">Name</label>
-  <input type="text" id="c_name" placeholder="z. B. Webspace Strato">
-  <label for="c_type">Typ</label>
+  <label for="c_name" data-en="Name">Name</label>
+  <input type="text" id="c_name" placeholder="z. B. Webspace Strato" data-en-placeholder="e.g. webspace Strato">
+  <label for="c_type" data-en="Type">Typ</label>
   <select id="c_type"></select>
-  <div id="c_custom" hidden><label for="c_rtype">rclone-Typ</label><input type="text" id="c_rtype" placeholder="z. B. drive, b2, smb"></div>
+  <div id="c_custom" hidden><label for="c_rtype" data-en="rclone type">rclone-Typ</label><input type="text" id="c_rtype" placeholder="z. B. drive, b2, smb" data-en-placeholder="e.g. drive, b2, smb"></div>
   <div id="c_net">
     <div class="row">
       <div><label for="c_host" id="c_hostLabel">Host</label><input type="text" id="c_host" placeholder="ssh.example.com"></div>
@@ -154,21 +157,21 @@
     <label for="c_skey">Secret Access Key</label><input type="password" id="c_skey" autocomplete="new-password">
   </div>
   <div id="c_sftpKey" hidden>
-    <label for="c_keypem">Privater SSH-Schlüssel (optional, statt Passwort)</label>
+    <label for="c_keypem" data-en="Private SSH key (optional, instead of password)">Privater SSH-Schlüssel (optional, statt Passwort)</label>
     <textarea id="c_keypem" placeholder="-----BEGIN OPENSSH PRIVATE KEY----- …"></textarea>
   </div>
   <label for="c_base" id="c_baseLabel">Basisordner (optional)</label>
-  <input type="text" id="c_base" placeholder="leer = Startordner nach dem Login">
-  <details style="margin-top:12px"><summary class="hint">Erweitert: weitere rclone-Optionen</summary>
-    <label for="c_opts">Optionen (option=wert je Zeile)</label>
+  <input type="text" id="c_base" placeholder="leer = Startordner nach dem Login" data-en-placeholder="empty = start folder after login">
+  <details style="margin-top:12px"><summary class="hint" data-en="Advanced: more rclone options">Erweitert: weitere rclone-Optionen</summary>
+    <label for="c_opts" data-en="Options (option=value per line)">Optionen (option=wert je Zeile)</label>
     <textarea id="c_opts" placeholder="sftp_disable_hashcheck=true"></textarea>
-    <label for="c_sopts">Geheime Optionen (werden nicht in Git gespeichert; leer = unverändert)</label>
+    <label for="c_sopts" data-en="Secret options (not stored in Git; empty = unchanged)">Geheime Optionen (werden nicht in Git gespeichert; leer = unverändert)</label>
     <textarea id="c_sopts"></textarea>
   </details>
   <div class="btns">
-    <button id="c_save" type="button">Speichern &amp; testen</button>
-    <button class="secondary" id="c_cancel" type="button">Abbrechen</button>
-    <button class="danger" id="c_del" type="button" hidden>Löschen</button>
+    <button id="c_save" type="button" data-en="Save &amp; test">Speichern &amp; testen</button>
+    <button class="secondary" id="c_cancel" type="button" data-en="Cancel">Abbrechen</button>
+    <button class="danger" id="c_del" type="button" hidden data-en="Delete">Löschen</button>
   </div>
   <div id="c_result"></div>
 </dialog>
@@ -177,155 +180,155 @@
 <dialog id="jobDlg">
   <h2 id="jobDlgTitle">Job</h2>
   <input type="hidden" id="j_id">
-  <label for="j_name">Name</label>
-  <input type="text" id="j_name" placeholder="z. B. Website sichern">
-  <label>Richtung</label>
+  <label for="j_name" data-en="Name">Name</label>
+  <input type="text" id="j_name" placeholder="z. B. Website sichern" data-en-placeholder="e.g. back up website">
+  <label data-en="Direction">Richtung</label>
   <div class="row">
-    <label class="check" style="margin:0"><input type="radio" name="j_dir" value="pull" checked> Holen<br><span class="hint">Verbindung → Mnemosyneum</span></label>
-    <label class="check" style="margin:0"><input type="radio" name="j_dir" value="push"> Senden<br><span class="hint">Mnemosyneum → Verbindung</span></label>
+    <label class="check" style="margin:0"><input type="radio" name="j_dir" value="pull" checked> <span data-en="Fetch">Holen</span><br><span class="hint" data-en="connection → Mnemosyneum">Verbindung → Mnemosyneum</span></label>
+    <label class="check" style="margin:0"><input type="radio" name="j_dir" value="push"> <span data-en="Send">Senden</span><br><span class="hint" data-en="Mnemosyneum → connection">Mnemosyneum → Verbindung</span></label>
   </div>
-  <label for="j_conn">Verbindung</label>
+  <label for="j_conn" data-en="Connection">Verbindung</label>
   <select id="j_conn"></select>
-  <label for="j_remote" id="j_remoteLabel">Ordner auf der Verbindung</label>
-  <div class="row"><input type="text" id="j_remote" placeholder="z. B. htdocs"><button class="secondary shrink small" id="j_remoteBrowse" type="button">Durchsuchen</button></div>
+  <label for="j_remote" id="j_remoteLabel" data-en="Folder on the connection">Ordner auf der Verbindung</label>
+  <div class="row"><input type="text" id="j_remote" placeholder="z. B. htdocs" data-en-placeholder="e.g. htdocs"><button class="secondary shrink small" id="j_remoteBrowse" type="button" data-en="Browse">Durchsuchen</button></div>
   <div id="j_remoteBrowser"></div>
 
   <div id="j_pullBox">
-    <label for="j_target">Lokaler Zielordner</label>
-    <div class="row"><input type="text" id="j_target" placeholder="leer = Archive/backups/&lt;job&gt;"><button class="secondary shrink small" id="j_targetBrowse" type="button">Durchsuchen</button></div>
+    <label for="j_target" data-en="Local target folder">Lokaler Zielordner</label>
+    <div class="row"><input type="text" id="j_target" placeholder="leer = Archive/backups/&lt;job&gt;" data-en-placeholder="empty = Archive/backups/&lt;job&gt;"><button class="secondary shrink small" id="j_targetBrowse" type="button" data-en="Browse">Durchsuchen</button></div>
     <div id="j_targetBrowser"></div>
-    <fieldset><legend><label class="check" style="margin:0"><input type="checkbox" id="j_mysql"> MySQL-Datenbank mitsichern (per SSH)</label></legend>
+    <fieldset><legend><label class="check" style="margin:0"><input type="checkbox" id="j_mysql"> <span data-en="Also back up the MySQL database (via SSH)">MySQL-Datenbank mitsichern (per SSH)</span></label></legend>
       <div id="j_mysqlBox" hidden>
-        <p class="hint">Vor jedem Lauf wird <code>mysqldump</code> auf dem Server per SSH ausgeführt und als <code>datenbank/&lt;name&gt;-&lt;zeit&gt;.sql.gz</code> gespeichert. Geht nur, wenn der Hoster SSH-Befehle erlaubt (nicht nur SFTP).</p>
-        <div class="row"><div><label for="j_dbhost">DB-Host</label><input type="text" id="j_dbhost" value="localhost"></div>
-          <div><label for="j_dbname">Datenbank</label><input type="text" id="j_dbname"></div></div>
-        <div class="row"><div><label for="j_dbuser">DB-Benutzer</label><input type="text" id="j_dbuser" autocomplete="off"></div>
-          <div><label for="j_dbpass">DB-Passwort</label><input type="password" id="j_dbpass" autocomplete="new-password" placeholder="leer = unverändert"></div></div>
+        <p data-en-html="Before every run &lt;code&gt;mysqldump&lt;/code&gt; is executed on the server via SSH and saved as &lt;code&gt;datenbank/&amp;lt;name&amp;gt;-&amp;lt;time&amp;gt;.sql.gz&lt;/code&gt;. Only works if the hoster allows SSH commands (not just SFTP)." class="hint">Vor jedem Lauf wird <code>mysqldump</code> auf dem Server per SSH ausgeführt und als <code>datenbank/&lt;name&gt;-&lt;zeit&gt;.sql.gz</code> gespeichert. Geht nur, wenn der Hoster SSH-Befehle erlaubt (nicht nur SFTP).</p>
+        <div class="row"><div><label for="j_dbhost" data-en="DB host">DB-Host</label><input type="text" id="j_dbhost" value="localhost"></div>
+          <div><label for="j_dbname" data-en="Database">Datenbank</label><input type="text" id="j_dbname"></div></div>
+        <div class="row"><div><label for="j_dbuser" data-en="DB user">DB-Benutzer</label><input type="text" id="j_dbuser" autocomplete="off"></div>
+          <div><label for="j_dbpass" data-en="DB password">DB-Passwort</label><input type="password" id="j_dbpass" autocomplete="new-password" placeholder="leer = unverändert" data-en-placeholder="empty = unchanged"></div></div>
       </div>
     </fieldset>
   </div>
 
   <div id="j_pushBox" hidden>
-    <label>Quellen (werden am Ziel unter <code>aktuell/&lt;name&gt;</code> abgelegt)</label>
+    <label data-en-html="Sources (stored at the target under &lt;code&gt;aktuell/&amp;lt;name&amp;gt;&lt;/code&gt;)">Quellen (werden am Ziel unter <code>aktuell/&lt;name&gt;</code> abgelegt)</label>
     <div id="j_sources"></div>
     <div class="row" style="margin-top:8px">
-      <select id="j_preset"><option value="">＋ Schnellauswahl …</option></select>
-      <button class="secondary shrink small" id="j_addSrc" type="button">＋ Eigener Ordner</button>
+      <select id="j_preset"><option value="" data-en="＋ Quick selection …">＋ Schnellauswahl …</option></select>
+      <button class="secondary shrink small" id="j_addSrc" type="button" data-en="＋ Own folder">＋ Eigener Ordner</button>
     </div>
     <div id="j_srcBrowser"></div>
-    <fieldset><legend><label class="check" style="margin:0"><input type="checkbox" id="j_encrypt"> Verschlüsseln (empfohlen für fremde Server)</label></legend>
+    <fieldset><legend><label class="check" style="margin:0"><input type="checkbox" id="j_encrypt"> <span data-en="Encrypt (recommended for foreign servers)">Verschlüsseln (empfohlen für fremde Server)</span></label></legend>
       <div id="j_encBox" hidden>
-        <p class="hint">Inhalte und Dateinamen werden vor dem Hochladen verschlüsselt (rclone crypt) – der Hoster sieht nur Datensalat. Der Schlüssel wird erzeugt, du kannst ihn danach anzeigen. <strong>Ohne diesen Schlüssel ist das Backup wertlos</strong>, wenn der Server ausfällt – lege ihn in Vaultwarden ab.</p>
-        <label class="check"><input type="checkbox" id="j_encNames" checked> Auch Datei- und Ordnernamen verschlüsseln</label>
-        <label for="j_encPass">Eigenes Passwort (optional, leer = sicheres Zufallspasswort)</label>
+        <p data-en-html="Content and file names are encrypted before uploading (rclone crypt) – the hoster only sees gibberish. The key is generated, you can show it afterwards. &lt;strong&gt;Without this key the backup is worthless&lt;/strong&gt; if the server fails – store it in Vaultwarden." class="hint">Inhalte und Dateinamen werden vor dem Hochladen verschlüsselt (rclone crypt) – der Hoster sieht nur Datensalat. Der Schlüssel wird erzeugt, du kannst ihn danach anzeigen. <strong>Ohne diesen Schlüssel ist das Backup wertlos</strong>, wenn der Server ausfällt – lege ihn in Vaultwarden ab.</p>
+        <label class="check"><input type="checkbox" id="j_encNames" checked> <span data-en="Also encrypt file and folder names">Auch Datei- und Ordnernamen verschlüsseln</span></label>
+        <label for="j_encPass" data-en="Own password (optional, empty = secure random password)">Eigenes Passwort (optional, leer = sicheres Zufallspasswort)</label>
         <input type="password" id="j_encPass" autocomplete="new-password">
       </div>
     </fieldset>
   </div>
 
-  <label for="j_mode">Modus</label>
+  <label for="j_mode" data-en="Mode">Modus</label>
   <select id="j_mode">
-    <option value="sync">Spiegeln – Ziel entspricht genau der Quelle (Gelöschtes wird auch am Ziel entfernt)</option>
-    <option value="copy">Nur hinzufügen – am Ziel wird nie etwas gelöscht</option>
+    <option value="sync" data-en="Mirror – the target matches the source exactly (deleted files are also removed at the target)">Spiegeln – Ziel entspricht genau der Quelle (Gelöschtes wird auch am Ziel entfernt)</option>
+    <option value="copy" data-en="Add only – nothing is ever deleted at the target">Nur hinzufügen – am Ziel wird nie etwas gelöscht</option>
   </select>
-  <label class="check"><input type="checkbox" id="j_ver"> Versionierung: ersetzte/gelöschte Dateien in <code>versionen/&lt;zeit&gt;</code> aufheben</label>
-  <div id="j_verBox" class="row" hidden><div><label for="j_keep">Aufbewahren (Tage)</label><input type="number" id="j_keep" min="1" value="30"></div></div>
+  <label class="check"><input type="checkbox" id="j_ver"> <span data-en-html="Versioning: keep replaced/deleted files in &lt;code&gt;versionen/&amp;lt;time&amp;gt;&lt;/code&gt;">Versionierung: ersetzte/gelöschte Dateien in <code>versionen/&lt;zeit&gt;</code> aufheben</span></label>
+  <div id="j_verBox" class="row" hidden><div><label for="j_keep" data-en="Keep (days)">Aufbewahren (Tage)</label><input type="number" id="j_keep" min="1" value="30"></div></div>
 
-  <label for="j_sched">Zeitplan</label>
+  <label for="j_sched" data-en="Schedule">Zeitplan</label>
   <select id="j_sched">
-    <option value="manual">Nur manuell</option><option value="hourly">Stündlich</option>
-    <option value="daily">Täglich</option><option value="weekly">Wöchentlich</option><option value="monthly">Monatlich</option>
+    <option value="manual" data-en="Manual only">Nur manuell</option><option value="hourly" data-en="Hourly">Stündlich</option>
+    <option value="daily" data-en="Daily">Täglich</option><option value="weekly" data-en="Weekly">Wöchentlich</option><option value="monthly" data-en="Monthly">Monatlich</option>
   </select>
   <div class="row" id="j_schedBox">
-    <div id="j_timeW"><label for="j_time">Uhrzeit</label><input type="time" id="j_time" value="03:00"></div>
-    <div id="j_minW"><label for="j_min">Minute</label><input type="number" id="j_min" min="0" max="59" value="15"></div>
-    <div id="j_wdW"><label for="j_wd">Wochentag</label><select id="j_wd"><option value="0">Montag</option><option value="1">Dienstag</option><option value="2">Mittwoch</option><option value="3">Donnerstag</option><option value="4">Freitag</option><option value="5">Samstag</option><option value="6">Sonntag</option></select></div>
-    <div id="j_dayW"><label for="j_day">Tag im Monat</label><input type="number" id="j_day" min="1" max="28" value="1"></div>
+    <div id="j_timeW"><label for="j_time" data-en="Time">Uhrzeit</label><input type="time" id="j_time" value="03:00"></div>
+    <div id="j_minW"><label for="j_min" data-en="Minute">Minute</label><input type="number" id="j_min" min="0" max="59" value="15"></div>
+    <div id="j_wdW"><label for="j_wd" data-en="Weekday">Wochentag</label><select id="j_wd"><option value="0" data-en="Monday">Montag</option><option value="1" data-en="Tuesday">Dienstag</option><option value="2" data-en="Wednesday">Mittwoch</option><option value="3" data-en="Thursday">Donnerstag</option><option value="4" data-en="Friday">Freitag</option><option value="5" data-en="Saturday">Samstag</option><option value="6" data-en="Sunday">Sonntag</option></select></div>
+    <div id="j_dayW"><label for="j_day" data-en="Day of month">Tag im Monat</label><input type="number" id="j_day" min="1" max="28" value="1"></div>
   </div>
-  <label class="check"><input type="checkbox" id="j_enabled" checked> Aktiv (Zeitplan wird ausgeführt)</label>
+  <label class="check"><input type="checkbox" id="j_enabled" checked> <span data-en="Active (schedule is executed)">Aktiv (Zeitplan wird ausgeführt)</span></label>
 
-  <details style="margin-top:12px"><summary class="hint">Erweitert</summary>
-    <label for="j_excl">Ausschließen (ein Muster je Zeile, z. B. <code>*.log</code>, <code>cache/**</code>)</label>
+  <details style="margin-top:12px"><summary class="hint" data-en="Advanced">Erweitert</summary>
+    <label data-en-html="Exclude (one pattern per line, e.g. &lt;code&gt;*.log&lt;/code&gt;, &lt;code&gt;cache/**&lt;/code&gt;)" for="j_excl">Ausschließen (ein Muster je Zeile, z. B. <code>*.log</code>, <code>cache/**</code>)</label>
     <textarea id="j_excl"></textarea>
-    <label for="j_bw">Bandbreitenlimit (z. B. <code>2M</code> = 2 MB/s, oder <code>08:00,1M 23:00,off</code>)</label>
+    <label data-en-html="Bandwidth limit (e.g. &lt;code&gt;2M&lt;/code&gt; = 2 MB/s, or &lt;code&gt;08:00,1M 23:00,off&lt;/code&gt;)" for="j_bw">Bandbreitenlimit (z. B. <code>2M</code> = 2 MB/s, oder <code>08:00,1M 23:00,off</code>)</label>
     <input type="text" id="j_bw">
-    <label for="j_flags">Zusätzliche rclone-Flags (eins je Zeile, nur Feineinstellungen wie <code>--transfers=2</code>)</label>
+    <label data-en-html="Additional rclone flags (one per line, only fine-tuning like &lt;code&gt;--transfers=2&lt;/code&gt;)" for="j_flags">Zusätzliche rclone-Flags (eins je Zeile, nur Feineinstellungen wie <code>--transfers=2</code>)</label>
     <textarea id="j_flags"></textarea>
   </details>
   <div class="btns">
-    <button id="j_save" type="button">Speichern</button>
-    <button class="secondary" id="j_cancel" type="button">Abbrechen</button>
-    <button class="danger" id="j_del" type="button" hidden>Löschen</button>
+    <button id="j_save" type="button" data-en="Save">Speichern</button>
+    <button class="secondary" id="j_cancel" type="button" data-en="Cancel">Abbrechen</button>
+    <button class="danger" id="j_del" type="button" hidden data-en="Delete">Löschen</button>
   </div>
   <p class="hint" id="j_err" style="color:var(--danger)"></p>
 </dialog>
 
-<!-- ============================================================ Seite -->
+<!-- ============================================================ Site -->
 <dialog id="siteDlg">
-  <h2 id="siteDlgTitle">Seite</h2>
+  <h2 id="siteDlgTitle" data-en="Site">Seite</h2>
   <input type="hidden" id="s_id">
-  <label for="s_name">Name</label>
-  <input type="text" id="s_name" placeholder="z. B. Hochzeitsseite">
-  <label for="s_conn">Verbindung (Webspace)</label>
+  <label for="s_name" data-en="Name">Name</label>
+  <input type="text" id="s_name" placeholder="z. B. Hochzeitsseite" data-en-placeholder="e.g. wedding site">
+  <label for="s_conn" data-en="Connection (webspace)">Verbindung (Webspace)</label>
   <select id="s_conn"></select>
-  <label for="s_remote">Zielordner auf dem Webspace</label>
-  <div class="row"><input type="text" id="s_remote" placeholder="z. B. html/hochzeit"><button class="secondary shrink small" id="s_remoteBrowse" type="button">Durchsuchen</button></div>
+  <label for="s_remote" data-en="Target folder on the webspace">Zielordner auf dem Webspace</label>
+  <div class="row"><input type="text" id="s_remote" placeholder="z. B. html/hochzeit" data-en-placeholder="e.g. html/wedding"><button class="secondary shrink small" id="s_remoteBrowse" type="button" data-en="Browse">Durchsuchen</button></div>
   <div id="s_remoteBrowser"></div>
-  <p class="hint">Die Dateien landen <strong>direkt</strong> in diesem Ordner (index.html also z. B. unter <code>html/hochzeit/index.html</code>).</p>
-  <label>Quelle</label>
+  <p data-en-html="The files land &lt;strong&gt;directly&lt;/strong&gt; in this folder (so index.html e.g. under &lt;code&gt;html/hochzeit/index.html&lt;/code&gt;)." class="hint">Die Dateien landen <strong>direkt</strong> in diesem Ordner (index.html also z. B. unter <code>html/hochzeit/index.html</code>).</p>
+  <label data-en="Source">Quelle</label>
   <div class="row">
-    <label class="check" style="margin:0"><input type="radio" name="s_src" value="upload" checked> Upload vom Handy<br><span class="hint">ZIP oder einzelne Dateien</span></label>
-    <label class="check" style="margin:0"><input type="radio" name="s_src" value="folder"> Ordner auf dem Mnemosyneum</label>
+    <label class="check" style="margin:0"><input type="radio" name="s_src" value="upload" checked> <span data-en="Upload from the phone">Upload vom Handy</span><br><span class="hint" data-en="ZIP or single files">ZIP oder einzelne Dateien</span></label>
+    <label class="check" style="margin:0"><input type="radio" name="s_src" value="folder"> <span data-en="Folder on the Mnemosyneum">Ordner auf dem Mnemosyneum</span></label>
   </div>
   <div id="s_folderBox" hidden>
-    <div class="row"><input type="text" id="s_folder" placeholder="/Mnemosyneum/…"><button class="secondary shrink small" id="s_folderBrowse" type="button">Durchsuchen</button></div>
+    <div class="row"><input type="text" id="s_folder" placeholder="/Mnemosyneum/…"><button class="secondary shrink small" id="s_folderBrowse" type="button" data-en="Browse">Durchsuchen</button></div>
     <div id="s_folderBrowser"></div>
   </div>
-  <label for="s_mode">Modus</label>
+  <label for="s_mode" data-en="Mode">Modus</label>
   <select id="s_mode">
-    <option value="copy">Hochladen &amp; überschreiben – am Webspace wird nichts gelöscht</option>
-    <option value="sync">Spiegeln – am Webspace wird gelöscht, was in der Quelle fehlt</option>
+    <option value="copy" data-en="Upload &amp; overwrite – nothing is deleted on the webspace">Hochladen &amp; überschreiben – am Webspace wird nichts gelöscht</option>
+    <option value="sync" data-en="Mirror – files missing in the source are deleted on the webspace">Spiegeln – am Webspace wird gelöscht, was in der Quelle fehlt</option>
   </select>
-  <label for="s_url">Adresse der Seite im Internet (optional, für „Seite öffnen“)</label>
+  <label for="s_url" data-en="Address of the site on the Internet (optional, for &quot;Open site&quot;)">Adresse der Seite im Internet (optional, für „Seite öffnen“)</label>
   <input type="text" id="s_url" placeholder="https://www.example.de/hochzeit/" autocapitalize="off">
-  <label for="s_excl">Nicht hochladen (ein Muster je Zeile, optional)</label>
+  <label for="s_excl" data-en="Don't upload (one pattern per line, optional)">Nicht hochladen (ein Muster je Zeile, optional)</label>
   <textarea id="s_excl" placeholder=".git/**&#10;*.psd&#10;README.md"></textarea>
   <p class="hint" id="s_err" style="color:var(--danger)"></p>
   <div class="btns">
-    <button type="button" id="s_save">Speichern</button>
-    <button type="button" class="secondary" id="s_cancel">Abbrechen</button>
-    <button type="button" class="danger" id="s_del" hidden>Löschen</button>
+    <button type="button" id="s_save" data-en="Save">Speichern</button>
+    <button type="button" class="secondary" id="s_cancel" data-en="Cancel">Abbrechen</button>
+    <button type="button" class="danger" id="s_del" hidden data-en="Delete">Löschen</button>
   </div>
 </dialog>
 
 <!-- ============================================================ Publishing -->
 <dialog id="pubDlg">
-  <div class="head"><h2 id="pubTitle"></h2><button class="secondary small" id="pubClose" type="button">Schließen</button></div>
+  <div class="head"><h2 id="pubTitle"></h2><button class="secondary small" id="pubClose" type="button" data-en="Close">Schließen</button></div>
   <div id="pubUploadBox">
-    <h3>1. Dateien hochladen</h3>
+    <h3 data-en="1. Upload files">1. Dateien hochladen</h3>
     <input type="file" id="pubFiles" multiple>
-    <p class="hint">Eine ZIP-Datei (wird entpackt; ein einzelner Oberordner wird automatisch weggelassen) und/oder einzelne Dateien. Mehrere Dateien bilden zusammen einen neuen Stand.</p>
-    <button type="button" id="pubUploadBtn">Hochladen</button>
+    <p data-en="A ZIP file (it is unpacked; a single top folder is left out automatically) and/or single files. Several files together form a new state." class="hint">Eine ZIP-Datei (wird entpackt; ein einzelner Oberordner wird automatisch weggelassen) und/oder einzelne Dateien. Mehrere Dateien bilden zusammen einen neuen Stand.</p>
+    <button type="button" id="pubUploadBtn" data-en="Upload">Hochladen</button>
     <div class="bar" id="pubBarWrap" hidden><div id="pubBar"></div></div>
     <p class="hint" id="pubUploadInfo"></p>
   </div>
-  <h3 id="pubStep2">2. Vorschau</h3>
-  <button type="button" class="secondary" id="pubPreviewBtn">Änderungen anzeigen</button>
+  <h3 id="pubStep2" data-en="2. Preview">2. Vorschau</h3>
+  <button type="button" class="secondary" id="pubPreviewBtn" data-en="Show changes">Änderungen anzeigen</button>
   <div id="pubPreview"></div>
-  <h3 id="pubStep3">3. Veröffentlichen</h3>
-  <label class="check"><input type="checkbox" id="pubForce"> Alle Dateien neu hochladen (auch scheinbar unveränderte)</label>
-  <label class="check"><input type="checkbox" id="pubNoBackup"> Ohne Rückgängig-Sicherung (nur nötig bei sehr großem Zielordner)</label>
+  <h3 id="pubStep3" data-en="3. Publish">3. Veröffentlichen</h3>
+  <label class="check"><input type="checkbox" id="pubForce"> <span data-en="Re-upload all files (even seemingly unchanged ones)">Alle Dateien neu hochladen (auch scheinbar unveränderte)</span></label>
+  <label class="check"><input type="checkbox" id="pubNoBackup"> <span data-en="Without undo backup (only needed for a very large target folder)">Ohne Rückgängig-Sicherung (nur nötig bei sehr großem Zielordner)</span></label>
   <div class="btns">
-    <button type="button" id="pubGo">Jetzt veröffentlichen</button>
-    <button type="button" class="secondary" id="pubUndo">Rückgängig</button>
-    <a id="pubOpen" href="#" target="_blank" rel="noopener" hidden style="align-self:center">Seite öffnen ↗</a>
+    <button type="button" id="pubGo" data-en="Publish now">Jetzt veröffentlichen</button>
+    <button type="button" class="secondary" id="pubUndo" data-en="Undo">Rückgängig</button>
+    <a id="pubOpen" href="#" target="_blank" rel="noopener" hidden style="align-self:center" data-en="Open site ↗">Seite öffnen ↗</a>
   </div>
   <pre class="log" id="pubLog" hidden></pre>
 </dialog>
 
 <!-- ============================================================ Details -->
 <dialog id="detDlg">
-  <div class="head"><h2 id="detTitle"></h2><button class="secondary small" id="detClose" type="button">Schließen</button></div>
+  <div class="head"><h2 id="detTitle"></h2><button class="secondary small" id="detClose" type="button" data-en="Close">Schließen</button></div>
   <div id="detBody"></div>
 </dialog>
 
@@ -344,8 +347,8 @@
   // silently abort with a JS error -- instead say clearly what is missing.
   function ready() {
     if (data) return true;
-    setState(keyInput.value.trim() ? "Die Daten konnten nicht geladen werden – ist der API-Schlüssel richtig? Schlüssel prüfen und „Merken“ tippen."
-                                   : "Bitte zuerst oben den API-Schlüssel eintragen und „Merken“ tippen.");
+    setState(keyInput.value.trim() ? mnemoT("Die Daten konnten nicht geladen werden – ist der API-Schlüssel richtig? Schlüssel prüfen und „Merken“ tippen.", "The data could not be loaded – is the API key right? Check the key and tap \"Remember\".")
+                                   : mnemoT("Bitte zuerst oben den API-Schlüssel eintragen und „Merken“ tippen.", "Please enter the API key above first and tap \"Remember\"."));
     alert($("loadState").textContent);
     keyInput.focus(); window.scrollTo(0, 0);
     return false;
@@ -375,20 +378,20 @@
   function fmtTime(iso) {
     if (!iso) return "–";
     var d = new Date(iso);
-    return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }) + " " + d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    return d.toLocaleDateString(mnemoLang === "en" ? "en-GB" : "de-DE", { day: "2-digit", month: "2-digit" }) + " " + d.toLocaleTimeString(mnemoLang === "en" ? "en-GB" : "de-DE", { hour: "2-digit", minute: "2-digit" });
   }
-  var WD = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+  var WD = mnemoLang === "en" ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] : ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
   function schedText(s) {
-    if (!s || s.type === "manual") return "manuell";
-    if (s.type === "hourly") return "stündlich :" + String(s.minute).padStart(2, "0");
-    if (s.type === "daily") return "täglich " + s.time;
+    if (!s || s.type === "manual") return mnemoT("manuell", "manual");
+    if (s.type === "hourly") return mnemoT("stündlich :", "hourly :") + String(s.minute).padStart(2, "0");
+    if (s.type === "daily") return mnemoT("täglich ", "daily ") + s.time;
     if (s.type === "weekly") return WD[s.weekday] + " " + s.time;
-    return "monatlich am " + s.day + ". " + s.time;
+    return mnemoT("monatlich am " + s.day + ". ", "monthly on day " + s.day + " ") + s.time;
   }
 
   var data = null, pollTimer = null;
   function refresh() {
-    if (!keyInput.value.trim()) { data = null; setState("Bitte zuerst den API-Schlüssel eintragen und „Merken“ tippen."); return; }
+    if (!keyInput.value.trim()) { data = null; setState(mnemoT("Bitte zuerst den API-Schlüssel eintragen und „Merken“ tippen.", "Please enter the API key first and tap \"Remember\".")); return; }
     api("GET", "overview").then(function (d) {
       data = d; setState(null);
       $("setupCard").hidden = d.connections.length > 0;
@@ -399,24 +402,24 @@
       pollTimer = setTimeout(refresh, anyRunning ? 3000 : 30000);
     }).catch(function (e) {
       data = null; $("setupCard").hidden = true;
-      setState(/X-Mnemo-Api-Key|unauthorized|401/i.test(e.message) ? "API-Schlüssel ist falsch oder fehlt – bitte prüfen und „Merken“ tippen."
-                                                                  : "Fehler beim Laden: " + e.message);
+      setState(/X-Mnemo-Api-Key|unauthorized|401/i.test(e.message) ? mnemoT("API-Schlüssel ist falsch oder fehlt – bitte prüfen und „Merken“ tippen.", "The API key is wrong or missing – please check and tap \"Remember\".")
+                                                                  : mnemoT("Fehler beim Laden: ", "Error while loading: ") + e.message);
     });
   }
 
   /* --- Listen --- */
   function statusPill(j) {
     var st = j.state || {};
-    if (st.status === "running") return el("span", { class: "pill run" }, st.dry_run ? "Probelauf …" : "läuft …");
-    if (st.status === "failed") return el("span", { class: "pill err" }, "Fehler");
-    if (st.status === "ok") return el("span", { class: "pill ok" }, st.dry_run ? "Probelauf OK" : "OK");
-    return el("span", { class: "pill off" }, j.enabled ? "noch nie gelaufen" : "inaktiv");
+    if (st.status === "running") return el("span", { class: "pill run" }, st.dry_run ? mnemoT("Probelauf …", "trial run …") : mnemoT("läuft …", "running …"));
+    if (st.status === "failed") return el("span", { class: "pill err" }, mnemoT("Fehler", "Error"));
+    if (st.status === "ok") return el("span", { class: "pill ok" }, st.dry_run ? mnemoT("Probelauf OK", "trial run OK") : "OK");
+    return el("span", { class: "pill off" }, j.enabled ? mnemoT("noch nie gelaufen", "never run") : mnemoT("inaktiv", "inactive"));
   }
   function connName(id) { var c = data.connections.find(function (x) { return x.id === id; }); return c ? c.name : id; }
 
   function renderJobs() {
     var box = $("jobs"); box.innerHTML = "";
-    if (!data.jobs.length) { box.appendChild(el("p", { class: "hint" }, data.connections.length ? "Noch keine Jobs." : "Lege zuerst unten eine Verbindung an.")); return; }
+    if (!data.jobs.length) { box.appendChild(el("p", { class: "hint" }, data.connections.length ? mnemoT("Noch keine Jobs.", "No jobs yet.") : mnemoT("Lege zuerst unten eine Verbindung an.", "Create a connection below first."))); return; }
     data.jobs.forEach(function (j) {
       var it = el("div", { class: "item" });
       var head = el("div", { class: "head" });
@@ -427,29 +430,29 @@
         ? connName(j.connection) + ":/" + (j.remote_path || "") + " → " + j.local_target
         : (j.sources || []).map(function (s) { return s.label; }).join(", ") + " → " + connName(j.connection) + ":/" + (j.remote_path || "");
       it.appendChild(el("div", { class: "meta" }, what));
-      var bits = [schedText(j.schedule), j.mode === "sync" ? "Spiegeln" : "nur hinzufügen"];
-      if (j.versioning.enabled) bits.push("Versionen " + j.versioning.keep_days + " T");
-      if (j.encrypt && j.encrypt.enabled) bits.push("verschlüsselt");
+      var bits = [schedText(j.schedule), j.mode === "sync" ? mnemoT("Spiegeln", "mirror") : mnemoT("nur hinzufügen", "add only")];
+      if (j.versioning.enabled) bits.push(mnemoT("Versionen ", "versions ") + j.versioning.keep_days + mnemoT(" T", " d"));
+      if (j.encrypt && j.encrypt.enabled) bits.push(mnemoT("verschlüsselt", "encrypted"));
       if (j.mysql && j.mysql.enabled) bits.push("MySQL");
       if (!j.enabled) bits.push("inaktiv");
       it.appendChild(el("div", { class: "meta" }, bits.join(" · ")));
       var st = j.state || {};
       it.appendChild(el("div", { class: "meta" }, "Zuletzt: " + fmtTime(st.finished || st.started) +
-        (st.last_ok ? " · letzter Erfolg: " + fmtTime(st.last_ok) : "") + (j.next_run ? " · nächster: " + fmtTime(j.next_run) : "")));
+        (st.last_ok ? mnemoT(" · letzter Erfolg: ", " · last success: ") + fmtTime(st.last_ok) : "") + (j.next_run ? mnemoT(" · nächster: ", " · next: ") + fmtTime(j.next_run) : "")));
       if (st.status === "failed" && st.error) it.appendChild(el("div", { class: "meta", style: "color:var(--danger)" }, st.error));
       if (j.encrypt && j.encrypt.enabled && !j.encrypt.key_confirmed) {
-        var w = el("div", { class: "warn" }, "Schlüssel noch nicht gesichert! Ohne ihn ist dieses Backup bei einem Serverausfall unbrauchbar. ");
-        w.appendChild(el("a", { href: "#", onclick: function (e) { e.preventDefault(); showKey(j); } }, "Schlüssel anzeigen"));
+        var w = el("div", { class: "warn" }, mnemoT("Schlüssel noch nicht gesichert! Ohne ihn ist dieses Backup bei einem Serverausfall unbrauchbar. ", "Key not backed up yet! Without it this backup is useless if the server fails. "));
+        w.appendChild(el("a", { href: "#", onclick: function (e) { e.preventDefault(); showKey(j); } }, mnemoT("Schlüssel anzeigen", "Show key")));
         it.appendChild(w);
       }
       var b = el("div", { class: "btns" });
-      if (st.status === "running") b.appendChild(el("button", { class: "danger small", type: "button", onclick: function () { act(j, "cancel"); } }, "Abbrechen"));
+      if (st.status === "running") b.appendChild(el("button", { class: "danger small", type: "button", onclick: function () { act(j, "cancel"); } }, mnemoT("Abbrechen", "Cancel")));
       else {
-        b.appendChild(el("button", { class: "small", type: "button", onclick: function () { run(j, false); } }, "Jetzt ausführen"));
-        b.appendChild(el("button", { class: "secondary small", type: "button", onclick: function () { run(j, true); } }, "Probelauf"));
+        b.appendChild(el("button", { class: "small", type: "button", onclick: function () { run(j, false); } }, mnemoT("Jetzt ausführen", "Run now")));
+        b.appendChild(el("button", { class: "secondary small", type: "button", onclick: function () { run(j, true); } }, mnemoT("Probelauf", "Trial run")));
       }
-      b.appendChild(el("button", { class: "secondary small", type: "button", onclick: function () { details(j); } }, "Protokoll & mehr"));
-      b.appendChild(el("button", { class: "secondary small", type: "button", onclick: function () { openJob(j); } }, "Bearbeiten"));
+      b.appendChild(el("button", { class: "secondary small", type: "button", onclick: function () { details(j); } }, mnemoT("Protokoll & mehr", "Log & more")));
+      b.appendChild(el("button", { class: "secondary small", type: "button", onclick: function () { openJob(j); } }, mnemoT("Bearbeiten", "Edit")));
       it.appendChild(b);
       box.appendChild(it);
     });
@@ -457,25 +460,25 @@
 
   function renderConns() {
     var box = $("conns"); box.innerHTML = "";
-    if (!data.connections.length) { box.appendChild(el("p", { class: "hint" }, "Noch keine Verbindungen. Lege zuerst eine an (z. B. SFTP zu deinem Webspace).")); return; }
+    if (!data.connections.length) { box.appendChild(el("p", { class: "hint" }, mnemoT("Noch keine Verbindungen. Lege zuerst eine an (z. B. SFTP zu deinem Webspace).", "No connections yet. Create one first (e.g. SFTP to your webspace)."))); return; }
     data.connections.forEach(function (c) {
       var it = el("div", { class: "item" });
       var head = el("div", { class: "head" });
       head.appendChild(el("span", { class: "item-title" }, c.name));
-      head.appendChild(el("button", { class: "secondary small", type: "button", onclick: function () { openConn(c); } }, "Bearbeiten"));
+      head.appendChild(el("button", { class: "secondary small", type: "button", onclick: function () { openConn(c); } }, mnemoT("Bearbeiten", "Edit")));
       it.appendChild(head);
       var t = data.connection_types[c.type];
       it.appendChild(el("div", { class: "meta" }, (t ? t.label : c.type) + (c.host ? " · " + (c.user ? c.user + "@" : "") + c.host + (c.port ? ":" + c.port : "") : "") +
-        (c.base_path ? " · /" + c.base_path.replace(/^\//, "") : "") + (c.type === "sftp" ? (c.host_key_known ? " · Host-Key bekannt" : " · Host-Key noch unbekannt") : "")));
+        (c.base_path ? " · /" + c.base_path.replace(/^\//, "") : "") + (c.type === "sftp" ? (c.host_key_known ? mnemoT(" · Host-Key bekannt", " · host key known") : mnemoT(" · Host-Key noch unbekannt", " · host key not known yet")) : "")));
       box.appendChild(it);
     });
   }
 
   function run(j, dry) {
     if (!dry && j.direction === "pull" && j.mode === "sync" && !(j.state && j.state.last_ok) &&
-        !confirm("Erster echter Lauf im Modus „Spiegeln“: Der lokale Zielordner wird exakt an die Quelle angeglichen. Tipp: vorher einen Probelauf machen. Fortfahren?")) return;
+        !confirm(mnemoT("Erster echter Lauf im Modus „Spiegeln“: Der lokale Zielordner wird exakt an die Quelle angeglichen. Tipp: vorher einen Probelauf machen. Fortfahren?", "First real run in \"mirror\" mode: the local target folder is matched exactly to the source. Tip: do a trial run first. Continue?"))) return;
     if (!dry && j.direction === "push" && j.mode === "sync" && !(j.state && j.state.last_ok) &&
-        !confirm("Erster echter Lauf im Modus „Spiegeln“: Was am Ziel unter „aktuell/“ nicht in der Quelle ist, wird gelöscht. Fortfahren?")) return;
+        !confirm(mnemoT("Erster echter Lauf im Modus „Spiegeln“: Was am Ziel unter „aktuell/“ nicht in der Quelle ist, wird gelöscht. Fortfahren?", "First real run in \"mirror\" mode: whatever is under \"aktuell/\" at the target but not in the source is deleted. Continue?"))) return;
     api("POST", "jobs/" + j.id + "/run", { dry_run: dry }).then(function () { setTimeout(refresh, 800); details(j); })
       .catch(function (e) { alert(e.message); });
   }
@@ -488,36 +491,36 @@
     detJob = j.id;
     $("detTitle").textContent = j.name;
     var body = $("detBody"); body.innerHTML = "";
-    var pre = el("pre", { class: "log" }, "Lade Protokoll …");
-    body.appendChild(el("h3", null, "Protokoll des letzten Laufs"));
+    var pre = el("pre", { class: "log" }, mnemoT("Lade Protokoll …", "Loading log …"));
+    body.appendChild(el("h3", null, mnemoT("Protokoll des letzten Laufs", "Log of the last run")));
     body.appendChild(pre);
     if (j.direction === "push") {
       body.appendChild(el("h3", null, "Wiederherstellen"));
-      body.appendChild(el("p", { class: "hint" }, "Holt den Stand vom Ziel (entschlüsselt) in einen neuen, leeren Ordner auf dem Mnemosyneum – es wird nichts überschrieben."));
-      var sel = el("select"); sel.appendChild(el("option", { value: "" }, "Aktueller Stand"));
+      body.appendChild(el("p", { class: "hint" }, mnemoT("Holt den Stand vom Ziel (entschlüsselt) in einen neuen, leeren Ordner auf dem Mnemosyneum – es wird nichts überschrieben.", "Fetches the state from the target (decrypted) into a new, empty folder on the Mnemosyneum – nothing is overwritten.")));
+      var sel = el("select"); sel.appendChild(el("option", { value: "" }, mnemoT("Aktueller Stand", "Current state")));
       body.appendChild(el("label", null, "Was"));
       body.appendChild(sel);
       api("GET", "jobs/" + j.id + "/versions").then(function (d) {
-        d.versions.forEach(function (v) { sel.appendChild(el("option", { value: v }, "Version " + v.replace(/(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)/, "$3.$2.$1 $4:$5") + " (nur in diesem Lauf ersetzte/gelöschte Dateien)")); });
+        d.versions.forEach(function (v) { sel.appendChild(el("option", { value: v }, "Version " + v.replace(/(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)/, "$3.$2.$1 $4:$5") + mnemoT(" (nur in diesem Lauf ersetzte/gelöschte Dateien)", " (only files replaced/deleted in this run)"))); });
       }).catch(function () {});
-      body.appendChild(el("label", null, "Zielordner (leer = " + data.settings.default_restore_base + "/…)"));
+      body.appendChild(el("label", null, mnemoT("Zielordner (leer = ", "Target folder (empty = ") + data.settings.default_restore_base + "/…)"));
       var tgt = el("input", { type: "text" }); body.appendChild(tgt);
       body.appendChild(el("button", { type: "button", onclick: function () {
         api("POST", "jobs/" + j.id + "/restore", { version: sel.value || null, target: tgt.value.trim() })
-          .then(function (d) { alert("Wiederherstellung läuft nach:\n" + d.target); loadLog("restore"); })
+          .then(function (d) { alert(mnemoT("Wiederherstellung läuft nach:\n", "Restore running to:\n") + d.target); loadLog("restore"); })
           .catch(function (e) { alert(e.message); });
       } }, "Wiederherstellen"));
-      body.appendChild(el("button", { class: "secondary", type: "button", style: "margin-left:8px", onclick: function () { loadLog("restore"); } }, "Protokoll der Wiederherstellung"));
+      body.appendChild(el("button", { class: "secondary", type: "button", style: "margin-left:8px", onclick: function () { loadLog("restore"); } }, mnemoT("Protokoll der Wiederherstellung", "Restore log")));
       if (j.encrypt && j.encrypt.enabled) {
-        body.appendChild(el("h3", null, "Verschlüsselung"));
-        body.appendChild(el("button", { class: "secondary", type: "button", onclick: function () { showKey(j); } }, "Schlüssel anzeigen"));
+        body.appendChild(el("h3", null, mnemoT("Verschlüsselung", "Encryption")));
+        body.appendChild(el("button", { class: "secondary", type: "button", onclick: function () { showKey(j); } }, mnemoT("Schlüssel anzeigen", "Show key")));
       }
     }
     var which = "run";
     function loadLog(w) {
       which = w || which;
       api("GET", "jobs/" + j.id + "/log?which=" + which).then(function (d) {
-        pre.textContent = d.lines.length ? d.lines.join("\n") : "Noch kein Protokoll.";
+        pre.textContent = d.lines.length ? d.lines.join("\n") : mnemoT("Noch kein Protokoll.", "No log yet.");
         pre.scrollTop = pre.scrollHeight;
         clearTimeout(detTimer);
         if ($("detDlg").open && detJob === j.id) detTimer = setTimeout(loadLog, 3000);
@@ -530,19 +533,19 @@
   function showKey(j) {
     api("GET", "jobs/" + j.id + "/key").then(function (k) {
       var body = $("detBody"); body.innerHTML = "";
-      $("detTitle").textContent = "Schlüssel: " + j.name;
+      $("detTitle").textContent = mnemoT("Schlüssel: ", "Key: ") + j.name;
       if (!$("detDlg").open) $("detDlg").showModal();
-      body.appendChild(el("p", { class: "hint" }, "Lege diese Angaben als Notiz in Vaultwarden ab (und am besten zusätzlich ausgedruckt). Damit lässt sich das Backup mit rclone auf jedem Rechner entschlüsseln – auch wenn das Mnemosyneum komplett weg ist. Anleitung: Wiki „Backups“."));
+      body.appendChild(el("p", { class: "hint" }, mnemoT("Lege diese Angaben als Notiz in Vaultwarden ab (und am besten zusätzlich ausgedruckt). Damit lässt sich das Backup mit rclone auf jedem Rechner entschlüsseln – auch wenn das Mnemosyneum komplett weg ist. Anleitung: Wiki „Backups“.", "Store these details as a note in Vaultwarden (and ideally printed as well). With them the backup can be decrypted with rclone on any computer – even if the Mnemosyneum is completely gone. Guide: wiki \"Backups\".")));
       body.appendChild(el("pre", { class: "log" },
         "rclone crypt – " + j.name + "\n" +
-        "remote (Ordner auf dem Ziel): " + k.remote + "\n" +
+        mnemoT("remote (Ordner auf dem Ziel): ", "remote (folder at the target): ") + k.remote + "\n" +
         "filename_encryption: " + k.filename_encryption + "\n" +
         "directory_name_encryption: true\n" +
         "password:  " + k.password + "\n" +
         "password2: " + k.salt));
       body.appendChild(el("button", { type: "button", onclick: function () {
         api("POST", "jobs/" + j.id + "/confirm-key", {}).then(function () { $("detDlg").close(); refresh(); });
-      } }, "Ich habe den Schlüssel sicher abgelegt"));
+      } }, mnemoT("Ich habe den Schlüssel sicher abgelegt", "I have stored the key safely")));
     }).catch(function (e) { alert(e.message); });
   }
 
@@ -553,12 +556,12 @@
     $("c_net").hidden = t === "local";
     $("c_s3").hidden = t !== "s3";
     $("c_sftpKey").hidden = t !== "sftp";
-    $("c_hostLabel").textContent = t === "webdav" ? "URL" : t === "s3" ? "Endpoint (leer = AWS)" : "Host";
+    $("c_hostLabel").textContent = t === "webdav" ? "URL" : t === "s3" ? mnemoT("Endpoint (leer = AWS)", "Endpoint (empty = AWS)") : "Host";
     $("c_host").placeholder = t === "webdav" ? "https://cloud.example.com/remote.php/dav/files/ich" : "ssh.example.com";
     $("c_port").parentElement.hidden = !(t === "sftp" || t.indexOf("ftp") === 0);
     $("c_passLabel").hidden = $("c_pass").hidden = t === "s3";
     $("c_userLabel").hidden = $("c_user").hidden = t === "s3";
-    $("c_baseLabel").textContent = t === "local" ? "Ordner (z. B. USB-Platte unter /media/…)" : t === "s3" ? "Bucket (und optional Unterordner)" : "Basisordner (optional)";
+    $("c_baseLabel").textContent = t === "local" ? mnemoT("Ordner (z. B. USB-Platte unter /media/…)", "Folder (e.g. USB disk under /media/…)") : t === "s3" ? mnemoT("Bucket (und optional Unterordner)", "Bucket (and optional subfolder)") : mnemoT("Basisordner (optional)", "Base folder (optional)");
     var dp = data.connection_types[t] && data.connection_types[t].default_port;
     $("c_port").placeholder = dp ? String(dp) : "";
   }
@@ -567,15 +570,15 @@
     var sel = $("c_type"); sel.innerHTML = "";
     Object.keys(data.connection_types).forEach(function (k) { sel.appendChild(el("option", { value: k }, data.connection_types[k].label)); });
     c = c || { type: "sftp", options: {} };
-    $("connDlgTitle").textContent = c.id ? "Verbindung bearbeiten" : "Neue Verbindung";
+    $("connDlgTitle").textContent = c.id ? mnemoT("Verbindung bearbeiten", "Edit connection") : mnemoT("Neue Verbindung", "New connection");
     $("c_id").value = c.id || ""; $("c_name").value = c.name || ""; sel.value = c.type;
     $("c_rtype").value = c.rclone_type || ""; $("c_host").value = c.host || ""; $("c_port").value = c.port || "";
     $("c_user").value = c.user || ""; $("c_pass").value = ""; $("c_akey").value = ""; $("c_skey").value = ""; $("c_keypem").value = "";
     $("c_base").value = c.base_path || "";
     $("c_opts").value = Object.keys(c.options || {}).map(function (k) { return k + "=" + c.options[k]; }).join("\n");
     $("c_sopts").value = "";
-    $("c_pass").placeholder = c.has_password ? "•••••• gespeichert (leer = unverändert)" : "";
-    $("c_passHint").textContent = c.id && c.type === "sftp" ? (c.has_key ? "SSH-Schlüssel ist hinterlegt. " : "") : "";
+    $("c_pass").placeholder = c.has_password ? mnemoT("•••••• gespeichert (leer = unverändert)", "•••••• stored (empty = unchanged)") : "";
+    $("c_passHint").textContent = c.id && c.type === "sftp" ? (c.has_key ? mnemoT("SSH-Schlüssel ist hinterlegt. ", "SSH key is stored. ") : "") : "";
     $("c_del").hidden = !c.id; $("c_result").innerHTML = "";
     syncConnType();
     $("connDlg").showModal();
@@ -584,7 +587,7 @@
   $("setupConn").onclick = function () { if (ready()) openConn(null); };
   $("c_cancel").onclick = function () { $("connDlg").close(); refresh(); };
   $("c_del").onclick = function () {
-    if (!confirm("Verbindung löschen?")) return;
+    if (!confirm(mnemoT("Verbindung löschen?", "Delete connection?"))) return;
     api("POST", "connections/" + $("c_id").value + "/delete", {}).then(function () { $("connDlg").close(); refresh(); }).catch(function (e) { alert(e.message); });
   };
   $("c_save").onclick = function () {
@@ -595,7 +598,7 @@
       access_key_id: $("c_akey").value || undefined, secret_access_key: $("c_skey").value || undefined,
       secret_options: $("c_sopts").value || undefined
     };
-    var res = $("c_result"); res.innerHTML = ""; res.appendChild(el("p", { class: "hint" }, "Speichere und teste …"));
+    var res = $("c_result"); res.innerHTML = ""; res.appendChild(el("p", { class: "hint" }, mnemoT("Speichere und teste …", "Saving and testing …")));
     $("c_save").disabled = true;
     api("POST", "connections", body).then(function (d) {
       $("c_id").value = d.connection.id; $("c_del").hidden = false; $("c_pass").value = "";
@@ -603,11 +606,11 @@
     }).then(function (t) {
       res.innerHTML = "";
       if (t.ok) {
-        res.appendChild(el("p", null, "")).appendChild(el("span", { class: "pill ok" }, "Verbindung OK"));
-        res.lastChild.appendChild(document.createTextNode(" in " + t.duration_s + " s" + (t.host_key_learned ? " · SSH-Host-Key gespeichert (" + t.host_key_learned + ")" : "")));
+        res.appendChild(el("p", null, "")).appendChild(el("span", { class: "pill ok" }, mnemoT("Verbindung OK", "Connection OK")));
+        res.lastChild.appendChild(document.createTextNode(mnemoT(" in ", " in ") + t.duration_s + " s" + (t.host_key_learned ? mnemoT(" · SSH-Host-Key gespeichert (", " · SSH host key stored (") + t.host_key_learned + ")" : "")));
         if (t.dirs.length) res.appendChild(el("p", { class: "hint" }, "Ordner: " + t.dirs.slice(0, 30).join(", ")));
       } else {
-        res.appendChild(el("p", null, "")).appendChild(el("span", { class: "pill err" }, "Fehlgeschlagen"));
+        res.appendChild(el("p", null, "")).appendChild(el("span", { class: "pill err" }, mnemoT("Fehlgeschlagen", "Failed")));
         res.appendChild(el("p", { class: "hint" }, t.error));
       }
     }).catch(function (e) { res.innerHTML = ""; res.appendChild(el("p", { class: "hint", style: "color:var(--danger)" }, e.message)); })
@@ -616,28 +619,28 @@
 
   /* --- Ordner-Browser --- */
   // mkdir (optional): function (path, name) -> Promise<{path}> -- zeigt
-  // "＋ Neuer Ordner hier" in the currently open folder.
+  // "＋ New folder here" in the currently open folder.
   function browser(container, loader, onPick, start, mkdir) {
     container.innerHTML = "";
     var box = el("div", { class: "browser" }); container.appendChild(box);
     function go(path) {
-      box.innerHTML = ""; box.appendChild(el("div", { class: "cur" }, "Lade …"));
+      box.innerHTML = ""; box.appendChild(el("div", { class: "cur" }, mnemoT("Lade …", "Loading …")));
       loader(path).then(function (d) {
         box.innerHTML = "";
-        var cur = d.roots ? "Erlaubte Bereiche" : ("/" + (d.path || "").replace(/^\//, ""));
-        var c = el("div", { class: "cur" }, "Ordner: " + cur + (d.roots ? "" : "  ✓ diesen Ordner wählen"));
+        var cur = d.roots ? mnemoT("Erlaubte Bereiche", "Allowed areas") : ("/" + (d.path || "").replace(/^\//, ""));
+        var c = el("div", { class: "cur" }, mnemoT("Ordner: ", "Folder: ") + cur + (d.roots ? "" : mnemoT("  ✓ diesen Ordner wählen", "  ✓ choose this folder")));
         if (!d.roots) c.style.cursor = "pointer", c.onclick = function () { onPick(d.path); container.innerHTML = ""; };
         box.appendChild(c);
-        if (!d.roots && d.path !== undefined) box.appendChild(el("div", { onclick: function () { go(d.parent !== undefined ? d.parent : parentOf(d.path)); } }, "⬆ eine Ebene höher"));
+        if (!d.roots && d.path !== undefined) box.appendChild(el("div", { onclick: function () { go(d.parent !== undefined ? d.parent : parentOf(d.path)); } }, mnemoT("⬆ eine Ebene höher", "⬆ one level up")));
         if (mkdir && !d.roots) box.appendChild(el("div", { onclick: function () {
-          var name = prompt("Name des neuen Ordners in " + cur + ":");
+          var name = prompt(mnemoT("Name des neuen Ordners in ", "Name of the new folder in ") + cur + ":");
           if (!name || !name.trim()) return;
           mkdir(d.path || "", name.trim()).then(function (r) { go(r.path); }).catch(function (e) { alert(e.message); });
-        } }, "＋ Neuer Ordner hier"));
+        } }, mnemoT("＋ Neuer Ordner hier", "＋ New folder here")));
         d.dirs.forEach(function (n) {
           box.appendChild(el("div", { onclick: function () { go(d.roots ? n : (d.path ? d.path.replace(/\/$/, "") + "/" : "") + n); } }, "› " + (d.roots ? n : n)));
         });
-        if (d.files) box.appendChild(el("div", { class: "cur", style: "font-weight:400" }, d.files + " Dateien"));
+        if (d.files) box.appendChild(el("div", { class: "cur", style: "font-weight:400" }, d.files + mnemoT(" Dateien", " files")));
       }).catch(function (e) { box.innerHTML = ""; box.appendChild(el("div", { class: "cur" }, e.message)); });
     }
     function parentOf(p) { var i = (p || "").replace(/\/$/, "").lastIndexOf("/"); return i > 0 ? p.slice(0, i) : ""; }
@@ -650,7 +653,7 @@
   function syncJob() {
     var push = dir() === "push";
     $("j_pullBox").hidden = push; $("j_pushBox").hidden = !push;
-    $("j_remoteLabel").textContent = push ? "Zielordner auf der Verbindung" : "Ordner auf der Verbindung, der gesichert wird";
+    $("j_remoteLabel").textContent = push ? mnemoT("Zielordner auf der Verbindung", "Target folder on the connection") : mnemoT("Ordner auf der Verbindung, der gesichert wird", "Folder on the connection that is backed up");
     $("j_mysqlBox").hidden = !$("j_mysql").checked;
     $("j_encBox").hidden = !$("j_encrypt").checked;
     $("j_verBox").hidden = !$("j_ver").checked;
@@ -664,13 +667,13 @@
 
   function renderSources() {
     var box = $("j_sources"); box.innerHTML = "";
-    if (!sources.length) box.appendChild(el("p", { class: "hint" }, "Noch keine Quelle."));
+    if (!sources.length) box.appendChild(el("p", { class: "hint" }, mnemoT("Noch keine Quelle.", "No source yet.")));
     sources.forEach(function (s, i) {
       var row = el("div", { class: "src" });
-      var lab = el("input", { type: "text", title: "Name am Ziel" }); lab.value = s.label; lab.style.maxWidth = "38%";
+      var lab = el("input", { type: "text", title: mnemoT("Name am Ziel", "Name at the target") }); lab.value = s.label; lab.style.maxWidth = "38%";
       lab.oninput = function () { s.label = lab.value; };
       row.appendChild(lab);
-      row.appendChild(el("span", { class: "meta", style: "flex:1;margin:0" }, s.preset === "git_bundle" ? "Git-Bundle des Repos" : s.path));
+      row.appendChild(el("span", { class: "meta", style: "flex:1;margin:0" }, s.preset === "git_bundle" ? mnemoT("Git-Bundle des Repos", "Git bundle of the repo") : s.path));
       row.appendChild(el("button", { class: "secondary small", type: "button", onclick: function () { sources.splice(i, 1); renderSources(); } }, "✕"));
       box.appendChild(row);
     });
@@ -701,14 +704,14 @@
   };
 
   function openJob(j) {
-    if (!data.connections.length) { if (confirm("Es gibt noch keine Verbindung. Jetzt einrichten?")) openConn(null); return; }
+    if (!data.connections.length) { if (confirm(mnemoT("Es gibt noch keine Verbindung. Jetzt einrichten?", "There is no connection yet. Set one up now?"))) openConn(null); return; }
     var cs = $("j_conn"); cs.innerHTML = "";
     data.connections.forEach(function (c) { cs.appendChild(el("option", { value: c.id }, c.name)); });
-    var ps = $("j_preset"); ps.innerHTML = ""; ps.appendChild(el("option", { value: "" }, "＋ Schnellauswahl …"));
+    var ps = $("j_preset"); ps.innerHTML = ""; ps.appendChild(el("option", { value: "" }, mnemoT("＋ Schnellauswahl …", "＋ Quick selection …")));
     data.source_presets.forEach(function (p, i) { ps.appendChild(el("option", { value: String(i) }, p.label)); });
     j = j || { direction: "pull", mode: "sync", enabled: true, versioning: { enabled: true, keep_days: 30 }, schedule: { type: "daily", time: "03:00" },
                encrypt: { enabled: true, filenames: true }, mysql: { enabled: false, db_host: "localhost" }, sources: [] };
-    $("jobDlgTitle").textContent = j.id ? "Job bearbeiten" : "Neuer Job";
+    $("jobDlgTitle").textContent = j.id ? mnemoT("Job bearbeiten", "Edit job") : mnemoT("Neuer Job", "New job");
     $("j_id").value = j.id || ""; $("j_name").value = j.name || "";
     document.querySelector("input[name=j_dir][value=" + j.direction + "]").checked = true;
     Array.prototype.forEach.call(document.querySelectorAll("input[name=j_dir]"), function (r) { r.disabled = !!j.id; });
@@ -735,7 +738,7 @@
   $("newJob").onclick = function () { if (ready()) openJob(null); };
   $("j_cancel").onclick = function () { $("jobDlg").close(); };
   $("j_del").onclick = function () {
-    if (!confirm("Job löschen? (Die bereits gesicherten Daten bleiben am Ziel bzw. lokal erhalten.)")) return;
+    if (!confirm(mnemoT("Job löschen? (Die bereits gesicherten Daten bleiben am Ziel bzw. lokal erhalten.)", "Delete job? (Data already backed up stays at the target or locally.)"))) return;
     api("POST", "jobs/" + $("j_id").value + "/delete", {}).then(function () { $("jobDlg").close(); refresh(); }).catch(function (e) { alert(e.message); });
   };
   function lines(id) { return $(id).value.split("\n").map(function (x) { return x.trim(); }).filter(Boolean); }
@@ -769,28 +772,28 @@
   /* --- Publish sites --- */
   function sitePill(s) {
     var st = s.state || {};
-    if (st.status === "running") return el("span", { class: "pill run" }, st.action === "undo" ? "macht rückgängig …" : "veröffentlicht …");
-    if (st.status === "failed") return el("span", { class: "pill err" }, "Fehler");
-    if (st.status === "ok") return el("span", { class: "pill ok" }, st.action === "undo" ? "zurückgesetzt" : "online");
-    return el("span", { class: "pill off" }, "noch nie veröffentlicht");
+    if (st.status === "running") return el("span", { class: "pill run" }, st.action === "undo" ? mnemoT("macht rückgängig …", "undoing …") : mnemoT("veröffentlicht …", "publishing …"));
+    if (st.status === "failed") return el("span", { class: "pill err" }, mnemoT("Fehler", "Error"));
+    if (st.status === "ok") return el("span", { class: "pill ok" }, st.action === "undo" ? mnemoT("zurückgesetzt", "reverted") : "online");
+    return el("span", { class: "pill off" }, mnemoT("noch nie veröffentlicht", "never published"));
   }
   function fmtBytes(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
   function renderSites() {
     var box = $("sites"); box.innerHTML = "";
     var sites = data.sites || [];
-    if (!sites.length) { box.appendChild(el("p", { class: "hint" }, data.connections.length ? "Noch keine Seiten." : "Lege zuerst unten eine Verbindung zu deinem Webspace an.")); return; }
+    if (!sites.length) { box.appendChild(el("p", { class: "hint" }, data.connections.length ? mnemoT("Noch keine Seiten.", "No sites yet.") : mnemoT("Lege zuerst unten eine Verbindung zu deinem Webspace an.", "Create a connection to your webspace below first."))); return; }
     sites.forEach(function (s) {
       var it = el("div", { class: "item" }), head = el("div", { class: "head" });
       head.appendChild(el("span", { class: "item-title" }, s.name)); head.appendChild(sitePill(s));
       it.appendChild(head);
-      var src = s.source.type === "folder" ? s.source.path : (s.upload ? "Upload vom " + s.upload.name.replace(/(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)\d\d/, "$3.$2. $4:$5") + " (" + s.upload.files + " Dateien)" : "noch nichts hochgeladen");
-      it.appendChild(el("div", { class: "meta" }, src + " → " + connName(s.connection) + ":/" + (s.remote_path || "") + " · " + (s.mode === "sync" ? "spiegeln" : "hochladen & überschreiben")));
-      if (s.state && s.state.last_published) it.appendChild(el("div", { class: "meta" }, "Zuletzt veröffentlicht: " + fmtTime(s.state.last_published)));
+      var src = s.source.type === "folder" ? s.source.path : (s.upload ? mnemoT("Upload vom ", "Upload of ") + s.upload.name.replace(/(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)\d\d/, "$3.$2. $4:$5") + " (" + s.upload.files + mnemoT(" Dateien)", " files)") : mnemoT("noch nichts hochgeladen", "nothing uploaded yet"));
+      it.appendChild(el("div", { class: "meta" }, src + " → " + connName(s.connection) + ":/" + (s.remote_path || "") + " · " + (s.mode === "sync" ? mnemoT("spiegeln", "mirror") : mnemoT("hochladen & überschreiben", "upload & overwrite"))));
+      if (s.state && s.state.last_published) it.appendChild(el("div", { class: "meta" }, mnemoT("Zuletzt veröffentlicht: ", "Last published: ") + fmtTime(s.state.last_published)));
       if (s.state && s.state.status === "failed" && s.state.error) it.appendChild(el("div", { class: "meta", style: "color:var(--danger)" }, s.state.error));
       var b = el("div", { class: "btns" });
-      b.appendChild(el("button", { class: "small", type: "button", onclick: function () { openPub(s); } }, s.source.type === "upload" ? "Hochladen & veröffentlichen" : "Veröffentlichen"));
-      if (s.url) b.appendChild(el("button", { class: "secondary small", type: "button", onclick: function () { window.open(s.url, "_blank"); } }, "Seite öffnen ↗"));
-      b.appendChild(el("button", { class: "secondary small", type: "button", onclick: function () { openSite(s); } }, "Bearbeiten"));
+      b.appendChild(el("button", { class: "small", type: "button", onclick: function () { openPub(s); } }, s.source.type === "upload" ? mnemoT("Hochladen & veröffentlichen", "Upload & publish") : mnemoT("Veröffentlichen", "Publish")));
+      if (s.url) b.appendChild(el("button", { class: "secondary small", type: "button", onclick: function () { window.open(s.url, "_blank"); } }, mnemoT("Seite öffnen ↗", "Open site ↗")));
+      b.appendChild(el("button", { class: "secondary small", type: "button", onclick: function () { openSite(s); } }, mnemoT("Bearbeiten", "Edit")));
       it.appendChild(b); box.appendChild(it);
     });
   }
@@ -798,11 +801,11 @@
   function siteSrc() { return document.querySelector("input[name=s_src]:checked").value; }
   Array.prototype.forEach.call(document.querySelectorAll("input[name=s_src]"), function (r) { r.onchange = function () { $("s_folderBox").hidden = siteSrc() !== "folder"; }; });
   function openSite(s) {
-    if (!data.connections.length) { if (confirm("Es gibt noch keine Verbindung zu deinem Webspace. Jetzt einrichten?")) openConn(null); return; }
+    if (!data.connections.length) { if (confirm(mnemoT("Es gibt noch keine Verbindung zu deinem Webspace. Jetzt einrichten?", "There is no connection to your webspace yet. Set one up now?"))) openConn(null); return; }
     var cs = $("s_conn"); cs.innerHTML = "";
     data.connections.forEach(function (c) { cs.appendChild(el("option", { value: c.id }, c.name)); });
     s = s || { source: { type: "upload" }, mode: "copy" };
-    $("siteDlgTitle").textContent = s.id ? "Seite bearbeiten" : "Neue Seite";
+    $("siteDlgTitle").textContent = s.id ? mnemoT("Seite bearbeiten", "Edit site") : mnemoT("Neue Seite", "New site");
     $("s_id").value = s.id || ""; $("s_name").value = s.name || ""; cs.value = s.connection || data.connections[0].id;
     $("s_remote").value = s.remote_path || ""; $("s_mode").value = s.mode; $("s_url").value = s.url || "";
     $("s_excl").value = (s.excludes || []).join("\n");
@@ -825,7 +828,7 @@
       function (p) { $("s_folder").value = p; });
   };
   $("s_del").onclick = function () {
-    if (!confirm("Seite aus der Liste löschen? (Auf dem Webspace bleibt alles, wie es ist.)")) return;
+    if (!confirm(mnemoT("Seite aus der Liste löschen? (Auf dem Webspace bleibt alles, wie es ist.)", "Delete the site from the list? (Everything stays as it is on the webspace.)"))) return;
     api("POST", "sites/" + $("s_id").value + "/delete", {}).then(function () { $("siteDlg").close(); refresh(); }).catch(function (e) { alert(e.message); });
   };
   $("s_save").onclick = function () {
@@ -844,7 +847,7 @@
     $("pubTitle").textContent = s.name;
     var up = s.source.type === "upload";
     $("pubUploadBox").hidden = !up;
-    $("pubStep2").textContent = (up ? "2" : "1") + ". Vorschau"; $("pubStep3").textContent = (up ? "3" : "2") + ". Veröffentlichen";
+    $("pubStep2").textContent = (up ? "2" : "1") + mnemoT(". Vorschau", ". Preview"); $("pubStep3").textContent = (up ? "3" : "2") + mnemoT(". Veröffentlichen", ". Publish");
     $("pubFiles").value = ""; $("pubBarWrap").hidden = true; $("pubPreview").innerHTML = ""; $("pubLog").hidden = true;
     $("pubForce").checked = false; $("pubNoBackup").checked = false;
     $("pubOpen").hidden = !s.url; if (s.url) $("pubOpen").href = s.url;
@@ -853,19 +856,19 @@
     if (s.state && s.state.status === "running") followPub();
   }
   function showUploadInfo(u) {
-    $("pubUploadInfo").textContent = u ? "Aktueller Stand: " + u.files + " Dateien, " + fmtBytes(u.bytes) +
-      (u.has_index ? "" : " – ⚠️ keine index.html im obersten Ordner") + ". " + u.sample.slice(0, 6).join(", ") + (u.files > 6 ? " …" : "") : "Noch nichts hochgeladen.";
+    $("pubUploadInfo").textContent = u ? mnemoT("Aktueller Stand: ", "Current state: ") + u.files + mnemoT(" Dateien, ", " files, ") + fmtBytes(u.bytes) +
+      (u.has_index ? "" : mnemoT(" – ⚠️ keine index.html im obersten Ordner", " – ⚠️ no index.html in the top folder")) + ". " + u.sample.slice(0, 6).join(", ") + (u.files > 6 ? " …" : "") : mnemoT("Noch nichts hochgeladen.", "Nothing uploaded yet.");
   }
   function syncPubButtons() {
     var s = currentSite(), running = s.state && s.state.status === "running";
     $("pubGo").disabled = running; $("pubUndo").disabled = running || !s.undo_available;
-    $("pubUndo").title = s.undo_available ? "Stellt den Stand vor der Veröffentlichung vom " + s.undo_available + " wieder her" : "Keine Sicherung vorhanden";
+    $("pubUndo").title = s.undo_available ? mnemoT("Stellt den Stand vor der Veröffentlichung vom " + s.undo_available + " wieder her", "Restores the state before the publication of " + s.undo_available) : mnemoT("Keine Sicherung vorhanden", "No backup available");
   }
   $("pubClose").onclick = function () { clearTimeout(pubTimer); $("pubDlg").close(); refresh(); };
 
   $("pubUploadBtn").onclick = function () {
     var files = Array.prototype.slice.call($("pubFiles").files);
-    if (!files.length) { alert("Bitte Dateien oder eine ZIP-Datei wählen."); return; }
+    if (!files.length) { alert(mnemoT("Bitte Dateien oder eine ZIP-Datei wählen.", "Please choose files or a ZIP file.")); return; }
     var total = files.reduce(function (a, f) { return a + f.size; }, 0), done = 0, session = null, i = 0;
     $("pubUploadBtn").disabled = true; $("pubBarWrap").hidden = false; $("pubBar").style.width = "0";
     $("pubPreview").innerHTML = "";
@@ -884,7 +887,7 @@
         $("pubUploadInfo").textContent = "(" + i + "/" + files.length + ") " + $("pubUploadInfo").textContent;
         next();
       };
-      xhr.onerror = function () { $("pubUploadBtn").disabled = false; alert("Netzwerkfehler beim Hochladen von „" + f.name + "“"); };
+      xhr.onerror = function () { $("pubUploadBtn").disabled = false; alert(mnemoT("Netzwerkfehler beim Hochladen von „" + f.name + "“", "Network error while uploading \"" + f.name + "\"")); };
       xhr.send(f);
     }
     next();
@@ -896,24 +899,24 @@
     if (items.length) {
       var ul = el("ul", { class: "chg " + (cls || "") });
       items.slice(0, 100).forEach(function (x) { ul.appendChild(el("li", null, x)); });
-      if (count > 100) ul.appendChild(el("li", null, "… und " + (count - 100) + " weitere"));
+      if (count > 100) ul.appendChild(el("li", null, mnemoT("… und " + (count - 100) + " weitere", "… and " + (count - 100) + " more")));
       wrap.appendChild(ul);
     }
     return wrap;
   }
   $("pubPreviewBtn").onclick = function () {
-    var box = $("pubPreview"); box.innerHTML = ""; box.appendChild(el("p", { class: "hint" }, "Vergleiche mit dem Webspace …"));
+    var box = $("pubPreview"); box.innerHTML = ""; box.appendChild(el("p", { class: "hint" }, mnemoT("Vergleiche mit dem Webspace …", "Comparing with the webspace …")));
     $("pubPreviewBtn").disabled = true;
     api("POST", "sites/" + pubSite.id + "/preview", {}).then(function (p) {
       box.innerHTML = "";
       box.appendChild(el("p", { class: "hint" }, p.source + "  →  /" + p.target.replace(/^\//, "")));
-      box.appendChild(chgList("Neu", p.new, p.counts.new, "new"));
-      box.appendChild(chgList("Geändert (wird überschrieben)", p.changed, p.counts.changed));
-      if (p.mode === "sync") box.appendChild(chgList("Wird am Webspace gelöscht", p.deleted, p.counts.deleted, "del"));
-      box.appendChild(el("div", { class: "meta", style: "margin-top:8px" }, "Unverändert: " + p.unchanged +
-        (p.kept_remote ? " · nur am Webspace vorhanden, bleibt erhalten: " + p.kept_remote : "")));
+      box.appendChild(chgList(mnemoT("Neu", "New"), p.new, p.counts.new, "new"));
+      box.appendChild(chgList(mnemoT("Geändert (wird überschrieben)", "Changed (will be overwritten)"), p.changed, p.counts.changed));
+      if (p.mode === "sync") box.appendChild(chgList(mnemoT("Wird am Webspace gelöscht", "Will be deleted on the webspace"), p.deleted, p.counts.deleted, "del"));
+      box.appendChild(el("div", { class: "meta", style: "margin-top:8px" }, mnemoT("Unverändert: ", "Unchanged: ") + p.unchanged +
+        (p.kept_remote ? mnemoT(" · nur am Webspace vorhanden, bleibt erhalten: ", " · only on the webspace, kept: ") + p.kept_remote : "")));
       if (p.note) box.appendChild(el("p", { class: "hint" }, p.note));
-      if (p.errors.length) box.appendChild(el("div", { class: "warn" }, "Fehler beim Vergleich: " + p.errors.join(", ")));
+      if (p.errors.length) box.appendChild(el("div", { class: "warn" }, mnemoT("Fehler beim Vergleich: ", "Error while comparing: ") + p.errors.join(", ")));
     }).catch(function (e) { box.innerHTML = ""; box.appendChild(el("div", { class: "warn" }, e.message)); })
       .finally(function () { $("pubPreviewBtn").disabled = false; });
   };
@@ -922,7 +925,7 @@
     clearTimeout(pubTimer);
     $("pubLog").hidden = false;
     api("GET", "sites/" + pubSite.id + "/log").then(function (d) {
-      var pre = $("pubLog"); pre.textContent = d.lines.join("\n") || "Startet …"; pre.scrollTop = pre.scrollHeight;
+      var pre = $("pubLog"); pre.textContent = d.lines.join("\n") || mnemoT("Startet …", "Starting …"); pre.scrollTop = pre.scrollHeight;
       var last = d.lines[d.lines.length - 1] || "";
       if (last.indexOf("Fertig:") < 0) pubTimer = setTimeout(followPub, 2000);
       else api("GET", "overview").then(function (o) { data = o; renderSites(); syncPubButtons(); });
@@ -935,12 +938,12 @@
   }
   $("pubGo").onclick = function () {
     var s = currentSite();
-    if (s.mode === "sync" && !confirm("Modus „Spiegeln“: Dateien am Webspace, die nicht in der Quelle sind, werden gelöscht. (Mit „Rückgängig“ wiederherstellbar.) Fortfahren?")) return;
+    if (s.mode === "sync" && !confirm(mnemoT("Modus „Spiegeln“: Dateien am Webspace, die nicht in der Quelle sind, werden gelöscht. (Mit „Rückgängig“ wiederherstellbar.) Fortfahren?", "\"Mirror\" mode: files on the webspace that are not in the source are deleted. (Restorable with \"Undo\".) Continue?"))) return;
     startPub("publish", { force_all: $("pubForce").checked, allow_no_backup: $("pubNoBackup").checked });
   };
   $("pubUndo").onclick = function () {
     var s = currentSite();
-    if (!confirm("Den Stand vor der letzten Veröffentlichung (" + s.undo_available + ") auf dem Webspace wiederherstellen?")) return;
+    if (!confirm(mnemoT("Den Stand vor der letzten Veröffentlichung (" + s.undo_available + ") auf dem Webspace wiederherstellen?", "Restore the state before the last publication (" + s.undo_available + ") on the webspace?"))) return;
     startPub("undo");
   };
 

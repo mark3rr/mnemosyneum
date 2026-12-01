@@ -144,6 +144,11 @@ downloaded again (see [Restore](wiederherstellung.md)).
   installed file any more (e.g. a deleted voice still selected in `webui.db`) – the bridge
   then falls back to the default voice automatically; it stays completely silent only if
   *no* voice is installed at all.
+- **Crackling when reading aloud on the iPhone:** the TTS bridge already delivers MP3 at
+  128 kbit/s and 48 kHz with soft edges, and Open WebUI reads each answer as one clip. If
+  it only crackles in **voice mode** (the microphone stays open), iOS switches playback to
+  telephony quality with echo cancellation. To compare, have an answer read via the
+  speaker icon: if it is clean there, the iPhone is the cause, not the voice.
 
 ---
 

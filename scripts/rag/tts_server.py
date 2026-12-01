@@ -53,12 +53,18 @@ PORT = 5050
 MP3_BITRATE = "128k"
 FADE_SECONDS = 0.015
 TAIL_SILENCE_SECONDS = 0.08
+# OmniVoice speaks at 24 kHz, Piper at 22.05 kHz. iPhones play at 48 kHz and
+# would resample themselves (with a cheap resampler, especially while the
+# microphone is open in voice mode). So the bridge resamples once, with the
+# high-quality soxr resampler, to the rate the device uses anyway.
+OUTPUT_RATE = 48000
 
 
 def wav_to_mp3(wav: bytes) -> bytes:
-    """Encode WAV to MP3 with soft edges (ffmpeg); raises on failure."""
+    """Encode WAV to MP3 with soft edges at 48 kHz (ffmpeg); raises on failure."""
     filters = (f"afade=t=in:d={FADE_SECONDS},areverse,afade=t=in:d={FADE_SECONDS},areverse,"
-               f"apad=pad_dur={TAIL_SILENCE_SECONDS}")
+               f"apad=pad_dur={TAIL_SILENCE_SECONDS},"
+               f"aresample={OUTPUT_RATE}:resampler=soxr")
     proc = subprocess.run(
         ["ffmpeg", "-v", "error", "-f", "wav", "-i", "pipe:0", "-af", filters,
          "-codec:a", "libmp3lame", "-b:a", MP3_BITRATE, "-f", "mp3", "pipe:1"],

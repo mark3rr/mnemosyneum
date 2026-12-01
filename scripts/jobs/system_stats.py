@@ -155,7 +155,7 @@ def _gpu_summary(gpus: list[dict]) -> dict | None:
     """Aggregate under the old key "gpu", so clients that know only one GPU keep working.
 
     One card: that card unchanged. Several: utilisation averaged, memory and
-    power summed, temperature/fan from the hottest card, name "2× NVIDIA L4".
+    power summed, temperature/fan from the hottest card, name e.g. "2× <model>".
     """
     if not gpus:
         return None

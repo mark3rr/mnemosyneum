@@ -12,10 +12,14 @@ autocomplete while typing.
 
 | Model | Size | Used for |
 |---|---|---|
-| `qwen2.5-coder:7b` → **Mnemo-Coder** | ~4.7 GB | chat: explain, write, find bugs |
+| `qwen2.5-coder:7b` → **Mnemo-Coder** (6 GB graphics card) | ~4.7 GB | chat: explain, write, find bugs |
+| `qwen3-coder:30b` → **Mnemo-Coder** (24 GB graphics card) | ~18 GB | the same, much better, context 32,768 tokens |
 | `qwen2.5-coder:1.5b` | ~1 GB | autocomplete in the editor (very fast) |
 
-Both already fit on a graphics card with 6 GB. "Mnemo-Coder" is a custom model in Open
+Which model is behind "Mnemo-Coder" is set centrally in
+`config/mnemo/ki-modelle.json` (entry `coder`, template:
+`ki-modelle.example.json`). After a change:
+`scripts/openwebui_seed_config.py --force`. "Mnemo-Coder" is a custom model in Open
 WebUI with a fixed instruction: German, clean code with comments, ask instead of
 guessing (set up by `scripts/openwebui_seed_config.py`, installer phase `ai`).
 
@@ -52,7 +56,7 @@ schema: v1
 models:
   - name: Mnemo-Coder
     provider: ollama
-    model: qwen2.5-coder:7b
+    model: qwen2.5-coder:7b   # or the model from ki-modelle.json, e.g. qwen3-coder:30b
     apiBase: https://<server>/ollama
     roles: [chat, edit, apply]
     requestOptions:

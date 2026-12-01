@@ -90,13 +90,30 @@ hardware, no cloud connection needed.
 A container with access to the NVIDIA GPU; models are stored as binary data outside
 Git.
 
-**Reference setup (November 2026):**
-- Installed models: `qwen3:8b` (chat, on the GPU, context 8192 tokens),
-  `bge-m3` (search model for the knowledge database, deliberately runs on the
-  **CPU** so it doesn't compete with qwen for 6 GB of video memory), `llama3`
-  (installed, not default).
+**Model choice (ADR-0138):** which chat and coding model runs with which
+context window is set centrally in `config/mnemo/ki-modelle.json` (template
+`ki-modelle.example.json`). Chat, knowledge answers, Open WebUI, chat import,
+alerts and the night shift all read this file.
+
+| Graphics card | Chat | Coding | Context |
+|---|---|---|---|
+| 6 GB (template) | `qwen3:8b` | `qwen2.5-coder:7b` | 8,192 tokens |
+| 24 GB | `qwen3:30b-a3b-instruct-2507-q4_K_M` | `qwen3-coder:30b` | 32,768 tokens |
+
+Measured on a 24 GB card: about 80 tokens per second, model entirely on the
+GPU (20 GB), loading takes about 8 seconds. For chat use the **instruct**
+variant: plain `qwen3:30b-a3b` ignores "thinking off" and writes a long
+thinking block before every answer.
+
+To switch: pull the model (`docker exec ollama ollama pull …`), edit the file,
+run `scripts/openwebui_seed_config.py --force`, then
+`systemctl restart mnemo-ask-api mnemo-job-api mnemo-alexa-bruecke
+mnemosyneum-alarme mnemo-transkript`.
+
+- `bge-m3` (search model for the knowledge database) deliberately runs on the
+  **CPU** so it takes no graphics memory from the chat model.
 - Flash attention and an 8-bit KV cache are enabled (`compose/ki/ollama.yml`) –
-  only that way does qwen3 with 8192 tokens fit entirely on a 6 GB card.
+  only that way does the context window fit entirely on the card (ADR-0086).
 - Version 0.17.7 is deliberately pinned: newer Ollama versions need NVIDIA driver
   550+ and otherwise run only on the CPU. Check: `docker exec ollama ollama ps`
   → "100% GPU".

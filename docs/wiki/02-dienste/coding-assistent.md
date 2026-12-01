@@ -10,10 +10,14 @@ Autovervollständigung beim Tippen.
 
 | Modell | Größe | Wofür |
 |---|---|---|
-| `qwen2.5-coder:7b` → **Mnemo-Coder** | ~4,7 GB | Chat: erklären, schreiben, Fehler finden |
+| `qwen2.5-coder:7b` → **Mnemo-Coder** (Grafikkarte mit 6 GB) | ~4,7 GB | Chat: erklären, schreiben, Fehler finden |
+| `qwen3-coder:30b` → **Mnemo-Coder** (Grafikkarte mit 24 GB) | ~18 GB | dasselbe, deutlich besser, Kontext 32.768 Tokens |
 | `qwen2.5-coder:1.5b` | ~1 GB | Autovervollständigung im Editor (sehr schnell) |
 
-Beide passen schon auf eine Grafikkarte mit 6 GB. „Mnemo-Coder“ ist ein eigenes
+Welches Modell hinter „Mnemo-Coder“ steckt, steht zentral in
+`config/mnemo/ki-modelle.json` (Eintrag `coder`, Vorlage:
+`ki-modelle.example.json`). Nach einer Änderung:
+`scripts/openwebui_seed_config.py --force`. „Mnemo-Coder“ ist ein eigenes
 Modell in Open WebUI mit fester Anweisung: Deutsch, sauberer Code mit
 Kommentaren, nachfragen statt raten (eingerichtet von
 `scripts/openwebui_seed_config.py`, Installer-Phase `ai`).
@@ -52,7 +56,7 @@ schema: v1
 models:
   - name: Mnemo-Coder
     provider: ollama
-    model: qwen2.5-coder:7b
+    model: qwen2.5-coder:7b   # bzw. das Modell aus ki-modelle.json, z. B. qwen3-coder:30b
     apiBase: https://mnemo-start.fritz.box/ollama
     roles: [chat, edit, apply]
     requestOptions:

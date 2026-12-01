@@ -97,14 +97,31 @@ Ein Container mit GPU-Zugriff (NVIDIA), Modelle liegen als
 Binärdaten außerhalb von Git. Volle Architektur:
 `developer-kit/DOCKER.md`, Abschnitt "GPU Access".
 
-**Stand November 2026:**
-- Installierte Modelle: `qwen3:8b` (Chat, auf der Grafikkarte, Kontext
-  8192 Tokens), `bge-m3` (Suchmodell für die Wissensdatenbank, läuft
-  bewusst auf dem **Prozessor**, damit es nicht mit qwen um die 6 GB
-  Videospeicher konkurriert), `llama3` (installiert, kein Standard).
+**Modellwahl (ADR-0138):** Welches Chat- und Coding-Modell mit welchem
+Kontextfenster läuft, steht zentral in `config/mnemo/ki-modelle.json`
+(Vorlage `ki-modelle.example.json`). Chat, Wissens-Antworten, Open WebUI,
+Chat-Import, Alarme und Nachtschicht lesen alle diese Datei.
+
+| Grafikkarte | Chat | Coding | Kontext |
+|---|---|---|---|
+| 6 GB (Vorlage) | `qwen3:8b` | `qwen2.5-coder:7b` | 8.192 Tokens |
+| 24 GB | `qwen3:30b-a3b-instruct-2507-q4_K_M` | `qwen3-coder:30b` | 32.768 Tokens |
+
+Auf einer 24-GB-Karte gemessen: etwa 80 Tokens pro Sekunde, Modell ganz
+auf der Grafikkarte (20 GB), Laden etwa 8 Sekunden. Beim Chat-Modell die
+**Instruct**-Variante nehmen: Das einfache `qwen3:30b-a3b` ignoriert
+„Denken aus“ und schreibt vor jeder Antwort einen langen Denkblock.
+
+Umstellen: Modell laden (`docker exec ollama ollama pull …`), Datei
+anpassen, `scripts/openwebui_seed_config.py --force`, dann
+`systemctl restart mnemo-ask-api mnemo-job-api mnemo-alexa-bruecke
+mnemosyneum-alarme mnemo-transkript`.
+
+- `bge-m3` (Suchmodell für die Wissensdatenbank) läuft bewusst auf dem
+  **Prozessor**, damit es dem Chat-Modell keinen Grafikspeicher wegnimmt.
 - Flash Attention und 8-Bit-Zwischenspeicher sind eingeschaltet
-  (`compose/ki/ollama.yml`) -- nur dadurch passt qwen3 mit 8192 Tokens
-  ganz auf die Karte (ADR-0086).
+  (`compose/ki/ollama.yml`). Nur dadurch passt das Kontextfenster ganz auf
+  die Karte (ADR-0086).
 - Version 0.17.7 ist bewusst festgehalten: neuere Ollama-Versionen
   brauchen NVIDIA-Treiber 550+ und laufen sonst nur auf dem Prozessor
   (ADR-0088). Prüfen: `docker exec ollama ollama ps` → „100% GPU".

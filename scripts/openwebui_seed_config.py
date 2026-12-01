@@ -84,6 +84,10 @@ CONFIG_SEEDS: dict[str, object] = {
     # Read-aloud voice via the TTS bridge (scripts/rag/tts_server.py): the
     # central answer voice from ki-modelle.json ("stimme"), Thorsten otherwise.
     "audio.tts.voice": ki_modelle_roh().get("stimme") or "de_DE-thorsten-medium",
+    # One clip per answer instead of one per sentence: on the iPhone the
+    # switch between sentence clips crackled audibly (2026-12-01). With a GPU
+    # voice the whole answer is ready in about a second anyway.
+    "audio.tts.split_on": "none",
     "ui.prompt_suggestions": [
         {
             "title": ["Erklaere mir kurz", "wie Mnemosyneum funktioniert"],

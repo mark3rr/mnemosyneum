@@ -22,12 +22,13 @@ alle; jedes Item hat ein `running`-Flag.
 
 ## Sprache: Deutsch oder Englisch
 
-Dashboard und App-Tab-Leiste gibt es auf Deutsch und Englisch. Ohne eigene
+Dashboard, App-Tab-Leiste und alle App-Seiten (Wissen, Gesundheit, Backup,
+Nachtschicht, Alarme, Kameras, 3D-Druck usw.) gibt es auf Deutsch und Englisch. Ohne eigene
 Wahl richtet sich die Sprache nach dem Browser bzw. iPhone (Deutsch -> Deutsch,
 alles andere -> Englisch). Umschalten: in der Tab-Leiste unten **Mehr** ->
 **English** bzw. **Deutsch**. Die Wahl gilt für dieses Gerät und bleibt
-gespeichert. Seiten, die noch keine englischen Texte haben, bleiben vorerst
-deutsch. Eigene Kacheln können `name_en`/`description_en` mitbringen (siehe
+gespeichert. Einige Texte, die der Server erzeugt (z. B. Erholungs-Hinweise oder
+Nachtschicht-Gründe), sind vorerst noch deutsch. Eigene Kacheln können `name_en`/`description_en` mitbringen (siehe
 [Eigene Dashboard-Kacheln](eigene-dashboard-kacheln.md)).
 
 ## Weiterführende Artikel

@@ -22,7 +22,8 @@ CONFIG=/etc/mnemosyneum/gpu-fan.conf
 
 # --- Defaults (overridden by the config) -------------------------------------
 GPU_FAN_HWMON=""        # hwmon chip name as in /sys/class/hwmon/*/name (required)
-GPU_FAN_PWM=""          # PWM channel number of the header (required)
+GPU_FAN_PWM=""          # PWM channel(s) (required). One channel: follows the
+                        # hottest GPU. Several ("3 2"): channel i follows GPU i.
 GPU_FAN_MODULE=""       # optional kernel module to load first
 GPU_FAN_TEMP_LOW=45     # minimum speed up to here (degC)
 GPU_FAN_TEMP_HIGH=75    # full speed from here; datacentre GPUs throttle ~85 degC
@@ -49,16 +50,18 @@ find_hwmon() {
 }
 
 HWMON=$(find_hwmon) || { echo "hwmon '$GPU_FAN_HWMON' not found" >&2; exit 1; }
-PWM="$HWMON/pwm$GPU_FAN_PWM"
-[ -w "$PWM" ] || { echo "$PWM is not writable (read-only driver?)" >&2; exit 1; }
+read -ra CHANNELS <<< "$GPU_FAN_PWM"
+for c in "${CHANNELS[@]}"; do
+  [ -w "$HWMON/pwm$c" ] || { echo "$HWMON/pwm$c is not writable (read-only driver?)" >&2; exit 1; }
+done
 
-# Hand control back to the BIOS on exit so the fan never stays stuck on a
-# stale manual value.
-restore_bios() { echo "$BIOS_AUTO" > "${PWM}_enable"; }
+# Hand control back to the BIOS on exit so no fan stays stuck on a stale
+# manual value.
+restore_bios() { local c; for c in "${CHANNELS[@]}"; do echo "$BIOS_AUTO" > "$HWMON/pwm${c}_enable"; done; }
 trap 'restore_bios; exit 0' TERM INT
 trap restore_bios EXIT
 
-echo 1 > "${PWM}_enable"
+for c in "${CHANNELS[@]}"; do echo 1 > "$HWMON/pwm${c}_enable"; done
 
 # --- Curve: linear between TEMP_LOW and TEMP_HIGH ----------------------------
 pwm_for_temp() {
@@ -70,14 +73,19 @@ pwm_for_temp() {
 }
 
 # --- Control loop ------------------------------------------------------------
+# A missing or non-numeric reading (driver hung, card gone) means full speed:
+# rather loud than hot.
+pwm_or_max() { [[ "${1:-}" =~ ^[0-9]+$ ]] && pwm_for_temp "$1" || echo "$PWM_MAX"; }
+
 while true; do
-  # With several GPUs the hottest one wins.
-  temp=$(nvidia-smi --query-gpu=temperature.gpu --format=csv,noheader,nounits 2>/dev/null | sort -n | tail -1)
-  if [[ "$temp" =~ ^[0-9]+$ ]]; then
-    echo "$(pwm_for_temp "$temp")" > "$PWM"
+  mapfile -t temps < <(nvidia-smi --query-gpu=temperature.gpu --format=csv,noheader,nounits 2>/dev/null)
+  if [ "${#CHANNELS[@]}" -eq 1 ]; then
+    hottest=$(printf '%s\n' "${temps[@]}" | sort -n | tail -1)
+    pwm_or_max "$hottest" > "$HWMON/pwm${CHANNELS[0]}"
   else
-    # No reading (driver hung, card gone): rather loud than hot.
-    echo "$PWM_MAX" > "$PWM"
+    for i in "${!CHANNELS[@]}"; do
+      pwm_or_max "${temps[$i]:-}" > "$HWMON/pwm${CHANNELS[$i]}"
+    done
   fi
   sleep "$INTERVAL"
 done

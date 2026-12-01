@@ -40,6 +40,8 @@ OLLAMA_PS = "http://localhost:11434/api/ps"
 _lock = threading.Lock()
 _state: dict = {}
 _hist = {k: deque(maxlen=HISTORY) for k in ("cpu", "gpu", "ram", "net_rx", "net_tx")}
+# Per-GPU utilisation history ("gpu0", "gpu1", ...), created on first sight of a card.
+_gpu_hist: dict[str, deque] = {}
 _started = False
 
 
@@ -77,19 +79,85 @@ def _temps() -> dict:
     return out
 
 
-def _gpu() -> dict | None:
+GPU_QUERY = ("index,name,utilization.gpu,memory.used,memory.total,temperature.gpu,"
+             "power.draw,power.limit,fan.speed,pstate")
+GPU_FAN_CONF = Path("/etc/mnemosyneum/gpu-fan.conf")  # see scripts/gpu-fan-control.sh
+
+
+def _num(v: str) -> float | None:
+    """nvidia-smi prints "[N/A]" for values a card lacks (e.g. fan on passive cards)."""
     try:
-        r = subprocess.run(
-            ["nvidia-smi", "--query-gpu=name,utilization.gpu,memory.used,memory.total,"
-             "temperature.gpu,power.draw,fan.speed,pstate", "--format=csv,noheader,nounits"],
-            capture_output=True, text=True, timeout=5,
-        )
-        name, util, mu, mt, temp, power, fan, pstate = [x.strip() for x in r.stdout.strip().split(",")]
-        num = lambda v: float(v) if v.replace(".", "", 1).isdigit() else None  # noqa: E731
-        return {"name": name, "util": num(util), "mem_used": num(mu), "mem_total": num(mt),
-                "temp": num(temp), "power": num(power), "fan": num(fan), "pstate": pstate}
-    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return float(v)
+    except ValueError:
         return None
+
+
+def _board_fans() -> list[int | None]:
+    """RPM of the mainboard headers that cool passive GPUs, in GPU order.
+
+    Passive data-centre cards report no fan of their own; their airflow comes
+    from a header driven by mnemosyneum-gpu-fan. Its host-local config names
+    the hwmon chip and one PWM channel per GPU (GPU_FAN_PWM="3 2" -> GPU0 on
+    pwm3/fan3, GPU1 on pwm2/fan2). Without that config: empty list.
+    """
+    conf = {}
+    for line in _read(str(GPU_FAN_CONF)).splitlines():
+        if "=" in line and not line.lstrip().startswith("#"):
+            k, v = line.split("=", 1)
+            conf[k.strip()] = v.split("#", 1)[0].strip().strip('"')
+    chip, channels = conf.get("GPU_FAN_HWMON"), conf.get("GPU_FAN_PWM", "").split()
+    if not chip or not channels:
+        return []
+    hw = next((h for h in Path("/sys/class/hwmon").glob("hwmon*") if _read(str(h / "name")) == chip), None)
+    if hw is None:
+        return []
+    return [int(r) if (r := _read(str(hw / f"fan{c}_input"))).isdigit() else None for c in channels]
+
+
+def _gpus() -> list[dict]:
+    """One dict per NVIDIA GPU (empty list without driver/card)."""
+    try:
+        r = subprocess.run(["nvidia-smi", f"--query-gpu={GPU_QUERY}", "--format=csv,noheader,nounits"],
+                           capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    gpus = []
+    for line in r.stdout.strip().splitlines():
+        f = [x.strip() for x in line.split(",")]
+        if len(f) != 10:
+            continue
+        gpus.append({"index": int(f[0]), "name": f[1], "util": _num(f[2]), "mem_used": _num(f[3]),
+                     "mem_total": _num(f[4]), "temp": _num(f[5]), "power": _num(f[6]),
+                     "power_limit": _num(f[7]), "fan": _num(f[8]), "fan_rpm": None, "pstate": f[9]})
+    # A single board header cools all cards -> report its RPM on each of them.
+    fans = _board_fans()
+    for i, g in enumerate(gpus):
+        if fans:
+            g["fan_rpm"] = fans[i] if i < len(fans) else fans[0] if len(fans) == 1 else None
+    return gpus
+
+
+def _gpu_summary(gpus: list[dict]) -> dict | None:
+    """Aggregate under the old key "gpu", so clients that know only one GPU keep working.
+
+    One card: that card unchanged. Several: utilisation averaged, memory and
+    power summed, temperature/fan from the hottest card, name "2× NVIDIA L4".
+    """
+    if not gpus:
+        return None
+    if len(gpus) == 1:
+        return dict(gpus[0])
+    vals = lambda k: [g[k] for g in gpus if g[k] is not None]  # noqa: E731
+    hottest = max(gpus, key=lambda g: g["temp"] or 0)
+    names = {g["name"] for g in gpus}
+    return {"index": None, "count": len(gpus),
+            "name": f"{len(gpus)}× {names.pop()}" if len(names) == 1 else " + ".join(g["name"] for g in gpus),
+            "util": round(sum(vals("util")) / len(vals("util")), 1) if vals("util") else None,
+            "mem_used": sum(vals("mem_used")) if vals("mem_used") else None,
+            "mem_total": sum(vals("mem_total")) if vals("mem_total") else None,
+            "temp": hottest["temp"], "power": round(sum(vals("power")), 1) if vals("power") else None,
+            "power_limit": sum(vals("power_limit")) if vals("power_limit") else None, "fan": hottest["fan"],
+            "fan_rpm": hottest["fan_rpm"], "pstate": hottest["pstate"]}
 
 
 def _mem() -> dict:
@@ -279,7 +347,8 @@ def _loop() -> None:
             rx, tx = (net[0] - prev_net[0]) / el, (net[1] - prev_net[1]) / el
             prev_net, prev_t = net, now
             mem = _mem()
-            gpu = _gpu()
+            gpus = _gpus()
+            gpu = _gpu_summary(gpus)
             if rnd % SLOW_EVERY == 0:
                 slow = {"disks": _disks(), "containers": _containers(),
                         "models": _models(), "jobs": _jobs(), "icloud": _icloud(),
@@ -289,6 +358,8 @@ def _loop() -> None:
             with _lock:
                 _hist["cpu"].append(cpu_pct)
                 _hist["gpu"].append(gpu["util"] if gpu and gpu["util"] is not None else 0)
+                for g in gpus:
+                    _gpu_hist.setdefault(f"gpu{g['index']}", deque(maxlen=HISTORY)).append(g["util"] or 0)
                 _hist["ram"].append(mem["pct"])
                 _hist["net_rx"].append(round(rx))
                 _hist["net_tx"].append(round(tx))
@@ -302,10 +373,11 @@ def _loop() -> None:
                             "threads": len(cores), "model": _cpu_model()},
                     "mem": mem,
                     "temps": _temps(),
-                    "gpu": gpu,
+                    "gpu": gpu,      # summary (compat for single-GPU clients)
+                    "gpus": gpus,    # one entry per card
                     "net": {"iface": NET_IFACE, "rx": round(rx), "tx": round(tx)},
                     **slow,
-                    "history": {k: list(v) for k, v in _hist.items()},
+                    "history": {k: list(v) for k, v in {**_hist, **_gpu_hist}.items()},
                 })
         except Exception:  # noqa: BLE001 -- the sampler must never die
             time.sleep(INTERVAL)

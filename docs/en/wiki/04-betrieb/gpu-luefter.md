@@ -54,7 +54,12 @@ card gets hot.
    exists).
 
 **Curve:** up to 45 °C the fan runs at about 35 %, above that the speed
-rises evenly, from 75 °C full speed. With several GPUs the hottest counts.
+rises evenly, from 75 °C full speed.
+
+**Several GPUs:** with one channel (`GPU_FAN_PWM=3`) the fan follows the
+hottest card. With one channel per card (`GPU_FAN_PWM="3 2"`) channel 3
+follows GPU 0 and channel 2 follows GPU 1. For cards without their own fan
+the dashboard shows that header's speed (rpm).
 
 ---
 

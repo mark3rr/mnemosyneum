@@ -741,9 +741,10 @@ def _ram_prozent() -> float | None:
 
 
 def _gpu_prozent() -> float | None:
+    """Highest utilisation over all GPUs (nvidia-smi prints one line per card)."""
     rc, out = _lauf(["nvidia-smi", "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"])
     try:
-        return float(out.splitlines()[0]) if rc == 0 and out else None
+        return max(float(x) for x in out.splitlines()) if rc == 0 and out else None
     except ValueError:
         return None
 

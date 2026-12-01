@@ -367,6 +367,9 @@ function mnemoMain() {
   function tb(b) { return b >= 1e12 ? (b / 1e12).toFixed(2) + " TB" : gb(b); }
   function rate(b) { return b >= 1048576 ? (b / 1048576).toFixed(1) + " MB/s" : (b / 1024).toFixed(0) + " KB/s"; }
   function dur(s) { var d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return (d ? d + "d " : "") + h + "h " + pad(m) + "m"; }
+  // Fan text for a GPU: own fan in %, otherwise (passive cards) the RPM of the
+  // mainboard header that cools it (system_stats fan_rpm), otherwise "–".
+  function gpuFan(g) { return g.fan != null ? g.fan + "%" : g.fan_rpm != null ? g.fan_rpm + " rpm" : "–"; }
   function tempC(t, warn) { if (t == null) return "–"; return '<span style="color:' + (t >= warn ? "var(--warn)" : "inherit") + '">' + Math.round(t) + "°C</span>"; }
 
   // ---------------------------------------------------------------- Cores
@@ -412,7 +415,8 @@ function mnemoMain() {
     setRing("ram", mem.pct);
     setRing("vram", gpu.mem_total ? 100 * gpu.mem_used / gpu.mem_total : 0);
     $("d-cpu").innerHTML = tempC(t.cpu, 80) + " · load " + (cpu.load ? cpu.load[0].toFixed(2) : "–");
-    $("d-gpu").innerHTML = gpu.name ? tempC(gpu.temp, 80) + " · " + Math.round(gpu.power || 0) + " W · " + mnemoT("Lüfter", "fan") + " " + (gpu.fan != null ? gpu.fan + "%" : "–") : mnemoT("keine Daten", "no data");
+    // The rings show the summary (one card: that card; several: average/sum, hottest temp).
+    $("d-gpu").innerHTML = gpu.name ? tempC(gpu.temp, 80) + " · " + Math.round(gpu.power || 0) + " W · " + mnemoT("Lüfter", "fan") + " " + gpuFan(gpu) : mnemoT("keine Daten", "no data");
     $("d-ram").innerHTML = mem.total ? gb(mem.used) + " / " + gb(mem.total) : "–";
     $("d-vram").innerHTML = gpu.mem_total ? (gpu.mem_used / 1024).toFixed(1) + " / " + (gpu.mem_total / 1024).toFixed(0) + " GB" : "–";
 
@@ -425,7 +429,13 @@ function mnemoMain() {
       "<dt>Uptime</dt><dd>" + dur(s.uptime || 0) + "</dd>" +
       "<dt>CPU</dt><dd>" + (cpu.model || "").replace(/ with Radeon Graphics/, "") + "</dd>" +
       "<dt>" + mnemoT("Netz", "Network") + " ↓ / ↑</dt><dd>" + rate(net.rx || 0) + " / " + rate(net.tx || 0) + "</dd>" +
-      "<dt>NVMe</dt><dd>" + tempC(t.nvme, 65) + "</dd>";
+      "<dt>NVMe</dt><dd>" + tempC(t.nvme, 65) + "</dd>" +
+      // One line per GPU, so a second card shows up without layout changes.
+      (s.gpus || []).map(function (g) {
+        return "<dt>GPU " + g.index + "</dt><dd>" + g.name.replace(/^NVIDIA /, "") + " · " + tempC(g.temp, 80) + " · " +
+          Math.round(g.power || 0) + (g.power_limit ? "/" + Math.round(g.power_limit) : "") + " W · " + gpuFan(g) + " · " +
+          (g.mem_total ? (g.mem_used / 1024).toFixed(1) + "/" + (g.mem_total / 1024).toFixed(0) + " GB" : "–") + " · " + (g.pstate || "") + "</dd>";
+      }).join("");
     $("disks").innerHTML = (s.disks || []).map(function (d) {
       var col = d.pct >= 85 ? "var(--crit)" : d.pct >= 75 ? "var(--warn)" : "";
       return '<div class="disk"><div class="top"><span>' + d.name + "</span><span>" + tb(d.used) + " / " + tb(d.total) + " · " + Math.round(d.pct) + '%</span></div>' +

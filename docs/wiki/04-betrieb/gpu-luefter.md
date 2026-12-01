@@ -54,8 +54,12 @@ Leerlauf, volle Drehzahl, wenn die Karte heiß wird.
    Konfiguration existiert).
 
 **Kurve:** Bis 45 °C läuft der Lüfter mit etwa 35 %, darüber steigt die
-Drehzahl gleichmäßig an, ab 75 °C volle Drehzahl. Bei mehreren GPUs zählt
-die heißeste.
+Drehzahl gleichmäßig an, ab 75 °C volle Drehzahl.
+
+**Mehrere GPUs:** Mit einem Kanal (`GPU_FAN_PWM=3`) folgt der Lüfter der
+heißesten Karte. Mit einem Kanal je Karte (`GPU_FAN_PWM="3 2"`) folgt Kanal 3
+der GPU 0 und Kanal 2 der GPU 1. Das Dashboard zeigt bei Karten ohne eigenen
+Lüfter die Drehzahl dieses Anschlusses an (U/min).
 
 ---
 

@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Alarme · Mnemosyneum</title>
+<title data-en="Alarms · Mnemosyneum">Alarme · Mnemosyneum</title>
+<!-- Language switch DE/EN (ADR-0136); the fallback keeps the page German if the helper cannot load -->
+<script src="/mnemo-i18n.js"></script>
+<script>window.mnemoT = window.mnemoT || function (de) { return de; }; window.mnemoLang = window.mnemoLang || "de";</script>
 <!--
   =============================================================================
   Alarme -- UI of the generic alarm agent (ADR-0123)
@@ -77,8 +80,8 @@
 </style>
 </head>
 <body>
-  <h1>Alarme</h1>
-  <p class="sub">Der Alarm-Agent laeuft dauerhaft, ueberwacht Bedingungen und meldet per <b>Benachrichtigung</b>
+  <h1 data-en="Alarms">Alarme</h1>
+  <p data-en-html="The alarm agent runs permanently, monitors conditions and notifies via &lt;b&gt;notification&lt;/b&gt; to your app or as an &lt;b&gt;announcement&lt;/b&gt; through a speaker. Local conditions (service not running, load, failed services) are checked every second; &lt;b&gt;prices&lt;/b&gt; deliberately rarely (shops block frequent requests) and only reported when the hit is safely readable, plausible and matching." class="sub">Der Alarm-Agent laeuft dauerhaft, ueberwacht Bedingungen und meldet per <b>Benachrichtigung</b>
     an deine App oder als <b>Ansage</b> ueber einen Lautsprecher. Lokale Bedingungen (Dienst laeuft nicht,
     Auslastung, fehlgeschlagene Dienste) werden im Sekundentakt geprueft; <b>Preise</b> bewusst selten
     (Shops sperren haeufige Abrufe) und nur gemeldet, wenn der Treffer sicher lesbar, plausibel und
@@ -87,9 +90,9 @@
 
   <!-- API key (only for operating this page) -->
   <div class="card">
-    <label for="apiKey">Mnemosyneum-API-Schlüssel</label>
+    <label data-en="Mnemosyneum API key" for="apiKey">Mnemosyneum-API-Schlüssel</label>
     <input id="apiKey" type="password" placeholder="X-Mnemo-Api-Key" autocomplete="off">
-    <p class="hinweis">Wird im Browser gemerkt. Anlegen/Bearbeiten ist Verwaltern vorbehalten.</p>
+    <p data-en="Remembered in the browser. Creating/editing is reserved for administrators." class="hinweis">Wird im Browser gemerkt. Anlegen/Bearbeiten ist Verwaltern vorbehalten.</p>
   </div>
 
   <!-- Push situation: filled after loading -->
@@ -97,41 +100,41 @@
 
   <!-- Free-text rule "Wenn ..., dann ..." -->
   <div class="card">
-    <h2>Regel in eigenen Worten</h2>
-    <p class="hinweis" style="margin-top:0">Schreib die Regel als Satz &ndash; das lokale KI-Modell macht einen
+    <h2 data-en="Rule in your own words">Regel in eigenen Worten</h2>
+    <p data-en="Write the rule as a sentence – the local AI model turns it into a watcher. Nothing is saved before you confirm the interpretation." class="hinweis" style="margin-top:0">Schreib die Regel als Satz &ndash; das lokale KI-Modell macht einen
       Waechter daraus. Es wird nichts gespeichert, bevor du die Deutung bestaetigst.</p>
-    <textarea id="freitext" placeholder="Wenn die RTX 5060 Ti 16GB unter 600 Euro faellt, dann benachrichtige mich"></textarea>
+    <textarea id="freitext" placeholder="Wenn die RTX 5060 Ti 16GB unter 600 Euro faellt, dann benachrichtige mich" data-en-placeholder="If the RTX 5060 Ti 16GB drops below 600 euros, notify me"></textarea>
     <div class="knoepfe">
-      <button id="deuten" type="button">Regel deuten</button>
+      <button id="deuten" type="button" data-en="Interpret rule">Regel deuten</button>
     </div>
     <div id="freitextStatus" aria-live="polite"></div>
     <div id="deutungBox" class="deutung" style="display:none">
       <div id="deutungText"></div>
       <div class="knoepfe">
-        <button id="deutungUebernehmen" type="button">Als Waechter uebernehmen</button>
-        <button id="deutungVerwerfen" type="button" class="sek">Verwerfen</button>
+        <button id="deutungUebernehmen" type="button" data-en="Take over as watcher">Als Waechter uebernehmen</button>
+        <button id="deutungVerwerfen" type="button" class="sek" data-en="Discard">Verwerfen</button>
       </div>
     </div>
   </div>
 
   <!-- List of watchers (structured editor) -->
   <div class="waechter-kopf" style="margin:4px 0 10px">
-    <h2 style="margin:0">Waechter</h2>
-    <select id="neuTyp" aria-label="Typ des neuen Alarms" style="padding:9px 10px;border-radius:8px;border:1px solid var(--border);background:transparent;color:inherit">
-      <option value="preis">Preis</option>
-      <option value="dienst_offline">Dienst laeuft nicht</option>
-      <option value="ressource">Auslastung</option>
-      <option value="systemd_fehler">Fehlgeschlagene Dienste</option>
-      <option value="drucker">3D-Drucker</option>
+    <h2 style="margin:0" data-en="Watchers">Waechter</h2>
+    <select id="neuTyp" aria-label="Typ des neuen Alarms" data-en-aria-label="Type of the new alarm" style="padding:9px 10px;border-radius:8px;border:1px solid var(--border);background:transparent;color:inherit">
+      <option value="preis" data-en="Price">Preis</option>
+      <option value="dienst_offline" data-en="Service not running">Dienst laeuft nicht</option>
+      <option value="ressource" data-en="Load">Auslastung</option>
+      <option value="systemd_fehler" data-en="Failed services">Fehlgeschlagene Dienste</option>
+      <option value="drucker" data-en="3D printer">3D-Drucker</option>
     </select>
-    <button id="neu" type="button" class="sek">+ Neu</button>
+    <button id="neu" type="button" class="sek" data-en="+ New">+ Neu</button>
   </div>
   <div id="liste"></div>
 
   <div class="knoepfe">
-    <button id="speichern" type="button">Alle speichern</button>
-    <button id="jetztPruefen" type="button" class="sek">Jetzt alle pruefen</button>
-    <button id="testPush" type="button" class="sek">Test-Benachrichtigung</button>
+    <button id="speichern" type="button" data-en="Save all">Alle speichern</button>
+    <button id="jetztPruefen" type="button" class="sek" data-en="Check all now">Jetzt alle pruefen</button>
+    <button id="testPush" type="button" class="sek" data-en="Test notification">Test-Benachrichtigung</button>
   </div>
   <div id="status" aria-live="polite"></div>
 
@@ -169,32 +172,32 @@
     // Header: title + active switch + remove
     var kopfZeile = el("div", { "class": "waechter-kopf" });
     var titelWrap = el("div"); titelWrap.style.flex = "1";
-    var titel = el("input", { type: "text", "data-f": "titel", placeholder: "Titel (z. B. RTX 5060 Ti 16GB)" });
+    var titel = el("input", { type: "text", "data-f": "titel", placeholder: mnemoT("Titel (z. B. RTX 5060 Ti 16GB)", "Title (e.g. RTX 5060 Ti 16GB)") });
     titel.value = esc(w.titel); titelWrap.appendChild(titel);
     kopfZeile.appendChild(titelWrap);
-    var entf = el("button", { type: "button", "class": "warn" }, "Entfernen");
+    var entf = el("button", { type: "button", "class": "warn" }, mnemoT("Entfernen", "Remove"));
     entf.addEventListener("click", function () { box.remove(); });
     kopfZeile.appendChild(entf);
     box.appendChild(kopfZeile);
 
-    box.appendChild(el("div", { "data-id": "", "class": "hinweis" }, "ID: " + (esc(w.id) || "(wird aus dem Titel gebildet)")));
+    box.appendChild(el("div", { "data-id": "", "class": "hinweis" }, "ID: " + (esc(w.id) || mnemoT("(wird aus dem Titel gebildet)", "(derived from the title)"))));
 
     // Active
     var aktivZeile = el("div", { "class": "reihe" });
     var aktiv = el("input", { type: "checkbox", "data-f": "aktiv" }); if (w.aktiv !== false) { aktiv.checked = true; }
-    aktivZeile.appendChild(aktiv); aktivZeile.appendChild(el("label", null, "Aktiv"));
+    aktivZeile.appendChild(aktiv); aktivZeile.appendChild(el("label", null, mnemoT("Aktiv", "Active")));
     box.appendChild(aktivZeile);
 
     // Type of the card (preis | dienst_offline | ressource | systemd_fehler | drucker)
     var typ = w.typ || "preis";
     box.setAttribute("data-typ", typ);
-    box.appendChild(el("div", { "class": "hinweis" }, "Typ: " + (TYP_NAMEN[typ] || typ)));
+    box.appendChild(el("div", { "class": "hinweis" }, mnemoT("Typ: ", "Type: ") + (TYP_NAMEN[typ] || typ)));
 
     // Notification channels: notification (push) and/or spoken announcement
-    box.appendChild(el("label", null, "Melden per"));
+    box.appendChild(el("label", null, mnemoT("Melden per", "Notify via")));
     var kZeile = el("div", { "class": "reihe" });
     var gewaehlt = w.kanaele || ["push"];
-    [["push", "Benachrichtigung"], ["voice", "Ansage (Lautsprecher)"]].forEach(function (k) {
+    [["push", mnemoT("Benachrichtigung", "Notification")], ["voice", mnemoT("Ansage (Lautsprecher)", "Announcement (speaker)")]].forEach(function (k) {
       var cb = el("input", { type: "checkbox", "data-k": k[0] });
       if (gewaehlt.indexOf(k[0]) >= 0) { cb.checked = true; }
       kZeile.appendChild(cb); kZeile.appendChild(el("label", null, k[1]));
@@ -213,7 +216,7 @@
     var ki = el("input", { type: "checkbox", "data-f": "ki_gegenpruefung" });
     if (w.ki_gegenpruefung) { ki.checked = true; }
     kiZeile.appendChild(ki);
-    kiZeile.appendChild(el("label", null, "KI-Gegenpruefung vor dem Melden (bei Suche empfohlen)"));
+    kiZeile.appendChild(el("label", null, mnemoT("KI-Gegenpruefung vor dem Melden (bei Suche empfohlen)", "AI cross-check before notifying (recommended for searches)")));
     box.appendChild(kiZeile);
 
     // On tapping the notification jump to the offer (ADR-0123).
@@ -221,34 +224,34 @@
     var tipp = el("input", { type: "checkbox", "data-f": "bei_tipp_link_oeffnen" });
     if (w.bei_tipp_link_oeffnen) { tipp.checked = true; }
     tippZeile.appendChild(tipp);
-    tippZeile.appendChild(el("label", null, "Beim Tippen auf die Benachrichtigung zum Angebot springen"));
+    tippZeile.appendChild(el("label", null, mnemoT("Beim Tippen auf die Benachrichtigung zum Angebot springen", "Jump to the offer when tapping the notification")));
     box.appendChild(tippZeile);
 
     // The product URL (exact) is preferred; the search term (fuzzy) only as a fallback.
-    box.appendChild(el("label", null, "Produkt-URL (genau, empfohlen - nur amazon.de / geizhals.de)"));
-    var url = el("input", { type: "text", "data-f": "url", placeholder: "https://www.amazon.de/dp/... (punktgenau)" });
+    box.appendChild(el("label", null, mnemoT("Produkt-URL (genau, empfohlen - nur amazon.de / geizhals.de)", "Product URL (exact, recommended - amazon.de / geizhals.de only)")));
+    var url = el("input", { type: "text", "data-f": "url", placeholder: mnemoT("https://www.amazon.de/dp/... (punktgenau)", "https://www.amazon.de/dp/... (exact)") });
     url.value = esc(p.url); box.appendChild(url);
-    box.appendChild(el("label", null, "Suchbegriff (ungenau - Titel-Filter greift)"));
+    box.appendChild(el("label", null, mnemoT("Suchbegriff (ungenau - Titel-Filter greift)", "Search term (fuzzy - title filter applies)")));
     var such = el("input", { type: "text", "data-f": "suchbegriff", placeholder: "RTX 5060 Ti 16GB" });
     such.value = esc(p.suchbegriff); box.appendChild(such);
     // Mandatory tokens: only hits whose title contains ALL of them count in the search.
-    box.appendChild(el("label", null, "Titel muss enthalten (Suche, kommagetrennt)"));
+    box.appendChild(el("label", null, mnemoT("Titel muss enthalten (Suche, kommagetrennt)", "Title must contain (search, comma-separated)")));
     var tokenInput = el("input", { type: "text", "data-f": "titel_muss_enthalten",
-      placeholder: "z. B. 5060, ti, 16gb (leer = aus Suchbegriff)" });
+      placeholder: mnemoT("z. B. 5060, ti, 16gb (leer = aus Suchbegriff)", "e.g. 5060, ti, 16gb (empty = from search term)") });
     tokenInput.value = (p.titel_muss_enthalten || []).join(", "); box.appendChild(tokenInput);
 
     // Threshold / interval / plausibility
     var sp = el("div", { "class": "spalten" });
-    sp.appendChild(feld("Schwelle (Euro, melden wenn darunter)", "number", "schwelle", w.schwelle != null ? w.schwelle : 600));
-    sp.appendChild(feld("Pruefen alle (Sekunden, mind. 1800)", "number", "intervall_sek", w.intervall_sek || 10800));
+    sp.appendChild(feld(mnemoT("Schwelle (Euro, melden wenn darunter)", "Threshold (euros, notify when below)"), "number", "schwelle", w.schwelle != null ? w.schwelle : 600));
+    sp.appendChild(feld(mnemoT("Pruefen alle (Sekunden, mind. 1800)", "Check every (seconds, min. 1800)"), "number", "intervall_sek", w.intervall_sek || 10800));
     box.appendChild(sp);
     var sp2 = el("div", { "class": "spalten" });
-    sp2.appendChild(feld("Plausibel ab (Euro)", "number", "preis_min", p.preis_min != null ? p.preis_min : 1));
-    sp2.appendChild(feld("Plausibel bis (Euro)", "number", "preis_max", p.preis_max != null ? p.preis_max : 1500));
+    sp2.appendChild(feld(mnemoT("Plausibel ab (Euro)", "Plausible from (euros)"), "number", "preis_min", p.preis_min != null ? p.preis_min : 1));
+    sp2.appendChild(feld(mnemoT("Plausibel bis (Euro)", "Plausible up to (euros)"), "number", "preis_max", p.preis_max != null ? p.preis_max : 1500));
     box.appendChild(sp2);
 
     // Sources
-    box.appendChild(el("label", null, "Preisquellen"));
+    box.appendChild(el("label", null, mnemoT("Preisquellen", "Price sources")));
     var qZeile = el("div", { "class": "reihe" });
     var quellen = (p.quellen || ["amazon", "geizhals"]);
     ["amazon", "geizhals"].forEach(function (q) {
@@ -260,18 +263,18 @@
     box.appendChild(qZeile);
 
     // Test the live price
-    var testBtn = el("button", { type: "button", "class": "sek" }, "Preis jetzt lesen");
+    var testBtn = el("button", { type: "button", "class": "sek" }, mnemoT("Preis jetzt lesen", "Read price now"));
     var testOut = el("div", { "class": "status-zeile" });
     testBtn.addEventListener("click", function () {
-      testOut.textContent = "Lese Preis ...";
+      testOut.textContent = mnemoT("Lese Preis ...", "Reading price ...");
       fetch("/v1/alarme/preis-test", { method: "POST", headers: kopf(),
         body: JSON.stringify({ titel: titel.value, schwelle: num(box, "schwelle") || 1, parameter: sammleParameter(box) }) })
         .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
         .then(function (res) {
-          if (!res.ok) { throw new Error((res.j.error && res.j.error.message) || "Fehler"); }
+          if (!res.ok) { throw new Error((res.j.error && res.j.error.message) || mnemoT("Fehler", "Error")); }
           testOut.innerHTML = preisDetailText(res.j);
         })
-        .catch(function (e) { testOut.textContent = "Fehler: " + e.message; });
+        .catch(function (e) { testOut.textContent = mnemoT("Fehler: ", "Error: ") + e.message; });
     });
     var testZeile = el("div", { "class": "knoepfe" }); testZeile.appendChild(testBtn);
     box.appendChild(testZeile); box.appendChild(testOut);
@@ -282,46 +285,46 @@
   }
 
   // Display names of the types
-  var TYP_NAMEN = { preis: "Preis", dienst_offline: "Dienst laeuft nicht",
-                    ressource: "Auslastung", systemd_fehler: "Fehlgeschlagene Dienste",
-                    drucker: "3D-Drucker" };
+  var TYP_NAMEN = { preis: mnemoT("Preis", "Price"), dienst_offline: mnemoT("Dienst laeuft nicht", "Service not running"),
+                    ressource: mnemoT("Auslastung", "Load"), systemd_fehler: mnemoT("Fehlgeschlagene Dienste", "Failed services"),
+                    drucker: mnemoT("3D-Drucker", "3D printer") };
 
   // Fields of the local types (run every second, almost real time)
   function lokaleFelder(box, typ, w, p) {
     if (typ === "dienst_offline") {
-      box.appendChild(el("label", null, "Container- oder Dienstname"));
-      var d = el("input", { type: "text", "data-f": "dienst", placeholder: "z. B. qdrant" });
+      box.appendChild(el("label", null, mnemoT("Container- oder Dienstname", "Container or service name")));
+      var d = el("input", { type: "text", "data-f": "dienst", placeholder: mnemoT("z. B. qdrant", "e.g. qdrant") });
       d.value = esc(p.dienst); box.appendChild(d);
     } else if (typ === "ressource") {
-      box.appendChild(el("label", null, "Messwert"));
+      box.appendChild(el("label", null, mnemoT("Messwert", "Metric")));
       var sel = el("select", { "data-f": "messwert" });
-      [["cpu", "CPU"], ["ram", "Arbeitsspeicher"], ["gpu", "GPU"], ["platte", "Platte"]].forEach(function (m) {
+      [["cpu", "CPU"], ["ram", mnemoT("Arbeitsspeicher", "Memory")], ["gpu", "GPU"], ["platte", mnemoT("Platte", "Disk")]].forEach(function (m) {
         var o = el("option", { value: m[0] }, m[1]); if (p.messwert === m[0]) { o.selected = true; } sel.appendChild(o);
       });
       box.appendChild(sel);
       var sp = el("div", { "class": "spalten" });
-      sp.appendChild(feld("Schwelle (Prozent, melden wenn darueber)", "number", "schwelle", w.schwelle != null ? w.schwelle : 90));
-      sp.appendChild(feld("Pfad (nur Platte, leer = /)", "text", "ziel", p.ziel || ""));
+      sp.appendChild(feld(mnemoT("Schwelle (Prozent, melden wenn darueber)", "Threshold (percent, notify when above)"), "number", "schwelle", w.schwelle != null ? w.schwelle : 90));
+      sp.appendChild(feld(mnemoT("Pfad (nur Platte, leer = /)", "Path (disk only, empty = /)"), "text", "ziel", p.ziel || ""));
       box.appendChild(sp);
     } else if (typ === "drucker") {
       // 3D printer via Home Assistant's OctoPrint integration (ADR-0137)
-      box.appendChild(el("label", null, "Melden bei"));
+      box.appendChild(el("label", null, mnemoT("Melden bei", "Notify on")));
       var ev = el("select", { "data-f": "ereignis" });
-      [["fertig", "Druck fertig"], ["fehler", "Druckfehler"]].forEach(function (m) {
+      [["fertig", mnemoT("Druck fertig", "Print finished")], ["fehler", mnemoT("Druckfehler", "Print error")]].forEach(function (m) {
         var o = el("option", { value: m[0] }, m[1]); if ((p.ereignis || "fertig") === m[0]) { o.selected = true; } ev.appendChild(o);
       });
       box.appendChild(ev);
-      box.appendChild(el("label", null, "Entitaets-Praefix in Home Assistant (z. B. werkstatt_octoprint)"));
+      box.appendChild(el("label", null, mnemoT("Entitaets-Praefix in Home Assistant (z. B. werkstatt_octoprint)", "Entity prefix in Home Assistant (e.g. werkstatt_octoprint)")));
       var pr = el("input", { type: "text", "data-f": "praefix", placeholder: "werkstatt_octoprint" });
       pr.value = esc(p.praefix); box.appendChild(pr);
     } else {
-      box.appendChild(el("label", null, "Diese Dienste ignorieren (kommagetrennt, optional)"));
+      box.appendChild(el("label", null, mnemoT("Diese Dienste ignorieren (kommagetrennt, optional)", "Ignore these services (comma-separated, optional)")));
       var ig = el("input", { type: "text", "data-f": "ignoriere" });
       ig.value = (p.ignoriere || []).join(", "); box.appendChild(ig);
     }
     var sp2 = el("div", { "class": "spalten" });
-    sp2.appendChild(feld("Pruefen alle (Sekunden)", "number", "intervall_sek", w.intervall_sek || 30));
-    sp2.appendChild(feld("Erst melden nach so vielen Treffern in Folge", "number", "entprellung", w.entprellung || 1));
+    sp2.appendChild(feld(mnemoT("Pruefen alle (Sekunden)", "Check every (seconds)"), "number", "intervall_sek", w.intervall_sek || 30));
+    sp2.appendChild(feld(mnemoT("Erst melden nach so vielen Treffern in Folge", "Only notify after this many hits in a row"), "number", "entprellung", w.entprellung || 1));
     box.appendChild(sp2);
   }
 
@@ -379,34 +382,34 @@
   function preisDetailText(d) {
     var teile = (d.detail || []).map(function (q) {
       var name = q.quelle === "amazon" ? "Amazon" : "Geizhals";
-      if (!q.ok) { return name + ": nicht lesbar (" + esc(q.grund) + ")"; }
+      if (!q.ok) { return name + mnemoT(": nicht lesbar (", ": not readable (") + esc(q.grund) + ")"; }
       // For the search also show the detected product title -- so a
       // wrong hit stands out immediately.
       var titel = q.titel ? (" - " + esc(q.titel)) : "";
       return name + ": " + q.preis.toFixed(2) + " Euro" + titel;
     });
-    var kopf = d.lesbar ? ("<b>Gelesen: " + d.preis.toFixed(2) + " Euro</b> (" + esc(d.quelle) + ")") : "<b>Kein Preis sicher lesbar</b> &ndash; kein Alarm.";
+    var kopf = d.lesbar ? ("<b>" + mnemoT("Gelesen: ", "Read: ") + d.preis.toFixed(2) + " Euro</b> (" + esc(d.quelle) + ")") : mnemoT("<b>Kein Preis sicher lesbar</b> &ndash; kein Alarm.", "<b>No price safely readable</b> &ndash; no alarm.");
     return kopf + "<br>" + teile.join(" &middot; ");
   }
 
   function zustandZeile(z, typ) {
     var d = el("div", { "class": "status-zeile" });
-    if (!z || z.letzter_check == null) { d.textContent = "Noch nicht geprueft."; return d; }
+    if (!z || z.letzter_check == null) { d.textContent = mnemoT("Noch nicht geprueft.", "Not checked yet."); return d; }
     var teile = [];
     if (typ && typ !== "preis") {
-      teile.push(z.lesbar ? ("Aktuell: " + esc(z.wert) + (typ === "ressource" ? " %" : "")) : "Aktuell: nicht messbar");
+      teile.push(z.lesbar ? (mnemoT("Aktuell: ", "Current: ") + esc(z.wert) + (typ === "ressource" ? " %" : "")) : mnemoT("Aktuell: nicht messbar", "Current: not measurable"));
     } else if (z.lesbar && z.letzter_preis != null) {
-      teile.push("Letzter Preis: " + z.letzter_preis.toFixed(2) + " Euro (" + esc(z.letzte_quelle) + ")");
+      teile.push(mnemoT("Letzter Preis: ", "Last price: ") + z.letzter_preis.toFixed(2) + " Euro (" + esc(z.letzte_quelle) + ")");
       if (z.ki) { teile.push("KI: " + esc(z.ki)); }
     }
-    else { teile.push("Letzter Preis: nicht lesbar"); }
-    teile.push("geprueft " + kurzDatum(z.letzter_check));
-    if (z.zuletzt_gemeldet) { teile.push("zuletzt gemeldet " + kurzDatum(z.zuletzt_gemeldet)); }
-    d.innerHTML = teile.join(" &middot; ") + " " + (z.ausgeloest ? '<span class="pill warn">ausgeloest</span>' : '<span class="pill aus">scharf</span>');
+    else { teile.push(mnemoT("Letzter Preis: nicht lesbar", "Last price: not readable")); }
+    teile.push(mnemoT("geprueft ", "checked ") + kurzDatum(z.letzter_check));
+    if (z.zuletzt_gemeldet) { teile.push(mnemoT("zuletzt gemeldet ", "last notified ") + kurzDatum(z.zuletzt_gemeldet)); }
+    d.innerHTML = teile.join(" &middot; ") + " " + (z.ausgeloest ? '<span class="pill warn">' + mnemoT("ausgeloest", "triggered") + '</span>' : '<span class="pill aus">' + mnemoT("scharf", "armed") + '</span>');
     return d;
   }
   function kurzDatum(iso) {
-    try { var dt = new Date(iso); return dt.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); }
+    try { var dt = new Date(iso); return dt.toLocaleString(mnemoLang === "en" ? "en-GB" : "de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); }
     catch (e) { return esc(iso); }
   }
 
@@ -419,21 +422,21 @@
         var liste = $("liste"); liste.innerHTML = "";
         (d.waechter || []).forEach(function (w) { liste.appendChild(karte(w)); });
         $("voiceHinweis").textContent = d.voice_bereit ? "" :
-          "Ansage noch nicht eingerichtet: Lautsprecher in config/mnemo/zugaenge/alarme-stimme.json eintragen (siehe Wiki).";
-        if (!(d.waechter || []).length) { liste.appendChild(el("p", { "class": "hinweis" }, "Noch kein Waechter. Oben per Freitext oder mit \u201e+ Neu\u201c anlegen.")); }
+          mnemoT("Ansage noch nicht eingerichtet: Lautsprecher in config/mnemo/zugaenge/alarme-stimme.json eintragen (siehe Wiki).", "Announcement not set up yet: enter a speaker in config/mnemo/zugaenge/alarme-stimme.json (see wiki).");
+        if (!(d.waechter || []).length) { liste.appendChild(el("p", { "class": "hinweis" }, mnemoT("Noch kein Waechter. Oben per Freitext oder mit \u201e+ Neu\u201c anlegen.", "No watcher yet. Create one above via free text or with \"+ New\"."))); }
         pushBanner(d.push_abos);
       })
-      .catch(function (e) { setStatus("status", "Konnte nicht laden (" + e + "). API-Schluessel korrekt?", "fehler"); });
+      .catch(function (e) { setStatus("status", mnemoT("Konnte nicht laden (", "Could not load (") + e + mnemoT("). API-Schluessel korrekt?", "). Is the API key correct?"), "fehler"); });
   }
 
   function pushBanner(anzahl) {
     var b = $("pushBanner");
     if (anzahl > 0) {
       b.className = "banner ok";
-      b.textContent = anzahl + " Geraet(e) fuer Benachrichtigungen angemeldet. Alarme kommen als Push an.";
+      b.textContent = anzahl + mnemoT(" Geraet(e) fuer Benachrichtigungen angemeldet. Alarme kommen als Push an.", " device(s) registered for notifications. Alarms arrive as push.");
     } else {
       b.className = "banner warn";
-      b.textContent = "Noch kein Geraet angemeldet. Fuege die App zum Home-Bildschirm hinzu und erlaube Benachrichtigungen, damit Alarme als Push ankommen.";
+      b.textContent = mnemoT("Noch kein Geraet angemeldet. Fuege die App zum Home-Bildschirm hinzu und erlaube Benachrichtigungen, damit Alarme als Push ankommen.", "No device registered yet. Add the app to the home screen and allow notifications so alarms arrive as push.");
     }
   }
 
@@ -441,16 +444,16 @@
   var letzteDeutung = null;
   $("deuten").addEventListener("click", function () {
     var text = ($("freitext").value || "").trim();
-    if (!text) { setStatus("freitextStatus", "Bitte eine Regel eingeben.", "fehler"); return; }
-    setStatus("freitextStatus", "Deute die Regel mit dem KI-Modell ...", "");
+    if (!text) { setStatus("freitextStatus", mnemoT("Bitte eine Regel eingeben.", "Please enter a rule."), "fehler"); return; }
+    setStatus("freitextStatus", mnemoT("Deute die Regel mit dem KI-Modell ...", "Interpreting the rule with the AI model ..."), "");
     $("deutungBox").style.display = "none";
     fetch("/v1/alarme/deuten", { method: "POST", headers: kopf(), body: JSON.stringify({ text: text }) })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (res) {
-        if (!res.ok) { throw new Error((res.j.error && res.j.error.message) || "Fehler"); }
+        if (!res.ok) { throw new Error((res.j.error && res.j.error.message) || mnemoT("Fehler", "Error")); }
         letzteDeutung = res.j.waechter;
         setStatus("freitextStatus", "", "");
-        $("deutungText").innerHTML = "<b>Verstanden als:</b> " + esc(res.j.deutung);
+        $("deutungText").innerHTML = "<b>" + mnemoT("Verstanden als:", "Understood as:") + "</b> " + esc(res.j.deutung);
         $("deutungBox").style.display = "";
       })
       .catch(function (e) { setStatus("freitextStatus", e.message, "fehler"); });
@@ -459,7 +462,7 @@
     if (letzteDeutung) { $("liste").appendChild(karte(letzteDeutung)); }
     $("deutungBox").style.display = "none";
     $("freitext").value = "";
-    setStatus("status", "Uebernommen. Mit \u201eAlle speichern\u201c aktiv schalten.", "ok");
+    setStatus("status", mnemoT("Uebernommen. Mit \u201eAlle speichern\u201c aktiv schalten.", "Taken over. Activate it with \"Save all\"."), "ok");
   });
   $("deutungVerwerfen").addEventListener("click", function () { $("deutungBox").style.display = "none"; letzteDeutung = null; });
 
@@ -478,34 +481,34 @@
   $("speichern").addEventListener("click", function () {
     var waechter = [];
     $("liste").querySelectorAll(".waechter").forEach(function (box) { waechter.push(sammleWaechter(box)); });
-    setStatus("status", "Speichere ...", "");
+    setStatus("status", mnemoT("Speichere ...", "Saving ..."), "");
     fetch("/v1/alarme", { method: "POST", headers: kopf(), body: JSON.stringify({ waechter: waechter }) })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (res) {
-        if (!res.ok) { throw new Error((res.j.error && res.j.error.message) || "Fehler"); }
-        setStatus("status", "Gespeichert (" + (res.j.waechter || []).length + " Waechter).", "ok");
+        if (!res.ok) { throw new Error((res.j.error && res.j.error.message) || mnemoT("Fehler", "Error")); }
+        setStatus("status", mnemoT("Gespeichert (", "Saved (") + (res.j.waechter || []).length + mnemoT(" Waechter).", " watchers)."), "ok");
         laden();
       })
-      .catch(function (e) { setStatus("status", "Speichern fehlgeschlagen: " + e.message, "fehler"); });
+      .catch(function (e) { setStatus("status", mnemoT("Speichern fehlgeschlagen: ", "Saving failed: ") + e.message, "fehler"); });
   });
 
   $("jetztPruefen").addEventListener("click", function () {
-    setStatus("status", "Pruefung gestartet (laeuft im Hintergrund) ...", "");
+    setStatus("status", mnemoT("Pruefung gestartet (laeuft im Hintergrund) ...", "Check started (running in the background) ..."), "");
     fetch("/v1/alarme/pruefen", { method: "POST", headers: kopf(), body: "{}" })
       .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
-      .then(function () { setTimeout(laden, 8000); setStatus("status", "Pruefung laeuft &ndash; Status aktualisiert sich gleich.", "ok"); })
-      .catch(function (e) { setStatus("status", "Start fehlgeschlagen (" + e + ").", "fehler"); });
+      .then(function () { setTimeout(laden, 8000); setStatus("status", mnemoT("Pruefung laeuft – Status aktualisiert sich gleich.", "Check running – the status updates shortly."), "ok"); })
+      .catch(function (e) { setStatus("status", mnemoT("Start fehlgeschlagen (", "Start failed (") + e + ").", "fehler"); });
   });
 
   $("testPush").addEventListener("click", function () {
-    setStatus("status", "Sende Test-Benachrichtigung ...", "");
+    setStatus("status", mnemoT("Sende Test-Benachrichtigung ...", "Sending test notification ..."), "");
     fetch("/v1/push/test", { method: "POST", headers: kopf(), body: "{}" })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (res) {
-        if (!res.ok) { throw new Error((res.j.error && res.j.error.message) || "Fehler"); }
-        setStatus("status", "Gesendet: " + (res.j.sent || 0) + " zugestellt, " + (res.j.failed || 0) + " fehlgeschlagen.", res.j.sent ? "ok" : "fehler");
+        if (!res.ok) { throw new Error((res.j.error && res.j.error.message) || mnemoT("Fehler", "Error")); }
+        setStatus("status", mnemoT("Gesendet: ", "Sent: ") + (res.j.sent || 0) + mnemoT(" zugestellt, ", " delivered, ") + (res.j.failed || 0) + mnemoT(" fehlgeschlagen.", " failed."), res.j.sent ? "ok" : "fehler");
       })
-      .catch(function (e) { setStatus("status", "Test-Push fehlgeschlagen: " + e.message, "fehler"); });
+      .catch(function (e) { setStatus("status", mnemoT("Test-Push fehlgeschlagen: ", "Test push failed: ") + e.message, "fehler"); });
   });
 
   if ((keyInput.value || "").trim()) { laden(); }

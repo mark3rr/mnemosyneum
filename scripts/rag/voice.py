@@ -182,7 +182,10 @@ def synthesize(text: str, out_path: Path, voice: str | None = None) -> None:
             "installieren'."
         )
     proc = subprocess.run(
-        ["python3", "-m", "piper", "-m", str(piper_voice), "-f", str(out_path)],
+        # Piper normalises to full scale (peak 32767, measured); on small
+        # speakers such as the iPhone's that clipped audibly ("crackling").
+        # 0.7 leaves headroom, similar to OmniVoice's level.
+        ["python3", "-m", "piper", "-m", str(piper_voice), "-f", str(out_path), "--volume", "0.7"],
         input=text, capture_output=True, text=True, timeout=120,
     )
     if proc.returncode != 0:

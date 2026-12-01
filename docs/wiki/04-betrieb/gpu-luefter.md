@@ -61,6 +61,18 @@ heißesten Karte. Mit einem Kanal je Karte (`GPU_FAN_PWM="3 2"`) folgt Kanal 3
 der GPU 0 und Kanal 2 der GPU 1. Das Dashboard zeigt bei Karten ohne eigenen
 Lüfter die Drehzahl dieses Anschlusses an (U/min).
 
+**Reicht der Luftstrom nicht** (die Karte erreicht trotz voller Drehzahl
+85 °C oder mehr und drosselt), kann man in `/etc/mnemosyneum/gpu.conf` die
+Leistung begrenzen. Der Dienst `mnemosyneum-gpu-persistence` setzt die Werte
+bei jedem Start:
+
+```
+GPU_POWER_LIMIT=55    # Watt für alle GPUs
+GPU_CLOCK_MAX=1500    # MHz; manche Karten halten mit geladenem Modell sonst Höchsttakt
+```
+
+Danach: `systemctl restart mnemosyneum-gpu-persistence`.
+
 ---
 
 ## Erfolgskontrolle

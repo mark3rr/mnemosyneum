@@ -61,6 +61,18 @@ hottest card. With one channel per card (`GPU_FAN_PWM="3 2"`) channel 3
 follows GPU 0 and channel 2 follows GPU 1. For cards without their own fan
 the dashboard shows that header's speed (rpm).
 
+**If the airflow is not enough** (the card reaches 85 °C or more at full
+fan speed and throttles), you can cap its power in
+`/etc/mnemosyneum/gpu.conf`. The `mnemosyneum-gpu-persistence` service applies
+the values on every start:
+
+```
+GPU_POWER_LIMIT=55    # watts for all GPUs
+GPU_CLOCK_MAX=1500    # MHz; some cards otherwise hold their top clock while a model is loaded
+```
+
+Then: `systemctl restart mnemosyneum-gpu-persistence`.
+
 ---
 
 ## Verification

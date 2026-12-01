@@ -87,7 +87,7 @@ hardware, no cloud connection needed.
 
 ### Architecture
 
-A container with GPU access (NVIDIA); models are stored as binary data outside
+A container with access to the NVIDIA GPU; models are stored as binary data outside
 Git.
 
 **Reference setup (November 2026):**

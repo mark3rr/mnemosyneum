@@ -15,7 +15,7 @@ autocomplete while typing.
 | `qwen2.5-coder:7b` → **Mnemo-Coder** | ~4.7 GB | chat: explain, write, find bugs |
 | `qwen2.5-coder:1.5b` | ~1 GB | autocomplete in the editor (very fast) |
 
-Both fit into 6 GB of graphics memory. "Mnemo-Coder" is a custom model in Open
+Both already fit on a graphics card with 6 GB. "Mnemo-Coder" is a custom model in Open
 WebUI with a fixed instruction: German, clean code with comments, ask instead of
 guessing (set up by `scripts/openwebui_seed_config.py`, installer phase `ai`).
 

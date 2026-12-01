@@ -108,7 +108,7 @@ The proxy terminates TLS on `:7443` and forwards to `jellyfin:8096`. See
 
 ### Dependencies
 
-Host GPU (NVIDIA) for hardware transcoding, optional. The proxy must run for
+The host's NVIDIA GPU for hardware transcoding (optional). The proxy must run for
 access from other devices.
 
 ### Health check

@@ -1,15 +1,24 @@
-# GPU persistence mode. Without it the NVIDIA driver releases the GPU
-# whenever no process holds it, and some cards then idle in the full-power
-# state P0 instead of the power-saving state P8 (more watts, more heat).
+# GPU persistence mode and optional power limit. Without persistence the
+# NVIDIA driver releases the GPU whenever no process holds it, and some cards
+# then idle in the full-power state P0 instead of the power-saving state P8.
 # Debian's driver package ships no nvidia-persistenced unit, hence this oneshot.
+# Optional host-local /etc/mnemosyneum/gpu.conf: GPU_POWER_LIMIT=<watts> caps
+# all GPUs -- for passively cooled cards whose airflow cannot remove the full
+# rated power (they would otherwise thermal-throttle hard).
+# GPU_CLOCK_MAX=<MHz> caps the graphics clock: some data-centre cards hold
+# their top clock while a model is merely loaded (0 % load, ~40 W idle); under
+# a power limit the top clock is never reached anyway, so this costs nothing.
 # Installation: via scripts/install/mnemosyneum-install.sh (skipped without nvidia-smi).
 [Unit]
-Description=Mnemosyneum: GPU-Persistenzmodus (Leerlauf im Sparmodus P8)
+Description=Mnemosyneum: GPU-Persistenzmodus, Strom- und Taktlimit
 After=multi-user.target
 
 [Service]
 Type=oneshot
+EnvironmentFile=-/etc/mnemosyneum/gpu.conf
 ExecStart=/usr/bin/nvidia-smi -pm 1
+ExecStartPost=/bin/sh -c 'if [ -n "$GPU_POWER_LIMIT" ]; then /usr/bin/nvidia-smi -pl "$GPU_POWER_LIMIT"; fi'
+ExecStartPost=/bin/sh -c 'if [ -n "$GPU_CLOCK_MAX" ]; then /usr/bin/nvidia-smi -lgc "0,$GPU_CLOCK_MAX"; fi'
 RemainAfterExit=yes
 
 [Install]

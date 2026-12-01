@@ -2,7 +2,11 @@
 title: Mnemosyneum Retrieval (RAG)
 description: Grounds every answer in the Mnemosyneum knowledge base (Qdrant/Ollama) before the model sees the question -- automatic, no manual context pasting (ADR-0037, Sprint 011).
 """
+import json
+import re
 import sys
+import urllib.parse
+import urllib.request
 
 sys.path.insert(0, "/app/backend/data")
 import rag_core as core  # bind-mounted read-only, see compose/ki/ollama.yml
@@ -10,6 +14,85 @@ import rag_core as core  # bind-mounted read-only, see compose/ki/ollama.yml
 from typing import Optional
 
 from pydantic import BaseModel, Field
+
+# --- Owner's health data (Apple Health + Strava, ADR-0099/0106) ---------------
+# The measured values live in the private health database behind the Job API
+# (page "Gesundheit"), not in the knowledge base -- RAG never saw them, so the
+# chat "found none of my health data" (2026-12-01). For the owner only, a
+# health-related question gets a compact summary from GET /v1/health/summary
+# as extra context. Everything stays on the server (Ollama is local).
+# Word boundaries on short stems: "rad" must not fire on "gerade", "lauf" not
+# on "Ablauf". A false hit only costs one local API call and some context.
+HEALTH_WORDS = re.compile(
+    r"gesundheit|puls|herzfreq|\bherz|\bhrv\b|schlaf|schritte|training|trainier|erholung|"
+    r"belastung|fitness|\bform\b|kalorie|\bkcal\b|ernährung|ernaehrung|protein|vo2|"
+    r"sauerstoff|spo2|atemfreq|workout|\bsport|\brad\b|radfahr|radtour|gefahren|\blauf|"
+    r"gelaufen|joggen|wander|strava|apple health|\bzonen?\b|\bctl\b|\batl\b|\btsb\b|"
+    r"ermüd|ermued|\bmüde|\bmuede|gewicht|\bwatch\b",
+    re.IGNORECASE)
+# Daily values: key in the summary -> (label, digits). Order = order in the text.
+HEALTH_DAILY = {
+    "resting_hr": ("Ruhepuls (bpm)", 0), "hrv_ms": ("HRV (ms)", 0), "sleep_h": ("Schlaf (h)", 1),
+    "steps": ("Schritte", 0), "active_kcal": ("Aktive kcal", 0), "exercise_min": ("Trainingsminuten", 0),
+    "hr_avg": ("Puls Tagesmittel (bpm)", 0), "walking_hr": ("Gehpuls (bpm)", 0), "spo2": ("SpO2 (%)", 1),
+    "resp_rate": ("Atemfrequenz (/min)", 1), "vo2max": ("VO2max", 1), "distance_km": ("Distanz (km)", 1),
+    "intake_kcal": ("Aufgenommene kcal", 0), "protein_g": ("Protein (g)", 0),
+}
+HEALTH_MAX_WORKOUTS = 10   # the most recent sessions, enough for "last week" questions
+HEALTH_RECENT_DAYS = 7     # daily values listed individually; older ones only as average
+
+
+def _health_days(question: str) -> int:
+    """Period from the wording: year > months > default 30 days."""
+    q = question.lower()
+    if "jahr" in q:
+        return 365
+    if "monat" in q or "quartal" in q:
+        return 90
+    return 30
+
+
+def _fmt(v, digits: int) -> str:
+    return f"{v:.{digits}f}" if digits else f"{round(v):d}"
+
+
+def _health_context(d: dict) -> str:
+    """Condense the health summary into a short German text for the model."""
+    lines = [f"Zeitraum: {d.get('since')} bis {d.get('end')}."]
+    daily = d.get("daily") or {}
+    for key, (label, digits) in HEALTH_DAILY.items():
+        series = [(day, v) for day, v in daily.get(key) or [] if isinstance(v, (int, float))]
+        if not series:
+            continue
+        avg = sum(v for _, v in series) / len(series)
+        recent = ", ".join(f"{day[8:10]}.{day[5:7]}. {_fmt(v, digits)}" for day, v in series[-HEALTH_RECENT_DAYS:])
+        lines.append(f"- {label}: Schnitt {_fmt(avg, digits)} ({len(series)} Tage); zuletzt: {recent}")
+    training = d.get("training") or {}
+    rec = training.get("recovery") or {}
+    if rec:
+        lines.append(f"Trainingszustand: {rec.get('state')} (Fitness CTL {rec.get('ctl')}, Ermüdung ATL "
+                     f"{rec.get('atl')}, Form TSB {rec.get('tsb')}). Hinweis: {rec.get('advice')}")
+    tot = training.get("totals") or {}
+    if tot:
+        lines.append(f"Training gesamt: {tot.get('count')} Einheiten, {tot.get('hours')} h, {tot.get('km')} km, "
+                     f"{tot.get('elev')} Hm, Puls Ø {tot.get('avg_hr')}, max {tot.get('max_hr')}.")
+    for s in training.get("sports") or []:
+        lines.append(f"- {s.get('group')}: {s.get('count')}x, {s.get('hours')} h, {s.get('km')} km")
+    workouts = sorted(d.get("workouts") or [], key=lambda w: w.get("start") or "", reverse=True)
+    if workouts:
+        lines.append("Letzte Einheiten:")
+    for w in workouts[:HEALTH_MAX_WORKOUTS]:
+        parts = [str(w.get("start") or "")[:16], w.get("sport") or "", f"„{w.get('name')}“" if w.get("name") else ""]
+        if w.get("duration_s"):
+            parts.append(f"{round(w['duration_s'] / 60)} min")
+        if w.get("distance_m"):
+            parts.append(f"{w['distance_m'] / 1000:.1f} km")
+        if w.get("avg_hr"):
+            parts.append(f"Puls Ø {round(w['avg_hr'])}/max {round(w.get('max_hr') or 0)}")
+        if w.get("energy_kcal"):
+            parts.append(f"{round(w['energy_kcal'])} kcal")
+        lines.append("- " + " · ".join(p for p in parts if p))
+    return "\n".join(lines)
 
 
 class Filter:
@@ -20,6 +103,12 @@ class Filter:
         # Wissensobjekte als Kontext. Leer = niemand (fail-closed). Gesetzt von
         # scripts/openwebui_seed_config.py aus config/mnemo/privacy.json.
         owner_emails: str = Field(default="", description="E-Mails der Eigentuemer (private Wissensobjekte)")
+        # Owner's measured health data via the Job API. Empty key = off. Set by
+        # scripts/openwebui_seed_config.py from privacy.json ("health_client")
+        # and config/mnemo/job-api-clients.json -- never stored in git.
+        health_api_url: str = Field(default="http://host.docker.internal:5070/v1/health/summary",
+                                    description="Gesundheits-Zusammenfassung der Job API")
+        health_api_key: str = Field(default="", description="Job-API-Schluessel des Eigentuemers (leer = aus)")
 
     def __init__(self):
         self.valves = self.Valves()
@@ -37,6 +126,22 @@ class Filter:
         email = ((user or {}).get("email") or "").strip().lower()
         owners = {e.strip().lower() for e in self.valves.owner_emails.split(",") if e.strip()}
         return bool(email) and email in owners
+
+    def _health_note(self, question: str, user: Optional[dict]) -> str:
+        """Owner + health-related question -> context block, else ""."""
+        if not (self.valves.health_api_key and self._may_see_private(user) and HEALTH_WORDS.search(question)):
+            return ""
+        url = f"{self.valves.health_api_url}?{urllib.parse.urlencode({'days': _health_days(question)})}"
+        try:
+            req = urllib.request.Request(url, headers={"X-Mnemo-Api-Key": self.valves.health_api_key})
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                data = json.load(resp)
+        except Exception as exc:  # noqa: BLE001 -- without health data the chat still answers
+            print(f"[mnemosyneum_rag] Gesundheitsdaten nicht abrufbar: {exc}", file=sys.stderr)
+            return ""
+        return ("Deine eigenen Gesundheits- und Trainingsdaten (privat, aus Apple Health und Strava, "
+                "nur für dich sichtbar). Nutze sie für Fragen zu Puls, Schlaf, Training, Erholung "
+                "usw.; nenne konkrete Werte und Daten daraus und erfinde keine:\n" + _health_context(data))
 
     async def inlet(self, body: dict, __user__: Optional[dict] = None, __event_emitter__=None) -> dict:
         messages = body.get("messages", [])
@@ -67,7 +172,11 @@ class Filter:
         )
         hits = core.search(last_user_msg, top_k=self.valves.top_k, min_score=self.valves.min_score,
                            include_private=self._may_see_private(__user__))  # ADR-0106
-        if not hits:
+        health = self._health_note(last_user_msg, __user__)
+        if not hits and health:
+            # Measured values answer the question even without a knowledge hit.
+            note = health + "\n\n" + language_rule
+        elif not hits:
             note = (
                 "Es wurden keine relevanten Informationen in der Mnemosyneum-"
                 "Wissensbasis gefunden. Antworte ehrlich, dass du dazu nichts "
@@ -89,6 +198,8 @@ class Filter:
                 "Schreibe am Ende KEINE eigene Quellenliste -- die Quellen werden "
                 "automatisch unter deine Antwort gesetzt."
             )
+            if health:
+                note = health + "\n\n" + note
             self._footers[self._chat_key(body, __user__)] = core.format_sources_footer(hits)
             # Sources immediately as native Open WebUI sources (chips under the answer,
             # with clickable original link) -- the text block from outlet() only

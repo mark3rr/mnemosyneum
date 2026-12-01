@@ -126,10 +126,24 @@ FILTER_VALVE_SEEDS: dict[str, object] = {"top_k": 5, "min_score": 0.50}
 # Wissensobjekte in den RAG-Kontext; Quelle: config/mnemo/privacy.json.
 _PRIVACY_FILE = REPO_ROOT / "config" / "mnemo" / "privacy.json"
 try:
-    FILTER_VALVE_SEEDS["owner_emails"] = ",".join(
-        json.loads(_PRIVACY_FILE.read_text()).get("openwebui_owner_emails") or [])
+    _PRIVACY = json.loads(_PRIVACY_FILE.read_text())
 except (OSError, json.JSONDecodeError):
-    FILTER_VALVE_SEEDS["owner_emails"] = ""  # fail-closed: niemand sieht Privates
+    _PRIVACY = {}  # fail-closed: nobody sees private content
+FILTER_VALVE_SEEDS["owner_emails"] = ",".join(_PRIVACY.get("openwebui_owner_emails") or [])
+
+# Owner's measured health data in the chat: privacy.json names the Job API
+# client whose health data belongs to the owner ("health_client"); its key
+# comes from the local config/mnemo/job-api-clients.json. Both files are
+# gitignored, so the key only ever lands in the local webui.db. No entry =
+# health context off.
+_JOB_CLIENTS_FILE = REPO_ROOT / "config" / "mnemo" / "job-api-clients.json"
+try:
+    _health_client = _PRIVACY.get("health_client") or ""
+    FILTER_VALVE_SEEDS["health_api_key"] = (
+        json.loads(_JOB_CLIENTS_FILE.read_text()).get(_health_client, {}).get("key", "")
+        if _health_client else "")
+except (OSError, json.JSONDecodeError, AttributeError):
+    FILTER_VALVE_SEEDS["health_api_key"] = ""
 
 MODEL_PARAM_SEEDS: dict[str, dict] = {
     # The 6 GB defaults stay seeded so switching back keeps working.

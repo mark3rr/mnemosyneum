@@ -1,5 +1,6 @@
 {
-  "_doc": "ADR-0106: Wer private Wissensobjekte (Tag 'privat' oder privates Thema, Ausnahme Tag 'oeffentlich') sehen darf. Eigene Kopie: config/mnemo/privacy.json (gitignored, legt der Installer an). E-Mail-Adresse deines Open-WebUI-Kontos eintragen, danach: sudo python3 scripts/openwebui_seed_config.py. Leer = niemand sieht Privates.",
+  "_doc": "ADR-0106: Wer private Wissensobjekte (Tag 'privat' oder privates Thema, Ausnahme Tag 'oeffentlich') sehen darf. Eigene Kopie: config/mnemo/privacy.json (gitignored, legt der Installer an). E-Mail-Adresse deines Open-WebUI-Kontos eintragen, danach: sudo python3 scripts/openwebui_seed_config.py. Leer = niemand sieht Privates. health_client: Job-API-Client (config/mnemo/job-api-clients.json), dessen Gesundheitsdaten (Apple Health/Strava) der Chat dem Eigentuemer zeigen darf; leer = aus.",
   "owner": "",
-  "openwebui_owner_emails": []
+  "openwebui_owner_emails": [],
+  "health_client": ""
 }

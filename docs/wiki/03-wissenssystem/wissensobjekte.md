@@ -67,6 +67,10 @@ verarbeitet wird.
   überträgt sie in den Wissensfilter. Die Datei bleibt nur auf deinem
   Server, sie kommt weder ins Git noch ins Installationspaket. Der
   Installer legt sie leer an: Dann sieht niemand Privates.
+- **Deine Messwerte** (Apple Health, Strava) stehen nicht in der
+  Wissensbasis. Der Chat holt sie bei Gesundheitsfragen direkt von der
+  Seite Gesundheit, ebenfalls nur für dein Konto, siehe
+  [Gesundheit](../09-integrationen/gesundheit-strava-apple-health.md).
 - **Prüfen:** `python3 scripts/privat-check.py` meldet `0 Fehler`, wenn
   alles richtig abgeschirmt ist.
 

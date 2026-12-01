@@ -60,6 +60,9 @@ Having read [Curators](curatoren.md) helps.
   knowledge filter. The file stays only on your server, it never goes into git
   or the installation package. The installer creates it empty: then nobody sees
   private content.
+- **Your measurements** (Apple Health, Strava) are not in the knowledge base.
+  For health questions the chat fetches them directly from the health page,
+  likewise only for your account (setting `health_client` in the same file).
 - You can also switch an object between private and public in the
   [knowledge map](wissenskarte.md).
 - **Check:** `python3 scripts/privat-check.py` reports `0 Fehler` (0 errors) when

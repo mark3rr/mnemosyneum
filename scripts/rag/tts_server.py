@@ -33,6 +33,7 @@ mnemo-tts-bridge.service), unlike the on-demand mnemo job commands.
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 import tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -43,6 +44,29 @@ from rag import voice
 
 HOST = "0.0.0.0"
 PORT = 5050
+
+# Open WebUI transcodes a WAV answer itself to MP3 with ffmpeg's default
+# (measured: 32 kbit/s) and plays each sentence as its own clip; on the iPhone
+# that crackled. So the bridge delivers MP3 itself (the OpenAI default
+# response_format) at a proper bitrate, with a few ms fade in/out and a short
+# tail of silence so clip boundaries don't click. WAV stays available.
+MP3_BITRATE = "128k"
+FADE_SECONDS = 0.015
+TAIL_SILENCE_SECONDS = 0.08
+
+
+def wav_to_mp3(wav: bytes) -> bytes:
+    """Encode WAV to MP3 with soft edges (ffmpeg); raises on failure."""
+    filters = (f"afade=t=in:d={FADE_SECONDS},areverse,afade=t=in:d={FADE_SECONDS},areverse,"
+               f"apad=pad_dur={TAIL_SILENCE_SECONDS}")
+    proc = subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "wav", "-i", "pipe:0", "-af", filters,
+         "-codec:a", "libmp3lame", "-b:a", MP3_BITRATE, "-f", "mp3", "pipe:1"],
+        input=wav, capture_output=True, timeout=60,
+    )
+    if proc.returncode != 0 or not proc.stdout:
+        raise RuntimeError(f"ffmpeg: {proc.stderr.decode(errors='replace')[:200]}")
+    return proc.stdout
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -78,8 +102,15 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             out_path.unlink(missing_ok=True)
 
+        content_type = "audio/wav"
+        if payload.get("response_format", "mp3") == "mp3":
+            try:
+                audio, content_type = wav_to_mp3(audio), "audio/mpeg"
+            except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
+                # No ffmpeg or encoding failed: WAV still plays, just transcoded by the client.
+                print(f"[tts-bridge] MP3 encoding failed, sending WAV: {exc}", file=sys.stderr)
         self.send_response(200)
-        self.send_header("Content-Type", "audio/wav")
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(audio)))
         self.end_headers()
         self.wfile.write(audio)

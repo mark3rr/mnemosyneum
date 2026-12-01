@@ -26,6 +26,7 @@ needed JSON files are read directly from the archive.
 from __future__ import annotations
 
 import json
+import sys
 import re
 import unicodedata
 import urllib.request
@@ -36,7 +37,13 @@ from pathlib import Path
 PROVIDER_LABELS = {"openai": "ChatGPT", "claude": "Claude"}
 UNGROUPED = "_ohne_projekt"
 OLLAMA_URL = "http://localhost:11434"
-SUGGEST_MODEL = "qwen3:8b"
+# Central model choice (config/mnemo/ki-modelle.json via rag.core).
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from rag.core import ki_modelle  # noqa: E402
+
+SUGGEST_MODEL = ki_modelle()["chat"]["modell"]
+# Same num_ctx as every other caller: a different one makes Ollama reload the model.
+SUGGEST_NUM_CTX = int(ki_modelle()["chat"]["num_ctx"])
 
 
 # --- Helpers -----------------------------------------------------------------
@@ -244,7 +251,7 @@ def summarize_groups(parsed: dict, min_messages: int = 2) -> list[dict]:
 def _ollama_json(prompt: str, schema: dict, timeout: int = 180) -> dict | None:
     body = json.dumps({
         "model": SUGGEST_MODEL, "stream": False, "think": False, "format": schema,
-        "options": {"temperature": 0.2},
+        "options": {"temperature": 0.2, "num_ctx": SUGGEST_NUM_CTX},
         "messages": [{"role": "user", "content": prompt}],
     }).encode()
     req = urllib.request.Request(f"{OLLAMA_URL}/api/chat", data=body, headers={"Content-Type": "application/json"})

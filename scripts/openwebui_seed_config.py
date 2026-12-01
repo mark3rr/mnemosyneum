@@ -60,6 +60,14 @@ from pathlib import Path
 # --- Konfiguration: Datenbank und Sollwerte ----------------------------------
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
+# Central model choice (config/mnemo/ki-modelle.json) -- one source for the
+# default chat model, its num_ctx and the coder base below.
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+from rag.core import ki_modelle  # noqa: E402
+
+KI = ki_modelle()
+CHAT, CODER = KI["chat"], KI["coder"]
+
 _CONTAINER_DB = Path("/app/backend/data/webui.db")
 _HOST_DB = REPO_ROOT / "services" / "ki" / "openwebui" / "data" / "webui.db"
 
@@ -72,7 +80,7 @@ CONFIG_SEEDS: dict[str, object] = {
     "ui.default_locale": "de-DE",
     # Open WebUI stores this as a comma-separated string, not a JSON
     # list (open_webui/main.py: `((await Config.get('ui.default_models')) or '').split(',')`).
-    "ui.default_models": "qwen3:8b",
+    "ui.default_models": CHAT["modell"],
     "ui.prompt_suggestions": [
         {
             "title": ["Erklaere mir kurz", "wie Mnemosyneum funktioniert"],
@@ -117,11 +125,15 @@ except (OSError, json.JSONDecodeError):
     FILTER_VALVE_SEEDS["owner_emails"] = ""  # fail-closed: niemand sieht Privates
 
 MODEL_PARAM_SEEDS: dict[str, dict] = {
+    # The 6 GB defaults stay seeded so switching back keeps working.
     "qwen3:8b": {"think": False, "function_calling": "legacy", "num_ctx": 8192},
+    # Central chat model (qwen3 family: thinking off, see ADR-0032).
+    CHAT["modell"]: {"think": False, "function_calling": "legacy", "num_ctx": int(CHAT["num_ctx"])},
     "llama3:latest": {"function_calling": "legacy", "num_ctx": 8192},
     # 2026-11-12: local coding assistant (fits completely into a 6 GB GPU
     # with 8192 context); base for "Mnemo-Coder" below.
     "qwen2.5-coder:7b": {"function_calling": "legacy", "num_ctx": 8192},
+    CODER["modell"]: {"function_calling": "legacy", "num_ctx": int(CODER["num_ctx"])},
 }
 
 # Custom models (Open WebUI "Workspace -> Modelle"): a base model plus
@@ -130,12 +142,12 @@ MODEL_PARAM_SEEDS: dict[str, dict] = {
 # --force). Owner = first admin account.
 CUSTOM_MODEL_SEEDS: dict[str, dict] = {
     "mnemo-coder": {
-        "base": "qwen2.5-coder:7b",
+        "base": CODER["modell"],
         "name": "Mnemo-Coder",
-        "description": "Lokaler Coding-Assistent (Qwen2.5-Coder 7B, läuft auf der GPU) -- "
+        "description": f"Lokaler Coding-Assistent ({CODER['modell']}, läuft auf der GPU) -- "
                        "Code erklären, schreiben, prüfen; sauber und kommentiert.",
         "params": {
-            "num_ctx": 8192,
+            "num_ctx": int(CODER["num_ctx"]),
             "temperature": 0.2,   # Code: lieber genau als kreativ
             "system": (
                 "Du bist Mnemo-Coder, ein sorgfältiger Programmier-Assistent. Antworte auf Deutsch. "

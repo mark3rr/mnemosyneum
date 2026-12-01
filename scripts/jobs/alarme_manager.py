@@ -1103,11 +1103,18 @@ def _llm_json(freitext: str) -> dict:
     return _llm_frage(_LLM_SYSTEM, f"Regel: {freitext.strip()[:500]}")
 
 
+def _ki_chat() -> dict:
+    """Central chat model + num_ctx (config/mnemo/ki-modelle.json via rag.core)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from rag.core import ki_modelle
+    return ki_modelle()["chat"]
+
+
 def _llm_frage(system: str, nutzer: str) -> dict:
     """Pass system and user text to the LLM and return the (strict) JSON.
 
     Prefers the external LLM when it is active (like the Ask API); otherwise the
-    local Ollama (qwen3:8b). Both get the same prompt; the result
+    local Ollama (central chat model, ki-modelle.json). Both get the same prompt; the result
     is then strictly validated on the server -- so the LLM may only
     *suggest*, never enforce anything.
     """
@@ -1129,12 +1136,14 @@ def _llm_frage(system: str, nutzer: str) -> dict:
         inhalt = antwort["choices"][0]["message"]["content"]
     else:
         # Local Ollama on the host (the Job API runs on the host).
+        chat = _ki_chat()
         body = json.dumps({
-            "model": "qwen3:8b",
+            "model": chat["modell"],
             "messages": [{"role": "system", "content": system},
                          {"role": "user", "content": nutzer}],
             "format": "json", "think": False, "stream": False,
-            "options": {"temperature": 0},
+            # Same num_ctx as all other callers, otherwise Ollama reloads the model.
+            "options": {"temperature": 0, "num_ctx": int(chat["num_ctx"])},
         }).encode("utf-8")
         req = urllib.request.Request("http://localhost:11434/api/chat", data=body,
                                      headers={"Content-Type": "application/json"}, method="POST")

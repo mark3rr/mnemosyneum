@@ -36,15 +36,47 @@ import requests
 # Optional external answer model (local stays the default, fallback in
 # answer()/answer_stream()). Defensive import: depending on whether this module is
 # loaded as part of the rag package or with rag/ directly on sys.path.
+# Inside the Open WebUI container only core.py itself is mounted (as
+# rag_core.py), so neither import works there; that container never calls
+# answer(), so a stub that reports "not active" is enough. Without this
+# fallback the RAG filter could not import rag_core at all (since 2026-11-23).
 try:
     from rag import externes_llm
 except Exception:  # noqa: BLE001 -- rag/ is directly on the path
-    import externes_llm  # type: ignore
+    try:
+        import externes_llm  # type: ignore
+    except ImportError:
+        class externes_llm:  # type: ignore  # noqa: N801 -- stands in for the module
+            @staticmethod
+            def aktiv_fuer(_zweck: str) -> bool:
+                return False
 
 # --- Configuration: paths, services, models ----------------------------------
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 KNOWLEDGE_DIR = REPO_ROOT / "knowledge"
 SOURCES_DIR = KNOWLEDGE_DIR / "sources"
+
+
+
+def ki_modelle() -> dict:
+    """Central model choice (config/mnemo/ki-modelle.json, see its .example).
+
+    Looked up next to the repo (host) and next to this file (inside the
+    Open WebUI container, where only core.py and that JSON are mounted).
+    Falls back to the small defaults for 6 GB cards, so a missing or broken
+    file never stops answering.
+    """
+    standard = {"chat": {"modell": "qwen3:8b", "num_ctx": 8192},
+                "coder": {"modell": "qwen2.5-coder:7b", "num_ctx": 8192}}
+    for kandidat in (REPO_ROOT / "config" / "mnemo" / "ki-modelle.json",
+                     Path(__file__).with_name("ki-modelle.json")):
+        try:
+            daten = json.loads(kandidat.read_text())
+            return {k: {**standard[k], **daten.get(k, {})} for k in standard}
+        except (OSError, ValueError):
+            continue
+    return standard
+
 
 OLLAMA_URL = "http://ollama:11434" if Path("/.dockerenv").exists() else "http://localhost:11434"
 QDRANT_URL = "http://qdrant:6333" if Path("/.dockerenv").exists() else "http://localhost:6333"
@@ -832,18 +864,18 @@ def expand_context(hits: list[Hit], window: int = 2, full_if_chunks_lte: int = 3
     return expanded
 
 
-# ADR-0086: what qwen3:8b can actually see. Open WebUI runs it with
-# num_ctx 8192 (the most that fits a 6 GB GPU fully, with q8 KV cache);
-# German Markdown tokenizes at roughly 3 chars/token, so ~15,000 chars of
-# context (~5,000 tokens) leave room for instructions, chat history and
-# the answer. Before this, expand_context() could hand over a whole long
+# ADR-0086: what the chat model can actually see. Open WebUI runs it with
+# the central num_ctx (ki-modelle.json; 8192 on a 6 GB card); German
+# Markdown tokenizes at roughly 3 chars/token, so about 60 % of the window
+# (15,000 chars at 8192 tokens) leaves room for instructions, chat history
+# and the answer. Before this, expand_context() could hand over a whole long
 # imported chat (real: 35,000 chars for "Trans balkan race") -- Ollama
 # silently truncated the prompt and the model answered from general
 # knowledge as if nothing had been found.
-MAX_CONTEXT_CHARS = 15000
-# Same num_ctx as Open WebUI's qwen3:8b row (scripts/openwebui_seed_config.py):
+# Same num_ctx as Open WebUI's row for the chat model (scripts/openwebui_seed_config.py):
 # a different value per caller would make Ollama reload the model each time.
-ANSWER_NUM_CTX = 8192
+ANSWER_NUM_CTX = int(ki_modelle()["chat"]["num_ctx"])
+MAX_CONTEXT_CHARS = ANSWER_NUM_CTX * 15000 // 8192
 MAX_CHUNK_CHARS = 2500
 
 
@@ -959,7 +991,7 @@ def format_sources_footer(hits: list[Hit]) -> str:
 
 
 # --- Generating the answer (Ollama chat) -------------------------------------
-ANSWER_MODEL = "qwen3:8b"
+ANSWER_MODEL = ki_modelle()["chat"]["modell"]  # central choice, see ki_modelle()
 
 NO_MATCH_ANSWER = (
     "Ich habe dazu nichts in der Mnemosyneum-Wissensbasis gefunden. "

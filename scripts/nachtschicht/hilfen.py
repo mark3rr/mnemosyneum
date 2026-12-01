@@ -25,7 +25,13 @@ sys.path.insert(0, str(REPO / "scripts"))           # from rag import core
 sys.path.insert(0, str(REPO / "scripts" / "jobs"))  # push_notify, health_manager, system_stats
 
 
-def ollama(modell: str, prompt: str, num_ctx: int = 8192, max_token: int = 400) -> str:
+def ollama(modell: str, prompt: str, num_ctx: int | None = None, max_token: int = 400) -> str:
+    # Default num_ctx: the central one when this is the central chat model
+    # (ki-modelle.json) -- a different value would make Ollama reload it.
+    if num_ctx is None:
+        from rag.core import ki_modelle
+        chat = ki_modelle()["chat"]
+        num_ctx = int(chat["num_ctx"]) if modell == chat["modell"] else 8192
     zustand.modell_merken(modell)
     daten = json.dumps({"model": modell, "prompt": prompt, "stream": False, "think": False, "keep_alive": "1m",
                         "options": {"num_ctx": num_ctx, "temperature": 0.2, "num_predict": max_token}}).encode()

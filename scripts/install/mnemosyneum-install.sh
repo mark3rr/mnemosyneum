@@ -766,6 +766,12 @@ phase_stacks() {
     run cp "$REPO_ROOT/config/mnemo/externes-llm.example.json" "$REPO_ROOT/config/mnemo/zugaenge/externes-llm.json"
     run chmod 600 "$REPO_ROOT/config/mnemo/zugaenge/externes-llm.json" && ok "Externes-LLM-Konfig angelegt (Kachel „Externes LLM“)"
   fi
+  # Central model choice: Open WebUI bind-mounts ki-modelle.json, so it MUST
+  # exist before `compose up` (Docker would create a directory instead).
+  # The template holds the small models for 6 GB cards; bigger GPU -> edit it.
+  if [ ! -f "$REPO_ROOT/config/mnemo/ki-modelle.json" ]; then
+    run cp "$REPO_ROOT/config/mnemo/ki-modelle.example.json" "$REPO_ROOT/config/mnemo/ki-modelle.json" && ok "KI-Modellwahl angelegt (config/mnemo/ki-modelle.json)"
+  fi
 
   for spec in "${STACKS[@]}"; do
     proj=${spec%%:*}; file=${spec#*:}

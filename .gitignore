@@ -305,3 +305,4 @@ config/mnemo/matterbridge.env
 # Öffentliches Repo + Spendenwege (ADR-0130): private Angaben, Deploy-Schlüssel
 config/mnemo/veroeffentlichung.json
 config/mnemo/zugaenge/github-deploy*
+config/mnemo/ki-modelle.json

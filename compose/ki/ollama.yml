@@ -42,9 +42,9 @@ services:
       start_period: 20s
     environment:
       # ADR-0086: Flash Attention + 8-bit KV cache halve the context
-      # memory, so qwen3:8b fits with num_ctx 8192 completely into the
-      # a 6 GB GPU's memory (default f16 cache: only 4096 fit; 8192 spilled
-      # 16 % onto the CPU). Needed so RAG context from long imported
+      # memory, so the chat model's num_ctx (config/mnemo/ki-modelle.json)
+      # fits completely into GPU memory (6 GB card: qwen3:8b with 8192;
+      # default f16 cache: only 4096 fit, 8192 spilled 16 % onto the CPU). Needed so RAG context from long imported
       # chats is not silently truncated away.
       - OLLAMA_FLASH_ATTENTION=1
       - OLLAMA_KV_CACHE_TYPE=q8_0
@@ -122,6 +122,9 @@ services:
       - ../../services/ki/openwebui/data:/app/backend/data
       - ../../docs:/docs:ro
       - ../../scripts/rag/core.py:/app/backend/data/rag_core.py:ro
+      # Central model choice next to rag_core.py (its ki_modelle() looks there),
+      # so the RAG filter sizes its context for the configured num_ctx.
+      - ../../config/mnemo/ki-modelle.json:/app/backend/data/ki-modelle.json:ro
     extra_hosts:
       # Reaches the host-level mnemo-tts-bridge.service (ADR-0042) --
       # Piper isn't containerized (it's the exact same process `mnemo

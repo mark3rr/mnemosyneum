@@ -301,11 +301,20 @@ def seed_filter(cur: sqlite3.Cursor, dry_run: bool) -> list[str]:
         return [f"skipped filter sync: {_FILTER_SOURCE_PATH} not found from this run location"]
 
     source = _FILTER_SOURCE_PATH.read_text(encoding="utf-8")
-    cur.execute("SELECT content, valves FROM function WHERE id = ?", (FILTER_ID,))
+    cur.execute("SELECT content, valves, is_active, is_global FROM function WHERE id = ?", (FILTER_ID,))
     row = cur.fetchone()
     if row is None:
         return [f"skipped filter sync: no existing '{FILTER_ID}' function row to update (create it via Admin Settings -> Functions first)"]
     changed = []
+    # The filter must be active and global, otherwise every chat silently
+    # answers without the knowledge base. Found switched off on 2026-12-01
+    # (after the core import had failed since 2026-11-23): the chat "knew
+    # nothing about the Mnemosyneum". So the seed enforces it, not --force.
+    if not (row[2] and row[3]):
+        if not dry_run:
+            cur.execute("UPDATE function SET is_active = 1, is_global = 1, updated_at = ? WHERE id = ?",
+                        (int(time.time()), FILTER_ID))
+        changed.append(f"function {FILTER_ID}: activated (is_active/is_global were {row[2]}/{row[3]})")
     if row[0] != source:
         if not dry_run:
             cur.execute(

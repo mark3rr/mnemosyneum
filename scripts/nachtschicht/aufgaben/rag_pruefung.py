@@ -30,6 +30,10 @@ TREND = hilfen.REPO / "generated" / "nachtschicht" / "rag-trend.jsonl"
 WARN_ABFALL = 0.15
 
 AUFGABE = {
+    # *_en: English texts for the night shift page's language switch (ADR-0136)
+    "titel_en": 'RAG quality check',
+    "beschreibung_en": 'Fixed question catalog against the search: hit rate, rank and similarity as a trend.',
+    "felder_en": {'top_k': 'hits per question'},
     "titel": "RAG-Qualitätsprüfung",
     "beschreibung": "Fester Fragenkatalog gegen die Suche: Trefferquote, Rang und Ähnlichkeit als Trend.",
     "aktiv": True,

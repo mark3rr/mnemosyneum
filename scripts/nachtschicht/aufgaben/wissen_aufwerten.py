@@ -41,6 +41,10 @@ ART = "abschnitts_zusammenfassung"
 MAX_ZEICHEN = 7000           # section text for the model (≈ 2,000 tokens, fits into num_ctx 8192)
 
 AUFGABE = {
+    # *_en: English texts for the night shift page's language switch (ADR-0136)
+    "titel_en": 'Enrich knowledge',
+    "beschreibung_en": 'Split long chats/sources into sections and add a summary per section as an extra search chunk.',
+    "felder_en": {'min_absaetze': 'from how many paragraphs (chunks)', 'absaetze_pro_abschnitt': 'paragraphs per section', 'modell': 'Ollama model'},
     "titel": "Wissen aufwerten",
     "beschreibung": "Lange Chats/Quellen in Abschnitte teilen und je Abschnitt eine Zusammenfassung als zusätzlichen Such-Chunk anlegen.",
     "aktiv": True,

@@ -110,7 +110,8 @@ def status() -> dict:
     return {
         "konfiguration": konfiguration.laden(),
         "zustand": z,
-        "aufgaben": {aid: {k: m.AUFGABE.get(k) for k in ("titel", "beschreibung", "felder")} for aid, m in registry.items()},
+        "aufgaben": {aid: {k: m.AUFGABE.get(k) for k in ("titel", "beschreibung", "felder",
+                                                                      "titel_en", "beschreibung_en", "felder_en")} for aid, m in registry.items()},
         "rag_trend": trend,
         "berichte": [b.name for b in berichte[-8:]],
         "testdienst": testdienst(),

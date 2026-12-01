@@ -39,6 +39,9 @@ PROJEKTION_PY = REPO_ROOT / "scripts" / "rag" / "wissenskarte_projektion.py"
 AUSGABE = REPO_ROOT / "generated" / "wissenskarte.json"
 
 AUFGABE = {
+    # *_en: English texts for the night shift page's language switch (ADR-0136)
+    "titel_en": 'Knowledge map',
+    "beschreibung_en": 'Re-project the semantic 2D map of all knowledge objects (Qdrant vectors -> wissenskarte.json).',
     "titel": "Wissenskarte",
     "beschreibung": "Semantische 2D-Karte aller Wissensobjekte neu projizieren (Qdrant-Vektoren -> wissenskarte.json).",
     "aktiv": True,

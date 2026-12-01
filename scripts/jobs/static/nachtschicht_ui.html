@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Nachtschicht · Mnemosyneum</title>
+<title data-en="Night shift · Mnemosyneum">Nachtschicht · Mnemosyneum</title>
+<!-- Language switch DE/EN (ADR-0136); the fallback keeps the page German if the helper cannot load -->
+<script src="/mnemo-i18n.js"></script>
+<script>window.mnemoT = window.mnemoT || function (de) { return de; }; window.mnemoLang = window.mnemoLang || "de";</script>
 <!--
   =============================================================================
   Nachtschicht -- status and settings (ADR-0107) + test service overview (ADR-0108)
@@ -64,79 +67,79 @@
 <link rel="stylesheet" href="/theme.css"><!-- HUD-Theme, ADR-0090 -->
 </head>
 <body>
-  <h1>Nachtschicht</h1>
-  <p class="sub">Wenn niemand den Server braucht, erledigt er liegengebliebene Arbeit: eigene
+  <h1 data-en="Night shift">Nachtschicht</h1>
+  <p data-en="When nobody needs the server, it does leftover work: transcribing your own recordings, preparing long sources for search, checking the search quality and writing a weekly report on Sundays. As soon as someone chats or a job runs, it pauses." class="sub">Wenn niemand den Server braucht, erledigt er liegengebliebene Arbeit: eigene
     Aufnahmen transkribieren, lange Quellen für die Suche aufbereiten, die Suchqualität prüfen und sonntags einen
     Wochenbericht schreiben. Sobald jemand chattet oder ein Auftrag läuft, pausiert sie.</p>
 
   <!-- API key (same storage as the other pages) -->
   <div class="card">
-    <label for="apiKey" style="margin-top:0">API-Schlüssel</label>
-    <div class="row"><input type="password" id="apiKey" autocomplete="off" placeholder="X-Mnemo-Api-Key"><button type="button" class="secondary" id="saveKey">Merken</button></div>
+    <label data-en="API key" for="apiKey" style="margin-top:0">API-Schlüssel</label>
+    <div class="row"><input type="password" id="apiKey" autocomplete="off" placeholder="X-Mnemo-Api-Key"><button type="button" class="secondary" id="saveKey" data-en="Remember">Merken</button></div>
     <div class="warn" id="meldung" hidden></div>
   </div>
 
   <!-- Status -->
   <div class="card">
     <div class="head"><h2>Status</h2><span class="pill" id="statusPill">–</span></div>
-    <div id="statusText" class="hint" style="margin-top:0">Lädt …</div>
+    <div id="statusText" class="hint" style="margin-top:0" data-en="Loading …">Lädt …</div>
     <div class="btns">
-      <button type="button" id="startAlle">Jetzt einmal starten</button>
-      <button type="button" class="danger" id="stopp">Anhalten</button>
+      <button type="button" id="startAlle" data-en="Start once now">Jetzt einmal starten</button>
+      <button type="button" class="danger" id="stopp" data-en="Stop">Anhalten</button>
     </div>
-    <label class="switch" style="margin-top:10px"><input type="checkbox" id="ohneBed"> Bedingungen ignorieren (auch wenn jemand aktiv ist)</label>
-    <div class="hint">„Jetzt einmal starten“ läuft sofort, auch außerhalb des Zeitfensters. Manuelle Läufe zählen nicht gegen das Budget der Nacht.</div>
+    <label class="switch" style="margin-top:10px"><input type="checkbox" id="ohneBed"> <span data-en="Ignore conditions (even if someone is active)">Bedingungen ignorieren (auch wenn jemand aktiv ist)</span></label>
+    <div data-en="&quot;Start once now&quot; runs immediately, even outside the time window. Manual runs don&#x27;t count against the night&#x27;s budget." class="hint">„Jetzt einmal starten“ läuft sofort, auch außerhalb des Zeitfensters. Manuelle Läufe zählen nicht gegen das Budget der Nacht.</div>
   </div>
 
   <!-- Background training (e.g. wake word), only visible if present -->
   <div class="card" id="trainCard" hidden>
-    <div class="head"><h2 id="trainTitel">Hintergrund-Training</h2><span class="pill" id="trainPill">–</span></div>
+    <div class="head"><h2 id="trainTitel" data-en="Background training">Hintergrund-Training</h2><span class="pill" id="trainPill">–</span></div>
     <div id="trainText" class="hint" style="margin-top:0">–</div>
   </div>
 
-  <!-- Aufgaben -->
+  <!-- Tasks -->
   <div class="card">
-    <div class="head"><h2>Aufgaben</h2><span class="hint" style="margin:0">Reihenfolge = Ausführungsreihenfolge</span></div>
+    <div class="head"><h2 data-en="Tasks">Aufgaben</h2><span class="hint" style="margin:0" data-en="Order = execution order">Reihenfolge = Ausführungsreihenfolge</span></div>
     <div id="aufgaben"></div>
   </div>
 
-  <!-- Zeitfenster und Pausen -->
+  <!-- Time window and pauses -->
   <div class="card">
-    <div class="head"><h2>Zeitfenster &amp; Pausen</h2><label class="switch"><input type="checkbox" id="aktiv"> Nachtschicht an</label></div>
+    <div class="head"><h2 data-en="Time window &amp; pauses">Zeitfenster &amp; Pausen</h2><label class="switch"><input type="checkbox" id="aktiv"> <span data-en="Night shift on">Nachtschicht an</span></label></div>
     <div class="grid2">
-      <div><label for="fStart">Beginn</label><input type="time" id="fStart"></div>
-      <div><label for="fEnde">Ende</label><input type="time" id="fEnde"></div>
+      <div><label for="fStart" data-en="Start">Beginn</label><input type="time" id="fStart"></div>
+      <div><label for="fEnde" data-en="End">Ende</label><input type="time" id="fEnde"></div>
     </div>
     <div class="grid2">
-      <div><label for="pLast">max. Last je Kern beim Start</label><input type="number" id="pLast" step="0.05" min="0.05" max="4"></div>
-      <div><label for="pInaktiv">Chat-Pause (Minuten ohne Aktivität)</label><input type="number" id="pInaktiv" min="0" max="240"></div>
+      <div><label for="pLast" data-en="max. load per core at start">max. Last je Kern beim Start</label><input type="number" id="pLast" step="0.05" min="0.05" max="4"></div>
+      <div><label for="pInaktiv" data-en="Chat pause (minutes without activity)">Chat-Pause (Minuten ohne Aktivität)</label><input type="number" id="pInaktiv" min="0" max="240"></div>
     </div>
-    <label class="switch" style="margin-top:12px"><input type="checkbox" id="pAgent"> pausieren, solange Sprints/Tasks laufen</label>
-    <label class="switch" style="margin-top:6px"><input type="checkbox" id="pWissen"> pausieren, solange Wissens-Pipeline/-Aufträge laufen</label>
-    <label class="switch" style="margin-top:6px"><input type="checkbox" id="pModell"> pausieren, wenn jemand ein KI-Modell geladen hat</label>
-    <button type="button" id="speichern">Einstellungen speichern</button>
+    <label class="switch" style="margin-top:12px"><input type="checkbox" id="pAgent"> <span data-en="pause while sprints/tasks are running">pausieren, solange Sprints/Tasks laufen</span></label>
+    <label class="switch" style="margin-top:6px"><input type="checkbox" id="pWissen"> <span data-en="pause while the knowledge pipeline/jobs are running">pausieren, solange Wissens-Pipeline/-Aufträge laufen</span></label>
+    <label class="switch" style="margin-top:6px"><input type="checkbox" id="pModell"> <span data-en="pause when someone has loaded an AI model">pausieren, wenn jemand ein KI-Modell geladen hat</span></label>
+    <button type="button" id="speichern" data-en="Save settings">Einstellungen speichern</button>
   </div>
 
-  <!-- RAG-Trend -->
+  <!-- RAG trend -->
   <div class="card">
-    <div class="head"><h2>Suchqualität (RAG-Prüfung)</h2><span class="pill" id="ragPill">–</span></div>
-    <svg class="spark" id="ragSpark" viewBox="0 0 300 46" preserveAspectRatio="none" aria-label="Verlauf der Trefferquote"></svg>
-    <div class="hint" id="ragText">Noch keine Messung.</div>
+    <div class="head"><h2 data-en="Search quality (RAG check)">Suchqualität (RAG-Prüfung)</h2><span class="pill" id="ragPill">–</span></div>
+    <svg class="spark" id="ragSpark" viewBox="0 0 300 46" preserveAspectRatio="none" aria-label="Verlauf der Trefferquote" data-en-aria-label="History of the hit rate"></svg>
+    <div class="hint" id="ragText" data-en="No measurement yet.">Noch keine Messung.</div>
   </div>
 
-  <!-- Wochenbericht -->
+  <!-- Weekly report -->
   <div class="card" id="bericht">
-    <div class="head"><h2>Wochenbericht</h2><button type="button" class="secondary mini" id="berichtLaden">Anzeigen</button></div>
-    <div class="hint" id="berichtInfo" style="margin-top:0">Privat – enthält ggf. Gesundheitsdaten, geht nicht ins Wiki.</div>
+    <div class="head"><h2 data-en="Weekly report">Wochenbericht</h2><button type="button" class="secondary mini" id="berichtLaden" data-en="Show">Anzeigen</button></div>
+    <div class="hint" id="berichtInfo" style="margin-top:0" data-en="Private – may contain health data, doesn't go into the wiki.">Privat – enthält ggf. Gesundheitsdaten, geht nicht ins Wiki.</div>
     <pre class="bericht" id="berichtText" hidden></pre>
   </div>
 
   <!-- Test service: only visible if set up on this system (doesn't belong
        to the installation package, see release-private.txt) -->
   <div class="card" id="dienstKarte" hidden>
-    <div class="head"><h2>Testdienst (Website)</h2><span class="pill" id="dienstPill">–</span></div>
+    <div class="head"><h2 data-en="Test service (website)">Testdienst (Website)</h2><span class="pill" id="dienstPill">–</span></div>
     <div id="dienstText" class="hint" style="margin-top:0"></div>
-    <div class="btns"><button type="button" class="secondary" id="isolation">Isolation prüfen</button></div>
+    <div class="btns"><button type="button" class="secondary" id="isolation" data-en="Check isolation">Isolation prüfen</button></div>
     <div class="check" id="isolationText"></div>
   </div>
 
@@ -163,33 +166,33 @@
     });
   }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
-  function zeit(ts) { if (!ts) return "–"; var d = new Date(ts * 1000); return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }) + " " + d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }); }
+  function zeit(ts) { if (!ts) return "–"; var d = new Date(ts * 1000); return d.toLocaleDateString(mnemoLang === "en" ? "en-GB" : "de-DE", { day: "2-digit", month: "2-digit" }) + " " + d.toLocaleTimeString(mnemoLang === "en" ? "en-GB" : "de-DE", { hour: "2-digit", minute: "2-digit" }); }
   function dauer(s) { s = Math.round(s || 0); return s < 90 ? s + " s" : s < 5400 ? Math.round(s / 60) + " min" : (s / 3600).toFixed(1) + " h"; }
 
-  var daten = null;        // letzter Stand von GET /v1/nachtschicht
+  var daten = null;        // last state of GET /v1/nachtschicht
   var bearbeitet = false;  // form changed -> don't overwrite it from the poll
-  var TAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
-  var STATUS = { laeuft: ["läuft", "run"], pausiert: ["pausiert", "warn"], wartet: ["wartet", ""], fertig: ["fertig für heute", "ok"], aus: ["aus", "err"] };
+  var TAGE = mnemoLang === "en" ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] : ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+  var STATUS = { laeuft: [mnemoT("läuft", "running"), "run"], pausiert: [mnemoT("pausiert", "paused"), "warn"], wartet: [mnemoT("wartet", "waiting"), ""], fertig: [mnemoT("fertig für heute", "done for today"), "ok"], aus: [mnemoT("aus", "off"), "err"] };
 
-  /* --- Status-Karte --- */
+  /* --- Status card --- */
   function zeigeStatus(z) {
     var s = z.laeuft_gerade ? "laeuft" : (z.status || "wartet");
     var st = STATUS[s] || [s, ""];
     $("statusPill").textContent = st[0];
     $("statusPill").className = "pill " + st[1];
     var t = [];
-    if (s === "laeuft" && z.aufgabe) t.push("Aufgabe: <b>" + esc(titel(z.aufgabe)) + "</b>" + (z.meldung ? " – " + esc(z.meldung) : ""));
+    if (s === "laeuft" && z.aufgabe) t.push(mnemoT("Aufgabe: ", "Task: ") + "<b>" + esc(titel(z.aufgabe)) + "</b>" + (z.meldung ? " – " + esc(z.meldung) : ""));
     if (z.grund && s !== "laeuft") t.push(esc(z.grund));
-    if (z.naechstes_fenster && s !== "laeuft") t.push("Nächstes Zeitfenster: " + zeit(z.naechstes_fenster));
+    if (z.naechstes_fenster && s !== "laeuft") t.push(mnemoT("Nächstes Zeitfenster: ", "Next time window: ") + zeit(z.naechstes_fenster));
     $("statusText").innerHTML = t.join("<br>") || "–";
   }
-  function titel(id) { return (daten && daten.aufgaben[id] && daten.aufgaben[id].titel) || id; }
+  function titel(id) { var a = daten && daten.aufgaben[id]; return (a && mnemoT(a.titel, a.titel_en)) || id; }
 
-  /* --- Aufgabenliste (bearbeitbar) --- */
+  /* --- Task list (editable) --- */
   function zeigeAufgaben() {
     var k = daten.konfiguration, z = daten.zustand.aufgaben || {};
     $("aufgaben").innerHTML = k.aufgaben.map(function (a, i) {
-      var info = daten.aufgaben[a.id] || {}, felder = info.felder || {}, st = z[a.id] || {};
+      var info = daten.aufgaben[a.id] || {}, felder = (mnemoLang === "en" && info.felder_en) || info.felder || {}, st = z[a.id] || {};
       var tage = TAGE.map(function (n, t) {
         return '<label><input type="checkbox" data-tag="' + (t + 1) + '"' + (a.wochentage.indexOf(t + 1) >= 0 ? " checked" : "") + "> " + n + "</label>";
       }).join("");
@@ -202,14 +205,14 @@
         return zeit(l.start) + " · " + esc(l.ergebnis) + " · " + dauer(l.dauer_s) + (l.meldung ? " · " + esc(l.meldung) : "");
       }).join("<br>");
       return '<div class="task" data-id="' + a.id + '">' +
-        '<div class="top"><label class="switch"><input type="checkbox" data-feld="aktiv"' + (a.aktiv ? " checked" : "") + "></label><b>" + esc(info.titel || a.id) + "</b>" +
-        '<button type="button" class="secondary mini" data-hoch' + (i === 0 ? " disabled" : "") + ' aria-label="nach oben">▲</button>' +
-        '<button type="button" class="secondary mini" data-runter' + (i === k.aufgaben.length - 1 ? " disabled" : "") + ' aria-label="nach unten">▼</button>' +
-        '<button type="button" class="mini" data-start>Starten</button></div>' +
-        '<p class="desc">' + esc(info.beschreibung || "") + "</p>" +
+        '<div class="top"><label class="switch"><input type="checkbox" data-feld="aktiv"' + (a.aktiv ? " checked" : "") + "></label><b>" + esc(mnemoT(info.titel, info.titel_en) || a.id) + "</b>" +
+        '<button type="button" class="secondary mini" data-hoch' + (i === 0 ? " disabled" : "") + ' aria-label="' + mnemoT("nach oben", "move up") + '">▲</button>' +
+        '<button type="button" class="secondary mini" data-runter' + (i === k.aufgaben.length - 1 ? " disabled" : "") + ' aria-label="' + mnemoT("nach unten", "move down") + '">▼</button>' +
+        '<button type="button" class="mini" data-start>' + mnemoT("Starten", "Start") + '</button></div>' +
+        '<p class="desc">' + esc(mnemoT(info.beschreibung || "", info.beschreibung_en)) + "</p>" +
         '<div class="days">' + tage + "</div>" +
-        '<label class="extra">Zeitbudget pro Nacht (Minuten)<input type="number" min="1" max="600" data-feld="budget_minuten" value="' + a.budget_minuten + '"></label>' +
-        extra + '<div class="last">' + (letzte || "noch kein Lauf") + "</div></div>";
+        '<label class="extra">' + mnemoT("Zeitbudget pro Nacht (Minuten)", "Time budget per night (minutes)") + '<input type="number" min="1" max="600" data-feld="budget_minuten" value="' + a.budget_minuten + '"></label>' +
+        extra + '<div class="last">' + (letzte || mnemoT("noch kein Lauf", "no run yet")) + "</div></div>";
     }).join("");
   }
   $("aufgaben").addEventListener("change", function () { bearbeitet = true; });
@@ -224,7 +227,7 @@
     bearbeitet = true; zeigeAufgaben();
   });
 
-  /* --- Formular -> Konfiguration --- */
+  /* --- Form -> configuration --- */
   function formularLesen() {
     var k = daten.konfiguration;
     k.aktiv = $("aktiv").checked;
@@ -262,7 +265,7 @@
       .catch(function (e) { melden(e.message); b.disabled = false; });
   };
 
-  /* --- Aktionen --- */
+  /* --- Actions --- */
   function starten(aufgabe, btn) {
     if (btn) btn.disabled = true;
     api("POST", "/nachtschicht/start", { aufgabe: aufgabe || null, ohne_bedingungen: $("ohneBed").checked })
@@ -275,48 +278,48 @@
   $("berichtLaden").onclick = function () {
     api("GET", "/nachtschicht/bericht").then(function (j) {
       $("berichtText").hidden = false;
-      $("berichtText").textContent = j.text || "Noch kein Wochenbericht vorhanden.";
-      $("berichtInfo").textContent = j.name ? j.name + " – privat, geht nicht ins Wiki." : "Privat – enthält ggf. Gesundheitsdaten.";
+      $("berichtText").textContent = j.text || mnemoT("Noch kein Wochenbericht vorhanden.", "No weekly report yet.");
+      $("berichtInfo").textContent = j.name ? j.name + mnemoT(" – privat, geht nicht ins Wiki.", " – private, doesn't go into the wiki.") : mnemoT("Privat – enthält ggf. Gesundheitsdaten.", "Private – may contain health data.");
     }).catch(function (e) { melden(e.message); });
   };
   $("isolation").onclick = function () {
-    var b = this; b.disabled = true; $("isolationText").textContent = "Prüfe … (bis zu einer Minute)";
+    var b = this; b.disabled = true; $("isolationText").textContent = mnemoT("Prüfe … (bis zu einer Minute)", "Checking … (up to a minute)");
     api("POST", "/nachtschicht/isolation").then(function (j) {
       var fehl = j.pruefungen.filter(function (p) { return !p.ok; });
-      $("isolationText").innerHTML = (j.ok ? "✓ <b>Isolation grün</b>: " : "✗ <b>Nicht vollständig</b>: ") +
-        (j.pruefungen.length - fehl.length) + "/" + j.pruefungen.length + " Prüfungen bestanden" +
+      $("isolationText").innerHTML = (j.ok ? mnemoT("✓ <b>Isolation grün</b>: ", "✓ <b>Isolation green</b>: ") : mnemoT("✗ <b>Nicht vollständig</b>: ", "✗ <b>Not complete</b>: ")) +
+        (j.pruefungen.length - fehl.length) + "/" + j.pruefungen.length + mnemoT(" Prüfungen bestanden", " checks passed") +
         fehl.map(function (p) { return "<br>✗ " + esc(p.pruefung) + " " + esc(p.info); }).join("");
     }).catch(function (e) { $("isolationText").textContent = e.message; }).then(function () { b.disabled = false; });
   };
 
-  /* --- RAG-Trend (kleine Linie der Trefferquote) --- */
+  /* --- RAG trend (small line of the hit rate) --- */
   function zeigeRag(trend) {
     if (!trend.length) return;
     var l = trend[trend.length - 1];
     $("ragPill").textContent = Math.round(l.trefferquote * 100) + " %";
     $("ragPill").className = "pill " + (l.trefferquote >= 0.75 ? "ok" : l.trefferquote >= 0.5 ? "warn" : "err");
-    $("ragText").innerHTML = "Letzte Messung " + zeit(l.zeit) + ": Trefferquote " + Math.round(l.trefferquote * 100) +
-      " %, MRR " + l.mrr.toFixed(2) + ", Ähnlichkeit " + l.score.toFixed(2) + " (" + l.fragen + " Fragen)" +
-      (l.verfehlt && l.verfehlt.length ? "<br>Verfehlt: " + l.verfehlt.map(esc).join(" · ") : "");
+    $("ragText").innerHTML = mnemoT("Letzte Messung ", "Last measurement ") + zeit(l.zeit) + mnemoT(": Trefferquote ", ": hit rate ") + Math.round(l.trefferquote * 100) +
+      " %, MRR " + l.mrr.toFixed(2) + mnemoT(", Ähnlichkeit ", ", similarity ") + l.score.toFixed(2) + " (" + l.fragen + mnemoT(" Fragen)", " questions)") +
+      (l.verfehlt && l.verfehlt.length ? "<br>" + mnemoT("Verfehlt: ", "Missed: ") + l.verfehlt.map(esc).join(" · ") : "");
     var n = trend.length, pts = trend.map(function (t, i) {
       return (n === 1 ? 150 : i * 300 / (n - 1)).toFixed(1) + "," + (44 - t.trefferquote * 40).toFixed(1);
     });
     $("ragSpark").innerHTML = '<polyline fill="none" stroke="#48e0ff" stroke-width="2" points="' + pts.join(" ") + '"/>';
   }
 
-  /* --- Testdienst --- */
+  /* --- Test service --- */
   function zeigeDienst(d) {
-    $("dienstKarte").hidden = !d.eingerichtet;     // ohne Testdienst keine leere Karte
+    $("dienstKarte").hidden = !d.eingerichtet;     // without a test service, no empty card
     if (!d.eingerichtet) return;
     var w = d.worker || {};
-    $("dienstPill").textContent = d.zahlung === "sandbox" ? "PayPal-Sandbox" : "Simulation";
+    $("dienstPill").textContent = d.zahlung === "sandbox" ? mnemoT("PayPal-Sandbox", "PayPal sandbox") : "Simulation";
     $("dienstPill").className = "pill " + (w.erreichbar === false ? "err" : "ok");
-    $("dienstText").innerHTML = '<a href="' + esc(d.adresse) + '" target="_blank" rel="noopener">Website öffnen</a> · ' +
+    $("dienstText").innerHTML = '<a href="' + esc(d.adresse) + '" target="_blank" rel="noopener">' + mnemoT("Website öffnen", "Open website") + '</a> · ' +
       '<a href="' + esc(d.admin) + '" target="_blank" rel="noopener">Admin</a><br>' +
-      (w.letzter_lauf ? "Letzter Abruf " + zeit(w.letzter_lauf) + ": " + (w.verarbeitet || 0) + " ausgeliefert, " +
-        (w.fehler || 0) + " Fehler, " + (w.abholbereit || 0) + " abholbereit" + (w.erreichbar === false ? " – Webspace nicht erreichbar" : "")
-        : "Noch kein Abruf.") +
-      "<br>Kundendaten bleiben im abgeschotteten Bereich des Workers und werden spätestens nach 7 Tagen gelöscht.";
+      (w.letzter_lauf ? mnemoT("Letzter Abruf ", "Last fetch ") + zeit(w.letzter_lauf) + ": " + (w.verarbeitet || 0) + mnemoT(" ausgeliefert, ", " delivered, ") +
+        (w.fehler || 0) + mnemoT(" Fehler, ", " errors, ") + (w.abholbereit || 0) + mnemoT(" abholbereit", " ready for pickup") + (w.erreichbar === false ? mnemoT(" – Webspace nicht erreichbar", " – webspace unreachable") : "")
+        : mnemoT("Noch kein Abruf.", "No fetch yet.")) +
+      "<br>" + mnemoT("Kundendaten bleiben im abgeschotteten Bereich des Workers und werden spätestens nach 7 Tagen gelöscht.", "Customer data stays in the worker's isolated area and is deleted after 7 days at the latest.");
   }
 
   /* --- Load and poll (every 5 s; the form is only redrawn without unsaved changes) --- */
@@ -325,23 +328,23 @@
     var card = $("trainCard");
     if (!h) { card.hidden = true; return; }
     card.hidden = false;
-    $("trainTitel").textContent = h.titel || "Hintergrund-Training";
+    $("trainTitel").textContent = h.titel || mnemoT("Hintergrund-Training", "Background training");
     var fertigVoll = h.fertig && h.fertig.length >= h.geplant;
     var pill = $("trainPill");
-    pill.textContent = h.laeuft ? "läuft" : (fertigVoll ? "fertig" : "gestoppt");
+    pill.textContent = h.laeuft ? mnemoT("läuft", "running") : (fertigVoll ? mnemoT("fertig", "done") : mnemoT("gestoppt", "stopped"));
     pill.className = "pill " + (h.laeuft ? "run" : (fertigVoll ? "ok" : "err"));
-    var t = ["Fertig: " + ((h.fertig && h.fertig.length) ? h.fertig.join(", ") : "–") +
-             " (" + (h.fertig ? h.fertig.length : 0) + " von " + h.geplant + ")"];
+    var t = [mnemoT("Fertig: ", "Done: ") + ((h.fertig && h.fertig.length) ? h.fertig.join(", ") : "–") +
+             " (" + (h.fertig ? h.fertig.length : 0) + mnemoT(" von ", " of ") + h.geplant + ")"];
     if (h.laeuft && h.aktuell) {
-      var proz = h.schritt ? " – Schritt " + h.schritt + " von " + h.schritte_gesamt +
+      var proz = h.schritt ? mnemoT(" – Schritt ", " – step ") + h.schritt + mnemoT(" von ", " of ") + h.schritte_gesamt +
                  " (" + Math.round(100 * h.schritt / h.schritte_gesamt) + " %)" : "";
-      t.push("Aktuell: " + h.aktuell + proz);
+      t.push(mnemoT("Aktuell: ", "Current: ") + h.aktuell + proz);
     }
     $("trainText").innerHTML = t.join("<br>");
   }
 
   function laden() {
-    if (!keyInput.value.trim()) { melden("Bitte API-Schlüssel eingeben."); return; }
+    if (!keyInput.value.trim()) { melden(mnemoT("Bitte API-Schlüssel eingeben.", "Please enter the API key.")); return; }
     api("GET", "/nachtschicht").then(function (j) {
       daten = j; melden("");
       zeigeStatus(j.zustand);

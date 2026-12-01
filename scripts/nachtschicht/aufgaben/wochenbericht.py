@@ -33,6 +33,10 @@ REPO = hilfen.REPO
 ORDNER = REPO / "generated" / "nachtschicht" / "berichte"
 
 AUFGABE = {
+    # *_en: English texts for the night shift page's language switch (ADR-0136)
+    "titel_en": 'Weekly report',
+    "beschreibung_en": "What's new in the knowledge, health trends (if data exists) and system state as a private report + push.",
+    "felder_en": {'gesundheit': 'include the health part'},
     "titel": "Wochenbericht",
     "beschreibung": "Neues im Wissen, Gesundheitstrends (falls Daten) und Systemzustand als privater Bericht + Push.",
     "aktiv": True,

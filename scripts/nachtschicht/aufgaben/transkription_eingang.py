@@ -32,6 +32,10 @@ ENDUNGEN = {".mp3", ".m4a", ".wav", ".ogg", ".oga", ".opus", ".flac", ".aac", ".
 RUHE_S = 120          # the file must be unchanged this long (copying finished)
 
 AUFGABE = {
+    # *_en: English texts for the night shift page's language switch (ADR-0136)
+    "titel_en": 'Transcription inbox',
+    "beschreibung_en": 'Transcribe your own recordings from the inbox folder with Whisper and create them as knowledge sources.',
+    "felder_en": {'ordner': 'inbox folder (empty = Archive/documents/Transkription-Eingang)', 'thema': 'topic (ID from knowledge/topics)', 'privat': 'mark as private', 'modell': 'Whisper model (base, small, medium)'},
     "titel": "Transkriptions-Eingang",
     "beschreibung": "Eigene Aufnahmen aus dem Eingangsordner mit Whisper transkribieren und als Wissensquelle anlegen.",
     "aktiv": True,

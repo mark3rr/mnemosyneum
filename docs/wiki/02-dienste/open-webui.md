@@ -73,7 +73,9 @@ Open-Meteo, ohne Schlüssel und ohne Konto: für den genannten Ort („in
 Hamburg“) oder, ohne Ort, für den Heimatort aus Home Assistant. Übertragen
 wird dabei nur der Ortsname bzw. die Koordinaten. Für andere aktuelle
 Daten wie Nachrichten oder Preise hat er keinen Zugang und sagt das,
-statt Werte zu erfinden.
+statt Werte zu erfinden. Dasselbe gilt für alle anderen Wege zum Wissen
+(Assist in Home Assistant, Alexa, `mnemo ask`): Die Logik steckt im
+gemeinsamen Kern `scripts/rag/core.py`.
 
 ---
 

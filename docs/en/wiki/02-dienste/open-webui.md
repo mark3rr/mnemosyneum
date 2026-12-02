@@ -63,7 +63,9 @@ date and time. For weather questions it fetches real values from Open-Meteo, no
 key or account needed: for the place named ("in Hamburg") or, without a place,
 for the home location from Home Assistant. Only the place name or coordinates
 are sent. For other live data such as news or prices it has no access and says
-so instead of making up values.
+so instead of making up values. The same applies to every other path to the
+knowledge (Assist in Home Assistant, Alexa, `mnemo ask`): the logic lives in the
+shared core `scripts/rag/core.py`.
 
 ---
 

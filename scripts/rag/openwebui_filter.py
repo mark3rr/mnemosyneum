@@ -7,8 +7,6 @@ import re
 import sys
 import urllib.parse
 import urllib.request
-from datetime import datetime
-from zoneinfo import ZoneInfo
 
 sys.path.insert(0, "/app/backend/data")
 import rag_core as core  # bind-mounted read-only, see compose/ki/ollama.yml
@@ -42,76 +40,6 @@ HEALTH_DAILY = {
 }
 HEALTH_MAX_WORKOUTS = 10   # the most recent sessions, enough for "last week" questions
 HEALTH_RECENT_DAYS = 7     # daily values listed individually; older ones only as average
-
-
-# --- Live data: date/time and weather ----------------------------------------
-# The chat only knew the knowledge base. Asked "Wie ist das Wetter heute in
-# Bodenheim?" (2026-12-02) the model made up "22-23 Grad, sonnig" -- in
-# December. Weather questions now get real data from Open-Meteo (no key, no
-# account; only a place name or coordinates leave the server), and every
-# turn gets the current date and time, so "heute"/"morgen" mean something.
-WEATHER_WORDS = re.compile(
-    r"wetter|temperatur|\bgrad\b|regen|regnet|schnee|schneit|sonnig|sonne scheint|\bwind|"
-    r"gewitter|frost|glätte|glaette|vorhersage|\bkalt\b|\bwarm\b|bewölkt|bewoelkt|weather",
-    re.IGNORECASE)
-# "in/im/für/bei <Ort>": the first capitalised word after one of these.
-PLACE_RE = re.compile(r"\b(?:in|im|für|fuer|bei|nach)\s+([A-ZÄÖÜ][\wäöüß-]+(?:\s+(?:am|an der|im)\s+[A-ZÄÖÜ][\wäöüß-]+)?)")
-NOT_A_PLACE = {"Moment", "Grad", "Wetter", "Zukunft", "Ordnung", "Deutschland"}
-GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search"
-FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
-FORECAST_DAYS = 7  # covers "am Wochenende" on every weekday
-LOCAL_TZ = ZoneInfo("Europe/Berlin")
-WEEKDAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
-# WMO weather codes (Open-Meteo) -> German words.
-WMO = {0: "klar", 1: "überwiegend klar", 2: "teils bewölkt", 3: "bedeckt", 45: "Nebel", 48: "Reifnebel",
-       51: "leichter Niesel", 53: "Niesel", 55: "starker Niesel", 56: "gefrierender Niesel", 57: "gefrierender Niesel",
-       61: "leichter Regen", 63: "Regen", 65: "starker Regen", 66: "gefrierender Regen", 67: "gefrierender Regen",
-       71: "leichter Schneefall", 73: "Schneefall", 75: "starker Schneefall", 77: "Schneegriesel",
-       80: "leichte Schauer", 81: "Schauer", 82: "heftige Schauer", 85: "Schneeschauer", 86: "starke Schneeschauer",
-       95: "Gewitter", 96: "Gewitter mit Hagel", 99: "Gewitter mit Hagel"}
-
-
-def _now_line() -> str:
-    # The Open WebUI container runs in UTC -- fixed zone, otherwise "heute"
-    # would be off by an hour (two in summer) around midnight.
-    now = datetime.now(LOCAL_TZ)
-    return f"Aktuelles Datum und Uhrzeit: {WEEKDAYS[now.weekday()]}, {now:%d.%m.%Y, %H:%M} Uhr."
-
-
-def _get_json(url: str, params: dict) -> dict:
-    req = urllib.request.Request(f"{url}?{urllib.parse.urlencode(params)}",
-                                 headers={"User-Agent": "Mnemosyneum (self-hosted home server)"})
-    with urllib.request.urlopen(req, timeout=10) as resp:
-        return json.load(resp)
-
-
-def _place(question: str) -> Optional[str]:
-    for m in PLACE_RE.finditer(question):
-        if m.group(1) not in NOT_A_PLACE:
-            return m.group(1)
-    return None
-
-
-def _weather_context(name: str, lat: float, lon: float) -> str:
-    d = _get_json(FORECAST_URL, {
-        "latitude": lat, "longitude": lon, "timezone": "Europe/Berlin", "forecast_days": FORECAST_DAYS,
-        "current": "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,precipitation",
-        "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,"
-                 "precipitation_sum,wind_speed_10m_max,sunrise,sunset"})
-    c = d.get("current") or {}
-    lines = [f"Wetter für {name} (Open-Meteo, Stand {str(c.get('time', ''))[11:16]} Uhr): "
-             f"{WMO.get(c.get('weather_code'), 'unbekannt')}, {c.get('temperature_2m')} °C "
-             f"(gefühlt {c.get('apparent_temperature')} °C), Luftfeuchte {c.get('relative_humidity_2m')} %, "
-             f"Wind {c.get('wind_speed_10m')} km/h, Niederschlag {c.get('precipitation')} mm."]
-    day = d.get("daily") or {}
-    for i, date in enumerate(day.get("time") or []):
-        wd = WEEKDAYS[datetime.strptime(date, "%Y-%m-%d").weekday()]
-        lines.append(f"- {wd} {date[8:10]}.{date[5:7]}.: {WMO.get(day['weather_code'][i], 'unbekannt')}, "
-                     f"{day['temperature_2m_min'][i]} bis {day['temperature_2m_max'][i]} °C, "
-                     f"Regenwahrscheinlichkeit {day['precipitation_probability_max'][i]} %, "
-                     f"{day['precipitation_sum'][i]} mm, Wind bis {day['wind_speed_10m_max'][i]} km/h, "
-                     f"Sonne {day['sunrise'][i][11:16]}-{day['sunset'][i][11:16]}")
-    return "\n".join(lines)
 
 
 def _health_days(question: str) -> int:
@@ -221,28 +149,11 @@ class Filter:
                 "nur für dich sichtbar). Nutze sie für Fragen zu Puls, Schlaf, Training, Erholung "
                 "usw.; nenne konkrete Werte und Daten daraus und erfinde keine:\n" + _health_context(data))
 
-    def _weather_note(self, question: str) -> str:
-        """Weather question -> real forecast for the named place or home, else ""."""
-        if not (self.valves.weather_enabled and WEATHER_WORDS.search(question)):
-            return ""
-        try:
-            place = _place(question)
-            if place:
-                hits = _get_json(GEOCODE_URL, {"name": place, "count": 1, "language": "de"}).get("results") or []
-                if not hits:
-                    return f"Für den Ort „{place}“ wurden keine Wetterdaten gefunden. Sag das ehrlich."
-                g = hits[0]
-                name = ", ".join(x for x in (g.get("name"), g.get("admin1")) if x)
-                ctx = _weather_context(name, g["latitude"], g["longitude"])
-            elif self.valves.home_lat or self.valves.home_lon:
-                ctx = _weather_context(self.valves.home_name or "Zuhause", self.valves.home_lat, self.valves.home_lon)
-            else:
-                return ""
-        except Exception as exc:  # noqa: BLE001 -- no weather data: say so instead of guessing
-            print(f"[mnemosyneum_rag] Wetter nicht abrufbar: {exc}", file=sys.stderr)
-            return "Die Wetterdaten sind gerade nicht abrufbar. Sag das ehrlich und rate keine Werte."
-        return ("Echte, aktuelle Wetterdaten. Beantworte Wetterfragen nur damit, nenne Werte daraus "
-                "und erfinde keine:\n" + ctx)
+    def _home(self) -> Optional[tuple]:
+        """Home location from the valves (the container can't read HA's config)."""
+        if self.valves.home_lat or self.valves.home_lon:
+            return (self.valves.home_name or "Zuhause", self.valves.home_lat, self.valves.home_lon)
+        return None
 
     async def inlet(self, body: dict, __user__: Optional[dict] = None, __event_emitter__=None) -> dict:
         messages = body.get("messages", [])
@@ -271,14 +182,16 @@ class Filter:
             "in einer anderen Sprache gestellt wurde, antworte stattdessen "
             "in dieser Sprache."
         )
-        weather = self._weather_note(last_user_msg)
-        # A weather question is no knowledge question: matching documents
-        # (e.g. about ventilation) would only add wrong "sources".
-        hits = [] if weather else core.search(last_user_msg, top_k=self.valves.top_k, min_score=self.valves.min_score,
-                                              include_private=self._may_see_private(__user__))  # ADR-0106
+        # Date/time and weather come from the shared core (also used by the Ask
+        # API for Assist/Alexa); weather/date questions skip the knowledge search,
+        # matching documents would only add wrong "sources".
+        live, answered = (core.live_context(last_user_msg, self._home()) if self.valves.weather_enabled
+                          else (core.now_line(), False))
+        hits = [] if answered else core.search(last_user_msg, top_k=self.valves.top_k, min_score=self.valves.min_score,
+                                               include_private=self._may_see_private(__user__))  # ADR-0106
         health = self._health_note(last_user_msg, __user__)
-        live = "\n\n".join(x for x in (_now_line(), weather, health) if x)
-        if not hits and (health or weather):
+        live = "\n\n".join(x for x in (live, health) if x)
+        if not hits and (health or answered):
             # Live data answers the question even without a knowledge hit.
             note = live + "\n\n" + language_rule
         elif not hits:
@@ -287,7 +200,7 @@ class Filter:
                 "Wissensbasis gefunden. Antworte ehrlich, dass du dazu nichts "
                 "in der Wissensbasis findest, statt zu raten. Für aktuelle Daten wie "
                 "Wetter, Nachrichten oder Preise hast du keinen Zugang -- sag das, statt "
-                "Werte zu erfinden. " + language_rule + "\n\n" + _now_line()
+                "Werte zu erfinden. " + language_rule + "\n\n" + live
             )
         else:
             # ADR-0086: cap the context so it fits qwen3:8b's num_ctx 8192 --

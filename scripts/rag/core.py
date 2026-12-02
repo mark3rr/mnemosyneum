@@ -27,9 +27,13 @@ import hashlib
 import json
 import logging
 import re
+import urllib.parse
+import urllib.request
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 import requests
 
@@ -1045,6 +1049,126 @@ def format_sources_footer(hits: list[Hit]) -> str:
     return "\n\n---\n**Quellen:**\n" + "\n".join(lines)
 
 
+# --- Live data: date/time and weather ----------------------------------------
+# The chat only knew the knowledge base. Asked "Wie ist das Wetter heute in
+# Bodenheim?" (2026-12-02) the model made up "22-23 Grad, sonnig" -- in
+# December. Weather questions now get real data from Open-Meteo (no key, no
+# account; only a place name or coordinates leave the server), and every
+# turn gets the current date and time, so "heute"/"morgen" mean something.
+WEATHER_WORDS = re.compile(
+    r"wetter|temperatur|\bgrad\b|regen|regnet|schnee|schneit|sonnig|sonne scheint|\bwind|"
+    r"gewitter|frost|glätte|glaette|vorhersage|\bkalt\b|\bwarm\b|bewölkt|bewoelkt|weather",
+    re.IGNORECASE)
+# "in/im/für/bei <Ort>": the first capitalised word after one of these.
+PLACE_RE = re.compile(r"\b(?:in|im|für|fuer|bei|nach)\s+([A-ZÄÖÜ][\wäöüß-]+(?:\s+(?:am|an der|im)\s+[A-ZÄÖÜ][\wäöüß-]+)?)")
+NOT_A_PLACE = {"Moment", "Grad", "Wetter", "Zukunft", "Ordnung", "Deutschland"}
+GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search"
+FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+FORECAST_DAYS = 7  # covers "am Wochenende" on every weekday
+LOCAL_TZ = ZoneInfo("Europe/Berlin")
+WEEKDAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+# WMO weather codes (Open-Meteo) -> German words.
+WMO = {0: "klar", 1: "überwiegend klar", 2: "teils bewölkt", 3: "bedeckt", 45: "Nebel", 48: "Reifnebel",
+       51: "leichter Niesel", 53: "Niesel", 55: "starker Niesel", 56: "gefrierender Niesel", 57: "gefrierender Niesel",
+       61: "leichter Regen", 63: "Regen", 65: "starker Regen", 66: "gefrierender Regen", 67: "gefrierender Regen",
+       71: "leichter Schneefall", 73: "Schneefall", 75: "starker Schneefall", 77: "Schneegriesel",
+       80: "leichte Schauer", 81: "Schauer", 82: "heftige Schauer", 85: "Schneeschauer", 86: "starke Schneeschauer",
+       95: "Gewitter", 96: "Gewitter mit Hagel", 99: "Gewitter mit Hagel"}
+
+
+def now_line() -> str:
+    # The containers run in UTC -- fixed zone, otherwise "heute" would be
+    # off by an hour (two in summer) around midnight.
+    now = datetime.now(LOCAL_TZ)
+    return f"Aktuelles Datum und Uhrzeit: {WEEKDAYS[now.weekday()]}, {now:%d.%m.%Y, %H:%M} Uhr."
+
+
+def _live_get_json(url: str, params: dict) -> dict:
+    req = urllib.request.Request(f"{url}?{urllib.parse.urlencode(params)}",
+                                 headers={"User-Agent": "Mnemosyneum (self-hosted home server)"})
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        return json.load(resp)
+
+
+def _weather_place(question: str) -> Optional[str]:
+    for m in PLACE_RE.finditer(question):
+        if m.group(1) not in NOT_A_PLACE:
+            return m.group(1)
+    return None
+
+
+def _weather_context(name: str, lat: float, lon: float) -> str:
+    d = _live_get_json(FORECAST_URL, {
+        "latitude": lat, "longitude": lon, "timezone": "Europe/Berlin", "forecast_days": FORECAST_DAYS,
+        "current": "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,precipitation",
+        "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,"
+                 "precipitation_sum,wind_speed_10m_max,sunrise,sunset"})
+    c = d.get("current") or {}
+    lines = [f"Wetter für {name} (Open-Meteo, Stand {str(c.get('time', ''))[11:16]} Uhr): "
+             f"{WMO.get(c.get('weather_code'), 'unbekannt')}, {c.get('temperature_2m')} °C "
+             f"(gefühlt {c.get('apparent_temperature')} °C), Luftfeuchte {c.get('relative_humidity_2m')} %, "
+             f"Wind {c.get('wind_speed_10m')} km/h, Niederschlag {c.get('precipitation')} mm."]
+    day = d.get("daily") or {}
+    for i, date in enumerate(day.get("time") or []):
+        wd = WEEKDAYS[datetime.strptime(date, "%Y-%m-%d").weekday()]
+        lines.append(f"- {wd} {date[8:10]}.{date[5:7]}.: {WMO.get(day['weather_code'][i], 'unbekannt')}, "
+                     f"{day['temperature_2m_min'][i]} bis {day['temperature_2m_max'][i]} °C, "
+                     f"Regenwahrscheinlichkeit {day['precipitation_probability_max'][i]} %, "
+                     f"{day['precipitation_sum'][i]} mm, Wind bis {day['wind_speed_10m_max'][i]} km/h, "
+                     f"Sonne {day['sunrise'][i][11:16]}-{day['sunset'][i][11:16]}")
+    return "\n".join(lines)
+
+
+# Home Assistant's home location = "weather without a place". Readable on the
+# host only; in the Open WebUI container the filter passes it in (valves).
+_HA_CORE_CONFIG = REPO_ROOT / "services" / "smarthome" / "homeassistant" / "config" / ".storage" / "core.config"
+TIME_WORDS = re.compile(r"uhrzeit|wie spät|wie spaet|welcher tag|welches datum|\bdatum\b|wochentag", re.IGNORECASE)
+
+
+def home_location() -> Optional[tuple]:
+    """(name, lat, lon) of the home from Home Assistant, or None."""
+    try:
+        d = json.loads(_HA_CORE_CONFIG.read_text())["data"]
+        name = (d.get("location_name") or "").strip()
+        return ("Zuhause" if name.lower() in ("", "home") else name, float(d["latitude"]), float(d["longitude"]))
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def weather_note(question: str, home: Optional[tuple] = None) -> str:
+    """Weather question -> real forecast for the named place or home, else "".
+    `home` = (name, lat, lon); default: Home Assistant's home location."""
+    if not WEATHER_WORDS.search(question):
+        return ""
+    try:
+        place = _weather_place(question)
+        if place:
+            found = _live_get_json(GEOCODE_URL, {"name": place, "count": 1, "language": "de"}).get("results") or []
+            if not found:
+                return f"Für den Ort „{place}“ wurden keine Wetterdaten gefunden. Sag das ehrlich."
+            g = found[0]
+            ctx = _weather_context(", ".join(x for x in (g.get("name"), g.get("admin1")) if x), g["latitude"], g["longitude"])
+        else:
+            home = home or home_location()
+            if not home:
+                return ""
+            ctx = _weather_context(*home)
+    except Exception as exc:  # noqa: BLE001 -- no weather data: say so instead of guessing
+        logging.warning("Wetter nicht abrufbar: %s", exc)
+        return "Die Wetterdaten sind gerade nicht abrufbar. Sag das ehrlich und rate keine Werte."
+    return ("Echte, aktuelle Wetterdaten. Beantworte Wetterfragen nur damit, nenne Werte daraus "
+            "und erfinde keine:\n" + ctx)
+
+
+def live_context(question: str, home: Optional[tuple] = None) -> tuple[str, bool]:
+    """(text, answered): date/time always, plus weather for weather questions.
+    answered=True means the live data answers the question by itself (weather,
+    date/time) -- the knowledge search is skipped then, its hits would only be
+    noise (e.g. a document about ventilation as "source" for the weather)."""
+    weather = weather_note(question, home)
+    return "\n\n".join(x for x in (now_line(), weather) if x), bool(weather) or bool(TIME_WORDS.search(question))
+
+
 # --- Generating the answer (Ollama chat) -------------------------------------
 ANSWER_MODEL = ki_modelle()["chat"]["modell"]  # central choice, see ki_modelle()
 
@@ -1143,13 +1267,14 @@ def answer(question: str, top_k: int = 5, spoken: bool = False, sammlung: Option
         max_context_chars = max_context_chars or KURZ["max_context_chars"]
         max_tokens = max_tokens or KURZ["max_tokens"]
         keep_alive = keep_alive or KURZ["keep_alive"]
-    hits = search(question, sammlung=sammlung, top_k=top_k, include_private=include_private)  # ADR-0106
-    if not hits:
+    live, answered = live_context(question)  # date/time, weather (Open-Meteo)
+    hits = [] if answered else search(question, sammlung=sammlung, top_k=top_k, include_private=include_private)  # ADR-0106
+    if not hits and not answered:
         return {"answer": NO_MATCH_ANSWER, "hits": []}
 
-    expanded = expand_context(hits)
-    context = format_context(fit_context(expanded, max_chars=max_context_chars) if max_context_chars
-                             else fit_context(expanded))  # ADR-0086
+    expanded = expand_context(hits) if hits else []
+    context = live + ("\n\n" + format_context(fit_context(expanded, max_chars=max_context_chars) if max_context_chars
+                                                 else fit_context(expanded)) if hits else "")  # ADR-0086
     system_prompt = _system_prompt(context, spoken, kurz)
     options = {"num_ctx": ANSWER_NUM_CTX}
     if max_tokens:
@@ -1203,15 +1328,16 @@ def answer_stream(question: str, top_k: int = 5, spoken: bool = False, sammlung:
     # ADR-0115: short answer for voice devices -- same values as answer(kurz=True)
     if kurz:
         top_k = min(top_k, KURZ["top_k"])
-    hits = search(question, sammlung=sammlung, top_k=top_k, include_private=include_private)  # ADR-0106
-    if not hits:
+    live, answered = live_context(question)  # same live data as answer()
+    hits = [] if answered else search(question, sammlung=sammlung, top_k=top_k, include_private=include_private)  # ADR-0106
+    if not hits and not answered:
         yield {"type": "no_match"}
         yield {"type": "done", "answer": NO_MATCH_ANSWER, "hits": []}
         return
 
-    expanded = expand_context(hits)
-    context = format_context(fit_context(expanded, max_chars=KURZ["max_context_chars"]) if kurz
-                             else fit_context(expanded))  # ADR-0086
+    expanded = expand_context(hits) if hits else []
+    context = live + ("\n\n" + format_context(fit_context(expanded, max_chars=KURZ["max_context_chars"]) if kurz
+                                                 else fit_context(expanded)) if hits else "")  # ADR-0086
     system_prompt = _system_prompt(context, spoken, kurz)
     options = {"num_ctx": ANSWER_NUM_CTX, **({"num_predict": KURZ["max_tokens"]} if kurz else {})}
 

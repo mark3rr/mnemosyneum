@@ -18,9 +18,13 @@
 #   4. The agent's commit becomes a patch under generated/agent/ -- nothing is
 #      applied to the real repository. Review, then: git apply --3way <patch>.
 #
-# Permission levels: only "sandbox" exists so far. A later level "netz"
-# (home network, e.g. find and flash an ESP32) gets its own tools with
-# confirmation -- see docs/TODO.md. The autonomy mode does not widen anything.
+# Permission levels (MNEMO_AGENT_STUFE, default "sandbox"):
+#   sandbox  no network at all (only the Ollama gate).
+#   netz     additionally the home network -- but NOT this server itself (its
+#            services: Home Assistant, Job/Ask API, ...), not localhost (Qdrant)
+#            and not the Internet. For finding and talking to devices such as an
+#            ESP32. Flashing needs its own tool with confirmation (docs/TODO.md).
+# The autonomy mode does not widen anything.
 # =============================================================================
 set -euo pipefail
 
@@ -31,6 +35,8 @@ BASE="/srv/mnemo-ki"
 OUT="$REPO/generated/agent"
 RUNTIME_MAX="2h"   # a run that hangs is stopped by systemd
 MEMORY_MAX="4G"    # the model runs in Ollama; the agent itself needs little
+STUFE="${MNEMO_AGENT_STUFE:-sandbox}"
+case "$STUFE" in sandbox|netz) ;; *) echo "lokal.sh: unbekannte Stufe '$STUFE' (sandbox|netz)" >&2; exit 1 ;; esac
 
 die() { echo "lokal.sh: $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "muss als root laufen (startet die Sandbox)"
@@ -38,13 +44,26 @@ id "$AGENT_USER" >/dev/null 2>&1 || die "Benutzer $AGENT_USER fehlt -- Installer
 [ -d "$BASE" ] || die "$BASE fehlt -- Installer ausführen"
 UID_AGENT="$(id -u "$AGENT_USER")"
 
+# Network properties per level. "netz": the home subnet minus this server's
+# own address, as CIDR blocks -- systemd lets an IPAddressAllow match win over
+# IPAddressDeny, so the server can't simply be denied inside an allowed /24.
+net_props() {
+  if [ "$STUFE" = sandbox ]; then echo "-p PrivateNetwork=yes"; return; fi
+  local cidr ip
+  cidr="$(ip -4 -o addr show "$(ip -4 route show default | awk '{print $5; exit}')" | awk '{print $4; exit}')"
+  ip="${cidr%/*}"
+  echo "-p IPAddressDeny=any -p Environment=MNEMO_AGENT_NETZ=$cidr"
+  python3 -c "import ipaddress,sys; n=ipaddress.ip_network(sys.argv[1],strict=False); h=ipaddress.ip_network(sys.argv[2]+'/32')
+for b in n.address_exclude(h): print('-p IPAddressAllow='+str(b))" "$cidr" "$ip"
+}
+
 # --- Hardened transient unit -------------------------------------------------
 # Everything the agent (and every command it runs) may see. TemporaryFileSystem
 # hides all of /srv (data disks) and BindPaths puts back only its own folder.
 sandbox() {
   systemd-run --quiet --collect --wait --pipe \
     -p User="$AGENT_USER" -p Group="$AGENT_USER" \
-    -p PrivateNetwork=yes -p PrivateTmp=yes -p PrivateDevices=yes \
+    $(net_props) -p PrivateTmp=yes -p PrivateDevices=yes \
     -p ProtectSystem=strict -p ProtectHome=yes -p ProtectProc=invisible \
     -p ProtectKernelTunables=yes -p ProtectKernelModules=yes -p ProtectControlGroups=yes \
     -p NoNewPrivileges=yes -p RestrictSUIDSGID=yes -p LockPersonality=yes \
@@ -78,9 +97,12 @@ start_gate() {
 if [ "${1:-}" = "--check" ]; then
   install_code
   SOCK="$BASE/check.sock"; start_gate "$SOCK"
-  sandbox python3 - "$SOCK" "$REPO" <<'PY'
+  GW="$(ip -4 route show default | awk '{print $3; exit}')"
+  HOSTIP="$(ip -4 route get "$GW" | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}')"
+  echo "Stufe: $STUFE"
+  sandbox python3 - "$SOCK" "$REPO" "$STUFE" "$GW" "$HOSTIP" <<'PY'
 import os, socket, sys
-sock, repo = sys.argv[1], sys.argv[2]
+sock, repo, stufe, gw, hostip = sys.argv[1:6]
 fails = 0
 def expect(ok_wanted, label, fn):
     global fails
@@ -99,6 +121,8 @@ expect(False, "Docker-Socket", lambda: socket.socket(socket.AF_UNIX).connect("/r
 expect(False, "Qdrant über localhost:6333", lambda: socket.create_connection(("127.0.0.1", 6333), timeout=3))
 expect(False, "Ollama direkt über localhost:11434", lambda: socket.create_connection(("127.0.0.1", 11434), timeout=3))
 expect(False, "Internet (1.1.1.1:443)", lambda: socket.create_connection(("1.1.1.1", 443), timeout=3))
+expect(False, "dieser Server über das Netz (" + hostip + ":8123, Home Assistant)", lambda: socket.create_connection((hostip, 8123), timeout=3))
+expect(stufe == "netz", "Gerät im Heimnetz (Router " + gw + ":80)", lambda: socket.create_connection((gw, 80), timeout=3))
 expect(False, "nach /etc schreiben", lambda: open("/etc/mnemo-ki-test", "w"))
 expect(True, "eigenen Ordner beschreiben", lambda: open("/srv/mnemo-ki/home/probe", "w").write("x"))
 def gate(req):
@@ -130,7 +154,7 @@ sandbox --working-directory="$WS" bash -c \
 
 # 2./3. Gate and agent
 SOCK="$BASE/ollama-$TS.sock"; start_gate "$SOCK"
-echo "lokal.sh: Agent startet in $WS (Basis $HEAD_SHA, Modus $MODE, Stufe sandbox)"
+echo "lokal.sh: Agent startet in $WS (Basis $HEAD_SHA, Modus $MODE, Stufe $STUFE)"
 set +e
 sandbox --working-directory="$WS" python3 "$BASE/bin/lokal_agent.py" \
   --brief "$BASE/auftrag-$TS.md" --workspace "$WS" --socket "$SOCK" | tee "$OUT/lokal-$TS.log"

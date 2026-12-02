@@ -51,8 +51,17 @@ result, and you know what it may and may not do.
   requests to Ollama through. Otherwise it could query e.g. the search database
   with private content via `localhost`.
 - **It never changes the real repo.** You decide what to apply.
-- **Levels:** only "sandbox" exists so far. A level "netz" (home network, e.g.
-  find and re-flash an ESP32) is planned, with its own tools and confirmation.
+- **Levels** (environment variable `MNEMO_AGENT_STUFE`):
+  - `sandbox` (default): no network at all.
+  - `netz`: additionally the home network, but not this server itself (Home
+    Assistant, APIs), not localhost and not the Internet. Plus the tool
+    `scan_netz` (find devices with open ports, e.g. ESPHome on port 6053). Call:
+    `MNEMO_AGENT_STUFE=netz MNEMO_AGENT=lokal mnemo task "…"`.
+  - Flashing (e.g. an ESP32 via ESPHome) is not possible yet; it gets its own
+    tool with confirmation.
+- **Model limits:** in a test the agent found a device correctly, then repeated
+  itself and summarised wrongly. The program now stops repetitions; the log stays
+  the reliable source.
 
 ---
 

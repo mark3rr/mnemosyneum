@@ -54,9 +54,19 @@ Ergebnis prüfen und übernehmen, und du weißt, was er darf und was nicht.
   Chat-Anfragen an Ollama durchlässt. Sonst könnte er über `localhost` z. B.
   die Suchdatenbank mit privaten Inhalten abfragen.
 - **Er ändert nie das echte Repo.** Übernehmen entscheidest du.
-- **Stufen:** Derzeit gibt es nur „sandbox“. Eine Stufe „netz“ (Heimnetz,
-  z. B. ein ESP32 finden und neu flashen) ist geplant, mit eigenen
-  Werkzeugen und Rückfrage.
+- **Stufen** (Umgebungsvariable `MNEMO_AGENT_STUFE`):
+  - `sandbox` (Standard): gar kein Netzwerk.
+  - `netz`: zusätzlich das Heimnetz, aber nicht dieser Server selbst
+    (Home Assistant, APIs), nicht localhost und nicht das Internet. Dazu
+    das Werkzeug `scan_netz` (Geräte mit offenen Ports finden, z. B.
+    ESPHome auf Port 6053). Aufruf:
+    `MNEMO_AGENT_STUFE=netz MNEMO_AGENT=lokal mnemo task "…"`.
+  - Flashen (z. B. ESP32 per ESPHome) ist noch nicht möglich, dafür kommt
+    ein eigenes Werkzeug mit Rückfrage.
+- **Grenzen des Modells:** Im Test hat der Agent ein Gerät korrekt
+  gefunden, sich dann wiederholt und am Ende falsch zusammengefasst.
+  Wiederholungen bremst das Programm jetzt, das Protokoll bleibt die
+  verlässliche Quelle.
 
 ---
 

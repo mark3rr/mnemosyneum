@@ -16,8 +16,11 @@ So the tools are described in exactly that format and parsed here -- the
 agent then does not depend on Ollama's chat templates at all.
 """
 import argparse
+import concurrent.futures
 import http.client
+import ipaddress
 import json
+import os
 import re
 import socket
 import subprocess
@@ -32,6 +35,7 @@ MAX_STEPS = 40             # hard limit of model turns per brief
 RUN_TIMEOUT = 180          # seconds per shell command
 MAX_RESULT_CHARS = 6000    # tool output fed back to the model per call
 MAX_HISTORY_CHARS = 80000  # above this, old tool results are shortened
+REPEAT_LIMIT = 3           # identical tool call this often in a row -> nudge, then stop
 
 SYSTEM_PROMPT = """Du bist ein lokaler Coding-Agent für das Projekt Mnemosyneum.
 Du arbeitest in einer Kopie des Repositorys (aktuelles Verzeichnis). Du hast
@@ -52,8 +56,15 @@ Werkzeuge:
 - write_file(path, content): Datei komplett schreiben (neu oder ersetzen).
 - replace(path, old, new): genau eine Textstelle ersetzen; old muss exakt einmal vorkommen.
 - run(command): Shell-Befehl im Repository ausführen (z. B. Tests, python3 -c ...).
+- scan_netz(ports): (nur Stufe „netz“) Heimnetz nach offenen TCP-Ports
+  durchsuchen, ports kommagetrennt, z. B. "6053,80".
 - finish(summary): Auftrag beenden. summary = kurze deutsche Zusammenfassung
   für den Commit und den Bericht (was geändert, was getestet).
+
+Netzwerk (nur in der Stufe „netz“, sonst gibt es keins): Geräte im Heimnetz
+findest du mit dem Werkzeug scan_netz(ports), z. B. ports="6053,80" für
+ESPHome. Kein root, kein sudo, kein ping. Der Server selbst, localhost und das
+Internet sind gesperrt.
 
 Arbeitsweise: erst lesen und verstehen, dann gezielt ändern, dann prüfen
 (Syntax, Tests). Erfinde keine Dateien oder Funktionen, die du nicht gesehen
@@ -133,6 +144,35 @@ class Tools:
         r = subprocess.run(["bash", "-c", command], cwd=self.ws, capture_output=True, text=True, timeout=RUN_TIMEOUT)
         return f"exit {r.returncode}\n{r.stdout}{r.stderr}"
 
+    def scan_netz(self, ports="6053,80"):
+        """TCP connect scan of the home subnet (level "netz" only).
+
+        Own tool instead of nmap: without root and raw sockets nmap needs
+        --unprivileged -n, and the model kept getting that wrong (first run
+        2026-12-02: plain nmap, ping, even sudo). The subnet comes from
+        lokal.sh (MNEMO_AGENT_NETZ); the sandbox decides what is reachable."""
+        net = os.environ.get("MNEMO_AGENT_NETZ")
+        if not net:
+            return "FEHLER: kein Netzwerk in dieser Stufe (nur Stufe netz)"
+        port_list = [int(p) for p in str(ports).replace(" ", "").split(",") if p.isdigit()][:10]
+
+        def probe(target):
+            host, port = target
+            try:
+                with socket.create_connection((host, port), timeout=0.6):
+                    return target
+            except OSError:
+                return None
+
+        targets = [(str(h), p) for h in ipaddress.ip_network(net, strict=False).hosts() for p in port_list]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=128) as pool:
+            found = [t for t in pool.map(probe, targets) if t]
+        by_host: dict[str, list[int]] = {}
+        for host, port in found:
+            by_host.setdefault(host, []).append(port)
+        return "\n".join(f"{h}: offen {', '.join(map(str, ps))}" for h, ps in sorted(
+            by_host.items(), key=lambda kv: ipaddress.ip_address(kv[0]))) or "keine offenen Ports gefunden"
+
     def finish(self, summary=""):
         self.summary = summary.strip() or "Auftrag beendet (ohne Zusammenfassung)"
         return "ok"
@@ -160,6 +200,7 @@ def main() -> int:
     tools = Tools(Path(a.workspace))
     messages = [{"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user", "content": Path(a.brief).read_text()}]
+    last_signature, repeats = "", 0
     for step in range(1, a.max_steps + 1):
         _shrink(messages)
         t = time.time()
@@ -170,7 +211,18 @@ def main() -> int:
         if not calls:  # plain answer without a tool = done
             tools.summary = tools.summary or reply.strip()[:2000]
             break
+        # The local model sometimes loops (2026-12-02: the same curl six times,
+        # then a wrong summary). Same call repeated -> tell it, then stop.
+        signature = repr(calls)
+        repeats = repeats + 1 if signature == last_signature else 1
+        last_signature = signature
+        if repeats > REPEAT_LIMIT + 1:
+            tools.summary = "Abgebrochen: derselbe Werkzeugaufruf wiederholte sich. Ergebnis bitte im Protokoll prüfen."
+            break
         results = []
+        if repeats > REPEAT_LIMIT:
+            results.append("<hinweis>Du wiederholst denselben Aufruf. Das Ergebnis ändert sich nicht. "
+                           "Werte die bisherigen Ergebnisse aus und beende mit finish.</hinweis>")
         for name, raw in calls:
             params = dict(PARAM_RE.findall(raw))
             print(f"  {name}({', '.join(f'{k}={v[:60]!r}' for k, v in params.items())})", flush=True)

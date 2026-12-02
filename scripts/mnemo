@@ -44,7 +44,9 @@ PYEOF
 }
 
 agent_config_get() { yaml_get "$CONFIG_FILE" "$1"; }
-active_agent_id() { agent_config_get "active_agent"; }
+# MNEMO_AGENT overrides the configured agent for one call, e.g.
+#   MNEMO_AGENT=lokal mnemo task "..."   (local sandboxed agent, ADR-0141)
+active_agent_id() { echo "${MNEMO_AGENT:-$(agent_config_get "active_agent")}"; }
 autonomy_mode() { agent_config_get "autonomy_mode"; }
 
 # ---------------------------------------------------------------------------

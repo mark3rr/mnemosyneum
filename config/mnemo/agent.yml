@@ -50,6 +50,11 @@ agents:
     autonomy_flag: "supervised -> --permission-mode acceptEdits, autonomous -> --permission-mode bypassPermissions (see scripts/agents/claude.sh)"
     adapter: "scripts/agents/claude.sh"
 
+  lokal:
+    name: "Lokaler Agent (qwen3-coder auf Ollama, Sandbox ohne Netz, ADR-0141)"
+    command: "scripts/agents/lokal.sh"
+    autonomy_flag: "ignored -- the sandbox is the same in both modes; result is a patch under generated/agent/"
+    adapter: "scripts/agents/lokal.sh"
   echo:
     name: "Echo Test Agent (no LLM, for testing the Command Center itself)"
     command: "scripts/agents/echo-agent.sh"

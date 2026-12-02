@@ -118,6 +118,8 @@ Wenn du dieses Wiki zum ersten Mal aufschlägst: lies zuerst
   in Auftrag geben
 - [Task erstellen](06-mnemo/task-erstellen.md) — eine kleine, eng
   umrissene Änderung in Auftrag geben
+- [Lokaler Agent](06-mnemo/lokaler-agent.md) — Aufträge kostenlos und
+  abgeschottet auf der eigenen Grafikkarte erledigen lassen
 - [Status überwachen](06-mnemo/status-ueberwachen.md) — nachsehen, wie
   weit ein Auftrag ist
 - [Logs lesen](06-mnemo/logs-lesen.md) — genau verfolgen, was ein

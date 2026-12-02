@@ -998,6 +998,15 @@ phase_ai() {
   else
     info "Wissensdatenbank aufbauen (dauert): scripts/knowledge-pipeline-run.sh -- oder Installer mit --with-knowledge"
   fi
+
+  # Local coding agent (ADR-0141): own unprivileged user and work folder.
+  # It runs in a hardened unit without network (scripts/agents/lokal.sh);
+  # nothing else is set up here. Proof: scripts/agents/lokal.sh --check
+  if ! id mnemo-ki >/dev/null 2>&1; then
+    run useradd --system --user-group --no-create-home --home-dir /srv/mnemo-ki/home \
+      --shell /usr/sbin/nologin mnemo-ki && ok "Benutzer mnemo-ki für den lokalen Agenten angelegt"
+  fi
+  run install -d -o mnemo-ki -g mnemo-ki -m 0700 /srv/mnemo-ki
 }
 
 # ============================================================ Phase: verify

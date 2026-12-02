@@ -68,6 +68,7 @@ A running task can be cancelled, see [Monitoring status](status-ueberwachen.md),
 ## Further reading
 
 - [Creating a sprint](sprint-erstellen.md)
+- [Local agent](lokaler-agent.md) – have briefs done locally, free and isolated
 - [Monitoring status](status-ueberwachen.md)
 - [Reading logs](logs-lesen.md)
 - [Reading reports](reports-lesen.md)

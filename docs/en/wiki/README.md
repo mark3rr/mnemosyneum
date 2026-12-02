@@ -95,6 +95,7 @@ If you open this wiki for the first time, read
 - [Working with mnemo](06-mnemo/arbeiten-mit-mnemo.md) – daily workflow overview
 - [Creating a sprint](06-mnemo/sprint-erstellen.md) – commission a larger piece of work
 - [Creating a task](06-mnemo/task-erstellen.md) – commission a small, narrowly defined change
+- [Local agent](06-mnemo/lokaler-agent.md) – have briefs done for free and isolated on your own GPU
 - [Monitoring status](06-mnemo/status-ueberwachen.md) – see how far a job has got
 - [Reading logs](06-mnemo/logs-lesen.md) – follow exactly what a job is doing
 - [Reading reports](06-mnemo/reports-lesen.md) – read the summary after completion

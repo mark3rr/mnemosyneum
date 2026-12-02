@@ -76,6 +76,7 @@ Bereits vorgenommene Änderungen: siehe
 ## Weiterführende Artikel
 
 - [Sprint erstellen](sprint-erstellen.md)
+- [Lokaler Agent](lokaler-agent.md) — Aufträge kostenlos und abgeschottet lokal erledigen lassen
 - [Status überwachen](status-ueberwachen.md)
 - [Logs lesen](logs-lesen.md)
 - [Reports lesen](reports-lesen.md)

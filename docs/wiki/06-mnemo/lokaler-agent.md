@@ -1,0 +1,93 @@
+# Lokaler Agent
+
+Ein Coding-Agent, der ganz auf dem Mnemosyneum läuft: das Modell
+`qwen3-coder:30b` auf der eigenen Grafikkarte, ohne Kosten und ohne Cloud.
+Er bekommt einen Auftrag, liest und ändert Dateien, führt Tests aus und
+liefert das Ergebnis als Patch zur Prüfung (ADR-0141).
+
+---
+
+## Ziel
+
+Nach diesem Artikel kannst du dem lokalen Agenten einen Auftrag geben, sein
+Ergebnis prüfen und übernehmen, und du weißt, was er darf und was nicht.
+
+---
+
+## Voraussetzungen
+
+- Eine NVIDIA-Grafikkarte mit genug Speicher für `qwen3-coder:30b`
+  (etwa 18 GB) und das Modell in Ollama.
+- Der Installer hat den Benutzer `mnemo-ki` und den Ordner `/srv/mnemo-ki`
+  angelegt.
+- Zugang zum Server per SSH als root.
+
+---
+
+## Schritt-für-Schritt-Anleitung
+
+1. **Abschottung prüfen** (einmalig und nach Updates):
+   `scripts/agents/lokal.sh --check` muss `0 Fehler` melden.
+2. **Auftrag schreiben:** eine kurze Textdatei, was zu tun ist, woran er
+   sich halten soll und wie er sein Ergebnis prüft. Je genauer, desto
+   besser.
+3. **Auftrag geben:** `MNEMO_AGENT=lokal mnemo task "<Auftrag>"` (läuft im
+   Hintergrund, Status mit `mnemo status`) oder direkt
+   `scripts/agents/lokal.sh auftrag.md supervised`.
+4. **Ergebnis prüfen:** Der Agent schreibt einen Patch nach
+   `generated/agent/lokal-<zeit>.patch` und ein Protokoll jedes Schritts
+   nach `generated/agent/lokal-<zeit>.log`. Den Patch lesen.
+5. **Übernehmen** (nur wenn er gut ist):
+   `git apply --3way generated/agent/lokal-<zeit>.patch`, prüfen, committen.
+
+---
+
+## Was er darf und was nicht
+
+- **Er arbeitet in einer frischen Kopie** des zuletzt committeten Stands,
+  ohne Git-Historie und ohne nicht versionierte Dateien. Private Inhalte
+  (Gesundheit, eigene Chats, Zugangsdaten) sind darin nicht enthalten.
+- **Er läuft als Benutzer `mnemo-ki`** in einer gehärteten Unit: kein
+  Netzwerk, Systemdateien nur lesend, das echte Repo, alle Datenplatten,
+  `/home`, `/root` und Docker unsichtbar.
+- **Das Modell erreicht er nur über ein Tor**, das ausschließlich
+  Chat-Anfragen an Ollama durchlässt. Sonst könnte er über `localhost` z. B.
+  die Suchdatenbank mit privaten Inhalten abfragen.
+- **Er ändert nie das echte Repo.** Übernehmen entscheidest du.
+- **Stufen:** Derzeit gibt es nur „sandbox“. Eine Stufe „netz“ (Heimnetz,
+  z. B. ein ESP32 finden und neu flashen) ist geplant, mit eigenen
+  Werkzeugen und Rückfrage.
+
+---
+
+## Erfolgskontrolle
+
+`scripts/agents/lokal.sh --check` meldet `0 Fehler`, und ein kleiner Auftrag
+endet mit „Änderungen zur Prüfung: …patch“.
+
+---
+
+## Typische Fehler
+
+- **„Benutzer mnemo-ki fehlt“:** Installer ausführen (Phase KI).
+- **Er findet sich nicht zurecht oder dreht sich im Kreis:** Nach 40
+  Schritten bricht er ab. Auftrag kleiner und genauer formulieren.
+- **Das Ergebnis ist umständlich:** Ein lokales 30B-Modell macht mehr Fehler
+  als ein großes Cloud-Modell. Patches immer lesen, nicht blind übernehmen.
+
+---
+
+## Rückgängig machen
+
+Nicht übernommene Patches einfach löschen. Ein übernommener Patch ist ein
+normaler Commit und lässt sich mit `git revert` zurücknehmen. Alte
+Arbeitskopien liegen unter `/srv/mnemo-ki/arbeit-*` und können gelöscht
+werden.
+
+---
+
+## Weiterführende Artikel
+
+- [Task erstellen](task-erstellen.md)
+- [Arbeiten mit mnemo](arbeiten-mit-mnemo.md)
+- [Ollama](../02-dienste/ollama.md)

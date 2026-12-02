@@ -48,6 +48,10 @@ services:
       # chats is not silently truncated away.
       - OLLAMA_FLASH_ATTENTION=1
       - OLLAMA_KV_CACHE_TYPE=q8_0
+      # 2026-12-02: keep a model loaded for 30 min instead of Ollama's 5 min.
+      # Loading the 20-GB chat model costs seconds per question after a short
+      # pause; a loaded model only costs ~10 W more at idle (clock limit).
+      - OLLAMA_KEEP_ALIVE=30m
     ports:
       # 2026-11-12: only on 127.0.0.1 now -- before, the Ollama API was reachable
       # without a password in the whole home network/VPN. Host tools (RAG,

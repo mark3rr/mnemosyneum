@@ -145,6 +145,20 @@ try:
 except (OSError, json.JSONDecodeError, AttributeError):
     FILTER_VALVE_SEEDS["health_api_key"] = ""
 
+# Weather without a place in the question = at home: Home Assistant's home
+# location (Settings -> System -> General). Coordinates stay in the local
+# webui.db; Open-Meteo only receives them with a weather question.
+_HA_CORE_CONFIG = REPO_ROOT / "services" / "smarthome" / "homeassistant" / "config" / ".storage" / "core.config"
+try:
+    _ha = json.loads(_HA_CORE_CONFIG.read_text())["data"]
+    FILTER_VALVE_SEEDS["home_lat"] = float(_ha["latitude"])
+    FILTER_VALVE_SEEDS["home_lon"] = float(_ha["longitude"])
+    # HA's default name "Home" says nothing; then the chat says "Zuhause".
+    _name = (_ha.get("location_name") or "").strip()
+    FILTER_VALVE_SEEDS["home_name"] = "" if _name.lower() in ("", "home", "zuhause") else _name
+except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError):
+    pass  # no Home Assistant: weather only for questions that name a place
+
 MODEL_PARAM_SEEDS: dict[str, dict] = {
     # The 6 GB defaults stay seeded so switching back keeps working.
     "qwen3:8b": {"think": False, "function_calling": "legacy", "num_ctx": 8192},

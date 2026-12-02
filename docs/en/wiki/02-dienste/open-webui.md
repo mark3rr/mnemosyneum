@@ -55,7 +55,15 @@ object plus the matching excerpts, compact and in a fixed size, with a context
 window of 8192 tokens. Search uses the multilingual model `bge-m3`, so imported
 ChatGPT chats also reliably make it into the answers. **Tip:** write terms
 separately ("Trans Balkan Race" instead of "transbalkanrace"). Voice input
-(microphone) uses Whisper "small", read-aloud the local Piper voice.
+(microphone) uses Whisper "small", read-aloud the voice Lena (OmniVoice on the
+GPU), with Piper as fallback.
+
+**Weather, date, time (since 2026-12-02):** the chat always knows the current
+date and time. For weather questions it fetches real values from Open-Meteo, no
+key or account needed: for the place named ("in Hamburg") or, without a place,
+for the home location from Home Assistant. Only the place name or coordinates
+are sent. For other live data such as news or prices it has no access and says
+so instead of making up values.
 
 ---
 

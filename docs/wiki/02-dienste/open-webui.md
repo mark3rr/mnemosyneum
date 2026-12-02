@@ -64,7 +64,16 @@ Kontextfenster von 8192 Tokens. Gesucht wird mit dem mehrsprachigen
 Suchmodell `bge-m3`. Dadurch kommen auch deine importierten ChatGPT-
 Chats zuverlässig in den Antworten an. **Tipp:** Begriffe getrennt
 schreiben („Trans Balkan Race" statt „transbalkanrace"). Spracheingabe
-(Mikrofon) nutzt Whisper „small", Vorlesen die lokale Piper-Stimme.
+(Mikrofon) nutzt Whisper „small", Vorlesen die Stimme Lena (OmniVoice auf
+der Grafikkarte), ersatzweise Piper.
+
+**Wetter, Datum, Uhrzeit (seit 2.12.2026):** Der Chat kennt immer das
+aktuelle Datum und die Uhrzeit. Bei Wetterfragen holt er echte Werte von
+Open-Meteo, ohne Schlüssel und ohne Konto: für den genannten Ort („in
+Hamburg“) oder, ohne Ort, für den Heimatort aus Home Assistant. Übertragen
+wird dabei nur der Ortsname bzw. die Koordinaten. Für andere aktuelle
+Daten wie Nachrichten oder Preise hat er keinen Zugang und sagt das,
+statt Werte zu erfinden.
 
 ---
 

@@ -264,7 +264,7 @@ def _embed_one(text: str) -> list[float]:
     while True:
         r = requests.post(
             f"{OLLAMA_URL}/api/embed",
-            json={"model": EMBEDDING_MODEL, "input": [text[:limit]], "options": EMBED_OPTIONS},
+            json={"model": EMBEDDING_MODEL, "keep_alive": EMBED_KEEP_ALIVE, "input": [text[:limit]], "options": EMBED_OPTIONS},
             timeout=120,
         )
         if r.status_code == 400 and limit > 20:
@@ -272,6 +272,12 @@ def _embed_one(text: str) -> list[float]:
             continue
         r.raise_for_status()
         return r.json()["embeddings"][0]
+
+
+# The embedding model (bge-m3, ~1.1 GB, CPU) is needed for every question.
+# Ollama unloads it after 5 minutes by default, and reloading it took 7.6 s of
+# a 9 s chat answer (2026-12-02). Kept loaded; it only costs RAM, no GPU.
+EMBED_KEEP_ALIVE = "24h"
 
 
 def embed(texts: list[str]) -> list[list[float]]:
@@ -288,7 +294,7 @@ def embed(texts: list[str]) -> list[list[float]]:
         batch = [t[:_EMBED_MAX_CHARS] for t in texts[i:i + EMBED_BATCH]]
         r = requests.post(
             f"{OLLAMA_URL}/api/embed",
-            json={"model": EMBEDDING_MODEL, "input": batch, "options": EMBED_OPTIONS},
+            json={"model": EMBEDDING_MODEL, "keep_alive": EMBED_KEEP_ALIVE, "input": batch, "options": EMBED_OPTIONS},
             timeout=300,
         )
         if r.ok and len(r.json().get("embeddings", [])) == len(batch):

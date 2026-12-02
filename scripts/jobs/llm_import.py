@@ -278,7 +278,7 @@ def _topic_list_text(topics: list[dict]) -> str:
 # -- a wrong mapping there is harmless (only private), a
 # wrong mapping away from there exposes personal content.
 PRIVACY_RULE = (
-    "Persönliche Gesundheit -- Körper, Psyche, Diagnosen (z. B. ADHS), Befunde, Arztbesuche, "
+    "Persönliche Gesundheit -- Körper, Psyche, Diagnosen, Befunde, Arztbesuche, "
     "Medikamente, Hormone, Substanzen/Drogen, Krankheit -- gehört IMMER zum mit [PRIVAT] "
     "markierten Gesundheitsthema, auch wenn IT, Arbeit, Sport oder Alltag mitspielen."
 )

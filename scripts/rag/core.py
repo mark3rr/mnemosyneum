@@ -1050,8 +1050,8 @@ def format_sources_footer(hits: list[Hit]) -> str:
 
 
 # --- Live data: date/time and weather ----------------------------------------
-# The chat only knew the knowledge base. Asked "Wie ist das Wetter heute in
-# Bodenheim?" (2026-12-02) the model made up "22-23 Grad, sonnig" -- in
+# The chat only knew the knowledge base. Asked about today's weather in the
+# home town (2026-12-02), the model made up "22-23 Grad, sonnig" -- in
 # December. Weather questions now get real data from Open-Meteo (no key, no
 # account; only a place name or coordinates leave the server), and every
 # turn gets the current date and time, so "heute"/"morgen" mean something.

@@ -67,12 +67,16 @@ verarbeitet wird.
   überträgt sie in den Wissensfilter. Die Datei bleibt nur auf deinem
   Server, sie kommt weder ins Git noch ins Installationspaket. Der
   Installer legt sie leer an: Dann sieht niemand Privates.
+- **Fragen über dich selbst** („Habe ich …?“, „Was steht in meinem
+  Befund?“) bevorzugen deine privaten Dokumente vor allgemeinen Artikeln
+  zum selben Thema. Ärztliche Befunde (Schlagwort `befund`) stehen dabei
+  ganz vorn.
 - **Deine Messwerte** (Apple Health, Strava) stehen nicht in der
   Wissensbasis. Der Chat holt sie bei Gesundheitsfragen direkt von der
   Seite Gesundheit, ebenfalls nur für dein Konto, siehe
   [Gesundheit](../09-integrationen/gesundheit-strava-apple-health.md).
 - **Prüfen:** `python3 scripts/privat-check.py` meldet `0 Fehler`, wenn
-  alles richtig abgeschirmt ist.
+  alles richtig abgeschirmt ist, auch dass nichts Privates in Git steht.
 
 ---
 
@@ -115,7 +119,11 @@ anderes, neueres Wissensobjekt per `supersedes`/`superseded_by` darauf,
 prüfe vorher, ob dieser Verweis dadurch ins Leere zeigt — im Zweifel
 zuerst sichern (`git status`/`git diff` vor dem Löschen), da diese
 Dateien Teil der Versionsgeschichte sind (siehe
-[Backups](../04-betrieb/backups.md)).
+[Backups](../04-betrieb/backups.md)). **Ausnahme:** Private und persönliche
+Wissensobjekte (Gesundheit, Befunde, deine importierten Chats und
+Claude-Sitzungen) liegen seit 1.12.2026 nicht mehr in Git (ADR-0140). Für
+sie gibt es keine Versionsgeschichte, gelöscht ist gelöscht. Sichere sie
+über einen Backup-Job.
 
 ---
 

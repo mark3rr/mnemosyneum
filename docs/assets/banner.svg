@@ -1,7 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 400" width="1280" height="400" role="img" aria-labelledby="t d">
   <!-- =========================================================================
-       Mnemosyneum -- README banner for GitHub (ADR-0135)
+       Mnemosyneum - README banner for GitHub (ADR-0135)
        Shown at the top of README.md / README.de.md and in the clean package.
+       The READMEs show banner.png, rendered from this file at 2x: the GitHub
+       iPhone app does not display SVG images (empty box with "?", 2026-12-02).
+       After changing this file, re-render it: put the SVG inline into an HTML
+       page and take a headless Chromium screenshot at device scale factor 2,
+       window 1280 x 400, saved as docs/assets/banner.png. (No double hyphens
+       in this comment: they make the SVG invalid XML.)
        Same look as dashboard and flyer: dark background #060912, perspective
        grid, two light spots, cyan -> violet gradient, hexagon "M" logo
        (paths copied from services/system/mnemo-tools/dashboard/favicon.svg).

@@ -31,7 +31,9 @@ None.
    - all knowledge sources (`knowledge/sources/`)
    - all topics (`knowledge/topics/`)
    - all curator registrations (`knowledge/curators/`)
-   - all knowledge objects (`knowledge/<collection>/`)
+   - all public knowledge objects (`knowledge/<collection>/`). Private and
+     personal ones (health, findings, imported chats, Claude sessions) are **not**
+     in Git since 2026-12-01 (ADR-0140); a backup job covers them (item 3a).
    - all exported automation flows (`workflows/`)
    - the whole documentation, including this wiki
    - most of the Home Assistant configuration
@@ -41,6 +43,16 @@ None.
    **all** `Archive/appdata/` directories, i.e. the databases of Immich, Navidrome,
    Jellyfin and Vaultwarden, without a separate backup per service. (On non-Btrfs
    disks the installer skips this timer.)
+3a. **Prepared, still switched off:** the Backup page has ready-made jobs; to
+   enable one, open it, tick **Active**, save.
+   - **Refresh second copy photos / music** (daily): fetch new files from
+     `Archive/media/` into the second copy under
+     `Private/backup-archive-media/<folder>/aktuell/`, **add only**, compared by
+     file size (`--size-only`).
+   - **Back up knowledge and own conversations** (daily): mirrors `knowledge/`
+     and `docs/externe-quellen/` to the private disk, replaced/deleted files kept
+     30 days under `versionen/`.
+   - **Still open:** an encrypted off-site copy (needs a target).
 4. **What is currently NOT backed up** (neither Git nor snapshot, deliberately or
    because it can be recreated):
    - downloaded AI models (Ollama) – can be downloaded again any time, see

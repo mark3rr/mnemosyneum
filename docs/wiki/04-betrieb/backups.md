@@ -30,15 +30,18 @@ Keine besonderen Voraussetzungen.
    - alle Wissensquellen (`knowledge/sources/`)
    - alle Themen (`knowledge/topics/`)
    - alle Curator-Registrierungen (`knowledge/curators/`)
-   - alle Wissensobjekte (`knowledge/<sammlung>/`)
+   - alle öffentlichen Wissensobjekte (`knowledge/<sammlung>/`).
+     **Nicht** in Git sind seit 1.12.2026 die privaten und persönlichen
+     (Gesundheit, Befunde, importierte Chats, Claude-Sitzungen, ADR-0140).
+     Sie sichert der vorbereitete Job „Wissen und eigene Gespräche
+     sichern“ (Punkt 3a).
    - alle exportierten Automatisierungs-Abläufe (`workflows/`)
    - die gesamte Dokumentation, einschließlich dieses Wikis
    - der größte Teil der Home-Assistant-Konfiguration
 3. **Zweite Sicherungsebene seit Sprint 021: tägliche Btrfs-Snapshots.**
    (Dazu kommt eine zweite Kopie von Fotos und Musik auf den
-   Private-SSDs -- **Achtung:** diese Kopie ist vom 20.07.2026 und wird
-   nicht automatisch aktualisiert; neuere Fotos haben dort keine
-   Zweitkopie. Siehe `docs/TODO.md`.)
+   Private-SSDs, unter `Private/backup-archive-media/{photos,music}/aktuell/`.
+   Sie ist vom 20.07.2026; der Abgleich ist vorbereitet, siehe Punkt 3a.)
    `mnemosyneum-media-snapshot.timer` erstellt täglich einen
    schreibgeschützten Snapshot der gesamten `Archive`- und
    `Private`-Datenpools — deckt damit automatisch **alle**
@@ -47,6 +50,22 @@ Keine besonderen Voraussetzungen.
    Dienst einzeln ein Backup eingerichtet werden musste. Details:
    [Storage](../01-systemueberblick/storage.md),
    `docs/media/BACKUP_STRATEGY.md`.
+3a. **Vorbereitet, noch ausgeschaltet (Stand 2.12.2026):** Auf der Seite
+   Backup stehen drei Jobs bereit. Zum Einschalten den Job öffnen,
+   **Aktiv** ankreuzen, speichern.
+   - **Zweitkopie photos aktualisieren** (täglich 02:30) und **Zweitkopie
+     music aktualisieren** (02:45): holen neue Dateien aus
+     `Archive/media/` in die Zweitkopie, **nur hinzufügen**, es wird nie
+     gelöscht. Vergleich nach Dateigröße (`--size-only`), weil die
+     Zeitstempel der Juli-Kopie nicht übereinstimmen. Probelauf: Musik
+     vollständig, bei den Fotos fehlen 6.634 Dateien (2,7 GB).
+   - **Wissen und eigene Gespräche sichern** (täglich 03:15): spiegelt
+     `knowledge/` und `docs/externe-quellen/` nach
+     `Private/backup-mnemosyneum-wissen/`, ersetzte und gelöschte Dateien
+     bleiben 30 Tage unter `versionen/`. Damit bekommen sie auch die
+     Snapshots der Private-Platte.
+   - **Noch offen:** eine verschlüsselte Kopie außer Haus. Dafür fehlt
+     noch ein Ziel (Webspace, Cloud-Speicher).
 4. **Was aktuell NICHT gesichert ist** (weder Git noch Snapshot,
    bewusst oder weil es sich automatisch nachbilden lässt):
    - heruntergeladene KI-Modelle (Ollama) — lassen sich jederzeit erneut

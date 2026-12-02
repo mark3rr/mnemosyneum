@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/banner.svg" alt="Mnemosyneum – your own home server: local AI, media and smart home" width="100%">
+  <img src="docs/assets/banner.png" alt="Mnemosyneum – your own home server: local AI, media and smart home" width="100%">
 </p>
 
 <p align="center">

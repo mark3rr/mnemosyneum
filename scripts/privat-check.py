@@ -11,6 +11,8 @@
   5. Open WebUI filter: the owner gets private context, another
      account/no account doesn't.
   6. Wiki publisher: an article with <!-- privat --> is not published.
+  7. Git (ADR-0140): no private/personal file is tracked in the index, and
+     all of them are covered by the local exclude list of privat-git.py.
 
 Usage: scripts/privat-check.py [--skip-search]   (Exit 1 bei Fehlern)
 """
@@ -167,6 +169,22 @@ def test_wiki() -> None:
     check(not wp.is_private_article(Path("x/test.md"), "# T\n"), "Wiki: normaler Artikel wird veröffentlicht")
 
 
+def test_git() -> None:
+    import importlib.util
+    import subprocess
+    spec = importlib.util.spec_from_file_location("pg", REPO_ROOT / "scripts" / "privat-git.py")
+    pg = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pg)
+    paths = pg.private_paths()
+    still = pg.tracked(paths)
+    check(not still, f"Git: kein privates/persönliches File versioniert ({len(still)} noch im Index)")
+    # check-ignore answers per path whether .gitignore/.git/info/exclude cover it.
+    r = subprocess.run(["git", "-C", str(REPO_ROOT), "check-ignore", "--no-index", "--stdin"],
+                       input="\n".join(sorted(paths)), capture_output=True, text=True)
+    uncovered = paths - set(r.stdout.split())
+    check(not uncovered, f"Git: alle {len(paths)} privaten Files ignoriert ({len(uncovered)} nicht: {sorted(uncovered)[:3]})")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--skip-search", action="store_true")
@@ -175,6 +193,7 @@ def main() -> int:
     expect = test_files()
     test_qdrant(expect)
     test_wiki()
+    test_git()
     if not a.skip_search:
         test_search()
         test_filter()

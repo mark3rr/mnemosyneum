@@ -60,6 +60,9 @@ Having read [Curators](curatoren.md) helps.
   knowledge filter. The file stays only on your server, it never goes into git
   or the installation package. The installer creates it empty: then nobody sees
   private content.
+- **Questions about yourself** ("Do I have …?", "What does my findings report
+  say?") prefer your private documents over general articles on the same topic;
+  medical findings (tag `befund`) come first.
 - **Your measurements** (Apple Health, Strava) are not in the knowledge base.
   For health questions the chat fetches them directly from the health page,
   likewise only for your account (setting `health_client` in the same file).
@@ -103,6 +106,10 @@ To remove a single knowledge object, delete its file under
 **Caution:** if a newer knowledge object references it via
 `supersedes`/`superseded_by`, check first whether that reference would point
 nowhere – back up first when in doubt (`git status`/`git diff` before deleting).
+**Exception:** private and personal knowledge objects (health, findings, your
+imported chats and Claude sessions) are no longer in git since 2026-12-01
+(ADR-0140). They have no version history – deleted is deleted. Back them up
+with a backup job.
 
 ---
 

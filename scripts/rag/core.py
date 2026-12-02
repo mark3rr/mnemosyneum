@@ -147,6 +147,13 @@ def _hit_is_private(payload: dict) -> bool:
     return bool(payload.get("privat")) or PRIVATE_TAG in (payload.get("tags") or [])
 
 
+# The opposite of PRIVATE_FILTER, for the owner's first-person pass.
+PRIVATE_ONLY_FILTER = {"should": [
+    {"key": "privat", "match": {"value": True}},
+    {"key": "tags", "match": {"value": PRIVATE_TAG}},
+]}
+OWN_PASS_LIMIT = 30  # private sections per collection in that extra pass
+
 PRIVATE_FILTER = {"must_not": [
     {"key": "privat", "match": {"value": True}},
     {"key": "tags", "match": {"value": PRIVATE_TAG}},
@@ -191,6 +198,8 @@ class Hit:
     topics: list = field(default_factory=list)
     score: float = 0.0
     sequence: int = 0
+    private: bool = False  # ADR-0106: from the payload, for the first-person boost
+    tags: list = field(default_factory=list)
 
 
 def ensure_collections(sammlungen: Optional[list[str]] = None) -> list[str]:
@@ -617,6 +626,26 @@ def _query_terms(query: str) -> set[str]:
     return {w for w in re.findall(r"[a-zäöüß0-9]{3,}", query.lower()) if w not in _QUERY_STOP}
 
 
+# First-person questions from the owner ("Was steht in meinem Befund?", "Habe
+# ich ...?") are about the owner's own documents. Without a boost dozens of
+# general research articles on the same topic outranked the private findings
+# report (2026-12-01: a short "Habe ich ...?" question did not find it at all).
+_FIRST_PERSON = re.compile(r"\b(ich|mich|mir|mein|meine|meinem|meinen|meiner|meines)\b", re.IGNORECASE)
+FIRST_PERSON_BOOST = 0.12  # lifts a private hit past general articles of similar similarity
+# Medical findings (tag "befund") are the authoritative answer to "Habe ich
+# ...?" -- a private chat about the same topic must not outrank them.
+FINDINGS_TAG, FINDINGS_BOOST = "befund", 0.06
+
+
+def _first_person_boost(query: str, hits: list[Hit]) -> None:
+    """Private hits score higher when the owner asks about themselves."""
+    if not _FIRST_PERSON.search(query):
+        return
+    for h in hits:
+        if h.private:
+            h.score += FIRST_PERSON_BOOST + (FINDINGS_BOOST if FINDINGS_TAG in h.tags else 0)
+
+
 def _keyword_boost(query: str, hits: list[Hit], weight: float = 0.12) -> None:
     """Simple keyword complement to semantic search (hybrid light): hits
     whose title/text really contain the question's content words
@@ -701,13 +730,17 @@ def search(query: str, sammlung: Optional[str] = None, top_k: int = 5, min_score
     qvector = vectors[0]
 
     targets = [sammlung] if sammlung else SAMMLUNGEN
+    # Owner asks about themselves: also search the private documents on their
+    # own. Otherwise the per-collection preselection (limit below) is filled
+    # with general articles and a private findings report never gets the
+    # chance to be boosted (2026-12-01: short "Habe ich ...?" questions).
+    own_pass = include_private and bool(_FIRST_PERSON.search(query))
 
-    def _search_one(coll: str) -> list[Hit]:
+    def _points(coll: str, flt: Optional[dict], limit: int) -> list[dict]:
         try:
             r = requests.post(
                 f"{QDRANT_URL}/collections/{coll}/points/search",
-                json={"vector": qvector, "limit": max(top_k * 6, 30), "with_payload": True,
-                      **({} if include_private else {"filter": PRIVATE_FILTER})},
+                json={"vector": qvector, "limit": limit, "with_payload": True, **({"filter": flt} if flt else {})},
                 timeout=30,
             )
             if r.status_code == 404:
@@ -715,8 +748,15 @@ def search(query: str, sammlung: Optional[str] = None, top_k: int = 5, min_score
             r.raise_for_status()
         except requests.exceptions.RequestException:
             return []
+        return r.json().get("result", [])
+
+    def _search_one(coll: str) -> list[Hit]:
+        points = _points(coll, None if include_private else PRIVATE_FILTER, max(top_k * 6, 30))
+        if own_pass:
+            seen = {pt["id"] for pt in points}
+            points += [pt for pt in _points(coll, PRIVATE_ONLY_FILTER, OWN_PASS_LIMIT) if pt["id"] not in seen]
         found = []
-        for point in r.json().get("result", []):
+        for point in points:
             p = point["payload"]
             if not include_private and _hit_is_private(p):
                 continue
@@ -731,6 +771,8 @@ def search(query: str, sammlung: Optional[str] = None, top_k: int = 5, min_score
                 topics=p.get("topics", []),
                 score=point["score"],
                 sequence=p.get("sequence", 0),
+                private=_hit_is_private(p),
+                tags=p.get("tags") or [],
             ))
         return found
 
@@ -756,6 +798,8 @@ def search(query: str, sammlung: Optional[str] = None, top_k: int = 5, min_score
 
     hits = [h for h in hits if h.score >= min_score]
     _keyword_boost(query, hits)
+    if include_private:  # only the owner ever gets private hits at all
+        _first_person_boost(query, hits)
     hits.sort(key=lambda h: h.score, reverse=True)
     hits = _diversify(hits, top_k)
 

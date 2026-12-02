@@ -191,6 +191,12 @@ config/mnemo/job-api-clients.json
 # Owner e-mail addresses for private knowledge (ADR-0106) -- personal data,
 # never in git; template: config/mnemo/privacy.example.json.
 config/mnemo/privacy.json
+# The owner's own conversations (imported chats, Claude sessions) -- personal
+# data, never in git (ADR-0140). Individual private knowledge objects are kept
+# out by scripts/privat-git.py via the local .git/info/exclude, so their
+# names (titles) don't end up in a committed file either.
+docs/externe-quellen/llm-import/
+docs/externe-quellen/claude-sitzungen/
 
 # Alexa Skill deployment state (alexa/, see ADR-0046)
 

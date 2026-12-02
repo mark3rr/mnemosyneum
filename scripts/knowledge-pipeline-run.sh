@@ -76,6 +76,8 @@ for ((run = 1; run <= MAX_RUNS; run++)); do
   # then index ALL collections (health has lived in "health" since
   # ADR-0106, no longer in "it").
   python3 "$REPO_ROOT/scripts/privat-sync.py" | tail -1
+  # ADR-0140: new private/personal objects never become trackable in git
+  python3 "$REPO_ROOT/scripts/privat-git.py" | tail -1
   python3 "$REPO_ROOT/scripts/rag/cli.py" index 2>/dev/null | grep -vc '^$' | sed 's/^/Index-Zeilen: /'
   read -r total after < <(pending)
   echo "[pipeline-run] $(date -Is) Lauf $run: $total offen, davon $after frisch"

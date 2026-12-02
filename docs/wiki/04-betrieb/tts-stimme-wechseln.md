@@ -189,13 +189,14 @@ werden (siehe [Wiederherstellung](wiederherstellung.md)).
   Standardstimme (`DEFAULT_VOICE_ID` in `scripts/rag/voice.py`)
   zurück; komplett stumm bleibt sie nur, wenn *gar keine* Stimme mehr
   installiert ist.
-- **Knacken beim Vorlesen auf dem iPhone:** Die TTS-Bridge liefert schon
-  MP3 mit 128 kbit/s und 48 kHz mit weichen Übergängen, Open WebUI liest
-  jede Antwort als einen Clip vor. Knackt es nur im **Sprachmodus**
-  (Mikrofon bleibt offen), schaltet iOS die Wiedergabe auf
-  Telefonie-Qualität mit Echounterdrückung um. Zum Vergleich eine Antwort
-  über das Lautsprecher-Symbol vorlesen lassen: Ist es dort sauber, liegt
-  es am iPhone, nicht an der Stimme.
+- **Knacken auf dem iPhone, nur im Sprachmodus von Open WebUI:**
+  Bestätigt am 2.12.2026. Solange die Webseite das Mikrofon offen hält,
+  schaltet iOS die Wiedergabe auf Telefonie-Betrieb mit
+  Echounterdrückung, das knackt. Dieselbe Antwort über das
+  Lautsprecher-Symbol („Vorlesen“) und die Sprachdateien selbst sind
+  sauber. Vom Server aus nicht behebbar. Für Sprachgespräche besser die
+  Assist-Funktion der Home-Assistant-App nutzen (nativ, gleiche Stimme,
+  gleiches Wissen).
 
 ---
 

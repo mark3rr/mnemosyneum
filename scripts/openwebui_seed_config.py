@@ -84,10 +84,12 @@ CONFIG_SEEDS: dict[str, object] = {
     # Read-aloud voice via the TTS bridge (scripts/rag/tts_server.py): the
     # central answer voice from ki-modelle.json ("stimme"), Thorsten otherwise.
     "audio.tts.voice": ki_modelle_roh().get("stimme") or "de_DE-thorsten-medium",
-    # One clip per answer instead of one per sentence: on the iPhone the
-    # switch between sentence clips crackled audibly (2026-12-01). With a GPU
-    # voice the whole answer is ready in about a second anyway.
-    "audio.tts.split_on": "none",
+    # Sentence by sentence: the voice starts after the first sentence.
+    # 2026-12-01 this was "none" (one clip per answer) against crackling on
+    # the iPhone -- it did not cure the crackling, but a 16-s answer then
+    # only started after ~8 s of silence, which felt like "no answer" in
+    # voice mode (2026-12-02).
+    "audio.tts.split_on": "punctuation",
     "ui.prompt_suggestions": [
         {
             "title": ["Erklaere mir kurz", "wie Mnemosyneum funktioniert"],

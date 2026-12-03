@@ -354,8 +354,8 @@ def _validiere_parameter(typ: str, p: dict) -> dict:
         if not re.fullmatch(r"[a-z0-9_]{1,64}", praefix):
             raise AlarmError("drucker: Feld 'praefix' = Entitaets-Praefix aus Home Assistant, z. B. werkstatt_octoprint")
         ereignis = str(p.get("ereignis") or "fertig").strip().lower()
-        if ereignis not in ("fertig", "fehler"):
-            raise AlarmError("drucker: ereignis muss 'fertig' oder 'fehler' sein")
+        if ereignis not in DRUCKER_EREIGNISSE:
+            raise AlarmError("drucker: ereignis muss " + ", ".join(f"'{e}'" for e in DRUCKER_EREIGNISSE) + " sein")
         return {"praefix": praefix, "ereignis": ereignis}
 
     raise AlarmError(f"keine Parameter-Regeln fuer Typ {typ}")  # pragma: no cover
@@ -848,10 +848,19 @@ def _ha_zustaende(entity_ids: list[str]) -> dict | None:
     return erg
 
 
+# Since 2026-12-03 also start and cancel: the user got no message for several
+# cancelled test prints and wanted to know when a print starts.
+DRUCKER_EREIGNISSE = ("fertig", "fehler", "gestartet", "abgebrochen")
+
+
 def _pruefe_drucker(w: dict) -> dict:
     """3D printer (OctoPrint via Home Assistant, ADR-0137).
     ereignis "fertig": the last job reached 100 % and the printer no longer prints.
     ereignis "fehler": OctoPrint reports an error (error sensor or error state).
+    ereignis "gestartet": the printer prints (fires once per print, on the change).
+    ereignis "abgebrochen": the printer stopped below 100 % without an error --
+      OctoPrint keeps the progress of a cancelled job until the next one starts,
+      so the condition holds until then and fires exactly once.
     Printer switched off / OctoPrint unavailable counts as "not readable" -- never
     a false alarm, and the watcher keeps its state until the printer is back."""
     p = w["parameter"]; pre = p["praefix"]
@@ -874,6 +883,14 @@ def _pruefe_drucker(w: dict) -> dict:
         prozent = float(st["prozent"])
     except ValueError:
         prozent = 0.0
+    if p["ereignis"] == "gestartet":
+        return {"lesbar": True, "verletzt": st["druckt"] == "on", "wert": round(prozent, 1),
+                "text": "3D-Druck gestartet" + (f": {datei}" if datei else "")}
+    if p["ereignis"] == "abgebrochen":
+        abbruch = (st["druckt"] == "off" and 0 < prozent < 100 and "error" not in st["zustand"].lower()) \
+            or st["zustand"].lower().startswith("cancel")
+        return {"lesbar": True, "verletzt": abbruch, "wert": round(prozent, 1),
+                "text": f"3D-Druck abgebrochen bei {prozent:.0f} %" + (f": {datei}" if datei else "")}
     fertig = st["druckt"] == "off" and prozent >= 100 and "error" not in st["zustand"].lower()
     return {"lesbar": True, "verletzt": fertig, "wert": round(prozent, 1),
             "text": "3D-Druck fertig" + (f": {datei}" if datei else "")}

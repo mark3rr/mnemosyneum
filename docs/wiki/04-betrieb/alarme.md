@@ -113,7 +113,7 @@ oder nach 24 Stunden als Erinnerung. Gegen Flattern gibt es die
 | **Dienst läuft nicht** | ein Container oder systemd-Dienst nicht läuft | Container-/Dienstname |
 | **Auslastung** | CPU, Arbeitsspeicher, GPU oder Platte über der Schwelle liegt | Messwert, Schwelle in Prozent, bei Platte der Pfad |
 | **Fehlgeschlagene Dienste** | irgendein systemd-Dienst fehlgeschlagen ist | optional eine Ignorier-Liste |
-| **3D-Drucker** | ein Druck fertig ist bzw. der Drucker einen Fehler meldet | „Melden bei“ (Druck fertig / Druckfehler), Entitäts-Präfix aus Home Assistant |
+| **3D-Drucker** | ein Druck startet, fertig ist, abgebrochen wird oder der Drucker einen Fehler meldet | „Melden bei“ (Druck gestartet / fertig / abgebrochen / Druckfehler), Entitäts-Präfix aus Home Assistant |
 
 Neu anlegen: auf der Seite den Typ wählen und **+ Neu**, oder die Regel in
 eigenen Worten schreiben („Wenn die Platte über 90 % voll ist, sag es mir“).

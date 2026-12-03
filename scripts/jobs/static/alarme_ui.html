@@ -310,7 +310,8 @@
       // 3D printer via Home Assistant's OctoPrint integration (ADR-0137)
       box.appendChild(el("label", null, mnemoT("Melden bei", "Notify on")));
       var ev = el("select", { "data-f": "ereignis" });
-      [["fertig", mnemoT("Druck fertig", "Print finished")], ["fehler", mnemoT("Druckfehler", "Print error")]].forEach(function (m) {
+      [["fertig", mnemoT("Druck fertig", "Print finished")], ["fehler", mnemoT("Druckfehler", "Print error")],
+       ["gestartet", mnemoT("Druck gestartet", "Print started")], ["abgebrochen", mnemoT("Druck abgebrochen", "Print cancelled")]].forEach(function (m) {
         var o = el("option", { value: m[0] }, m[1]); if ((p.ereignis || "fertig") === m[0]) { o.selected = true; } ev.appendChild(o);
       });
       box.appendChild(ev);

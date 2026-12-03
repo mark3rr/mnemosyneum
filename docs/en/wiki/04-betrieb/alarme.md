@@ -106,7 +106,7 @@ it reported.
 | **Service not running** | a container or systemd service isn't running | container/service name |
 | **Load** | CPU, memory, GPU or disk is above the threshold | metric, threshold in percent, path for disks |
 | **Failed services** | any systemd service has failed | optional ignore list |
-| **3D printer** | a print has finished or the printer reports an error | "Melden bei" (print finished / print error), entity prefix from Home Assistant |
+| **3D printer** | a print starts, finishes, is cancelled or the printer reports an error | "Melden bei" (print started / finished / cancelled / print error), entity prefix from Home Assistant |
 
 Create new ones: choose the type on the page and **+ Neu**, or write the rule in your own
 words ("If the disk is more than 90 % full, tell me").

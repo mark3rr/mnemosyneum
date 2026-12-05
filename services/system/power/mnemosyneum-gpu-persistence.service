@@ -18,7 +18,9 @@ Type=oneshot
 EnvironmentFile=-/etc/mnemosyneum/gpu.conf
 ExecStart=/usr/bin/nvidia-smi -pm 1
 ExecStartPost=/bin/sh -c 'if [ -n "$GPU_POWER_LIMIT" ]; then /usr/bin/nvidia-smi -pl "$GPU_POWER_LIMIT"; fi'
-ExecStartPost=/bin/sh -c 'if [ -n "$GPU_CLOCK_MAX" ]; then /usr/bin/nvidia-smi -lgc "0,$GPU_CLOCK_MAX"; fi'
+# Minimum = the card's lowest supported clock, read at start: a fixed "0" is
+# rejected by the driver ("Specified clocks "0" are not valid", boot 2026-12-04).
+ExecStartPost=/bin/sh -c 'if [ -n "$GPU_CLOCK_MAX" ]; then MIN=$$(/usr/bin/nvidia-smi -q -d SUPPORTED_CLOCKS | grep -oE "[0-9]+ MHz" | sort -n | head -1 | cut -d" " -f1); /usr/bin/nvidia-smi -lgc "$${MIN:-210},$GPU_CLOCK_MAX"; fi'
 RemainAfterExit=yes
 
 [Install]

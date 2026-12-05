@@ -82,12 +82,17 @@ gemeinsamen Kern `scripts/rag/core.py`.
 **Bilder:** In der Eingabezeile links auf **Integrationen** (Regler-Symbol
 neben dem „+“) tippen, **Bild generieren** einschalten und beschreiben, was zu
 sehen sein soll (Deutsch genügt). Fehlt der Schalter, die Seite einmal neu
-laden – Open WebUI liest die Einstellung nur beim Laden. Das Bild entsteht lokal mit
-FLUX.1 schnell in ComfyUI, ca. 15–30 Sekunden. Für diese Zeit wird das
-Chat-Modell aus dem Grafikspeicher genommen und danach neu geladen.
-Eingerichtet wird alles mit `sudo scripts/bilder-einrichten.sh`
-(Modell ~17 GB auf der Systemplatte unter `/var/lib/mnemo-comfyui/models`,
-Container `comfyui`, Brücke `mnemo-bild-bridge.service`, ADR-0143).
+laden – Open WebUI liest die Einstellung nur beim Laden.
+
+Das Bild entsteht lokal mit **Qwen-Image** in ComfyUI, ca. 45–50 Sekunden in
+1328×1328 (Standard seit 2026-12-06: stimmige Szenen, schreibt auch kurzen Text
+meist richtig). Schneller, aber mit mehr Detailfehlern ist **FLUX.1 schnell**
+(15–30 Sekunden): Admin-Einstellungen → Bilder → Modell `flux-schnell`. Für die
+Zeit des Bildes wird das Chat-Modell aus dem Grafikspeicher genommen und danach
+neu geladen. Eingerichtet wird alles mit `sudo scripts/bilder-einrichten.sh`
+(Modelle ~49 GB auf der Systemplatte unter `/var/lib/mnemo-comfyui/models`;
+Qwen-Image nur bei Grafikkarten ab 22 GB, sonst FLUX; Container `comfyui`,
+Brücke `mnemo-bild-bridge.service`, ADR-0143, ADR-0150).
 
 **SVG (Logos, Icons, Grafiken):** einfach im Chat danach fragen, z. B.
 „Erstelle ein SVG-Logo für eine Fahrradwerkstatt“. Das Modell schreibt
@@ -109,7 +114,7 @@ etwa einer Minute (je nach Frage und Modell) eine Antwort.
   `api.openai.com` statt auf der lokalen Brücke – dann ginge der Wunsch an
   OpenAI. Beheben: `python3 scripts/openwebui_seed_config.py`, danach
   `docker restart openwebui`. Kontrolle: Admin-Einstellungen → Bilder →
-  Adresse `http://host.docker.internal:5051/v1`, Modell `flux-schnell`.
+  Adresse `http://host.docker.internal:5051/v1`, Modell `qwen-image`.
   Brücke und ComfyUI prüfen: `systemctl status mnemo-bild-bridge`,
   `docker ps | grep comfyui`.
 - **Seite lädt nicht:** Das Programm läuft nicht oder der Server ist

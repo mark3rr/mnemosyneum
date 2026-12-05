@@ -1,20 +1,26 @@
 #!/usr/bin/env python3
-"""Image bridge: OpenAI images API -> local ComfyUI with FLUX.1 schnell (ADR-0143).
+"""Image bridge: OpenAI images API -> local ComfyUI, Qwen-Image or FLUX.1 schnell (ADR-0143, ADR-0150).
 
 Runs on the host as systemd service mnemo-bild-bridge (port 5051). Open WebUI's
 image generation is set to engine "openai" with this bridge as base URL
 (scripts/openwebui_seed_config.py). Stdlib only, like tts_server.py.
 
 Why a bridge and not Open WebUI -> ComfyUI directly: the GPU (24 GB) is shared.
-The chat model alone holds ~20 GB, FLUX needs ~17 GB. Per image the bridge
-  1. translates the wish to English with the chat model (FLUX follows English
-     prompts much better) and lets Ollama unload it right after (keep_alive 0),
+The chat model alone holds ~20 GB, an image model 17-20 GB. Per image the bridge
+  1. translates the wish to English with the chat model (both image models follow
+     English prompts better) and lets Ollama unload it right after (keep_alive 0),
   2. makes sure no Ollama model is left in GPU memory,
-  3. runs the FLUX workflow in ComfyUI and fetches the picture,
+  3. runs the workflow of the chosen model in ComfyUI and fetches the picture,
   4. tells ComfyUI to free its memory, so the next chat question can load the
      chat model again (costs it a few seconds once).
 Only one image at a time (lock). The picture file is deleted from ComfyUI's
 output folder after delivery -- Open WebUI keeps its own copy in the chat.
+
+Models ("model" in the request, Open WebUI: Admin settings -> Images -> model):
+  qwen-image    default since 2026-12-06: clearly better scenes and lettering,
+                ~45 s, 1328x1328 (8-step Lightning LoRA), Apache 2.0
+  flux-schnell  faster (~15-30 s), more detail errors, can't spell
+Model files: /var/lib/mnemo-comfyui/models (scripts/bilder-einrichten.sh).
 
 Endpoints: POST /v1/images/generations, GET /v1/models, GET /health
 """
@@ -36,10 +42,16 @@ from pathlib import Path
 HOST, PORT = "0.0.0.0", 5051
 OLLAMA = "http://127.0.0.1:11434"
 COMFY = "http://127.0.0.1:8188"
-CHECKPOINT = "flux1-schnell-fp8.safetensors"
 OUTPUT_DIR = Path("/srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc/Archive/appdata/comfyui/output")
-STEPS = 4                  # FLUX schnell is distilled for 1-4 steps
-MAX_SIDE = 1440            # larger sizes cost memory and time for little gain
+STANDARD_MODEL = "qwen-image"   # ADR-0150: owner's choice after the comparison on 2026-12-06
+FLUX_CHECKPOINT = "flux1-schnell-fp8.safetensors"
+FLUX_STEPS = 4             # FLUX schnell is distilled for 1-4 steps
+QWEN_FILES = {"unet": "qwen_image_fp8_e4m3fn.safetensors", "clip": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+              "vae": "qwen_image_vae.safetensors", "lora": "Qwen-Image-Lightning-8steps-V1.0.safetensors"}
+MODELS_DIR = Path("/var/lib/mnemo-comfyui/models")   # same as compose/ki/bilder.yml
+QWEN_STEPS = 8             # Lightning LoRA: 8 instead of ~50 steps, same look
+QWEN_PIXELS = 1328 * 1328  # Qwen-Image's native size; other aspect ratios keep this area
+MAX_SIDE = 1440            # FLUX: larger sizes cost memory and time for little gain
 IMAGE_TIMEOUT = 300        # seconds for one picture incl. model loading
 REPO = Path(__file__).resolve().parents[2]
 # 2026-12-05: images had garbled signs ("BONIEHHEIM" for a place name the
@@ -47,14 +59,14 @@ REPO = Path(__file__).resolve().parents[2]
 # FLUX schnell can't spell and gets confused by long lists -- so: a short,
 # concrete scene, place names only as atmosphere, no lettering unless asked for.
 TRANSLATE_PROMPT = (
-    "Turn the following image request into ONE short English prompt for the FLUX image model "
+    "Turn the following image request into ONE short English prompt for an image generator "
     "(at most 45 words). Describe one clear, coherent scene: main subject first, then setting, "
     "light and style. Keep the user's details and wishes; do not invent extra objects, people or "
     "props. Place names describe the atmosphere only -- never put them on signs. Add NO signs, "
     "lettering, labels or text unless the request explicitly asks for written text; if it does, "
     "quote that text exactly and keep it short. Output only the prompt.\n\nRequest: ")
 
-_LOCK = threading.Lock()   # one image at a time: the GPU fits only one FLUX run
+_LOCK = threading.Lock()   # one image at a time: the GPU fits only one image model
 
 
 # --- Helpers -----------------------------------------------------------------
@@ -99,38 +111,78 @@ def unload_ollama() -> None:
         time.sleep(1)
 
 
-def _size(text: str) -> tuple[int, int]:
+def _size(text: str, model: str) -> tuple[int, int]:
+    """Requested size -> size for the model, multiples of 16 (latent grid).
+    Qwen-Image keeps the aspect ratio at its native area (Open WebUI asks for
+    1024x1024, Qwen looks best at 1328x1328); FLUX keeps the request, capped."""
     m = re.fullmatch(r"(\d+)x(\d+)", str(text or ""))
     w, h = (int(m.group(1)), int(m.group(2))) if m else (1024, 1024)
-    scale = min(1.0, MAX_SIDE / max(w, h))
-    # multiples of 16 (latent grid of FLUX)
+    scale = (QWEN_PIXELS / (w * h)) ** 0.5 if model == "qwen-image" else min(1.0, MAX_SIDE / max(w, h))
     return max(256, int(w * scale) // 16 * 16), max(256, int(h * scale) // 16 * 16)
 
 
-def workflow(prompt: str, width: int, height: int, prefix: str) -> dict:
+def workflow(model: str, prompt: str, width: int, height: int, prefix: str) -> dict:
+    return _workflow_qwen(prompt, width, height, prefix) if model == "qwen-image" \
+        else _workflow_flux(prompt, width, height, prefix)
+
+
+def _workflow_qwen(prompt: str, width: int, height: int, prefix: str) -> dict:
+    """ComfyUI API workflow for Qwen-Image: separate model/text encoder/VAE, Lightning LoRA."""
+    return {
+        "1": {"class_type": "UNETLoader", "inputs": {"unet_name": QWEN_FILES["unet"], "weight_dtype": "default"}},
+        "2": {"class_type": "LoraLoaderModelOnly", "inputs": {"model": ["1", 0], "lora_name": QWEN_FILES["lora"],
+                                                              "strength_model": 1.0}},
+        "3": {"class_type": "ModelSamplingAuraFlow", "inputs": {"model": ["2", 0], "shift": 3.1}},
+        "4": {"class_type": "CLIPLoader", "inputs": {"clip_name": QWEN_FILES["clip"], "type": "qwen_image"}},
+        "5": {"class_type": "VAELoader", "inputs": {"vae_name": QWEN_FILES["vae"]}},
+        "6": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["4", 0], "text": prompt}},
+        "7": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["4", 0], "text": ""}},
+        "8": {"class_type": "EmptySD3LatentImage", "inputs": {"width": width, "height": height, "batch_size": 1}},
+        "9": {"class_type": "KSampler", "inputs": {"model": ["3", 0], "positive": ["6", 0], "negative": ["7", 0],
+                                                   "latent_image": ["8", 0], "seed": random.randint(0, 2**31),
+                                                   "steps": QWEN_STEPS, "cfg": 1.0, "sampler_name": "euler",
+                                                   "scheduler": "simple", "denoise": 1.0}},
+        "10": {"class_type": "VAEDecode", "inputs": {"samples": ["9", 0], "vae": ["5", 0]}},
+        "11": {"class_type": "SaveImage", "inputs": {"images": ["10", 0], "filename_prefix": prefix}},
+    }
+
+
+def _workflow_flux(prompt: str, width: int, height: int, prefix: str) -> dict:
     """ComfyUI API workflow for FLUX schnell (single checkpoint with CLIP/T5/VAE)."""
     return {
-        "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": CHECKPOINT}},
+        "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": FLUX_CHECKPOINT}},
         "2": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["1", 1], "text": prompt}},
         "3": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["1", 1], "text": ""}},
         "4": {"class_type": "EmptySD3LatentImage", "inputs": {"width": width, "height": height, "batch_size": 1}},
         "5": {"class_type": "KSampler", "inputs": {"model": ["1", 0], "positive": ["2", 0], "negative": ["3", 0],
                                                    "latent_image": ["4", 0], "seed": random.randint(0, 2**31),
-                                                   "steps": STEPS, "cfg": 1.0, "sampler_name": "euler",
+                                                   "steps": FLUX_STEPS, "cfg": 1.0, "sampler_name": "euler",
                                                    "scheduler": "simple", "denoise": 1.0}},
         "6": {"class_type": "VAEDecode", "inputs": {"samples": ["5", 0], "vae": ["1", 2]}},
         "7": {"class_type": "SaveImage", "inputs": {"images": ["6", 0], "filename_prefix": prefix}},
     }
 
 
-def generate(prompt: str, size: str) -> bytes:
+def _qwen_installed() -> bool:
+    return all((MODELS_DIR / sub / QWEN_FILES[key]).exists() for key, sub in
+               (("unet", "diffusion_models"), ("clip", "text_encoders"), ("vae", "vae"), ("lora", "loras")))
+
+
+def _model(requested) -> str:
+    """Requested model, else the standard; Qwen-Image only when its files are there
+    (bilder-einrichten.sh fetches them only for GPUs with enough memory) -- else FLUX."""
+    model = requested if requested in ("qwen-image", "flux-schnell") else STANDARD_MODEL
+    return model if model != "qwen-image" or _qwen_installed() else "flux-schnell"
+
+
+def generate(prompt: str, size: str, model: str = STANDARD_MODEL) -> bytes:
     """One picture as PNG bytes."""
-    width, height = _size(size)
+    width, height = _size(size, model)
     prefix = f"bridge-{int(time.time() * 1000)}"
     with _LOCK:
         english = translate(prompt)
         unload_ollama()
-        pid = _http(f"{COMFY}/prompt", {"prompt": workflow(english, width, height, prefix)})["prompt_id"]
+        pid = _http(f"{COMFY}/prompt", {"prompt": workflow(model, english, width, height, prefix)})["prompt_id"]
         deadline = time.time() + IMAGE_TIMEOUT
         try:
             while time.time() < deadline:
@@ -142,7 +194,7 @@ def generate(prompt: str, size: str) -> bytes:
                     with urllib.request.urlopen(f"{COMFY}/view?{q}", timeout=60) as r:
                         data = r.read()
                     (OUTPUT_DIR / img.get("subfolder", "") / img["filename"]).unlink(missing_ok=True)
-                    print(f"[bild-bridge] {width}x{height} fertig: {english[:80]!r}", file=sys.stderr)
+                    print(f"[bild-bridge] {model} {width}x{height} fertig: {english[:80]!r}", file=sys.stderr)
                     return data
                 if hist and hist.get("status", {}).get("status_str") == "error":
                     raise RuntimeError(f"ComfyUI: {json.dumps(hist['status'])[:300]}")
@@ -173,7 +225,8 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("", "/health"):
             return self._json(200, {"status": "ok"})
         if path in ("/models", "/v1/models"):
-            return self._json(200, {"object": "list", "data": [{"id": "flux-schnell", "object": "model"}]})
+            return self._json(200, {"object": "list", "data": [{"id": "qwen-image", "object": "model"},
+                                                               {"id": "flux-schnell", "object": "model"}]})
         self._json(404, {"error": "not found"})
 
     def do_POST(self):
@@ -187,7 +240,7 @@ class Handler(BaseHTTPRequestHandler):
         if not prompt:
             return self._json(400, {"error": "missing 'prompt'"})
         try:
-            images = [generate(prompt, payload.get("size", "1024x1024"))
+            images = [generate(prompt, payload.get("size", "1024x1024"), _model(payload.get("model")))
                       for _ in range(max(1, min(int(payload.get("n") or 1), 4)))]
         except Exception as exc:  # noqa: BLE001
             print(f"[bild-bridge] Fehler: {exc}", file=sys.stderr)

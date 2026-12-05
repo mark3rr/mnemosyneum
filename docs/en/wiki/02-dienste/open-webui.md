@@ -72,12 +72,17 @@ shared core `scripts/rag/core.py`.
 **Images:** in the input line tap **Integrations** on the left (slider icon
 next to the "+"), switch on **Generate an image** and describe what should be
 shown (German is fine). If the switch is missing, reload the page once – Open
-WebUI only reads the setting when the page loads. The image is made locally with
-FLUX.1 schnell in ComfyUI, about 15–30 seconds. During that time the chat model
-is taken out of GPU memory and loaded again afterwards. Everything is set up
-with `sudo scripts/bilder-einrichten.sh` (model ~17 GB on the system disk under
-`/var/lib/mnemo-comfyui/models`, container `comfyui`, bridge
-`mnemo-bild-bridge.service`, ADR-0143).
+WebUI only reads the setting when the page loads.
+
+The image is made locally with **Qwen-Image** in ComfyUI, about 45–50 seconds at
+1328×1328 (default since 2026-12-06: coherent scenes, usually gets short text
+right). Faster but with more detail errors is **FLUX.1 schnell** (15–30
+seconds): admin settings → Images → model `flux-schnell`. During the image the
+chat model is taken out of GPU memory and loaded again afterwards. Everything
+is set up with `sudo scripts/bilder-einrichten.sh` (models ~49 GB on the system
+disk under `/var/lib/mnemo-comfyui/models`; Qwen-Image only on GPUs from 22 GB,
+otherwise FLUX; container `comfyui`, bridge `mnemo-bild-bridge.service`,
+ADR-0143, ADR-0150).
 
 **SVG (logos, icons, graphics):** just ask in the chat, e.g. "Create an SVG
 logo for a bike workshop". The model writes the SVG code; Open WebUI shows it
@@ -99,7 +104,7 @@ about a minute (depending on question and model).
   of the local bridge – the request would then go to OpenAI. Fix:
   `python3 scripts/openwebui_seed_config.py`, then `docker restart openwebui`.
   Check: admin settings → Images → address `http://host.docker.internal:5051/v1`,
-  model `flux-schnell`. Check bridge and ComfyUI: `systemctl status
+  model `qwen-image`. Check bridge and ComfyUI: `systemctl status
   mnemo-bild-bridge`, `docker ps | grep comfyui`.
 - **Answer takes very long or never arrives:** large models need computing
   power; if several requests run at once they queue up. If it hangs

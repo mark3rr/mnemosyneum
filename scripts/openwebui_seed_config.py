@@ -100,8 +100,8 @@ CONFIG_SEEDS: dict[str, object] = {
     "image_generation.engine": "openai",
     "image_generation.openai.api_base_url": "http://host.docker.internal:5051/v1",
     "image_generation.openai.api_key": "lokal",  # the bridge needs none; Open WebUI wants a value
-    "image_generation.model": "flux-schnell",
-    "image_generation.size": "1024x1024",
+    "image_generation.model": "qwen-image",   # ADR-0150; "flux-schnell" = faster alternative
+    "image_generation.size": "1328x1328",     # Qwen-Image's native size (the bridge adapts it for FLUX)
     "ui.prompt_suggestions": [
         {
             "title": ["Erklaere mir kurz", "wie Mnemosyneum funktioniert"],
@@ -267,7 +267,11 @@ def _set_config(cur: sqlite3.Cursor, key: str, value) -> None:
 _STOCK_VALUES = {
     "image_generation.enable": (False,),
     "image_generation.openai.api_base_url": ("https://api.openai.com/v1",),
-    "image_generation.size": ("512x512",),
+    "image_generation.size": ("512x512", "1024x1024"),
+    # Our own earlier seed value counts as "not chosen by anyone" -> new default
+    # Qwen-Image (ADR-0150). Choosing FLUX by hand in the admin settings is undone
+    # by the next seed run; to keep FLUX, change the seed value above.
+    "image_generation.model": ("flux-schnell",),
 }
 
 

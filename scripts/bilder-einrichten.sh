@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Mnemosyneum -- set up local image generation (ComfyUI + FLUX.1 schnell, ADR-0143)
+# Mnemosyneum -- set up local image generation (ComfyUI, Qwen-Image + FLUX.1 schnell; ADR-0143, ADR-0150)
 # -----------------------------------------------------------------------------
 # Usage:   sudo scripts/bilder-einrichten.sh        (idempotent, safe to repeat)
 # Called:  by the installer (phase AI) on hosts with an NVIDIA GPU, or by hand.
 # Does:    1. folders for models/outputs (data disk, owner = container user 64040)
-#          2. downloads the FLUX checkpoint once (~17 GB, Apache 2.0)
+#          2. downloads the FLUX checkpoint once (~17 GB, Apache 2.0) and, on GPUs
+#             with >= 22 GB, Qwen-Image (~32 GB, Apache 2.0; the standard model)
 #          3. builds and starts the comfyui container (compose/ki/bilder.yml)
 #          4. installs and starts the image bridge (mnemo-bild-bridge.service)
 #          5. switches on image generation in Open WebUI (openwebui_seed_config.py)
-# Needs:   NVIDIA GPU with >= 16 GB (FLUX fp8), Docker with NVIDIA runtime.
+# Needs:   NVIDIA GPU with >= 16 GB (FLUX fp8; Qwen-Image fp8 needs ~20 GB, so only
+#          from 22 GB on -- below that the bridge uses FLUX), Docker with NVIDIA runtime.
 # =============================================================================
 set -euo pipefail
 
@@ -39,6 +41,28 @@ if [ ! -f "$MODEL_FILE" ] || [ "$(stat -c %s "$MODEL_FILE")" -lt "$MODEL_MIN_BYT
 fi
 say "Modell vorhanden ($(du -h "$MODEL_FILE" | cut -f1))"
 
+# Qwen-Image (ADR-0150): model, text encoder, VAE and the 8-step Lightning LoRA.
+# Same file names the bridge expects (scripts/rag/image_server.py, QWEN_FILES).
+VRAM_MB=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | head -1)
+QWEN_HF="https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files"
+if [ "${VRAM_MB:-0}" -ge 22000 ]; then
+  mkdir -p "$MODELS/diffusion_models" "$MODELS/text_encoders" "$MODELS/vae" "$MODELS/loras"
+  while read -r ziel url mindest; do
+    if [ ! -f "$MODELS/$ziel" ] || [ "$(stat -c %s "$MODELS/$ziel")" -lt "$mindest" ]; then
+      say "lade $(basename "$ziel") (Fortsetzen möglich) ..."
+      curl -fL -C - -o "$MODELS/$ziel" "$url"
+    fi
+  done <<EOF_QWEN
+diffusion_models/qwen_image_fp8_e4m3fn.safetensors $QWEN_HF/diffusion_models/qwen_image_fp8_e4m3fn.safetensors 20000000000
+text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors $QWEN_HF/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors 9000000000
+vae/qwen_image_vae.safetensors $QWEN_HF/vae/qwen_image_vae.safetensors 250000000
+loras/Qwen-Image-Lightning-8steps-V1.0.safetensors https://huggingface.co/lightx2v/Qwen-Image-Lightning/resolve/main/Qwen-Image-Lightning-8steps-V1.0.safetensors 1600000000
+EOF_QWEN
+  say "Qwen-Image vorhanden (Standardmodell)"
+else
+  say "Grafikkarte mit ${VRAM_MB:-?} MB -- Qwen-Image übersprungen, Bilder mit FLUX"
+fi
+
 # --- 3. Container ------------------------------------------------------------
 MNEMO_COMFYUI_DIR="$DIR" MNEMO_COMFYUI_MODELS="$MODELS" docker compose -p ki -f "$REPO/compose/ki/bilder.yml" up -d --build
 
@@ -49,4 +73,4 @@ systemctl enable --now mnemo-bild-bridge.service
 
 # --- 5. Open WebUI -----------------------------------------------------------
 python3 "$REPO/scripts/openwebui_seed_config.py" >/dev/null && say "Open WebUI: Bilderzeugung eingeschaltet"
-say "fertig -- in Open WebUI über das Bildsymbol in der Eingabezeile"
+say "fertig -- in Open WebUI: Eingabezeile -> Integrationen -> Bild generieren"

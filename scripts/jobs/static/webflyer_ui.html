@@ -9,23 +9,26 @@
 <script>window.mnemoT = window.mnemoT || function (de) { return de; }; window.mnemoLang = window.mnemoLang || "de";</script>
 <!--
   =============================================================================
-  Webflyer -- UI of the webflyer agent (ADR-0142)
+  Webflyer -- UI of the webflyer agent (ADR-0142, ADR-0145)
   =============================================================================
   Served by the Job API (scripts/jobs/job_api.py) under /webflyer, also on the
   app origin. Structure like the other pages: own <style>, then /theme.css;
   API key from localStorage ("mnemoJobApiKey").
 
   Flow: new project -> upload flyer -> the agent reads it (colours, font,
-  texts) and builds a small website -> preview -> edit texts / change style in
-  a dialog -> hand over to "Seiten veröffentlichen" (page /backup), which
-  uploads to the customer's webspace with preview of changes and undo.
+  texts, products and prices) and writes pages of the own flat-file CMS
+  (services/website) in the flyer's design -> preview -> edit the Markdown
+  pages here or in the coder chat, change style in a dialog -> upload to the
+  webspace right away or hand over to "Seiten veröffentlichen" (page /backup).
+  Both go through publish_manager (backup of the old state, undo).
 
   Customer data stays in a sandbox on the server (webflyer_manager.py); the
-  preview iframe loads with a per-project ticket instead of the API key.
+  preview iframe loads with a per-project ticket in the path instead of the API key.
 
   Data paths (with API key):
-    GET/POST /v1/webflyer, GET /v1/webflyer/<id>, POST .../flyer, .../inhalt,
-    .../stil, .../uebergeben, .../loeschen; GET /v1/backup/overview (connections)
+    GET/POST /v1/webflyer, GET /v1/webflyer/<id>, POST .../flyer, .../inhalt
+    {seiten, kontakt, stil, loeschen}, .../neu, .../stil, .../uebergeben {sofort},
+    .../loeschen; GET /v1/backup/overview (connections)
   =============================================================================
 -->
 <style>
@@ -54,12 +57,21 @@
   .farben input[type=color] { width: 100%; height: 38px; border: 1px solid var(--border); border-radius: 8px; background: none; }
   #status { margin-top: 8px; min-height: 1.2em; } .ok { color: var(--ok); } .fehler { color: var(--danger); }
   pre { white-space: pre-wrap; font-size: .75rem; color: var(--muted); max-height: 160px; overflow: auto; }
+  /* WYSIWYG editor: keep its own light look and toolbar (page buttons are styled globally) */
+  #seiteEditor button { color: #333; box-shadow: none; padding: revert; border-radius: 3px; font-weight: normal; transform: none; }
+  label.haken { display: flex; gap: 8px; align-items: center; color: var(--fg); font-size: .9rem; margin: 6px 0; }
+  .kunde { margin: 10px 0 4px; font-size: .8rem; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+  .badge { font-size: .7rem; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); margin-left: 6px; }
+  .badge.live { color: var(--ok); border-color: var(--ok); }
 </style>
 <link rel="stylesheet" href="/theme.css">
+<!-- ADR-0145: WYSIWYG editor for the page content (vendored TOAST UI, served by the Job API) -->
+<link rel="stylesheet" href="/vendor/toastui-editor.css">
+<script src="/vendor/toastui-editor-all.min.js"></script>
 </head>
 <body>
   <h1 data-en="Webflyer agent">Webflyer-Agent</h1>
-  <p class="sub" data-en="Upload a flyer – the agent turns it into a small website with the flyer's colours and font, imprint, privacy policy and map. Then edit, adjust the style in a dialog and hand over to publishing.">Flyer hochladen – der Agent macht daraus eine kleine Website in den Farben und der Schrift des Flyers, mit Impressum, Datenschutz und Karte. Danach bearbeiten, Stil im Dialog anpassen und an „Seiten veröffentlichen“ übergeben.</p>
+  <p class="sub" data-en="Upload a flyer – the agent turns it into a small website of the own CMS with the flyer's colours and font, its products and prices, Google map, imprint and privacy policy. Then edit (here or in the coder chat) and upload to the webspace.">Flyer hochladen – der Agent macht daraus eine kleine Website mit dem eigenen CMS, in den Farben und der Schrift des Flyers, mit seinen Produkten und Preisen, Google-Karte, Impressum und Datenschutz. Danach bearbeiten (hier oder im Coder-Chat) und auf den Webspace hochladen.</p>
 
   <div class="card">
     <label for="apiKey" data-en="API key">API-Schlüssel</label>
@@ -67,11 +79,12 @@
   </div>
 
   <div class="card">
-    <h2 data-en="Projects">Projekte</h2>
+    <h2 data-en="Customers and websites">Kunden und Websites</h2>
     <div id="projekte" class="projekte"></div>
     <div class="spalten" style="margin-top:8px">
-      <div><input type="text" id="neuName" placeholder="Name, z. B. Café Sonnenschein" data-en-placeholder="Name, e.g. Café Sonnenschein"></div>
-      <div style="flex:0 0 auto"><button id="neu" type="button" data-en="+ New project">+ Neues Projekt</button></div>
+      <div><input type="text" id="neuKunde" placeholder="Kunde, z. B. Familie Yilmaz" data-en-placeholder="Customer, e.g. Yilmaz family"></div>
+      <div><input type="text" id="neuName" placeholder="Website, z. B. Anadolu Grill" data-en-placeholder="Website, e.g. Anadolu Grill"></div>
+      <div style="flex:0 0 auto"><button id="neu" type="button" data-en="+ New website">+ Neue Website</button></div>
     </div>
   </div>
 
@@ -89,34 +102,44 @@
       <div>
         <div class="card">
           <h2 data-en="Style dialog">Stil-Dialog</h2>
-          <textarea id="wunsch" placeholder="z. B. Farben wärmer, Schrift runder, Überschrift kürzer" data-en-placeholder="e.g. warmer colours, rounder font, shorter heading"></textarea>
+          <textarea id="wunsch" placeholder="z. B. Farben wärmer, Schrift runder, auf der Startseite einen Satz zur Lieferung ergänzen" data-en-placeholder="e.g. warmer colours, rounder font, add a sentence about delivery on the home page"></textarea>
           <div class="knoepfe"><button id="senden" type="button" data-en="Tell the agent">Dem Agenten sagen</button></div>
           <p id="antwort" class="hinweis"></p>
         </div>
 
         <div class="card">
-          <h2 data-en="Texts">Texte</h2>
-          <label for="fName">Name</label><input type="text" id="fName">
-          <label for="fSlogan" data-en="Slogan">Slogan</label><input type="text" id="fSlogan">
-          <label for="fBeschreibung" data-en="Introduction (Markdown: **bold**, *italic*, - list)">Einleitung (Markdown: **fett**, *kursiv*, - Liste)</label><textarea id="fBeschreibung"></textarea>
-          <div id="abschnitte"></div>
-          <div class="knoepfe"><button id="abschnittNeu" type="button" class="sek" data-en="+ Section">+ Abschnitt</button></div>
-          <label for="fLeistungen" data-en="Offer (one per line)">Angebot (eins je Zeile)</label><textarea id="fLeistungen"></textarea>
-          <label for="fZeiten" data-en="Opening hours (one per line: days | times)">Öffnungszeiten (je Zeile: Tage | Zeiten)</label><textarea id="fZeiten"></textarea>
-          <h2 style="margin-top:14px" data-en="Contact & imprint">Kontakt &amp; Impressum</h2>
+          <h2 data-en="Pages">Seiten</h2>
+          <p class="hinweis" data-en="Every page is Markdown with header data between ---. You can also edit the pages in the coder chat (tool &quot;Webflyer&quot;) or later in the site's admin area.">Jede Seite ist Markdown mit Kopfdaten zwischen ---. Bearbeiten geht auch im Coder-Chat (Werkzeug „Webflyer“) oder später im Admin-Bereich der Website.</p>
+          <div class="knoepfe" id="seitenWahl" style="margin-top:4px"></div>
+          <label for="seiteKopf" data-en="Header data (title, menu position, template)">Kopfdaten (Titel, Menü-Position, Vorlage)</label>
+          <textarea id="seiteKopf" style="min-height:120px;font-family:ui-monospace,Menlo,monospace;font-size:.8rem" spellcheck="false"></textarea>
+          <label for="seiteText" data-en="Content">Inhalt</label>
+          <div id="seiteEditor" style="background:#fff;border-radius:8px" hidden></div>
+          <textarea id="seiteText" style="min-height:320px;font-family:ui-monospace,Menlo,monospace;font-size:.82rem" spellcheck="false"></textarea>
+          <div class="knoepfe">
+            <button id="speichern" type="button" data-en="Save & rebuild">Speichern &amp; neu bauen</button>
+            <button id="seiteNeu" type="button" class="sek" data-en="+ Page">+ Seite</button>
+            <button id="seiteWeg" type="button" class="sek" data-en="Delete page">Seite löschen</button>
+            <button id="ausFlyer" type="button" class="gefahr" data-en="Rewrite from flyer">Neu aus Flyer schreiben</button>
+          </div>
+
+          <h2 style="margin-top:18px" data-en="Contact (business card, map, vCard)">Kontakt (Visitenkarte, Karte, vCard)</h2>
           <div class="spalten">
-            <div><label for="kInhaber" data-en="Owner / company">Inhaber / Firma</label><input type="text" id="kInhaber"></div>
-            <div><label for="kStrasse" data-en="Street">Straße</label><input type="text" id="kStrasse"></div>
+            <div><label for="kName" data-en="Name / company">Name / Firma</label><input type="text" id="kName"></div>
+            <div><label for="kTitel" data-en="Subtitle">Untertitel</label><input type="text" id="kTitel"></div>
           </div>
           <div class="spalten">
+            <div><label for="kStrasse" data-en="Street">Straße</label><input type="text" id="kStrasse"></div>
             <div><label for="kPlz" data-en="Postcode">PLZ</label><input type="text" id="kPlz"></div>
             <div><label for="kOrt" data-en="Town">Ort</label><input type="text" id="kOrt"></div>
           </div>
           <div class="spalten">
             <div><label for="kTelefon" data-en="Phone">Telefon</label><input type="text" id="kTelefon"></div>
             <div><label for="kEmail" data-en="E-mail">E-Mail</label><input type="text" id="kEmail"></div>
+            <div><label for="kWeb" data-en="Website">Website</label><input type="text" id="kWeb"></div>
           </div>
-          <h2 style="margin-top:14px" data-en="Design">Gestaltung</h2>
+
+          <h2 style="margin-top:18px" data-en="Design">Gestaltung</h2>
           <div class="spalten farben">
             <div><label for="cPrimaer" data-en="Main colour">Hauptfarbe</label><input type="color" id="cPrimaer"></div>
             <div><label for="cAkzent" data-en="Accent">Akzent</label><input type="color" id="cAkzent"></div>
@@ -129,17 +152,33 @@
             <option value="serif" data-en="Serif">Mit Serifen</option><option value="schreib" data-en="Script">Schreibschrift</option>
             <option value="technisch" data-en="Technical">Technisch</option>
           </select>
-          <div class="knoepfe"><button id="speichern" type="button" data-en="Save & rebuild">Speichern &amp; neu bauen</button></div>
         </div>
 
         <div class="card">
           <h2 data-en="Publish">Veröffentlichen</h2>
-          <p class="hinweis" data-en="Check imprint and privacy policy first. The upload itself (preview of changes, undo) happens on the Backup page.">Vorher Impressum und Datenschutz prüfen. Das Hochladen selbst (Vorschau der Änderungen, Rückgängig) passiert auf der Seite Backup.</p>
-          <label for="verbindung" data-en="Connection (customer webspace)">Verbindung (Webspace des Kunden)</label><select id="verbindung"></select>
-          <label for="zielordner" data-en="Target folder on the webspace">Zielordner auf dem Webspace</label><input type="text" id="zielordner" placeholder="z. B. html" data-en-placeholder="e.g. html">
-          <label for="adresse" data-en="Address of the site (optional)">Adresse der Seite (optional)</label><input type="text" id="adresse" placeholder="https://…">
+          <p class="hinweis" data-en="Check imprint, privacy policy and prices first. The webspace needs PHP 8.1 or newer. The old state is backed up before every upload (&quot;Undo&quot; on the Backup page). Pages changed in the site's admin area are overwritten by a new upload.">Vorher Impressum, Datenschutz und Preise prüfen. Der Webspace braucht PHP 8.1 oder neuer. Vor jedem Hochladen wird der alte Stand gesichert („Rückgängig“ auf der Seite Backup). Im Admin-Bereich der Website geänderte Seiten überschreibt ein neues Hochladen.</p>
+          <div id="zugang" class="abschnitt" hidden>
+            <p><strong id="liveStatus"></strong></p>
+            <p class="hinweis" data-en="Until it is switched live, visitors only see an &quot;under construction&quot; page. With the preview password you and the customer can check the real site. Imprint and privacy policy stay public.">Bis zum Scharfschalten sehen Besucher nur eine Baustellenseite. Mit dem Vorschau-Passwort können du und der Kunde die echte Seite prüfen. Impressum und Datenschutz bleiben öffentlich.</p>
+            <p><span data-en="Preview password">Vorschau-Passwort</span>: <code id="vorschauPw"></code><br>
+               <span data-en="Admin area (address/admin) password">Admin-Bereich (Adresse/admin), Passwort</span>: <code id="adminPw"></code></p>
+            <div id="pruefliste">
+              <label class="haken"><input type="checkbox" data-pruef="impressum"> <span data-en="Imprint checked and complete">Impressum geprüft und vollständig</span></label>
+              <label class="haken"><input type="checkbox" data-pruef="datenschutz"> <span data-en="Privacy policy checked (incl. web host)">Datenschutz geprüft (inkl. Webhoster)</span></label>
+              <label class="haken"><input type="checkbox" data-pruef="preise"> <span data-en="Products and prices checked">Produkte und Preise geprüft</span></label>
+              <label class="haken"><input type="checkbox" data-pruef="kontakt"> <span data-en="Address, phone, opening hours checked">Adresse, Telefon, Öffnungszeiten geprüft</span></label>
+            </div>
+            <div class="knoepfe">
+              <button id="scharf" type="button" data-en="Switch live">Scharf schalten</button>
+              <button id="zurueck" type="button" class="sek" data-en="Back to test mode">Zurück in den Testbetrieb</button>
+            </div>
+          </div>
+          <label for="verbindung" data-en="Connection (webspace)">Verbindung (Webspace)</label><select id="verbindung"></select>
+          <label for="zielordner" data-en="Target folder on the webspace">Zielordner auf dem Webspace</label><input type="text" id="zielordner" placeholder="z. B. html/doener" data-en-placeholder="e.g. html/kebab">
+          <label for="adresse" data-en="Address of the site">Adresse der Seite</label><input type="text" id="adresse" placeholder="https://…">
           <div class="knoepfe">
-            <button id="uebergeben" type="button" data-en="Hand over to publishing">An „Seiten veröffentlichen“ übergeben</button>
+            <button id="hochladenWeb" type="button" data-en="Upload to webspace now">Jetzt auf den Webspace hochladen</button>
+            <button id="uebergeben" type="button" class="sek" data-en="Only hand over (check on Backup page)">Nur übergeben (auf Seite Backup prüfen)</button>
             <button id="loeschen" type="button" class="gefahr" data-en="Delete project">Projekt löschen</button>
           </div>
         </div>
@@ -149,11 +188,7 @@
       <div>
         <div class="card">
           <h2 data-en="Preview">Vorschau</h2>
-          <div class="knoepfe" style="margin:0 0 8px">
-            <button type="button" class="sek" data-seite="index.html" data-en="Home">Start</button>
-            <button type="button" class="sek" data-seite="impressum.html" data-en="Imprint">Impressum</button>
-            <button type="button" class="sek" data-seite="datenschutz.html" data-en="Privacy">Datenschutz</button>
-          </div>
+          <p class="hinweis" data-en="Links inside the preview work like on the real site.">Links in der Vorschau funktionieren wie auf der echten Seite.</p>
           <iframe id="vorschau" title="Vorschau" sandbox="allow-scripts allow-popups"></iframe>
         </div>
       </div>
@@ -179,19 +214,31 @@
   }
   function status(text, cls) { $("status").textContent = text || ""; $("status").className = cls || ""; }
 
-  var aktuell = null, seite = "index.html", poll = null, letzterStand = "";
+  var aktuell = null, poll = null, letzterStand = "";
 
   // --- Projects -------------------------------------------------------------
   function laden() {
     if (!key.value.trim()) { return; }
     api("GET", "webflyer").then(function (d) {
       var box = $("projekte"); box.innerHTML = "";
-      if (!d.projekte.length) { box.textContent = mnemoT("Noch keine Projekte.", "No projects yet."); }
-      d.projekte.forEach(function (p) {
-        var b = document.createElement("button"); b.type = "button"; b.className = "sek";
-        b.textContent = p.name + " · " + (p.status || ""); b.onclick = function () { oeffnen(p.id); };
-        box.appendChild(b);
+      if (!d.projekte.length) { box.textContent = mnemoT("Noch keine Websites.", "No websites yet."); }
+      // Grouped by customer: one customer can have several websites.
+      var gruppen = {};
+      d.projekte.forEach(function (p) { var k = p.kunde || p.name; (gruppen[k] = gruppen[k] || []).push(p); });
+      Object.keys(gruppen).sort().forEach(function (kunde) {
+        var t = document.createElement("div"); t.className = "kunde"; t.textContent = kunde; box.appendChild(t);
+        gruppen[kunde].forEach(function (p) {
+          var b = document.createElement("button"); b.type = "button"; b.className = "sek";
+          b.textContent = p.name + " · " + (p.status || "");
+          var badge = document.createElement("span"); badge.className = "badge" + (p.live ? " live" : "");
+          badge.textContent = p.live ? "live" : mnemoT("Test", "test"); b.appendChild(badge);
+          b.onclick = function () { oeffnen(p.id); };
+          box.appendChild(b);
+        });
       });
+      // Deep link from the "Webprojekte" tile: /webflyer?projekt=<id>
+      var wunsch = new URLSearchParams(location.search).get("projekt");
+      if (wunsch && !aktuell && d.projekte.some(function (p) { return p.id === wunsch; })) { oeffnen(wunsch); }
     }).catch(function (e) { status(e.message, "fehler"); });
     api("GET", "backup/overview").then(function (d) {
       var sel = $("verbindung"); sel.innerHTML = "";
@@ -199,7 +246,8 @@
     }).catch(function () {});
   }
   $("neu").onclick = function () {
-    api("POST", "webflyer", { name: $("neuName").value }).then(function (p) { $("neuName").value = ""; laden(); oeffnen(p.id); })
+    api("POST", "webflyer", { name: $("neuName").value, kunde: $("neuKunde").value })
+      .then(function (p) { $("neuName").value = ""; laden(); oeffnen(p.id); })
       .catch(function (e) { status(e.message, "fehler"); });
   };
 
@@ -219,48 +267,90 @@
     }).catch(function (e) { status(e.message, "fehler"); });
   }
   function vorschau(p) {
+    // The ticket is part of the preview path; links inside the site stay there.
     if (!p.vorschau) { $("vorschau").removeAttribute("src"); return; }
-    $("vorschau").src = "/v1/webflyer/" + p.id + "/vorschau/" + seite + "?ticket=" + p.ticket + "&t=" + Date.now();
-    $("vorschau").dataset.ticket = p.ticket;
+    $("vorschau").src = "/v1/webflyer/" + p.id + "/vorschau/" + p.ticket + "/?t=" + Date.now();
   }
-  document.querySelectorAll("[data-seite]").forEach(function (b) {
-    b.onclick = function () { seite = b.dataset.seite; if (aktuell) { holen(); letzterStand = ""; } };
-  });
 
-  function abschnittFeld(a) {
-    var box = document.createElement("div"); box.className = "abschnitt";
-    var t = document.createElement("input"); t.type = "text"; t.value = a.titel || ""; t.placeholder = mnemoT("Überschrift", "Heading");
-    var x = document.createElement("textarea"); x.value = a.text || ""; x.placeholder = mnemoT("Text (Markdown)", "Text (Markdown)");
-    var weg = document.createElement("button"); weg.type = "button"; weg.className = "sek"; weg.textContent = mnemoT("Entfernen", "Remove");
-    weg.onclick = function () { box.remove(); };
-    box.appendChild(t); box.appendChild(x); box.appendChild(weg); $("abschnitte").appendChild(box);
+  // --- Pages: one Markdown file per page, chosen with the buttons -------------
+  // Each page = header data (between ---) + content. The header stays a small
+  // text field; the content is edited in the WYSIWYG editor, which writes
+  // Markdown (building blocks like [[karte]] are unmasked again, see admin.js
+  // of the CMS for the same rule).
+  var seiten = {}, seiteAktiv = "start", seitenWeg = [];
+  var editor = null;
+  if (window.toastui && window.toastui.Editor) {
+    $("seiteEditor").hidden = false; $("seiteText").hidden = true;
+    editor = new window.toastui.Editor({ el: $("seiteEditor"), height: "460px", language: "de-DE", initialEditType: "wysiwyg",
+      previewStyle: "tab", usageStatistics: false,
+      toolbarItems: [["heading", "bold", "italic", "strike"], ["hr", "quote"], ["ul", "ol"], ["table", "link"]] });
   }
-  $("abschnittNeu").onclick = function () { abschnittFeld({}); };
+  function bausteine(md) {
+    return md.replace(/\\\[\\\[/g, "[[").replace(/\\\]\\\]/g, "]]").replace(/^(\[\[[^\]\n]*\]\])[ \t]*(\S.*)$/gm, "$1\n\n$2");
+  }
+  function teilen(text) {
+    var m = /^(---\n[\s\S]*?\n---)\n?([\s\S]*)$/.exec((text || "").replace(/\r\n/g, "\n"));
+    return m ? { kopf: m[1], inhalt: m[2] } : { kopf: "---\ntitel: \nnavigation: 0\nvorlage: seite\n---", inhalt: text || "" };
+  }
+  function zeigen(slug) {
+    var t = teilen(seiten[slug]);
+    $("seiteKopf").value = t.kopf;
+    if (editor) { editor.setMarkdown(t.inhalt, false); } else { $("seiteText").value = t.inhalt; }
+  }
+  function seitenKnoepfe() {
+    var box = $("seitenWahl"); box.innerHTML = "";
+    Object.keys(seiten).sort(function (a, b) { return a === "start" ? -1 : b === "start" ? 1 : a.localeCompare(b); })
+      .forEach(function (slug) {
+        var b = document.createElement("button"); b.type = "button"; b.className = slug === seiteAktiv ? "" : "sek";
+        b.textContent = slug; b.onclick = function () { merken(); seiteAktiv = slug; seitenKnoepfe(); };
+        box.appendChild(b);
+      });
+    zeigen(seiteAktiv);
+  }
+  function merken() {
+    if (!(seiteAktiv in seiten)) { return; }
+    var inhalt = editor ? bausteine(editor.getMarkdown()) : $("seiteText").value;
+    seiten[seiteAktiv] = $("seiteKopf").value.trim() + "\n\n" + inhalt.trim() + "\n";
+  }
+  $("seiteNeu").onclick = function () {
+    var slug = (prompt(mnemoT("Name der neuen Seite (z. B. ueber-uns):", "Name of the new page (e.g. about-us):")) || "")
+      .toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "");
+    if (!slug || slug in seiten) { return; }
+    merken();
+    seiten[slug] = "---\ntitel: " + slug + "\nbeschreibung: \nnavigation: 30\nnav_titel: " + slug + "\nvorlage: seite\n---\n\n";
+    seiteAktiv = slug; seitenKnoepfe();
+  };
+  $("seiteWeg").onclick = function () {
+    if (seiteAktiv === "start") { status(mnemoT("Die Startseite bleibt.", "The home page stays."), "fehler"); return; }
+    if (!confirm(mnemoT("Seite „" + seiteAktiv + "“ löschen?", "Delete page \"" + seiteAktiv + "\"?"))) { return; }
+    seitenWeg.push(seiteAktiv); delete seiten[seiteAktiv]; seiteAktiv = "start"; seitenKnoepfe();
+  };
 
+  var KONTAKT = ["name", "titel", "strasse", "plz", "ort", "telefon", "email", "web"];
+  function feld(n) { return $("k" + n[0].toUpperCase() + n.slice(1)); }
   function formular(p) {
-    var i = p.inhalt || {}, k = i.kontakt || {}, s = p.stil || {}, f = s.farben || {};
-    $("fName").value = i.name || ""; $("fSlogan").value = i.slogan || ""; $("fBeschreibung").value = i.beschreibung || "";
-    $("abschnitte").innerHTML = ""; (i.abschnitte || []).forEach(abschnittFeld);
-    $("fLeistungen").value = (i.leistungen || []).join("\n");
-    $("fZeiten").value = (i.oeffnungszeiten || []).map(function (z) { return (z.tage || "") + " | " + (z.zeiten || ""); }).join("\n");
-    ["inhaber", "strasse", "plz", "ort", "telefon", "email"].forEach(function (n) { $("k" + n[0].toUpperCase() + n.slice(1)).value = k[n] || ""; });
+    seiten = p.seiten || {}; seitenWeg = [];
+    if (!(seiteAktiv in seiten)) { seiteAktiv = "start"; }
+    seitenKnoepfe();
+    var k = p.kontakt || {}, s = p.stil || {}, f = s.farben || {};
+    KONTAKT.forEach(function (n) { feld(n).value = k[n] || ""; });
     $("cPrimaer").value = f.primaer || "#2b6cb0"; $("cAkzent").value = f.akzent || "#ed8936";
     $("cHintergrund").value = f.hintergrund || "#ffffff"; $("cText").value = f.text || "#1b1b1f";
     $("schrift").value = s.schrift || "serifenlos";
+    $("adresse").value = p.adresse || $("adresse").value;
+    $("zugang").hidden = !p.admin_passwort;
+    $("vorschauPw").textContent = p.vorschau_passwort || ""; $("adminPw").textContent = p.admin_passwort || "";
+    $("liveStatus").textContent = p.live ? mnemoT("Live – öffentlich sichtbar", "Live – publicly visible")
+                                         : mnemoT("Geschützter Testbetrieb (Baustellenseite + Vorschau-Passwort)", "Protected test mode (construction page + preview password)");
+    $("pruefliste").hidden = !!p.live; $("scharf").hidden = !!p.live; $("zurueck").hidden = !p.live;
   }
   function sammeln() {
-    var abschnitte = [];
-    $("abschnitte").querySelectorAll(".abschnitt").forEach(function (b) {
-      abschnitte.push({ titel: b.querySelector("input").value, text: b.querySelector("textarea").value });
-    });
+    merken();
     var kontakt = {};
-    ["inhaber", "strasse", "plz", "ort", "telefon", "email"].forEach(function (n) { kontakt[n] = $("k" + n[0].toUpperCase() + n.slice(1)).value; });
+    KONTAKT.forEach(function (n) { kontakt[n] = feld(n).value; });
+    kontakt.firma = kontakt.name;
     return {
-      inhalt: { name: $("fName").value, slogan: $("fSlogan").value, beschreibung: $("fBeschreibung").value, abschnitte: abschnitte,
-        leistungen: $("fLeistungen").value.split("\n").map(function (x) { return x.trim(); }).filter(Boolean),
-        oeffnungszeiten: $("fZeiten").value.split("\n").filter(function (x) { return x.trim(); })
-          .map(function (x) { var t = x.split("|"); return { tage: (t[0] || "").trim(), zeiten: (t[1] || "").trim() }; }),
-        kontakt: kontakt },
+      seiten: seiten, loeschen: seitenWeg, kontakt: kontakt,
       stil: { farben: { primaer: $("cPrimaer").value, akzent: $("cAkzent").value, hintergrund: $("cHintergrund").value, text: $("cText").value },
         schrift: $("schrift").value, wirkung: "hell" }
     };
@@ -282,9 +372,29 @@
     api("POST", "webflyer/" + aktuell + "/stil", { wunsch: $("wunsch").value }).then(function () { $("wunsch").value = ""; letzterStand = ""; holen(); })
       .catch(function (e) { status(e.message, "fehler"); });
   };
-  $("uebergeben").onclick = function () {
-    api("POST", "webflyer/" + aktuell + "/uebergeben", { verbindung: $("verbindung").value, zielordner: $("zielordner").value, adresse: $("adresse").value })
+  function uebergeben(sofort) {
+    if (sofort && !confirm(mnemoT("Jetzt nach „" + $("zielordner").value + "“ hochladen?", "Upload to \"" + $("zielordner").value + "\" now?"))) { return; }
+    api("POST", "webflyer/" + aktuell + "/uebergeben", { verbindung: $("verbindung").value, zielordner: $("zielordner").value,
+      adresse: $("adresse").value, sofort: sofort })
       .then(function (d) { status(d.hinweis, "ok"); }).catch(function (e) { status(e.message, "fehler"); });
+  }
+  $("uebergeben").onclick = function () { uebergeben(false); };
+  $("hochladenWeb").onclick = function () { uebergeben(true); };
+  function liveSetzen(live) {
+    var geprueft = {};
+    document.querySelectorAll("[data-pruef]").forEach(function (c) { geprueft[c.dataset.pruef] = c.checked; });
+    if (live && !confirm(mnemoT("Website jetzt für alle sichtbar schalten?", "Make the website visible to everyone now?"))) { return; }
+    api("POST", "webflyer/" + aktuell + "/live", { live: live, geprueft: geprueft })
+      .then(function (d) { status(d.hinweis, "ok"); letzterStand = ""; holen(); laden(); })
+      .catch(function (e) { status(e.message, "fehler"); });
+  }
+  $("scharf").onclick = function () { liveSetzen(true); };
+  $("zurueck").onclick = function () { liveSetzen(false); };
+  $("ausFlyer").onclick = function () {
+    if (!confirm(mnemoT("Alle Seiten neu aus dem Flyer schreiben? Deine Änderungen an den Seiten gehen verloren.",
+                        "Rewrite all pages from the flyer? Your edits to the pages will be lost."))) { return; }
+    api("POST", "webflyer/" + aktuell + "/neu", {}).then(function () { letzterStand = ""; holen(); })
+      .catch(function (e) { status(e.message, "fehler"); });
   };
   $("loeschen").onclick = function () {
     if (!confirm(mnemoT("Projekt mit allen Daten löschen?", "Delete the project with all data?"))) { return; }

@@ -52,7 +52,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import secrets
 import sqlite3
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -190,11 +193,17 @@ CUSTOM_MODEL_SEEDS: dict[str, dict] = {
     "mnemo-coder": {
         "base": CODER["modell"],
         "name": "Mnemo-Coder",
+        # ADR-0145: may edit webflyer websites (pages, colours, contact) through this tool.
+        "tools": ["webflyer"],
         "description": f"Lokaler Coding-Assistent ({CODER['modell']}, läuft auf der GPU) -- "
                        "Code erklären, schreiben, prüfen; sauber und kommentiert.",
         "params": {
             "num_ctx": int(CODER["num_ctx"]),
             "temperature": 0.2,   # Code: lieber genau als kreativ
+            # ADR-0145: native tool calls (Open WebUI runs several rounds: read, then save).
+            # "legacy" picks only one tool per message -- the model read the page but
+            # never saved it (test 2026-12-05).
+            "function_calling": "native",
             "system": (
                 "Du bist Mnemo-Coder, ein sorgfältiger Programmier-Assistent. Antworte auf Deutsch. "
                 "Schreibe immer sauberen, gut lesbaren Code mit Kommentaren: Kopfkommentar "
@@ -207,7 +216,15 @@ CUSTOM_MODEL_SEEDS: dict[str, dict] = {
                 "Du kannst nichts anlegen, speichern, ausführen oder in Kacheln eintragen. Behaupte das "
                 "nie. Gib stattdessen den vollständigen Code im Chat aus, mit Dateinamen und Pfad, damit "
                 "der Nutzer ihn übernehmen kann. Für Aufgaben, die Dateien wirklich anlegen sollen, "
-                "verweise auf den lokalen Agenten: MNEMO_AGENT=lokal mnemo task \"…\" (ADR-0141)."
+                "verweise auf den lokalen Agenten: MNEMO_AGENT=lokal mnemo task \"…\" (ADR-0141). "
+                # ADR-0145: the one exception -- websites of the webflyer agent.
+                "Ausnahme: Für Websites aus Flyern (Webflyer) hast du das Werkzeug Webflyer. Damit kannst du "
+                "Projekte auflisten, Seiten lesen und geänderte Seiten speichern, Farben, Schrift und Kontakt "
+                "ändern. Lies eine Seite immer zuerst, ändere nur das Gewünschte, gib beim Speichern den "
+                "kompletten Markdown-Text samt Kopfdaten zurück und erfinde keine Preise oder Adressen. "
+                # A call after an introduction came back as plain text (Ollama 0.17.7
+                # only recognises it at the start of the answer, test 2026-12-05).
+                "Rufe Werkzeuge direkt auf, ohne vorher anzukündigen, was du tust; erkläre erst danach kurz."
             ),
         },
     },
@@ -313,10 +330,17 @@ def seed_custom_models(cur: sqlite3.Cursor, force: bool, dry_run: bool) -> list[
         if owner is None:
             changed.append(f"model {model_id}: übersprungen (noch kein Admin-Konto)")
             continue
-        meta = {"profile_image_url": "/static/favicon.png", "description": spec["description"], "capabilities": None}
-        cur.execute("SELECT 1 FROM model WHERE id = ?", (model_id,))
-        exists = cur.fetchone() is not None
-        if exists and not force:
+        meta = {"profile_image_url": "/static/favicon.png", "description": spec["description"], "capabilities": None,
+                **({"toolIds": spec["tools"]} if spec.get("tools") else {})}
+        cur.execute("SELECT meta, params FROM model WHERE id = ?", (model_id,))
+        row = cur.fetchone()
+        exists = row is not None
+        # A newly added tool (ADR-0145) must reach existing models without --force.
+        tools_missing = exists and spec.get("tools") and \
+            not set(spec["tools"]) <= set((json.loads(row[0] or "{}") or {}).get("toolIds") or [])
+        # Likewise a parameter added to the seed later (e.g. function_calling).
+        params_missing = exists and not set(spec["params"]) <= set(json.loads(row[1] or "{}") or {})
+        if exists and not force and not tools_missing and not params_missing:
             continue
         changed.append(f"model {model_id}: {'updated' if exists else 'created'} (base {spec['base']})")
         if dry_run:
@@ -380,6 +404,81 @@ def seed_filter(cur: sqlite3.Cursor, dry_run: bool) -> list[str]:
     return changed
 
 
+# --- Tool "Webflyer" (scripts/rag/openwebui_webflyer_tool.py, ADR-0145) -------
+TOOL_ID = "webflyer"
+_TOOL_SOURCE_PATH = REPO_ROOT / "scripts" / "rag" / "openwebui_webflyer_tool.py"
+TOOL_CLIENT = "openwebui-webflyer"   # Job API client that may ONLY use /v1/webflyer/...
+# Open WebUI generates a tool's function specs when it is saved in the editor;
+# a row written here needs them too. They come from Open WebUI's own code
+# (get_tool_specs), so they match what the editor would store. Importing it
+# insists on WEBUI_SECRET_KEY -- a throwaway value, only for this one process.
+_SPEC_SNIPPET = ("import sys, json, types; from open_webui.utils.tools import get_tool_specs; "
+                 "m = types.ModuleType('t'); exec(sys.stdin.read(), m.__dict__); "
+                 "print('SPECS=' + json.dumps(get_tool_specs(m.Tools())))")
+
+
+def _tool_specs(source: str) -> list | None:
+    inside = Path("/app/backend/open_webui").exists()
+    cmd = (["python", "-c", _SPEC_SNIPPET] if inside else
+           ["docker", "exec", "-i", "-e", "WEBUI_SECRET_KEY=spec-only", "openwebui", "python", "-c", _SPEC_SNIPPET])
+    env = {**os.environ, "WEBUI_SECRET_KEY": "spec-only"}
+    try:
+        r = subprocess.run(cmd, input=source, capture_output=True, text=True, timeout=120, env=env)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    line = next((l for l in r.stdout.splitlines() if l.startswith("SPECS=")), "")
+    return json.loads(line[6:]) if line else None
+
+
+def _tool_client_key(dry_run: bool) -> str:
+    """Key of the webflyer-only Job API client; created once (job-api-clients.json,
+    gitignored, 0600). The Job API reloads the file by itself."""
+    try:
+        clients = json.loads(_JOB_CLIENTS_FILE.read_text())
+    except (OSError, json.JSONDecodeError):
+        return ""
+    if TOOL_CLIENT not in clients and not dry_run:
+        clients[TOOL_CLIENT] = {"key": secrets.token_urlsafe(32), "enabled": True, "rate_limit_per_minute": 30,
+                                "name": "Open WebUI (Werkzeug Webflyer)", "scopes": ["webflyer"],
+                                # The owner's own chat edits the owner's projects (created on /webflyer
+                                # with the owner's key) -- without this it would see none.
+                                "webflyer_alle_projekte": True}
+        tmp = _JOB_CLIENTS_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(clients, indent=2, ensure_ascii=False) + "\n")
+        os.chmod(tmp, 0o600)
+        tmp.replace(_JOB_CLIENTS_FILE)
+    return clients.get(TOOL_CLIENT, {}).get("key", "")
+
+
+def seed_tool(cur: sqlite3.Cursor, dry_run: bool) -> list[str]:
+    """Create/re-sync the "Webflyer" tool from git, like the RAG filter."""
+    if not _TOOL_SOURCE_PATH.exists():
+        return [f"skipped tool sync: {_TOOL_SOURCE_PATH} not found"]
+    owner = _first_admin(cur)
+    if owner is None:
+        return ["tool webflyer: übersprungen (noch kein Admin-Konto)"]
+    source = _TOOL_SOURCE_PATH.read_text(encoding="utf-8")
+    cur.execute("SELECT content, valves FROM tool WHERE id = ?", (TOOL_ID,))
+    row = cur.fetchone()
+    valves = {**(json.loads(row[1]) if row and row[1] else {}), "api_key": _tool_client_key(dry_run)}
+    if row and row[0] == source and json.loads(row[1] or "{}") == valves:
+        return []
+    specs = _tool_specs(source)
+    if specs is None:
+        return ["tool webflyer: übersprungen (Funktionsbeschreibung nicht erzeugbar -- läuft der openwebui-Container?)"]
+    now = int(time.time())
+    meta = {"description": "Websites aus Flyern (Webflyer-Agent) im Chat bearbeiten", "manifest": {"version": "1.0.0"}}
+    if not dry_run:
+        if row:
+            cur.execute("UPDATE tool SET content = ?, specs = ?, valves = ?, updated_at = ? WHERE id = ?",
+                        (source, json.dumps(specs), json.dumps(valves), now, TOOL_ID))
+        else:
+            cur.execute("INSERT INTO tool (id, user_id, name, content, specs, meta, created_at, updated_at, valves, is_active) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)",
+                        (TOOL_ID, owner, "Webflyer", source, json.dumps(specs), json.dumps(meta), now, now, json.dumps(valves)))
+    return [f"tool {TOOL_ID}: {'re-synced' if row else 'created'} from {_TOOL_SOURCE_PATH.relative_to(REPO_ROOT)}"]
+
+
 # --- Start -------------------------------------------------------------------
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -396,6 +495,7 @@ def main() -> int:
             + seed_models(cur, args.force, args.dry_run)
             + seed_custom_models(cur, args.force, args.dry_run)
             + seed_filter(cur, args.dry_run)
+            + seed_tool(cur, args.dry_run)
         )
         if not args.dry_run:
             con.commit()

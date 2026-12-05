@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Webflyer worker: flyer -> content + style -> small static website (ADR-0142).
+"""Webflyer worker: flyer -> pages of the flat-file CMS in the flyer's design (ADR-0142, ADR-0145).
 
 Runs INSIDE the sandbox started by scripts/jobs/webflyer_manager.py: as user
 mnemo-webflyer, without network, only the project folder writable. The model
@@ -8,20 +8,28 @@ mnemo-webflyer, without network, only the project folder writable. The model
 never leaves the project folder (AGENTS.md, third-party data).
 
 Usage (by the manager, not by hand):
-  worker.py extract <project_dir>          flyer -> content.json + style.json
-  worker.py build   <project_dir>          content + style -> site/
-  worker.py style   <project_dir> <wish>   dialog: change style/texts, then build
+  worker.py extract <project_dir>          flyer -> flyer.json + style.json, then pages
+  worker.py seiten  <project_dir>          flyer.json -> seiten/*.md (overwrites edits!)
+  worker.py build   <project_dir>          style -> site/assets/design.css + logo, preview
+  worker.py style   <project_dir> <wish>   dialog: change style and/or page texts, then build
 
 Project folder layout:
-  flyer.<ext>     the uploaded flyer (image or PDF)
-  content.json    texts and contact data (editable on the /webflyer page)
-  style.json      colours, font style, light/dark
-  site/           the generated website (index, impressum, datenschutz, css)
+  flyer.<ext>      the uploaded flyer (image or PDF); deleted on hand-over
+  flyer.json       what the vision model read (initial source for the pages)
+  kontakt.json     contact data -> CMS config "visitenkarte" ([[visitenkarte]], [[karte]])
+  style.json       colours, font style, light/dark
+  seiten/*.md      the CMS pages -- from the first extract on the source of truth,
+                   edited on the /webflyer page, in the coder chat or in /admin
+  site/            the complete CMS instance (code copied in by the manager)
+  vorschau/*.html  rendered pages for the preview iframe
+
+Why pages are the source of truth (not flyer.json): the owner wants to keep
+editing texts in the coder chat; regenerating everything from the flyer on
+every build would throw those edits away.
 """
 from __future__ import annotations
 
 import base64
-import html
 import http.client
 import io
 import json
@@ -31,12 +39,16 @@ import socket
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import quote_plus
 
 # --- Configuration -----------------------------------------------------------
 VISION_MODEL = os.environ.get("MNEMO_WEBFLYER_VISION", "qwen2.5vl:7b")
 TEXT_MODEL = os.environ.get("MNEMO_WEBFLYER_TEXT", "qwen3:30b-a3b-instruct-2507-q4_K_M")
 TEMPLATES = Path(__file__).resolve().parent / "vorlage"
 MAX_IMAGE_SIDE = 1600      # vision model input; larger flyers are scaled down
+PRODUCTS_ON_START = 6      # up to this many products stay on the start page;
+                           # more get their own menu/offer page
+PAGE_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")   # page slugs = file names in seiten/
 # Font styles -> local font stacks (no Google Fonts: nothing is loaded from third
 # parties, the privacy policy stays short).
 FONT_STACKS = {
@@ -51,13 +63,27 @@ EXTRACT_PROMPT = """Lies diesen Flyer vollständig und gib NUR JSON zurück, ohn
 {"name": "Firmen- oder Veranstaltungsname", "slogan": "Untertitel/Slogan oder leer",
  "beschreibung": "1-3 Sätze, worum es geht",
  "abschnitte": [{"titel": "Überschrift", "text": "Text des Abschnitts (Markdown erlaubt)"}],
- "leistungen": ["Angebot 1", "Angebot 2"],
+ "produkte_titel": "passende Überschrift für das Angebot, z. B. Speisekarte, Angebot, Leistungen",
+ "kategorien": [{"titel": "Kategorie oder leer", "produkte": [{"name": "Produkt", "beschreibung": "Zutaten/Details oder leer", "preis": "Preis wie gedruckt, z. B. 6,50 € oder leer"}]}],
  "oeffnungszeiten": [{"tage": "Mo-Fr", "zeiten": "9-18 Uhr"}],
  "kontakt": {"inhaber": "", "strasse": "", "plz": "", "ort": "", "telefon": "", "email": "", "web": ""},
  "schriftstil": "serifenlos | rund | serif | schreib | technisch",
  "wirkung": "hell | dunkel"}
-Übernimm Texte wörtlich, erfinde nichts. Was nicht auf dem Flyer steht, bleibt leer.
-Aufzählungen von Angeboten/Leistungen gehören NUR in "leistungen", nicht zusätzlich in "abschnitte"."""
+Übernimm Texte und Preise wörtlich, erfinde nichts. Was nicht auf dem Flyer steht, bleibt leer.
+Alle Produkte, Gerichte, Angebote und Leistungen gehören NUR in "kategorien", nicht zusätzlich in "abschnitte"."""
+
+# Second source next to the image: the vision model (7B) misread opening hours,
+# house number, postcode and e-mail of the test flyer (2026-12-05), Tesseract got
+# them right. So the model gets both: the image for layout and meaning, the OCR
+# text for exact spelling.
+OCR_HINT = """
+
+Exakter Text des Flyers aus der Texterkennung (einzelne Zeichen können falsch sein).
+Nutze ihn für die genaue Schreibweise von Namen, Adresse, Telefon, E-Mail, Zeiten und Preisen,
+das Bild für Aufbau und Zusammenhang:
+<<<
+{text}
+>>>"""
 
 
 # --- Model access through the gate ---------------------------------------------
@@ -86,7 +112,44 @@ def chat(model: str, prompt: str, images: list[str] | None = None, as_json: bool
     return json.loads(data)["message"]["content"]
 
 
-# --- Flyer image: load, scale, measure colours ----------------------------------
+# --- Small helpers -------------------------------------------------------------
+def _load(path: Path, default):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return default
+
+
+def _save(path: Path, data) -> None:
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False))
+
+
+def _clean(s) -> str:
+    """One line of flyer text as safe Markdown: no line breaks, no table pipes,
+    no "[[" (would become a CMS building block)."""
+    return re.sub(r"\s+", " ", str(s or "")).replace("|", "/").replace("[[", "[").strip()
+
+
+def _fill(template: str, values: dict) -> str:
+    return re.sub(r"\{\{(\w+)\}\}", lambda m: str(values.get(m.group(1), "")), template)
+
+
+def _front_value(s) -> str:
+    """Front matter values are single lines without a leading '-' or '#'."""
+    return _clean(s).lstrip("-# ") or "–"
+
+
+# --- Flyer image: load, scale, OCR, measure colours --------------------------------
+def ocr_text(project: Path) -> str:
+    """Text of the flyer via Tesseract (German + English); empty if not installed."""
+    f = next(project.glob("flyer-seite1.png"), None) or next(project.glob("flyer.*"))
+    try:
+        r = subprocess.run(["tesseract", str(f), "-", "-l", "deu+eng"], capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return re.sub(r"\n{3,}", "\n\n", r.stdout).strip()[:6000] if r.returncode == 0 else ""
+
+
 def flyer_image(project: Path):
     """The flyer as a PIL image (first page for PDFs)."""
     from PIL import Image  # python3-pil; imported here so build() works without it
@@ -107,10 +170,6 @@ def measure_colours(img) -> dict:
     pal = small.quantize(colors=8, method=2).convert("RGB")   # median cut, 8 colours
     counts = sorted(pal.getcolors(200 * 200), reverse=True)  # [(count, (r,g,b)), ...]
 
-    def lum(c):
-        r, g, b = (x / 255 for x in c)
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b
-
     def sat(c):
         return (max(c) - min(c)) / 255
 
@@ -121,73 +180,42 @@ def measure_colours(img) -> dict:
     # saturation alone a small orange footer beat the big yellow header
     # (test flyer 2026-12-05). The background itself is not a brand colour.
     score = {c: sat(c) * (n / total) ** 0.5 for n, c in counts if c != background}
+    # The header band carries the brand more than a footer of the same size: on the
+    # kebab test flyer the yellow footer beat the red header with the shop name.
+    top = pal.crop((0, 0, pal.width, max(1, pal.height // 5)))
+    top_colour = max(top.getcolors(200 * 200))[1]
+    if top_colour in score:
+        score[top_colour] *= 1.5
     vivid = sorted(score, key=score.get, reverse=True) or [background]
     primary = vivid[0]
     # 80: orange vs. yellow is ~87 apart, two shades of the same blue ~50.
     far = lambda x, y: sum(abs(a - b) for a, b in zip(x, y)) > 80  # noqa: E731 -- clearly different colour
     accent = next((c for c in vivid[1:] if far(c, primary) and far(c, background)), background)
     return {"primaer": hexc(primary), "akzent": hexc(accent), "hintergrund": hexc(background),
-            "text": "#1b1b1f" if lum(background) > 0.5 else "#f5f5f7"}
+            "text": "#1b1b1f" if _luminance(hexc(background)) > 0.5 else "#f5f5f7"}
 
 
-# --- Steps ---------------------------------------------------------------------
-def extract(project: Path) -> None:
-    img = flyer_image(project)
-    buf = io.BytesIO()
-    img.save(buf, "JPEG", quality=88)
-    raw = chat(VISION_MODEL, EXTRACT_PROMPT, [base64.b64encode(buf.getvalue()).decode()])
-    content = json.loads(raw)
-    stil = str(content.pop("schriftstil", "serifenlos")).split("|")[0].strip().lower()
-    wirkung = str(content.pop("wirkung", "hell")).split("|")[0].strip().lower()
-    style = {"farben": measure_colours(img), "schrift": stil if stil in FONT_STACKS else "serifenlos",
-             "wirkung": "dunkel" if wirkung == "dunkel" else "hell"}
-    (project / "content.json").write_text(json.dumps(content, indent=2, ensure_ascii=False))
-    (project / "style.json").write_text(json.dumps(style, indent=2, ensure_ascii=False))
-    print(f"ausgelesen: {content.get('name')!r}, Farben {style['farben']}, Schrift {style['schrift']}")
-
-
-BULLET = re.compile(r"^\s*[-*•]\s+")   # list item marker in the flyer texts
-
-
-def _md(text: str) -> str:
-    """Tiny Markdown -> HTML: paragraphs, lists, **bold**, *italic*, line breaks."""
-    out, items = [], []
-    for block in re.split(r"\n\s*\n", (text or "").strip()):
-        lines = block.splitlines()
-        if lines and all(BULLET.match(l) for l in lines):
-            items = "".join("<li>" + _inline(BULLET.sub("", l)) + "</li>" for l in lines)
-            out.append(f"<ul>{items}</ul>")
-        elif block.strip():
-            out.append("<p>" + "<br>".join(_inline(l) for l in lines) + "</p>")
-    return "\n".join(out)
-
-
-def _inline(s: str) -> str:
-    s = html.escape(s)
-    s = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", s)
-    return re.sub(r"(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)", r"<em>\1</em>", s)
-
-
-def _on(colour: str) -> str:
-    """Readable text colour on a background: dark on light, white on dark."""
+# --- Colour maths (readability) ----------------------------------------------------
+def _luminance(colour: str) -> float:
+    """Relative luminance (WCAG) of #rrggbb; 0 = black, 1 = white."""
     try:
-        r, g, b = (int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5))
-    except (ValueError, TypeError):
-        return "#ffffff"
-    return "#1b1b1f" if 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.6 else "#ffffff"
+        ch = [int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    except (ValueError, TypeError, IndexError):
+        return 1.0
+    ch = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in ch]
+    return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]
 
 
 def _contrast(a: str, b: str) -> float:
-    """WCAG contrast ratio of two #rrggbb colours (1 = none, 21 = black/white)."""
-    def lum(c):
-        ch = [int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)]
-        ch = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in ch]
-        return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]
-    try:
-        la, lb = sorted((lum(a), lum(b)), reverse=True)
-    except (ValueError, TypeError, IndexError):
-        return 21.0
+    """WCAG contrast ratio of two colours (1 = none, 21 = black/white)."""
+    la, lb = sorted((_luminance(a), _luminance(b)), reverse=True)
     return (la + 0.05) / (lb + 0.05)
+
+
+def _on(colour: str) -> str:
+    """Readable text colour on a background. White text on a yellow header
+    was unreadable (test flyer 2026-12-05) -- so pick by contrast."""
+    return "#1b1b1f" if _contrast(colour, "#1b1b1f") >= _contrast(colour, "#ffffff") else "#ffffff"
 
 
 def _heading(f: dict) -> str:
@@ -199,90 +227,232 @@ def _heading(f: dict) -> str:
     return f.get("text", "#1b1b1f")
 
 
-def _fill(template: str, values: dict) -> str:
-    return re.sub(r"\{\{(\w+)\}\}", lambda m: str(values.get(m.group(1), "")), template)
+def _hex(c, fallback: str) -> str:
+    """Only real #rrggbb values reach the CSS (the style dialog's model could write anything)."""
+    return c if isinstance(c, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", c) else fallback
+
+
+# --- Step 1: read the flyer ------------------------------------------------------------
+def extract(project: Path) -> None:
+    img = flyer_image(project)
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=88)
+    text = ocr_text(project)
+    prompt = EXTRACT_PROMPT + (OCR_HINT.format(text=text) if text else "")
+    raw = chat(VISION_MODEL, prompt, [base64.b64encode(buf.getvalue()).decode()])
+    flyer = json.loads(raw)
+    stil = str(flyer.pop("schriftstil", "serifenlos")).split("|")[0].strip().lower()
+    wirkung = str(flyer.pop("wirkung", "hell")).split("|")[0].strip().lower()
+    style = {"farben": measure_colours(img), "schrift": stil if stil in FONT_STACKS else "serifenlos",
+             "wirkung": "dunkel" if wirkung == "dunkel" else "hell"}
+    _save(project / "flyer.json", flyer)
+    _save(project / "style.json", style)
+    n = sum(len(k.get("produkte") or []) for k in flyer.get("kategorien") or [])
+    print(f"ausgelesen: {flyer.get('name')!r}, {n} Produkte, Farben {style['farben']}, Schrift {style['schrift']}")
+
+
+# --- Step 2: flyer.json -> CMS pages ---------------------------------------------------
+def _products_md(kategorien: list) -> str:
+    """Products as Markdown tables, one per category: the CMS renders them as a
+    menu card (assets/flyer.css), and they stay easy to edit by hand."""
+    out = []
+    for kat in kategorien or []:
+        rows = [p for p in kat.get("produkte") or [] if _clean(p.get("name"))]
+        if not rows:
+            continue
+        if _clean(kat.get("titel")):
+            out.append(f"### {_clean(kat.get('titel'))}\n")
+        with_price = any(_clean(p.get("preis")) for p in rows)
+        out.append("| Produkt | Preis |\n|---|--:|" if with_price else "| Produkt |\n|---|")
+        for p in rows:
+            name = f"**{_clean(p.get('name'))}**"
+            if _clean(p.get("beschreibung")):
+                name += f" – {_clean(p.get('beschreibung'))}"
+            out.append(f"| {name} | {_clean(p.get('preis'))} |" if with_price else f"| {name} |")
+        out.append("")
+    return "\n".join(out).strip()
+
+
+def _sections_md(flyer: dict) -> str:
+    """Free text sections of the flyer. Sections that repeat the products are
+    dropped: the vision model put "Unser Service" (2026-12-05) and a whole
+    "Speisekarte" (kebab test flyer) into both places, despite the prompt rule."""
+    kats = flyer.get("kategorien") or []
+    products = {_clean(p.get("name")).lower() for k in kats for p in k.get("produkte") or []}
+    menu_titles = {_clean(flyer.get("produkte_titel")).lower()} | {_clean(k.get("titel")).lower() for k in kats}
+    out = []
+    for a in flyer.get("abschnitte") or []:
+        titel, text = _clean(a.get("titel")), str(a.get("text") or "").replace("[[", "[").strip()
+        lines = [re.sub(r"^\s*[-*•]\s+", "", l).strip().lower() for l in text.splitlines() if l.strip()]
+        hits = sum(any(p and p in l for p in products) for l in lines)
+        repeats_menu = (titel.lower() in menu_titles - {""}) or (lines and hits * 3 >= len(lines))
+        if (titel or text) and not repeats_menu:
+            out.append((f"## {titel}\n\n" if titel else "") + text)
+    return "\n\n".join(out)
+
+
+def seiten(project: Path) -> None:
+    """Write seiten/*.md from flyer.json -- overwrites earlier edits (the manager
+    asks before this runs on an existing project)."""
+    flyer = _load(project / "flyer.json", {})
+    k = {key: _clean(v) for key, v in (flyer.get("kontakt") or {}).items()}
+    name = _clean(flyer.get("name")) or "Unsere Website"
+    plzort = " ".join(x for x in (k.get("plz"), k.get("ort")) if x)
+    adresse = ", ".join(x for x in (k.get("strasse"), plzort) if x)
+    produkte = _products_md(flyer.get("kategorien"))
+    count = produkte.count("\n| **")
+    titel = _clean(flyer.get("produkte_titel")) or "Angebot"
+    zeiten = [z for z in flyer.get("oeffnungszeiten") or [] if _clean(z.get("tage")) or _clean(z.get("zeiten"))]
+    kontaktzeilen = "  \n".join(x for x in (
+        f"Telefon: {k['telefon']}" if k.get("telefon") else "", f"E-Mail: {k['email']}" if k.get("email") else "",
+        f"Web: {k['web']}" if k.get("web") else "")) or "Telefon oder E-Mail hier ergänzen."
+    values = {
+        "name": _front_value(name), "slogan": _front_value(flyer.get("slogan") or flyer.get("beschreibung")),
+        "beschreibung": str(flyer.get("beschreibung") or "").replace("[[", "[").strip(),
+        "abschnitte": _sections_md(flyer),
+        "produkte_titel": _front_value(titel), "produkte": produkte,
+        # Few products: right on the start page; many: own page, linked from the start page.
+        "produkte_kurz": (f"## {titel}\n\n{produkte}" if count <= PRODUCTS_ON_START
+                          else f"## {titel}\n\nDas ganze Angebot: [{titel}](produkte)") if produkte else "",
+        "zeiten": ("## Öffnungszeiten\n\n| Tage | Zeiten |\n|---|---|\n" + "\n".join(
+            f"| {_clean(z.get('tage'))} | {_clean(z.get('zeiten'))} |" for z in zeiten)) if zeiten else "",
+        "route": (f"[Route in Google Maps planen](https://www.google.com/maps/dir/?api=1&destination="
+                  f"{quote_plus(adresse)})") if adresse else "",
+        # Imprint lines end with two spaces (Markdown line break); the privacy
+        # policy uses the same data in one line -- hence two variants.
+        "inhaber": k.get("inhaber") or name, "strasse": k.get("strasse") or "Straße und Hausnummer ergänzen",
+        "inhaber_zeile": (k.get("inhaber") or name) + "  ",
+        "strasse_zeile": (k.get("strasse") or "Straße und Hausnummer ergänzen") + "  ",
+        "plzort": plzort or "PLZ und Ort ergänzen", "kontaktzeilen": kontaktzeilen,
+        "email_zusatz": f", {k['email']}" if k.get("email") else "",
+    }
+    out = project / "seiten"
+    out.mkdir(exist_ok=True)
+    for old in out.glob("*.md"):
+        old.unlink()
+    for t in TEMPLATES.glob("*.md"):
+        if t.stem == "produkte" and (not produkte or count <= PRODUCTS_ON_START):
+            continue
+        text = _fill(t.read_text(), values)
+        (out / t.name).write_text(re.sub(r"\n{3,}", "\n\n", text).strip() + "\n")
+    # Contact data for the CMS building blocks [[visitenkarte]] / [[karte]] / vCard.
+    _save(project / "kontakt.json", {"name": name, "firma": name, "titel": _clean(flyer.get("slogan")),
+                                      "email": k.get("email", ""), "telefon": k.get("telefon", ""),
+                                      "strasse": k.get("strasse", ""), "plz": k.get("plz", ""),
+                                      "ort": k.get("ort", ""), "web": k.get("web", "")})
+    print(f"Seiten: {', '.join(sorted(p.stem for p in out.glob('*.md')))}")
+
+
+# --- Step 3: design + preview --------------------------------------------------------------
+def design_css(style: dict) -> str:
+    f = style.get("farben") or {}
+    bg = _hex(f.get("hintergrund"), "#ffffff")
+    colours = {"primaer": _hex(f.get("primaer"), "#2b6cb0"), "akzent": _hex(f.get("akzent"), "#ed8936"),
+               "hintergrund": bg, "text": _hex(f.get("text"), "#1b1b1f" if _luminance(bg) > 0.5 else "#f5f5f7")}
+    # Text colour that is unreadable on the background (style dialog) -> fall back.
+    if _contrast(colours["text"], bg) < 4.5:
+        colours["text"] = _on(bg)
+    lines = [f"  --{k}: {v};" for k, v in colours.items()]
+    lines += [f"  --auf-primaer: {_on(colours['primaer'])};", f"  --auf-akzent: {_on(colours['akzent'])};",
+              f"  --ueberschrift: {_heading(colours)};",
+              f"  --schrift: {FONT_STACKS.get(style.get('schrift'), FONT_STACKS['serifenlos'])};"]
+    return ("/* Generated by scripts/webflyer/worker.py from style.json (ADR-0145) -- edit the\n"
+            "   colours on the /webflyer page or in the coder chat, not here. */\n"
+            ":root {\n" + "\n".join(lines) + "\n}\n")
+
+
+def logo_svg(name: str, style: dict) -> str:
+    """Simple monogram (first letter on the main colour) -- never the Mnemosyneum logo."""
+    f = style.get("farben") or {}
+    bg = _hex(f.get("primaer"), "#2b6cb0")
+    letter = (re.sub(r"[^\wÄÖÜäöü]", "", name)[:1] or "W").upper()
+    letter = {"&": "&amp;", "<": "&lt;", ">": "&gt;"}.get(letter, letter)
+    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">'
+            f'<circle cx="20" cy="20" r="19" fill="{_on(bg)}"/><circle cx="20" cy="20" r="17" fill="{bg}"/>'
+            f'<text x="20" y="27" text-anchor="middle" font-family="system-ui, sans-serif" font-size="20" '
+            f'font-weight="700" fill="{_on(bg)}">{letter}</text></svg>\n')
+
+
+# MNEMO_VORSCHAU_RENDER: the preview shows the real pages even while the site
+# is in test mode (services/website/app/Baustelle.php honours it only on the CLI).
+RENDER_PHP = ("define('MNEMO_VORSCHAU_RENDER', true);"
+              "$_SERVER['REQUEST_METHOD'] = 'GET'; $_SERVER['HTTP_HOST'] = 'vorschau';"
+              "$_SERVER['SCRIPT_NAME'] = getenv('WF_SCRIPT'); $_SERVER['REQUEST_URI'] = getenv('WF_URI');"
+              "require 'index.php';")
+
+
+def render_preview(project: Path, base: str) -> None:
+    """Render every page with php-cli into vorschau/<slug>.html.
+
+    No PHP server is needed: the CMS takes the request from $_SERVER. php-cli
+    overwrites SCRIPT_NAME with the script path, so a one-line wrapper sets the
+    request values first (RENDER_PHP). SCRIPT_NAME sets the base path, so all
+    links point into the preview route of the Job API (base, e.g.
+    /v1/webflyer/<id>/vorschau)."""
+    site, out = project / "site", project / "vorschau"
+    out.mkdir(exist_ok=True)
+    for old in out.glob("*.html"):
+        old.unlink()
+    for page in sorted((site / "content" / "pages").glob("*.md")):
+        slug = page.stem
+        env = {"PATH": "/usr/bin:/bin", "WF_SCRIPT": f"{base}/index.php",
+               "WF_URI": f"{base}/{'' if slug == 'start' else slug}"}
+        r = subprocess.run(["php", "-d", "display_errors=stderr", "-r", RENDER_PHP], cwd=site, env=env,
+                           capture_output=True, text=True, timeout=60)
+        if r.returncode != 0 or "<html" not in r.stdout:
+            raise RuntimeError(f"Vorschau {slug}: {r.stderr[-500:] or 'keine Ausgabe'}")
+        (out / f"{slug}.html").write_text(r.stdout)
+    print(f"Vorschau: {', '.join(sorted(p.stem for p in out.glob('*.html')))}")
 
 
 def build(project: Path) -> None:
-    content = json.loads((project / "content.json").read_text())
-    style = json.loads((project / "style.json").read_text())
-    k = content.get("kontakt") or {}
-    e = lambda s: html.escape(str(s or ""))  # noqa: E731
-    adresse = ", ".join(x for x in (k.get("strasse"), " ".join(x for x in (k.get("plz"), k.get("ort")) if x)) if x)
-    # A section that only repeats the offer list is dropped (the vision model
-    # put "Unser Service" both into a section and into the offers, test 2026-12-05).
-    angebot = {x.strip().lower() for x in content.get("leistungen") or [] if x}
-
-    def _doppelt(a: dict) -> bool:
-        punkte = {BULLET.sub("", l).strip().lower() for l in (a.get("text") or "").splitlines() if l.strip()}
-        return bool(punkte) and punkte <= angebot
-
-    abschnitte = "\n".join(f'<section class="abschnitt"><h2>{e(a.get("titel"))}</h2>{_md(a.get("text"))}</section>'
-                           for a in content.get("abschnitte") or [] if (a.get("titel") or a.get("text")) and not _doppelt(a))
-    leistungen = "".join(f"<li>{e(x)}</li>" for x in content.get("leistungen") or [] if x)
-    zeiten = "".join(f"<tr><th>{e(z.get('tage'))}</th><td>{e(z.get('zeiten'))}</td></tr>"
-                     for z in content.get("oeffnungszeiten") or [] if z.get("tage") or z.get("zeiten"))
-    kontakt = "".join(x for x in (
-        f'<li><a href="tel:{re.sub(r"[^0-9+]", "", k.get("telefon") or "")}">{e(k.get("telefon"))}</a></li>' if k.get("telefon") else "",
-        f'<li><a href="mailto:{e(k.get("email"))}">{e(k.get("email"))}</a></li>' if k.get("email") else "",
-        f"<li>{e(adresse)}</li>" if adresse else ""))
-    f = style.get("farben") or {}
-    values = {
-        "name": e(content.get("name")), "slogan": e(content.get("slogan")),
-        "beschreibung": _md(content.get("beschreibung")), "abschnitte": abschnitte,
-        "leistungen": f'<section class="abschnitt"><h2>Angebot</h2><ul class="leistungen">{leistungen}</ul></section>' if leistungen else "",
-        "zeiten": f'<section class="abschnitt"><h2>Öffnungszeiten</h2><table class="zeiten">{zeiten}</table></section>' if zeiten else "",
-        "kontakt": f'<ul class="kontakt">{kontakt}</ul>' if kontakt else "",
-        "adresse": e(adresse), "karte_url": e("https://www.google.com/maps?output=embed&q=" + adresse.replace(" ", "+")),
-        "route_url": e("https://www.google.com/maps/dir/?api=1&destination=" + adresse.replace(" ", "+")),
-        "karte_anzeigen": "" if adresse else "hidden",
-        "inhaber": e(k.get("inhaber") or content.get("name")), "strasse": e(k.get("strasse")),
-        "plzort": e(" ".join(x for x in (k.get("plz"), k.get("ort")) if x)),
-        "telefon": e(k.get("telefon")), "email": e(k.get("email")),
-        "primaer": f.get("primaer", "#2b6cb0"), "akzent": f.get("akzent", "#ed8936"),
-        "hintergrund": f.get("hintergrund", "#ffffff"), "text": f.get("text", "#1b1b1f"),
-        "schrift": FONT_STACKS.get(style.get("schrift"), FONT_STACKS["serifenlos"]),
-        # White text on a yellow header was unreadable (test flyer 2026-12-05).
-        "auf_primaer": _on(f.get("primaer", "#2b6cb0")), "auf_akzent": _on(f.get("akzent", "#ed8936")),
-        "ueberschrift": _heading(f),
-    }
-    site = project / "site"
-    site.mkdir(exist_ok=True)
-    for t in TEMPLATES.iterdir():
-        (site / t.name).write_text(_fill(t.read_text(), values))
-    print(f"gebaut: {', '.join(sorted(p.name for p in site.iterdir()))}")
+    style = _load(project / "style.json", {})
+    name = _load(project / "kontakt.json", {}).get("name") or "Website"
+    assets = project / "site" / "assets"
+    (assets / "design.css").write_text(design_css(style))
+    (assets / "logo.svg").write_text(logo_svg(name, style))
+    render_preview(project, os.environ.get("MNEMO_WEBFLYER_PREVIEW_BASE", "/vorschau"))
 
 
-STYLE_PROMPT = """Du hilfst, eine kleine Website (Webflyer) anzupassen. Aktueller Stil und Inhalt:
+# --- Style dialog --------------------------------------------------------------------------
+STYLE_PROMPT = """Du hilfst, eine kleine Website anzupassen. Aktueller Stil (JSON) und Seiten (Markdown):
 STIL: {style}
-INHALT: {content}
+SEITEN: {pages}
 Wunsch des Nutzers: "{wish}"
-Gib NUR JSON zurück: {{"style": <kompletter neuer Stil>, "content": <kompletter neuer Inhalt>, "antwort": "1 Satz, was du geändert hast (duzen)"}}.
-Farben als #rrggbb, schrift aus: {fonts}, wirkung: hell oder dunkel. Ändere nur, was gewünscht ist; erfinde keine Fakten (Adresse, Telefon, Preise)."""
+Gib NUR JSON zurück: {{"style": <kompletter Stil, nur falls geändert, sonst null>,
+ "seiten": {{"<seitenname>": "<kompletter neuer Markdown-Text inkl. Kopfdaten zwischen ---, nur geänderte Seiten>"}},
+ "antwort": "1 Satz, was du geändert hast (duzen)"}}
+Farben als #rrggbb, schrift aus: {fonts}, wirkung: hell oder dunkel.
+Ändere nur, was gewünscht ist. Erfinde keine Fakten (Adresse, Telefon, Preise). Bausteine wie [[karte]] und [[visitenkarte]] bleiben erhalten."""
 
 
 def style_dialog(project: Path, wish: str) -> None:
-    style = json.loads((project / "style.json").read_text())
-    content = json.loads((project / "content.json").read_text())
+    style = _load(project / "style.json", {})
+    pages = {p.stem: p.read_text() for p in sorted((project / "seiten").glob("*.md"))}
     out = json.loads(chat(TEXT_MODEL, STYLE_PROMPT.format(style=json.dumps(style, ensure_ascii=False),
-                                                          content=json.dumps(content, ensure_ascii=False),
+                                                          pages=json.dumps(pages, ensure_ascii=False),
                                                           wish=wish.replace('"', "'"), fonts=", ".join(FONT_STACKS))))
     if isinstance(out.get("style"), dict):
-        (project / "style.json").write_text(json.dumps(out["style"], indent=2, ensure_ascii=False))
-    if isinstance(out.get("content"), dict):
-        (project / "content.json").write_text(json.dumps(out["content"], indent=2, ensure_ascii=False))
-    build(project)
+        _save(project / "style.json", out["style"])
+    for slug, text in (out.get("seiten") or {}).items():
+        # Only existing pages, only text that still has front matter -- a model
+        # answer must not create files with odd names or break a page.
+        if slug in pages and isinstance(text, str) and text.lstrip().startswith("---"):
+            (project / "seiten" / f"{slug}.md").write_text(text.strip() + "\n")
     print("ANTWORT: " + str(out.get("antwort") or "Erledigt."))
+    print("GEAENDERT: " + ",".join(s for s in (out.get("seiten") or {}) if s in pages))
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) < 3 or argv[1] not in ("extract", "build", "style"):
+    if len(argv) < 3 or argv[1] not in ("extract", "seiten", "build", "style"):
         print(__doc__)
         return 2
     project = Path(argv[2])
     if argv[1] == "extract":
         extract(project)
-        build(project)
+        seiten(project)
+    elif argv[1] == "seiten":
+        seiten(project)
     elif argv[1] == "build":
         build(project)
     else:

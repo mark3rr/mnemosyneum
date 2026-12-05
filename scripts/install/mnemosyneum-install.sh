@@ -329,7 +329,7 @@ phase_base() {
   head1 "Grundpakete"
   local pkgs=(git curl ca-certificates gnupg lsb-release jq tmux pandoc smartmontools btrfs-progs
               avahi-daemon avahi-utils python3 python3-pip python3-yaml python3-requests python3-jsonschema
-              python3-venv python3-cryptography python3-websockets pciutils unzip ffmpeg python3-pil poppler-utils)  # cryptography: Web Push, ADR-0105; websockets: sprache-einrichten.py, ADR-0115; pil/poppler: webflyer colours + PDF flyers, ADR-0142
+              python3-venv python3-cryptography python3-websockets pciutils unzip ffmpeg python3-pil poppler-utils tesseract-ocr tesseract-ocr-deu)  # cryptography: Web Push, ADR-0105; websockets: sprache-einrichten.py, ADR-0115; pil/poppler/tesseract: webflyer colours, PDF flyers, OCR (ADR-0142/0145)
   run apt-get update -qq
   run env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${pkgs[@]}" && ok "Grundpakete installiert"
   # rclone >= 1.69 (iCloud backend, ADR-0092) -- Debian's 1.60 is too old

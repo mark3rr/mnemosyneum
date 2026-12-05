@@ -1,46 +1,81 @@
 # Webflyer agent
 
-A flyer becomes a small website: the agent reads texts, colours and font style,
-builds a one-page site with imprint, privacy policy and map, and you adjust it
-in a dialog. Then it goes to the customer's web space via "Seiten
-veröffentlichen" (publish pages) (ADR-0142).
+🇬🇧 **English** · 🇩🇪 [Deutsch](../../../wiki/02-dienste/webflyer.md)
+
+A flyer becomes a website on the own CMS: the agent reads texts, products and
+prices, colours and font style and writes pages from them (home, menu or
+offer, imprint, privacy policy, Google map). You check and edit them – in the
+editor, in the style dialog or in the coder chat – and upload them to the
+customer's web space. There the site first runs in a protected test mode and
+is switched live after your check (ADR-0142, ADR-0145).
 
 ---
 
 ## Goal
 
-After this article you can create, edit and publish a webflyer from a flyer, and
-you know how the customer's data is protected.
+After this article you can create websites from flyers for several customers,
+edit them, upload them protected and release them, and you know how the
+customers' data is protected.
 
 ---
 
 ## Requirements
 
-- An NVIDIA GPU and the vision model `qwen2.5vl:7b` in Ollama (the installer
-  downloads it).
+- An NVIDIA graphics card, the vision model `qwen2.5vl:7b` in Ollama and the
+  OCR `tesseract-ocr` (the installer sets up both).
 - A connection to the customer's web space (page **Backup → Connections**).
+  The web space needs **PHP 8.1** or newer.
 - The API key (as on the other pages).
 
 ---
 
 ## Step by step
 
-1. Dashboard → **Web projects** → "+ New webflyer from a flyer", or open
-   `/webflyer` directly.
-2. Create a **new project** (e.g. the customer's name).
-3. **Upload the flyer** (photo, JPG/PNG or PDF). The agent reads it in about a
-   minute. The **preview** appears on the right.
-4. **Check and change the texts**: name, slogan, introduction, sections, offer,
-   opening hours, contact. Formatting with `**bold**`, `*italic*`, lists with
-   `- `. Then **Save & rebuild**.
-5. **Style dialog**: write what should change, e.g. "light background" or
-   "warmer colours". The agent changes style or texts and rebuilds.
-6. Open and check **imprint and privacy policy** in the preview. They are
-   templates filled with the flyer's data -- have them checked legally before
-   publishing.
-7. **Publish**: choose connection and target folder, "Hand over to publishing".
-   Then review and upload the changes on **Backup → Seiten veröffentlichen**
-   (with undo).
+1. Dashboard → **Web projects**. Under **Customer websites** all sites are
+   listed with their state (test/live); "New customer website" opens `/webflyer`.
+2. Enter **customer** and **website**, **+ New website**. One customer can
+   have several websites; the list is grouped by customer.
+3. **Upload the flyer** (photo, JPG/PNG or PDF). The agent reads it in about
+   20–30 seconds, the **preview** appears on the right. Links in the preview
+   work like on the real site.
+4. **Edit pages**: choose a page (start, produkte, impressum, …); at the top
+   the header data (title, menu position), below it the content in the
+   **WYSIWYG editor** (headings, bold, lists, tables, links; bottom right
+   switches to Markdown). Building blocks like `[[karte]]` and
+   `[[visitenkarte]]` stand alone on a line. **Save & rebuild**.
+5. Change **contact** (business card, map, vCard) and **design** (colours,
+   font style) below.
+6. **Style dialog**: write what should change, e.g. "warmer colours" or
+   "add a sentence about delivery on the home page".
+7. **Or in the coder chat** (Open WebUI, model **Mnemo-Coder**): e.g. "In the
+   webflyer Anadolu Grill change the price of Dürüm to 8 €". The coder reads
+   the pages through its tool "Webflyer" and saves the change; the preview
+   shows it afterwards. For customer work best use a **temporary chat** (see
+   below).
+8. **Upload**: enter connection, target folder and address, **Upload to
+   webspace now**. The old state is backed up first ("Undo" on the Backup
+   page).
+9. **Test mode**: the site is now on the web space, but visitors only see an
+   **under construction** page. With the **preview password** (shown in the
+   Publish area) you and the customer open the real site. Imprint and privacy
+   policy stay public, search engines get "noindex".
+10. **Switch live**: check imprint, privacy policy, prices and contact, tick
+    the four boxes, **Switch live**. The site is uploaded again without the
+    construction page and is public. **Back to test mode** works any time.
+
+---
+
+## Editing later
+
+Every website has its own admin area: `<address>/admin`. The password is on
+the `/webflyer` page in the Publish area. There you or the customer edit the
+pages in the same WYSIWYG editor, with live preview.
+
+- Login with a password (PBKDF2), 15 minutes lockout after 5 failed attempts,
+  session only for the admin area, logout after inactivity, every change
+  with a security token (CSRF).
+- Note: uploading again from `/webflyer` overwrites pages changed in the
+  site's admin area. Edit either there or here.
 
 ---
 
@@ -49,37 +84,48 @@ you know how the customer's data is protected.
 - The flyer is a customer file. It lives only in
   `/var/lib/mnemo-webflyer/<project>`, not in the repo, not in the knowledge
   base and in no backup.
-- The agent works as its own user **without network**; it reaches the model only
-  through a gate that lets nothing but chat requests through.
-- The original file is deleted on hand-over, whole projects after 90 days
+- The agent works as its own user **without network**; it reaches the model
+  only through a gate that lets nothing but chat requests through.
+- The sites' passwords are root-only in `/var/lib/mnemo-webflyer/.zugang`,
+  invisible to the agent.
+- The coder chat uses its own key that may only use the webflyer routes. What
+  it reads ends up in the chat history, though – so use a temporary chat for
+  customers.
+- The original file is deleted on upload, whole projects after 90 days
   without changes.
-- The finished website loads nothing from third parties (no Google Fonts, no
-  cookies); the map only after a click.
+- The finished site loads nothing from third parties (no Google Fonts, no
+  cookies for visitors); the map only after a click.
 
 ---
 
 ## Verification
 
-After the upload the preview shows a page in the flyer's colours with its texts.
-`sudo python3 scripts/webflyer/isolation-check.py` reports `0 Fehler`.
+After uploading the flyer the preview shows pages in the flyer's colours with
+its texts and prices. On the web space the construction page appears without
+the preview password. `sudo python3 scripts/webflyer/isolation-check.py`
+reports `0 Fehler`.
 
 ---
 
 ## Common problems
 
-- **Status "fehler"**: the log is shown below the page. Often the vision model is
-  not loaded (`docker exec ollama ollama list`).
-- **Colours don't fit**: change them directly under Design or describe them in
-  the style dialog.
-- **Preview empty**: reload once; the preview needs the project's ticket and
-  appears when the agent is done.
+- **Status "fehler"**: the log is shown below the page. Often the vision
+  model is not loaded (`docker exec ollama ollama list`).
+- **Single words misread**: correct them in the editor; always check prices
+  against the flyer.
+- **"Kopfdaten zwischen --- fehlen"**: the header field must start and end
+  with `---`.
+- **Web space shows PHP code or error 500**: the web space has no or too old PHP.
+- **Coder chat changes nothing**: choose the model **Mnemo-Coder** and keep
+  the tool "Webflyer" switched on.
 
 ---
 
 ## Undo
 
-Deleting the project removes all of the customer's data from the server. A site
-already published is taken back with "Undo" on the Backup page.
+Deleting the project removes all customer data from the server. An uploaded
+state is taken back with "Undo" on the Backup page, a released site with
+**Back to test mode**.
 
 ---
 
@@ -87,4 +133,5 @@ already published is taken back with "Undo" on the Backup page.
 
 - [Backups](../04-betrieb/backups.md) — publishing pages
 - [Website CMS](../../../wiki/04-betrieb/website-cms.md) — the own flat-file CMS
+- [Open WebUI](open-webui.md) — the coder chat
 - [Local agent](../06-mnemo/lokaler-agent.md)

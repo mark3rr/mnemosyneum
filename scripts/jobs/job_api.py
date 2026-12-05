@@ -137,6 +137,8 @@ EXTLLM_ANWENDEN = REPO_ROOT / "scripts" / "ki" / "externes-llm-anwenden.sh"
 # fetched once from cdnjs, checksum (SRI sha512) in the page and in
 # static/vendor/model-viewer-4.4.0.min.js.sha512 -- no fetch at runtime.
 MODEL_VIEWER_FILE = Path(__file__).resolve().parent / "static" / "vendor" / "model-viewer-4.4.0.min.js"
+# ADR-0145: the same vendored WYSIWYG editor as the CMS admin area (one copy, in the CMS).
+TOASTUI_DIR = Path(__file__).resolve().parents[2] / "services" / "website" / "assets" / "vendor" / "toastui"
 HOME_BUTTON_FILE = REPO_ROOT / "services" / "system" / "mnemo-tools" / "shared" / "home-button.html"
 
 
@@ -751,6 +753,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._serve_html(ESPHOME_UI_FILE)
             if bare == "/vendor/model-viewer.min.js":  # ADR-0119: 3D preview, embedded locally
                 return self._serve_static(MODEL_VIEWER_FILE, "text/javascript; charset=utf-8")
+            if bare == "/vendor/toastui-editor-all.min.js":  # ADR-0145: page editor on /webflyer
+                return self._serve_static(TOASTUI_DIR / "toastui-editor-all.min.js", "text/javascript; charset=utf-8")
+            if bare == "/vendor/toastui-editor.css":
+                return self._serve_static(TOASTUI_DIR / "toastui-editor.css", "text/css; charset=utf-8")
             if bare == "/health/strava/callback":
                 return self._handle_strava_callback()
             if bare == "/health":
@@ -789,22 +795,18 @@ class Handler(BaseHTTPRequestHandler):
             if berechtigt:
                 return self._dreid_datei(m_3d.group(1), m_3d.group(2), *berechtigt)
 
-        # ADR-0142: webflyer preview in an iframe -- no API key possible there,
-        # access only with the project's ticket (HMAC), read-only, fixed file names.
-        m_wfv = re.fullmatch(r"/webflyer/([0-9a-f]{16})/vorschau/([a-z]+\.(?:html|css))", route)
+        # ADR-0142/0145: webflyer preview in an iframe -- no API key possible there.
+        # The ticket (HMAC of the project) is part of the path: the rendered CMS
+        # pages link absolutely below .../vorschau/<ticket>/ (pages, assets), so
+        # every request carries it without cookies -- the sandboxed iframe has an
+        # opaque origin and would not send them reliably.
+        m_wfv = re.fullmatch(r"/webflyer/([0-9a-f]{16})/vorschau/([0-9a-f]{32})(?:/(.*))?", route)
         if m_wfv and self.command == "GET":
             try:
-                data, ctype = webflyer_manager.vorschau(m_wfv.group(1), m_wfv.group(2),
-                                                        (parse_qs(urlparse(self.path).query).get("ticket") or [""])[0])
+                data, ctype = webflyer_manager.vorschau(m_wfv.group(1), m_wfv.group(3) or "", m_wfv.group(2))
             except webflyer_manager.WebflyerError as exc:
                 return self._error(exc.code, "webflyer", str(exc))
-            self.send_response(200)
-            self.send_header("Content-Type", ctype)
-            self.send_header("Content-Length", str(len(data)))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(data)
-            return
+            return self._send_bytes(data, ctype)
 
         if not self._authenticate():
             self._error(401, "unauthorized", "missing or invalid X-Mnemo-Api-Key")
@@ -988,21 +990,29 @@ class Handler(BaseHTTPRequestHandler):
         """ADR-0142 -- webflyer agent:
         GET  /webflyer                   -> own projects
         POST /webflyer                   -> new project {name}
-        GET  /webflyer/<id>              -> status, content, style, preview ticket
+        GET  /webflyer/<id>              -> status, pages, contact, style, preview ticket
         POST /webflyer/<id>/flyer?name=  -> flyer as raw body, then the agent reads it
-        POST /webflyer/<id>/inhalt       -> save edited {inhalt, stil}, rebuild
+        POST /webflyer/<id>/inhalt       -> save {seiten: {slug: markdown}, kontakt, stil, loeschen}, rebuild
+        POST /webflyer/<id>/neu          -> write the pages again from the flyer (overwrites edits)
         POST /webflyer/<id>/stil         -> dialog {wunsch}: agent changes style/texts
-        POST /webflyer/<id>/uebergeben   -> {verbindung, zielordner, adresse} to publishing
+        POST /webflyer/<id>/uebergeben   -> {verbindung, zielordner, adresse, sofort} to publishing
+                                            (sofort: upload to the webspace right away)
+        POST /webflyer/<id>/live         -> {live, geprueft: {impressum, datenschutz, preise, kontakt}}:
+                                            switch live / back into protected test mode
         POST /webflyer/<id>/loeschen     -> delete project
-        Work, ownership and isolation: webflyer_manager."""
-        cid, admin = self.client_id, _is_admin(self.client_id)
+        Work, ownership and isolation: webflyer_manager.
+        ADR-0145: the coder chat's tool uses its own client (scope "webflyer" only)
+        with "webflyer_alle_projekte" -- it edits the owner's projects."""
+        cid = self.client_id
+        admin = _is_admin(cid) or bool(_CLIENTS.get(cid, {}).get("webflyer_alle_projekte"))
         get, post = self.command == "GET", self.command == "POST"
         wm = webflyer_manager
         try:
             if route == "/webflyer" and get:
                 return self._json_response(200, {"projekte": wm.liste(cid, admin)}, cache=False)
             if route == "/webflyer" and post:
-                return self._json_response(201, wm.anlegen(str(self._read_json().get("name", "")), cid), cache=False)
+                b = self._read_json()
+                return self._json_response(201, wm.anlegen(str(b.get("name", "")), cid, str(b.get("kunde", ""))), cache=False)
             m = re.fullmatch(r"/webflyer/([0-9a-f]{16})(?:/([a-z]+))?", route)
             if m:
                 pid, teil = m.group(1), m.group(2)
@@ -1017,13 +1027,21 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json_response(200, wm.flyer_hochladen(pid, cid, admin, name, self.rfile.read, laenge), cache=False)
                 if teil == "inhalt" and post:
                     b = self._read_json()
-                    return self._json_response(200, wm.inhalt_speichern(pid, cid, admin, b.get("inhalt"), b.get("stil")), cache=False)
+                    return self._json_response(200, wm.speichern(pid, cid, admin, b.get("seiten"), b.get("kontakt"),
+                                                                 b.get("stil"), b.get("loeschen")), cache=False)
+                if teil == "neu" and post:
+                    return self._json_response(200, wm.neu_aus_flyer(pid, cid, admin), cache=False)
                 if teil == "stil" and post:
                     return self._json_response(200, wm.starten(pid, cid, admin, "style", str(self._read_json().get("wunsch", ""))), cache=False)
                 if teil == "uebergeben" and post:
                     b = self._read_json()
                     return self._json_response(200, wm.uebergeben(pid, cid, admin, str(b.get("verbindung", "")),
-                                                                  str(b.get("zielordner", "")), str(b.get("adresse", ""))), cache=False)
+                                                                  str(b.get("zielordner", "")), str(b.get("adresse", "")),
+                                                                  bool(b.get("sofort"))), cache=False)
+                if teil == "live" and post:
+                    b = self._read_json()
+                    return self._json_response(200, wm.live_schalten(pid, cid, admin, bool(b.get("live")),
+                                                                     b.get("geprueft")), cache=False)
                 if teil == "loeschen" and post:
                     return self._json_response(200, wm.loeschen(pid, cid, admin), cache=False)
         except wm.WebflyerError as exc:

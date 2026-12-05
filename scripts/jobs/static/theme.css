@@ -92,7 +92,9 @@ input:focus, textarea:focus, select:focus {
 }
 input[type=checkbox], input[type=radio] { accent-color: var(--hud-cyan); }
 
-button {
+/* Not inside the WYSIWYG editor (ADR-0145): its toolbar icons are button
+   backgrounds, which this !important gradient would paint over. */
+button:not(.toastui-editor-defaultUI *) {
   background: linear-gradient(135deg, var(--hud-cyan), var(--hud-violet)) !important;
   color: var(--accent-fg) !important;
   border: none !important;
@@ -100,7 +102,7 @@ button {
   box-shadow: 0 6px 22px rgba(72, 224, 255, .18);
   transition: transform .15s, box-shadow .2s, filter .2s;
 }
-button:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 8px 28px rgba(155, 123, 255, .3); filter: brightness(1.08); }
+button:hover:not(:disabled):not(.toastui-editor-defaultUI *) { transform: translateY(-1px); box-shadow: 0 8px 28px rgba(155, 123, 255, .3); filter: brightness(1.08); }
 button:active:not(:disabled) { transform: translateY(0); }
 button.secondary {
   background: rgba(8, 14, 28, .6) !important; color: var(--fg) !important;

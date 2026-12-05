@@ -43,6 +43,7 @@ If you open this wiki for the first time, read
 - [Home Assistant](02-dienste/home-assistant.md) – home automation
 - [Viewing cameras](02-dienste/kameras.md) – your own cameras as snapshots on the dashboard
 - [3D from photos](02-dienste/3d-aus-fotos.md) – create a 3D model from photos of an object, locally without cloud
+- [Webflyer agent](02-dienste/webflyer.md) – a small customer website with imprint, privacy policy and map from a flyer
 - [MQTT/Mosquitto](02-dienste/mqtt.md) – message broker
 - [Zigbee2MQTT](02-dienste/zigbee2mqtt.md) – Zigbee radio bridge
 - [Matter](02-dienste/matter.md) – Matter devices (e.g. bulbs) in Home Assistant without cloud

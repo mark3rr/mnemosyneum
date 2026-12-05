@@ -1,0 +1,11 @@
+# Webflyer agent (ADR-0142): delete projects untouched for 90 days
+# (webflyer_manager.aufraeumen). Customer data must not linger -- AGENTS.md
+# "Fremde Daten strikt abkapseln". Started daily by the .timer of the same name;
+# installed by the installer (phase services).
+[Unit]
+Description=Mnemosyneum: alte Webflyer-Projekte löschen (Kundendaten-Frist)
+
+[Service]
+Type=oneshot
+WorkingDirectory=/Mnemosyneum/scripts/jobs
+ExecStart=/usr/bin/python3 -c "import webflyer_manager as w; print('gelöscht:', w.aufraeumen())"

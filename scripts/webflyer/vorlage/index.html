@@ -1,0 +1,53 @@
+<!doctype html>
+<!-- Webflyer, generated from scripts/webflyer/vorlage/index.html (ADR-0142).
+     Static page: no cookies, no tracking, no external resources until the map click. -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{name}}</title>
+<meta name="description" content="{{slogan}}">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="kopf">
+  <div class="huelle">
+    <h1>{{name}}</h1>
+    <p class="slogan">{{slogan}}</p>
+    <div class="knoepfe">
+      <a class="btn" href="#kontakt">Kontakt</a>
+      <a class="btn hell" href="#anfahrt" {{karte_anzeigen}}>Anfahrt</a>
+    </div>
+  </div>
+</header>
+<main class="huelle">
+  <section class="abschnitt einleitung">{{beschreibung}}</section>
+  {{abschnitte}}
+  {{leistungen}}
+  {{zeiten}}
+  <section class="abschnitt" id="kontakt"><h2>Kontakt</h2>{{kontakt}}</section>
+  <section class="abschnitt" id="anfahrt" {{karte_anzeigen}}>
+    <h2>Anfahrt</h2>
+    <div class="karte" data-karte-src="{{karte_url}}">
+      <p><strong>{{adresse}}</strong></p>
+      <p class="klein">Zum Schutz deiner Daten wird die Karte von Google Maps erst nach deinem Klick geladen.
+        Dabei werden Daten (u. a. deine IP-Adresse) an Google übertragen. Details in der
+        <a href="datenschutz.html">Datenschutzerklärung</a>.</p>
+      <p><button type="button" class="btn" data-karte-laden>Karte laden</button>
+         <a class="btn hell" href="{{route_url}}" target="_blank" rel="noopener noreferrer" style="color:inherit">Route planen ↗</a></p>
+    </div>
+  </section>
+</main>
+<footer class="huelle"><a href="impressum.html">Impressum</a><a href="datenschutz.html">Datenschutz</a></footer>
+<script>
+/* Two-click map: the Google frame is created only after the click. */
+document.querySelectorAll("[data-karte-laden]").forEach(function (b) {
+  b.addEventListener("click", function () {
+    var box = b.closest(".karte"), f = document.createElement("iframe");
+    f.src = box.dataset.karteSrc; f.loading = "lazy"; f.title = "Karte"; f.referrerPolicy = "no-referrer-when-downgrade";
+    box.innerHTML = ""; box.appendChild(f);
+  });
+});
+</script>
+</body>
+</html>

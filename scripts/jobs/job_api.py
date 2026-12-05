@@ -53,6 +53,7 @@ import publish_manager  # likewise, ADR-0081
 import system_stats  # likewise, ADR-0089 (live values for the dashboard)
 import icloud_manager  # likewise, ADR-0092 (iCloud without a Mac)
 import health_manager  # likewise, ADR-0099 (health data)
+import webflyer_manager  # ADR-0142: flyer -> small website (customer data sandboxed)
 import wissen_manager  # likewise, ADR-0102 (audio/video/research)
 import wissenskarte_manager  # likewise, ADR-0122 (semantic knowledge map: refresh/forget)
 import push_notify  # likewise, ADR-0105 (Web Push for the Mnemosyneum app)
@@ -119,6 +120,7 @@ THEME_CSS_FILE = Path(__file__).resolve().parent / "static" / "theme.css"
 I18N_JS_FILE = Path(__file__).resolve().parents[2] / "services" / "system" / "mnemo-tools" / "dashboard" / "mnemo-i18n.js"
 ICLOUD_UI_FILE = Path(__file__).resolve().parent / "static" / "icloud_ui.html"
 HEALTH_UI_FILE = Path(__file__).resolve().parent / "static" / "health_ui.html"
+WEBFLYER_UI_FILE = Path(__file__).resolve().parent / "static" / "webflyer_ui.html"  # ADR-0142
 BACKUP_UI_FILE = Path(__file__).resolve().parent / "static" / "backup_ui.html"
 NACHTSCHICHT_UI_FILE = Path(__file__).resolve().parent / "static" / "nachtschicht_ui.html"  # ADR-0107
 KAMERAS_UI_FILE = Path(__file__).resolve().parent / "static" / "kameras_ui.html"  # ADR-0117
@@ -740,6 +742,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._serve_html(EXTLLM_UI_FILE)
             if bare == "/alarme":  # ADR-0123: alarm agent (page keyless, actions with key)
                 return self._serve_html(ALARME_UI_FILE)
+            if bare == "/webflyer":  # ADR-0142: webflyer agent (page keyless, actions with key)
+                return self._serve_html(WEBFLYER_UI_FILE)
             if bare == "/vendor/model-viewer.min.js":  # ADR-0119: 3D preview, embedded locally
                 return self._serve_static(MODEL_VIEWER_FILE, "text/javascript; charset=utf-8")
             if bare == "/health/strava/callback":
@@ -780,6 +784,23 @@ class Handler(BaseHTTPRequestHandler):
             if berechtigt:
                 return self._dreid_datei(m_3d.group(1), m_3d.group(2), *berechtigt)
 
+        # ADR-0142: webflyer preview in an iframe -- no API key possible there,
+        # access only with the project's ticket (HMAC), read-only, fixed file names.
+        m_wfv = re.fullmatch(r"/webflyer/([0-9a-f]{16})/vorschau/([a-z]+\.(?:html|css))", route)
+        if m_wfv and self.command == "GET":
+            try:
+                data, ctype = webflyer_manager.vorschau(m_wfv.group(1), m_wfv.group(2),
+                                                        (parse_qs(urlparse(self.path).query).get("ticket") or [""])[0])
+            except webflyer_manager.WebflyerError as exc:
+                return self._error(exc.code, "webflyer", str(exc))
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+            return
+
         if not self._authenticate():
             self._error(401, "unauthorized", "missing or invalid X-Mnemo-Api-Key")
             return
@@ -815,7 +836,8 @@ class Handler(BaseHTTPRequestHandler):
             or route == "/nachtschicht"  # ADR-0107: the page polls the status every 5 s
             or route == "/alarme"  # ADR-0123: the alarms page polls the status
             or route == "/kameras" or route.startswith("/kameras/")  # ADR-0117: images every few seconds
-            or route == "/3d" or route.startswith("/3d/"))  # ADR-0119: poll progress
+            or route == "/3d" or route.startswith("/3d/")  # ADR-0119: poll progress
+            or route == "/webflyer" or re.fullmatch(r"/webflyer/[0-9a-f]{16}", route) is not None)  # ADR-0142
         # ADR-0119: 3D photos arrive as many single uploads in a row
         is_status_poll = is_status_poll or (self.command == "POST" and re.fullmatch(r"/3d/[0-9a-f]{32}/foto", route) is not None)
         if not (is_import_poll or is_backup_read or is_status_poll) and not _check_rate_limit(self.client_id):
@@ -847,6 +869,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._handle_externes_llm(route)
         if route == "/alarme" or route.startswith("/alarme/"):
             return self._handle_alarme(route)
+        if route == "/webflyer" or route.startswith("/webflyer/"):
+            return self._handle_webflyer(route)
         if self.command == "POST" and route == "/jobs":
             return self._handle_create_job()
         m = re.fullmatch(r"/jobs/([a-z0-9][a-z0-9._-]*)", route)
@@ -952,6 +976,54 @@ class Handler(BaseHTTPRequestHandler):
         self._error(404, "not_found", f"no such endpoint: {self.command} {route}")
 
     # --- 3D from photos (ADR-0119) ---------------------------------------------
+    def _handle_webflyer(self, route: str):
+        """ADR-0142 -- webflyer agent:
+        GET  /webflyer                   -> own projects
+        POST /webflyer                   -> new project {name}
+        GET  /webflyer/<id>              -> status, content, style, preview ticket
+        POST /webflyer/<id>/flyer?name=  -> flyer as raw body, then the agent reads it
+        POST /webflyer/<id>/inhalt       -> save edited {inhalt, stil}, rebuild
+        POST /webflyer/<id>/stil         -> dialog {wunsch}: agent changes style/texts
+        POST /webflyer/<id>/uebergeben   -> {verbindung, zielordner, adresse} to publishing
+        POST /webflyer/<id>/loeschen     -> delete project
+        Work, ownership and isolation: webflyer_manager."""
+        cid, admin = self.client_id, _is_admin(self.client_id)
+        get, post = self.command == "GET", self.command == "POST"
+        wm = webflyer_manager
+        try:
+            if route == "/webflyer" and get:
+                return self._json_response(200, {"projekte": wm.liste(cid, admin)}, cache=False)
+            if route == "/webflyer" and post:
+                return self._json_response(201, wm.anlegen(str(self._read_json().get("name", "")), cid), cache=False)
+            m = re.fullmatch(r"/webflyer/([0-9a-f]{16})(?:/([a-z]+))?", route)
+            if m:
+                pid, teil = m.group(1), m.group(2)
+                if teil is None and get:
+                    return self._json_response(200, wm.status(pid, cid, admin), cache=False)
+                if teil == "flyer" and post:
+                    try:
+                        laenge = int(self.headers.get("Content-Length", 0))
+                    except ValueError:
+                        laenge = 0
+                    name = (parse_qs(urlparse(self.path).query).get("name") or [""])[0]
+                    return self._json_response(200, wm.flyer_hochladen(pid, cid, admin, name, self.rfile.read, laenge), cache=False)
+                if teil == "inhalt" and post:
+                    b = self._read_json()
+                    return self._json_response(200, wm.inhalt_speichern(pid, cid, admin, b.get("inhalt"), b.get("stil")), cache=False)
+                if teil == "stil" and post:
+                    return self._json_response(200, wm.starten(pid, cid, admin, "style", str(self._read_json().get("wunsch", ""))), cache=False)
+                if teil == "uebergeben" and post:
+                    b = self._read_json()
+                    return self._json_response(200, wm.uebergeben(pid, cid, admin, str(b.get("verbindung", "")),
+                                                                  str(b.get("zielordner", "")), str(b.get("adresse", ""))), cache=False)
+                if teil == "loeschen" and post:
+                    return self._json_response(200, wm.loeschen(pid, cid, admin), cache=False)
+        except wm.WebflyerError as exc:
+            return self._error(exc.code, "webflyer", str(exc))
+        except Exception as exc:  # noqa: BLE001 -- e.g. BackupError from publishing
+            return self._error(400, "webflyer", str(exc))
+        return self._error(404, "not_found", f"unbekannter Webflyer-Endpunkt {self.command} {route}")
+
     def _handle_dreid(self, route: str):
         """GET  /3d                 -> service state + own jobs
         GET  /3d/ticket          -> short-lived ticket for preview/download

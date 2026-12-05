@@ -329,7 +329,7 @@ phase_base() {
   head1 "Grundpakete"
   local pkgs=(git curl ca-certificates gnupg lsb-release jq tmux pandoc smartmontools btrfs-progs
               avahi-daemon avahi-utils python3 python3-pip python3-yaml python3-requests python3-jsonschema
-              python3-venv python3-cryptography python3-websockets pciutils unzip ffmpeg)  # cryptography: Web Push, ADR-0105; websockets: sprache-einrichten.py, ADR-0115
+              python3-venv python3-cryptography python3-websockets pciutils unzip ffmpeg python3-pil poppler-utils)  # cryptography: Web Push, ADR-0105; websockets: sprache-einrichten.py, ADR-0115; pil/poppler: webflyer colours + PDF flyers, ADR-0142
   run apt-get update -qq
   run env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${pkgs[@]}" && ok "Grundpakete installiert"
   # rclone >= 1.69 (iCloud backend, ADR-0092) -- Debian's 1.60 is too old
@@ -1007,6 +1007,24 @@ phase_ai() {
       --shell /usr/sbin/nologin mnemo-ki && ok "Benutzer mnemo-ki für den lokalen Agenten angelegt"
   fi
   run install -d -o mnemo-ki -g mnemo-ki -m 0700 /srv/mnemo-ki
+
+  # Webflyer agent (ADR-0142): customer flyers are third-party data -> own user,
+  # work area outside the repo/backups, processing in a sandbox without network.
+  if ! id mnemo-webflyer >/dev/null 2>&1; then
+    run useradd --system --user-group --no-create-home --home-dir /var/lib/mnemo-webflyer \
+      --shell /usr/sbin/nologin mnemo-webflyer && ok "Benutzer mnemo-webflyer angelegt"
+  fi
+  run install -d -o mnemo-webflyer -g mnemo-webflyer -m 0700 /var/lib/mnemo-webflyer
+  # Reading flyers needs a vision model (~6 GB); only worth it with a GPU.
+  if has_nvidia; then
+    if docker exec ollama ollama list 2>/dev/null | grep -q '^qwen2.5vl:7b'; then ok "Modell qwen2.5vl:7b vorhanden"
+    else run docker exec ollama ollama pull qwen2.5vl:7b && ok "Modell qwen2.5vl:7b geladen (Webflyer)"; fi
+  fi
+  # Local image generation (ComfyUI + FLUX, ADR-0143): GPU with >= 16 GB only.
+  # The script is idempotent and skips itself without an NVIDIA GPU.
+  if has_nvidia; then
+    run bash "$REPO_ROOT/scripts/bilder-einrichten.sh" && ok "Bilderzeugung eingerichtet (ComfyUI)"
+  fi
 }
 
 # ============================================================ Phase: verify

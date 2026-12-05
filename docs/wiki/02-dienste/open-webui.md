@@ -77,6 +77,20 @@ statt Werte zu erfinden. Dasselbe gilt für alle anderen Wege zum Wissen
 (Assist in Home Assistant, Alexa, `mnemo ask`): Die Logik steckt im
 gemeinsamen Kern `scripts/rag/core.py`.
 
+### Bilder und SVG erzeugen
+
+**Bilder:** In der Eingabezeile das Bildsymbol einschalten und beschreiben,
+was zu sehen sein soll (Deutsch genügt). Das Bild entsteht lokal mit
+FLUX.1 schnell in ComfyUI, ca. 15 Sekunden. Für diese Zeit wird das
+Chat-Modell aus dem Grafikspeicher genommen und danach neu geladen.
+Eingerichtet wird alles mit `sudo scripts/bilder-einrichten.sh`
+(Modell ~17 GB auf der Systemplatte unter `/var/lib/mnemo-comfyui/models`,
+Container `comfyui`, Brücke `mnemo-bild-bridge.service`, ADR-0143).
+
+**SVG (Logos, Icons, Grafiken):** einfach im Chat danach fragen, z. B.
+„Erstelle ein SVG-Logo für eine Fahrradwerkstatt“. Das Modell schreibt
+den SVG-Code; Open WebUI zeigt ihn als Vorschau (Artefakt) an.
+
 ---
 
 ## Erfolgskontrolle

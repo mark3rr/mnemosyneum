@@ -90,6 +90,15 @@ CONFIG_SEEDS: dict[str, object] = {
     # only started after ~8 s of silence, which felt like "no answer" in
     # voice mode (2026-12-02).
     "audio.tts.split_on": "punctuation",
+    # ADR-0143: image generation via the local image bridge (ComfyUI + FLUX
+    # schnell, scripts/rag/image_server.py). Engine "openai" because the bridge
+    # speaks the OpenAI images API; it unloads the chat model per image.
+    "image_generation.enable": True,
+    "image_generation.engine": "openai",
+    "image_generation.openai.api_base_url": "http://host.docker.internal:5051/v1",
+    "image_generation.openai.api_key": "lokal",  # the bridge needs none; Open WebUI wants a value
+    "image_generation.model": "flux-schnell",
+    "image_generation.size": "1024x1024",
     "ui.prompt_suggestions": [
         {
             "title": ["Erklaere mir kurz", "wie Mnemosyneum funktioniert"],

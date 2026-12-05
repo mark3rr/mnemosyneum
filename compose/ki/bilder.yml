@@ -1,0 +1,51 @@
+# =============================================================================
+# Mnemosyneum -- local image generation with ComfyUI + FLUX.1 schnell (ADR-0143)
+# -----------------------------------------------------------------------------
+# File    : compose/ki/bilder.yml
+# Start   : scripts/bilder-einrichten.sh  (folders, model download, build, start;
+#           idempotent) -- by hand: docker compose -p ki -f compose/ki/bilder.yml up -d --build
+# Used by : scripts/rag/image_server.py (image bridge, OpenAI images API) ->
+#           Open WebUI "Bilder" setting (engine openai, URL of the bridge).
+#
+# The GPU is shared with the chat model: the bridge asks Ollama to unload its
+# models before an image and ComfyUI frees its memory afterwards
+# (--disable-smart-memory). Only one image at a time.
+# Hardening: own unprivileged user, read-only file system except outputs,
+# no capabilities, port only on 127.0.0.1. Models and outputs are not in Git
+# and not in the package.
+# =============================================================================
+services:
+  comfyui:
+    build:
+      context: ../../services/ki/comfyui
+    image: mnemo/comfyui:local
+    container_name: comfyui
+    restart: unless-stopped
+    user: "64040:64040"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    init: true
+    tmpfs:
+      - /tmp
+      - /opt/comfyui/temp:uid=64040,gid=64040
+    environment:
+      - HOME=/data/user
+    volumes:
+      # Models on the fast system SSD: from the HDD every image took ~80-110 s
+      # just to re-read the 17-GB checkpoint (it is unloaded after each image).
+      - ${MNEMO_COMFYUI_MODELS:-/var/lib/mnemo-comfyui/models}:/opt/comfyui/models:ro
+      - ${MNEMO_COMFYUI_DIR:-/srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc/Archive/appdata/comfyui}/output:/data/output
+      - ${MNEMO_COMFYUI_DIR:-/srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc/Archive/appdata/comfyui}/input:/data/input
+      - ${MNEMO_COMFYUI_DIR:-/srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc/Archive/appdata/comfyui}/user:/data/user
+    ports:
+      - "127.0.0.1:8188:8188"
+    deploy:
+      resources:
+        limits:
+          memory: 16g
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

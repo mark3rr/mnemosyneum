@@ -67,6 +67,20 @@ so instead of making up values. The same applies to every other path to the
 knowledge (Assist in Home Assistant, Alexa, `mnemo ask`): the logic lives in the
 shared core `scripts/rag/core.py`.
 
+### Generating images and SVG
+
+**Images:** switch on the image icon in the input line and describe what
+should be shown (German is fine). The image is made locally with
+FLUX.1 schnell in ComfyUI, about 15 seconds. During that time the chat model
+is taken out of GPU memory and loaded again afterwards. Everything is set up
+with `sudo scripts/bilder-einrichten.sh` (model ~17 GB on the system disk under
+`/var/lib/mnemo-comfyui/models`, container `comfyui`, bridge
+`mnemo-bild-bridge.service`, ADR-0143).
+
+**SVG (logos, icons, graphics):** just ask in the chat, e.g. "Create an SVG
+logo for a bike workshop". The model writes the SVG code; Open WebUI shows it
+as a preview (artifact).
+
 ---
 
 ## Verification

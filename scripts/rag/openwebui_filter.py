@@ -38,6 +38,14 @@ HEALTH_DAILY = {
     "resp_rate": ("Atemfrequenz (/min)", 1), "vo2max": ("VO2max", 1), "distance_km": ("Distanz (km)", 1),
     "intake_kcal": ("Aufgenommene kcal", 0), "protein_g": ("Protein (g)", 0),
 }
+# SVG graphics (ADR-0143): no image model needed -- the language model writes
+# SVG code and Open WebUI shows a live preview of svg/html code blocks.
+SVG_WORDS = re.compile(r"\bsvg\b|vektor|\blogo\b|\bicon\b|piktogramm|\bgrafik\b|illustration|diagramm",
+                       re.IGNORECASE)
+SVG_RULE = ("Wenn eine Grafik, ein Logo, Icon oder SVG gewünscht ist: Liefere vollständiges, gültiges "
+            "SVG (mit xmlns und viewBox, ohne externe Dateien oder Schriften) in genau einem Codeblock "
+            "```svg ... ```, damit Open WebUI es als Vorschau zeigt. Für Fotos oder gemalte Bilder "
+            "gibt es stattdessen den Bildknopf in der Eingabezeile (lokales Bildmodell).")
 HEALTH_MAX_WORKOUTS = 10   # the most recent sessions, enough for "last week" questions
 HEALTH_RECENT_DAYS = 7     # daily values listed individually; older ones only as average
 
@@ -192,17 +200,22 @@ class Filter:
         hits = [] if answered else core.search(last_user_msg, top_k=self.valves.top_k, min_score=self.valves.min_score,
                                                include_private=self._may_see_private(__user__))  # ADR-0106
         health = self._health_note(last_user_msg, __user__)
-        live = "\n\n".join(x for x in (live, health) if x)
+        live = "\n\n".join(x for x in (live, health, SVG_RULE if SVG_WORDS.search(last_user_msg) else "") if x)
         if not hits and (health or answered):
             # Live data answers the question even without a knowledge hit.
             note = live + "\n\n" + language_rule
         elif not hits:
             note = (
-                "Es wurden keine relevanten Informationen in der Mnemosyneum-"
-                "Wissensbasis gefunden. Antworte ehrlich, dass du dazu nichts "
-                "in der Wissensbasis findest, statt zu raten. Für aktuelle Daten wie "
-                "Wetter, Nachrichten oder Preise hast du keinen Zugang -- sag das, statt "
-                "Werte zu erfinden. " + language_rule + "\n\n" + live
+                # 2026-12-05: before, this said "say you found nothing" for EVERY
+                # question without a hit -- also for general tasks (code, texts,
+                # SVG graphics), which the models then refused for no reason.
+                "In der Mnemosyneum-Wissensbasis wurde dazu nichts gefunden. Braucht "
+                "die Frage Wissen über den Nutzer, seine Daten oder das Mnemosyneum, "
+                "sag ehrlich, dass du dazu nichts in der Wissensbasis findest, statt zu "
+                "raten. Allgemeine Aufgaben (Code schreiben, Texte formulieren, Grafiken "
+                "als SVG, Erklärungen) erledigst du ganz normal. Für aktuelle Daten wie "
+                "Nachrichten oder Preise hast du keinen Zugang -- sag das, statt Werte "
+                "zu erfinden. " + language_rule + "\n\n" + live
             )
         else:
             # ADR-0086: cap the context so it fits qwen3:8b's num_ctx 8192 --

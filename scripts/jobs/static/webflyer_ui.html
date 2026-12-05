@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-en="Webflyer · Mnemosyneum">Webflyer · Mnemosyneum</title>
+<!-- Language switch DE/EN (ADR-0136); the fallback keeps the page German if the helper cannot load -->
+<script src="/mnemo-i18n.js"></script>
+<script>window.mnemoT = window.mnemoT || function (de) { return de; }; window.mnemoLang = window.mnemoLang || "de";</script>
+<!--
+  =============================================================================
+  Webflyer -- UI of the webflyer agent (ADR-0142)
+  =============================================================================
+  Served by the Job API (scripts/jobs/job_api.py) under /webflyer, also on the
+  app origin. Structure like the other pages: own <style>, then /theme.css;
+  API key from localStorage ("mnemoJobApiKey").
+
+  Flow: new project -> upload flyer -> the agent reads it (colours, font,
+  texts) and builds a small website -> preview -> edit texts / change style in
+  a dialog -> hand over to "Seiten veröffentlichen" (page /backup), which
+  uploads to the customer's webspace with preview of changes and undo.
+
+  Customer data stays in a sandbox on the server (webflyer_manager.py); the
+  preview iframe loads with a per-project ticket instead of the API key.
+
+  Data paths (with API key):
+    GET/POST /v1/webflyer, GET /v1/webflyer/<id>, POST .../flyer, .../inhalt,
+    .../stil, .../uebergeben, .../loeschen; GET /v1/backup/overview (connections)
+  =============================================================================
+-->
+<style>
+  :root { --bg:#060912; --fg:#e6ecff; --muted:#8593b8; --card:#101a30; --border:#2a3858; --accent:#48e0ff; --accent-fg:#04121a; --danger:#fb7185; --ok:#4ade80; }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; padding: 16px 16px 72px; max-width: 1100px; background: var(--bg); color: var(--fg);
+         font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+  h1 { font-size: 1.3rem; margin: 8px 0 4px; } h2 { font-size: 1.05rem; margin: 0 0 10px; }
+  .sub, .hinweis { color: var(--muted); font-size: .85rem; line-height: 1.45; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  label { display: block; font-size: .8rem; color: var(--muted); margin: 10px 0 4px; }
+  input[type=text], input[type=password], select, textarea { width: 100%; padding: 9px 11px; border-radius: 8px;
+         border: 1px solid var(--border); background: #0a1222; color: var(--fg); font: inherit; }
+  textarea { min-height: 70px; resize: vertical; }
+  button { padding: 9px 14px; border-radius: 8px; border: 0; background: var(--accent); color: var(--accent-fg); font-weight: 600; cursor: pointer; }
+  button.sek { background: transparent; color: var(--fg); border: 1px solid var(--border); }
+  button.gefahr { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
+  button:disabled { opacity: .5; cursor: default; }
+  .knoepfe { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .spalten { display: flex; gap: 12px; flex-wrap: wrap; } .spalten > div { flex: 1 1 160px; }
+  .projekte button { margin: 0 6px 6px 0; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+  @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+  iframe { width: 100%; height: 760px; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
+  .abschnitt { border: 1px dashed var(--border); border-radius: 8px; padding: 8px 10px; margin-top: 8px; }
+  .farben input[type=color] { width: 100%; height: 38px; border: 1px solid var(--border); border-radius: 8px; background: none; }
+  #status { margin-top: 8px; min-height: 1.2em; } .ok { color: var(--ok); } .fehler { color: var(--danger); }
+  pre { white-space: pre-wrap; font-size: .75rem; color: var(--muted); max-height: 160px; overflow: auto; }
+</style>
+<link rel="stylesheet" href="/theme.css">
+</head>
+<body>
+  <h1 data-en="Webflyer agent">Webflyer-Agent</h1>
+  <p class="sub" data-en="Upload a flyer – the agent turns it into a small website with the flyer's colours and font, imprint, privacy policy and map. Then edit, adjust the style in a dialog and hand over to publishing.">Flyer hochladen – der Agent macht daraus eine kleine Website in den Farben und der Schrift des Flyers, mit Impressum, Datenschutz und Karte. Danach bearbeiten, Stil im Dialog anpassen und an „Seiten veröffentlichen“ übergeben.</p>
+
+  <div class="card">
+    <label for="apiKey" data-en="API key">API-Schlüssel</label>
+    <input type="password" id="apiKey" autocomplete="off">
+  </div>
+
+  <div class="card">
+    <h2 data-en="Projects">Projekte</h2>
+    <div id="projekte" class="projekte"></div>
+    <div class="spalten" style="margin-top:8px">
+      <div><input type="text" id="neuName" placeholder="Name, z. B. Café Sonnenschein" data-en-placeholder="Name, e.g. Café Sonnenschein"></div>
+      <div style="flex:0 0 auto"><button id="neu" type="button" data-en="+ New project">+ Neues Projekt</button></div>
+    </div>
+  </div>
+
+  <div id="projekt" hidden>
+    <div class="card">
+      <h2 id="projektName"></h2>
+      <div class="spalten">
+        <div><label for="flyer" data-en="Flyer (image or PDF)">Flyer (Bild oder PDF)</label><input type="file" id="flyer" accept="image/*,.pdf"></div>
+        <div style="flex:0 0 auto;align-self:end"><button id="hochladen" type="button" data-en="Upload & let the agent build">Hochladen &amp; bauen lassen</button></div>
+      </div>
+      <div id="status" aria-live="polite"></div>
+    </div>
+
+    <div class="layout">
+      <div>
+        <div class="card">
+          <h2 data-en="Style dialog">Stil-Dialog</h2>
+          <textarea id="wunsch" placeholder="z. B. Farben wärmer, Schrift runder, Überschrift kürzer" data-en-placeholder="e.g. warmer colours, rounder font, shorter heading"></textarea>
+          <div class="knoepfe"><button id="senden" type="button" data-en="Tell the agent">Dem Agenten sagen</button></div>
+          <p id="antwort" class="hinweis"></p>
+        </div>
+
+        <div class="card">
+          <h2 data-en="Texts">Texte</h2>
+          <label for="fName">Name</label><input type="text" id="fName">
+          <label for="fSlogan" data-en="Slogan">Slogan</label><input type="text" id="fSlogan">
+          <label for="fBeschreibung" data-en="Introduction (Markdown: **bold**, *italic*, - list)">Einleitung (Markdown: **fett**, *kursiv*, - Liste)</label><textarea id="fBeschreibung"></textarea>
+          <div id="abschnitte"></div>
+          <div class="knoepfe"><button id="abschnittNeu" type="button" class="sek" data-en="+ Section">+ Abschnitt</button></div>
+          <label for="fLeistungen" data-en="Offer (one per line)">Angebot (eins je Zeile)</label><textarea id="fLeistungen"></textarea>
+          <label for="fZeiten" data-en="Opening hours (one per line: days | times)">Öffnungszeiten (je Zeile: Tage | Zeiten)</label><textarea id="fZeiten"></textarea>
+          <h2 style="margin-top:14px" data-en="Contact & imprint">Kontakt &amp; Impressum</h2>
+          <div class="spalten">
+            <div><label for="kInhaber" data-en="Owner / company">Inhaber / Firma</label><input type="text" id="kInhaber"></div>
+            <div><label for="kStrasse" data-en="Street">Straße</label><input type="text" id="kStrasse"></div>
+          </div>
+          <div class="spalten">
+            <div><label for="kPlz" data-en="Postcode">PLZ</label><input type="text" id="kPlz"></div>
+            <div><label for="kOrt" data-en="Town">Ort</label><input type="text" id="kOrt"></div>
+          </div>
+          <div class="spalten">
+            <div><label for="kTelefon" data-en="Phone">Telefon</label><input type="text" id="kTelefon"></div>
+            <div><label for="kEmail" data-en="E-mail">E-Mail</label><input type="text" id="kEmail"></div>
+          </div>
+          <h2 style="margin-top:14px" data-en="Design">Gestaltung</h2>
+          <div class="spalten farben">
+            <div><label for="cPrimaer" data-en="Main colour">Hauptfarbe</label><input type="color" id="cPrimaer"></div>
+            <div><label for="cAkzent" data-en="Accent">Akzent</label><input type="color" id="cAkzent"></div>
+            <div><label for="cHintergrund" data-en="Background">Hintergrund</label><input type="color" id="cHintergrund"></div>
+            <div><label for="cText" data-en="Text">Text</label><input type="color" id="cText"></div>
+          </div>
+          <label for="schrift" data-en="Font style">Schriftstil</label>
+          <select id="schrift">
+            <option value="serifenlos" data-en="Sans serif">Serifenlos</option><option value="rund" data-en="Rounded">Rund</option>
+            <option value="serif" data-en="Serif">Mit Serifen</option><option value="schreib" data-en="Script">Schreibschrift</option>
+            <option value="technisch" data-en="Technical">Technisch</option>
+          </select>
+          <div class="knoepfe"><button id="speichern" type="button" data-en="Save & rebuild">Speichern &amp; neu bauen</button></div>
+        </div>
+
+        <div class="card">
+          <h2 data-en="Publish">Veröffentlichen</h2>
+          <p class="hinweis" data-en="Check imprint and privacy policy first. The upload itself (preview of changes, undo) happens on the Backup page.">Vorher Impressum und Datenschutz prüfen. Das Hochladen selbst (Vorschau der Änderungen, Rückgängig) passiert auf der Seite Backup.</p>
+          <label for="verbindung" data-en="Connection (customer webspace)">Verbindung (Webspace des Kunden)</label><select id="verbindung"></select>
+          <label for="zielordner" data-en="Target folder on the webspace">Zielordner auf dem Webspace</label><input type="text" id="zielordner" placeholder="z. B. html" data-en-placeholder="e.g. html">
+          <label for="adresse" data-en="Address of the site (optional)">Adresse der Seite (optional)</label><input type="text" id="adresse" placeholder="https://…">
+          <div class="knoepfe">
+            <button id="uebergeben" type="button" data-en="Hand over to publishing">An „Seiten veröffentlichen“ übergeben</button>
+            <button id="loeschen" type="button" class="gefahr" data-en="Delete project">Projekt löschen</button>
+          </div>
+        </div>
+        <pre id="protokoll"></pre>
+      </div>
+
+      <div>
+        <div class="card">
+          <h2 data-en="Preview">Vorschau</h2>
+          <div class="knoepfe" style="margin:0 0 8px">
+            <button type="button" class="sek" data-seite="index.html" data-en="Home">Start</button>
+            <button type="button" class="sek" data-seite="impressum.html" data-en="Imprint">Impressum</button>
+            <button type="button" class="sek" data-seite="datenschutz.html" data-en="Privacy">Datenschutz</button>
+          </div>
+          <iframe id="vorschau" title="Vorschau" sandbox="allow-scripts allow-popups"></iframe>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+  // --- Helpers --------------------------------------------------------------
+  function $(id) { return document.getElementById(id); }
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  var key = $("apiKey");
+  key.value = lsGet("mnemoJobApiKey") || "";
+  key.addEventListener("change", function () { lsSet("mnemoJobApiKey", key.value.trim()); laden(); });
+  function api(method, path, body, raw) {
+    var h = { "X-Mnemo-Api-Key": key.value.trim() };
+    if (body !== undefined && !raw) { h["Content-Type"] = "application/json"; }
+    return fetch("/v1/" + path, { method: method, headers: h, body: raw ? body : (body === undefined ? undefined : JSON.stringify(body)) })
+      .then(function (r) { return r.json().then(function (d) {
+        if (!r.ok) { throw new Error((d.error && d.error.message) || ("HTTP " + r.status)); } return d; }); });
+  }
+  function status(text, cls) { $("status").textContent = text || ""; $("status").className = cls || ""; }
+
+  var aktuell = null, seite = "index.html", poll = null, letzterStand = "";
+
+  // --- Projects -------------------------------------------------------------
+  function laden() {
+    if (!key.value.trim()) { return; }
+    api("GET", "webflyer").then(function (d) {
+      var box = $("projekte"); box.innerHTML = "";
+      if (!d.projekte.length) { box.textContent = mnemoT("Noch keine Projekte.", "No projects yet."); }
+      d.projekte.forEach(function (p) {
+        var b = document.createElement("button"); b.type = "button"; b.className = "sek";
+        b.textContent = p.name + " · " + (p.status || ""); b.onclick = function () { oeffnen(p.id); };
+        box.appendChild(b);
+      });
+    }).catch(function (e) { status(e.message, "fehler"); });
+    api("GET", "backup/overview").then(function (d) {
+      var sel = $("verbindung"); sel.innerHTML = "";
+      (d.connections || []).forEach(function (c) { var o = document.createElement("option"); o.value = c.id; o.textContent = c.name; sel.appendChild(o); });
+    }).catch(function () {});
+  }
+  $("neu").onclick = function () {
+    api("POST", "webflyer", { name: $("neuName").value }).then(function (p) { $("neuName").value = ""; laden(); oeffnen(p.id); })
+      .catch(function (e) { status(e.message, "fehler"); });
+  };
+
+  function oeffnen(id) { aktuell = id; letzterStand = ""; $("projekt").hidden = false; holen(); }
+
+  // --- One project: status, form, preview -------------------------------------
+  function holen() {
+    api("GET", "webflyer/" + aktuell).then(function (p) {
+      $("projektName").textContent = p.name;
+      status((p.laeuft ? mnemoT("Der Agent arbeitet: ", "The agent is working: ") : "") + (p.status || ""), p.status === "fehler" ? "fehler" : "");
+      $("antwort").textContent = p.antwort || "";
+      $("protokoll").textContent = p.status === "fehler" ? (p.protokoll || "") : "";
+      var stand = (p.geaendert || "") + p.laeuft;
+      if (stand !== letzterStand) { letzterStand = stand; formular(p); vorschau(p); }
+      clearTimeout(poll);
+      if (p.laeuft) { poll = setTimeout(holen, 3000); }
+    }).catch(function (e) { status(e.message, "fehler"); });
+  }
+  function vorschau(p) {
+    if (!p.vorschau) { $("vorschau").removeAttribute("src"); return; }
+    $("vorschau").src = "/v1/webflyer/" + p.id + "/vorschau/" + seite + "?ticket=" + p.ticket + "&t=" + Date.now();
+    $("vorschau").dataset.ticket = p.ticket;
+  }
+  document.querySelectorAll("[data-seite]").forEach(function (b) {
+    b.onclick = function () { seite = b.dataset.seite; if (aktuell) { holen(); letzterStand = ""; } };
+  });
+
+  function abschnittFeld(a) {
+    var box = document.createElement("div"); box.className = "abschnitt";
+    var t = document.createElement("input"); t.type = "text"; t.value = a.titel || ""; t.placeholder = mnemoT("Überschrift", "Heading");
+    var x = document.createElement("textarea"); x.value = a.text || ""; x.placeholder = mnemoT("Text (Markdown)", "Text (Markdown)");
+    var weg = document.createElement("button"); weg.type = "button"; weg.className = "sek"; weg.textContent = mnemoT("Entfernen", "Remove");
+    weg.onclick = function () { box.remove(); };
+    box.appendChild(t); box.appendChild(x); box.appendChild(weg); $("abschnitte").appendChild(box);
+  }
+  $("abschnittNeu").onclick = function () { abschnittFeld({}); };
+
+  function formular(p) {
+    var i = p.inhalt || {}, k = i.kontakt || {}, s = p.stil || {}, f = s.farben || {};
+    $("fName").value = i.name || ""; $("fSlogan").value = i.slogan || ""; $("fBeschreibung").value = i.beschreibung || "";
+    $("abschnitte").innerHTML = ""; (i.abschnitte || []).forEach(abschnittFeld);
+    $("fLeistungen").value = (i.leistungen || []).join("\n");
+    $("fZeiten").value = (i.oeffnungszeiten || []).map(function (z) { return (z.tage || "") + " | " + (z.zeiten || ""); }).join("\n");
+    ["inhaber", "strasse", "plz", "ort", "telefon", "email"].forEach(function (n) { $("k" + n[0].toUpperCase() + n.slice(1)).value = k[n] || ""; });
+    $("cPrimaer").value = f.primaer || "#2b6cb0"; $("cAkzent").value = f.akzent || "#ed8936";
+    $("cHintergrund").value = f.hintergrund || "#ffffff"; $("cText").value = f.text || "#1b1b1f";
+    $("schrift").value = s.schrift || "serifenlos";
+  }
+  function sammeln() {
+    var abschnitte = [];
+    $("abschnitte").querySelectorAll(".abschnitt").forEach(function (b) {
+      abschnitte.push({ titel: b.querySelector("input").value, text: b.querySelector("textarea").value });
+    });
+    var kontakt = {};
+    ["inhaber", "strasse", "plz", "ort", "telefon", "email"].forEach(function (n) { kontakt[n] = $("k" + n[0].toUpperCase() + n.slice(1)).value; });
+    return {
+      inhalt: { name: $("fName").value, slogan: $("fSlogan").value, beschreibung: $("fBeschreibung").value, abschnitte: abschnitte,
+        leistungen: $("fLeistungen").value.split("\n").map(function (x) { return x.trim(); }).filter(Boolean),
+        oeffnungszeiten: $("fZeiten").value.split("\n").filter(function (x) { return x.trim(); })
+          .map(function (x) { var t = x.split("|"); return { tage: (t[0] || "").trim(), zeiten: (t[1] || "").trim() }; }),
+        kontakt: kontakt },
+      stil: { farben: { primaer: $("cPrimaer").value, akzent: $("cAkzent").value, hintergrund: $("cHintergrund").value, text: $("cText").value },
+        schrift: $("schrift").value, wirkung: "hell" }
+    };
+  }
+
+  // --- Actions ----------------------------------------------------------------
+  $("hochladen").onclick = function () {
+    var f = $("flyer").files[0];
+    if (!f) { status(mnemoT("Bitte zuerst eine Datei wählen.", "Please choose a file first."), "fehler"); return; }
+    status(mnemoT("Lade hoch …", "Uploading …"));
+    api("POST", "webflyer/" + aktuell + "/flyer?name=" + encodeURIComponent(f.name), f, true)
+      .then(function () { letzterStand = ""; holen(); }).catch(function (e) { status(e.message, "fehler"); });
+  };
+  $("speichern").onclick = function () {
+    api("POST", "webflyer/" + aktuell + "/inhalt", sammeln()).then(function () { letzterStand = ""; holen(); })
+      .catch(function (e) { status(e.message, "fehler"); });
+  };
+  $("senden").onclick = function () {
+    api("POST", "webflyer/" + aktuell + "/stil", { wunsch: $("wunsch").value }).then(function () { $("wunsch").value = ""; letzterStand = ""; holen(); })
+      .catch(function (e) { status(e.message, "fehler"); });
+  };
+  $("uebergeben").onclick = function () {
+    api("POST", "webflyer/" + aktuell + "/uebergeben", { verbindung: $("verbindung").value, zielordner: $("zielordner").value, adresse: $("adresse").value })
+      .then(function (d) { status(d.hinweis, "ok"); }).catch(function (e) { status(e.message, "fehler"); });
+  };
+  $("loeschen").onclick = function () {
+    if (!confirm(mnemoT("Projekt mit allen Daten löschen?", "Delete the project with all data?"))) { return; }
+    api("POST", "webflyer/" + aktuell + "/loeschen", {}).then(function () { $("projekt").hidden = true; aktuell = null; laden(); })
+      .catch(function (e) { status(e.message, "fehler"); });
+  };
+
+  laden();
+})();
+</script>
+</body>
+</html>

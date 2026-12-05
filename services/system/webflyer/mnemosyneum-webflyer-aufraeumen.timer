@@ -1,0 +1,10 @@
+# Daily trigger for mnemosyneum-webflyer-aufraeumen.service (ADR-0142).
+[Unit]
+Description=Mnemosyneum: alte Webflyer-Projekte täglich löschen
+
+[Timer]
+OnCalendar=*-*-* 04:20
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,17 @@
+# Mnemosyneum image bridge (ADR-0143): OpenAI images API for Open WebUI ->
+# local ComfyUI/FLUX (compose/ki/bilder.yml). Unloads the chat model from the
+# GPU for each image and frees it again afterwards.
+# Installation: by the installer (phase AI) when compose/ki/bilder.yml runs.
+[Unit]
+Description=Mnemosyneum Bild-Bridge (ComfyUI/FLUX, OpenAI-kompatibel, ADR-0143)
+After=network.target docker.service
+
+[Service]
+Type=simple
+WorkingDirectory=/Mnemosyneum
+ExecStart=/usr/bin/python3 /Mnemosyneum/scripts/rag/image_server.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

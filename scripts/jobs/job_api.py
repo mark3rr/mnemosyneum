@@ -996,7 +996,8 @@ class Handler(BaseHTTPRequestHandler):
         POST /webflyer/<id>/neu          -> write the pages again from the flyer (overwrites edits)
         POST /webflyer/<id>/stil         -> dialog {wunsch}: agent changes style/texts
         POST /webflyer/<id>/ziel         -> {kunde_id, testort: eigen|kunde, zielordner, adresse}
-        POST /webflyer/<id>/hochladen    -> protected test copy to the test location
+        POST /webflyer/<id>/hochladen    -> protected test copy to the test location {ueberschreiben}
+        POST /webflyer/<id>/uebernehmen  -> take over changes made in the site's backend (ADR-0147)
         GET/POST /webflyer/kunden        -> customers / create-update {id?, name, webspace{type, host, ...}}
         POST /webflyer/kunden/<kid>/testen | /loeschen
         GET/POST /webflyer/einstellungen -> own preview area {vorschau_verbindung, _ordner, _adresse}
@@ -1058,11 +1059,13 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json_response(200, wm.ziel_speichern(pid, cid, admin, b.get("kunde_id"), b.get("testort"),
                                                                       b.get("zielordner"), b.get("adresse")), cache=False)
                 if teil == "hochladen" and post:
-                    return self._json_response(200, wm.hochladen(pid, cid, admin), cache=False)
+                    return self._json_response(200, wm.hochladen(pid, cid, admin, bool(self._read_json().get("ueberschreiben"))), cache=False)
+                if teil == "uebernehmen" and post:
+                    return self._json_response(200, wm.uebernehmen(pid, cid, admin), cache=False)
                 if teil == "live" and post:
                     b = self._read_json()
                     return self._json_response(200, wm.live_schalten(pid, cid, admin, bool(b.get("live")),
-                                                                     b.get("geprueft")), cache=False)
+                                                                     b.get("geprueft"), bool(b.get("ueberschreiben"))), cache=False)
                 if teil == "loeschen" and post:
                     return self._json_response(200, wm.loeschen(pid, cid, admin), cache=False)
         except wm.WebflyerError as exc:

@@ -79,10 +79,13 @@ gemeinsamen Kern `scripts/rag/core.py`.
 
 ### Bilder und SVG erzeugen
 
-**Bilder:** In der Eingabezeile links auf **Integrationen** (Regler-Symbol
-neben dem „+“) tippen, **Bild generieren** einschalten und beschreiben, was zu
-sehen sein soll (Deutsch genügt). Fehlt der Schalter, die Seite einmal neu
-laden – Open WebUI liest die Einstellung nur beim Laden.
+**Bilder:** einfach im Chat danach fragen, z. B. „Mal mir ein Bild von einem
+roten Fuchs im Schnee“ (Deutsch genügt). Beim Chat-Modell ist **Bild
+generieren** in jedem neuen Chat schon eingeschaltet (unter **Integrationen**,
+Regler-Symbol neben dem „+“); das Modell erkennt selbst, wann ein Bild gewünscht
+ist, und erzeugt sonst ganz normale Antworten (ADR-0151). Bei anderen Modellen
+den Schalter dort von Hand einschalten. Fehlt er, die Seite einmal neu laden –
+Open WebUI liest die Einstellung nur beim Laden.
 
 Das Bild entsteht lokal mit **Qwen-Image** in ComfyUI, ca. 45–50 Sekunden in
 1328×1328 (Standard seit 2026-12-06: stimmige Szenen, schreibt auch kurzen Text

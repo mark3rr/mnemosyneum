@@ -69,10 +69,13 @@ shared core `scripts/rag/core.py`.
 
 ### Generating images and SVG
 
-**Images:** in the input line tap **Integrations** on the left (slider icon
-next to the "+"), switch on **Generate an image** and describe what should be
-shown (German is fine). If the switch is missing, reload the page once – Open
-WebUI only reads the setting when the page loads.
+**Images:** just ask in the chat, e.g. "Draw a red fox in the snow" (German is
+fine). With the chat model **Generate an image** is already switched on in
+every new chat (under **Integrations**, slider icon next to the "+"); the model
+recognises by itself when a picture is wanted and otherwise answers normally
+(ADR-0151). With other models switch it on there by hand. If the switch is
+missing, reload the page once – Open WebUI only reads the setting when the page
+loads.
 
 The image is made locally with **Qwen-Image** in ComfyUI, about 45–50 seconds at
 1328×1328 (default since 2026-12-06: coherent scenes, usually gets short text

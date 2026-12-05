@@ -177,7 +177,11 @@ MODEL_PARAM_SEEDS: dict[str, dict] = {
     # The 6 GB defaults stay seeded so switching back keeps working.
     "qwen3:8b": {"think": False, "function_calling": "legacy", "num_ctx": 8192},
     # Central chat model (qwen3 family: thinking off, see ADR-0032).
-    CHAT["modell"]: {"think": False, "function_calling": "legacy", "num_ctx": int(CHAT["num_ctx"])},
+    # ADR-0151: native tool calls, so "Generate an image" can be on by default and
+    # the model itself decides when a picture is wanted (with "legacy" the switch
+    # would force an image for every message). ADR-0051's reason for legacy was
+    # llama3 without tool support; qwen3 handles tools.
+    CHAT["modell"]: {"think": False, "function_calling": "native", "num_ctx": int(CHAT["num_ctx"])},
     "llama3:latest": {"function_calling": "legacy", "num_ctx": 8192},
     # 2026-11-12: local coding assistant (fits completely into a 6 GB GPU
     # with 8192 context); base for "Mnemo-Coder" below.
@@ -306,6 +310,36 @@ def _first_admin(cur: sqlite3.Cursor):
     return row[0] if row else None
 
 
+# Values this seed wrote earlier and has since changed: a model still holding one
+# gets the new value without --force (nobody chose it by hand).
+_OLD_MODEL_PARAMS = {CHAT["modell"]: {"function_calling": "legacy"}}   # until ADR-0151
+
+# Meta fields per model, merged in when missing (ADR-0151): "Generate an image"
+# switched on in every new chat; with native tool calls this only offers the
+# image tool, the model decides.
+MODEL_META_SEEDS: dict[str, dict] = {
+    CHAT["modell"]: {"defaultFeatureIds": ["image_generation"]},
+}
+
+
+def seed_model_meta(cur: sqlite3.Cursor, dry_run: bool) -> list[str]:
+    changed = []
+    for model_id, felder in MODEL_META_SEEDS.items():
+        cur.execute("SELECT meta FROM model WHERE id = ?", (model_id,))
+        row = cur.fetchone()
+        if row is None:
+            continue
+        meta = json.loads(row[0] or "{}") or {}
+        fehlend = {k: v for k, v in felder.items() if k not in meta}
+        if not fehlend:
+            continue
+        changed.append(f"model {model_id}: meta {fehlend!r}")
+        if not dry_run:
+            cur.execute("UPDATE model SET meta = ?, updated_at = ? WHERE id = ?",
+                        (json.dumps({**meta, **fehlend}), int(time.time()), model_id))
+    return changed
+
+
 def seed_models(cur: sqlite3.Cursor, force: bool, dry_run: bool) -> list[str]:
     changed = []
     now = int(time.time())
@@ -327,6 +361,10 @@ def seed_models(cur: sqlite3.Cursor, force: bool, dry_run: bool) -> list[str]:
             continue
 
         current_params = json.loads(row[0]) if row[0] else {}
+        # Drop our own outdated seed values so the new seed value wins (see _OLD_MODEL_PARAMS).
+        for k, alt in _OLD_MODEL_PARAMS.get(model_id, {}).items():
+            if current_params.get(k) == alt:
+                current_params = {kk: vv for kk, vv in current_params.items() if kk != k}
         merged = {**current_params, **params} if force else {**params, **current_params}
         if merged == current_params:
             continue
@@ -511,6 +549,7 @@ def main() -> int:
         changed = (
             seed_config(cur, args.force, args.dry_run)
             + seed_models(cur, args.force, args.dry_run)
+            + seed_model_meta(cur, args.dry_run)
             + seed_custom_models(cur, args.force, args.dry_run)
             + seed_filter(cur, args.dry_run)
             + seed_tool(cur, args.dry_run)

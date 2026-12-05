@@ -8,7 +8,9 @@
 # both via the Wyoming protocol (integration "Wyoming").
 #
 #   wyoming-whisper  speech -> text (faster-whisper). On the CPU:
-#                    the GPU (6 GB) is occupied by the chat model.
+#                    the GPU is occupied by the chat model (on the 24-GB L4
+#                    Whisper does not fit next to it, see
+#                    sprache.whisper-gpu.yml -- ready for a second GPU).
 #                    Model "medium-int8": reliable even with room echo,
 #                    short commands ~4 s (small was faster, but unreliable).
 #   wyoming-piper    text -> speech, the same voice as everywhere in the system

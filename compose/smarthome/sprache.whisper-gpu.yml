@@ -1,0 +1,35 @@
+# =============================================================================
+# Mnemosyneum
+# -----------------------------------------------------------------------------
+# File        : compose/smarthome/sprache.whisper-gpu.yml
+# Purpose     : overlay for sprache.yml -- speech recognition on a GPU instead
+#               of the CPU. Meant for the planned SECOND GPU (device "1").
+# Usage       : docker compose -p smarthome -f compose/smarthome/sprache.yml \
+#                 -f compose/smarthome/sprache.whisper-gpu.yml up -d --build wyoming-whisper
+#
+# Measured 2026-12-05 (one L4, same sentence, medium-int8):
+#   CPU 4.3 s  ->  GPU 0.33 s.
+# Why not on the single L4 today: next to the 20-GB chat model only ~0.6 GB stay
+# free and Whisper failed with "CUDA out of memory". Reserving 1 GiB in Ollama
+# (OLLAMA_GPU_OVERHEAD) fixed that, but pushed 8 % of the chat model onto the CPU
+# and halved its speed (83 -> 45 tokens/s). A fast chat matters more than
+# 4 s of speech recognition, so this waits for the second card.
+# =============================================================================
+services:
+  wyoming-whisper:
+    build: ../../services/voice/whisper-gpu
+    image: mnemo/whisper-gpu:local
+    # Same model and hearing-aid prompt as sprache.yml, only device and
+    # compute type differ (int8 weights, fp16 activations on the GPU).
+    command: >-
+      --model medium-int8 --language de --beam-size 1 --device cuda --compute-type int8_float16
+      --data-dir /data --uri tcp://0.0.0.0:10300
+      --vad-filter
+      --initial-prompt "Mnemosyneum, Mnemo, Home Assistant. Wohnzimmer, Küche, Schlafzimmer, Badezimmer, Kinderzimmer, Esszimmer, Werkstatt, Computerzimmer, Dach, Garten. Heizung, Heizgerät, Lüften, Lüfter, Minuten, Grad. Licht, Temperatur, Luftfeuchtigkeit, Steckdose."
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["1"]   # the second card; "0" holds the chat model
+              capabilities: [gpu]

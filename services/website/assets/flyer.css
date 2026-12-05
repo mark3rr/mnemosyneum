@@ -1,0 +1,83 @@
+/*
+ * =============================================================================
+ * Webflyer theme of the flat-file CMS (ADR-0145)
+ * =============================================================================
+ * Loaded by app/templates/layout.php AFTER mnemo.css when the configuration says
+ * design.thema = "flyer" -- the sites the webflyer agent builds from a
+ * customer's flyer (scripts/jobs/webflyer_manager.py).
+ *
+ * Why on top of mnemo.css instead of a separate stylesheet: every building
+ * block, the admin area and the accessibility bar keep working unchanged;
+ * this file only swaps the look -- calm, light or dark, in the flyer's colours.
+ *
+ * The values come from assets/design.css (generated per site):
+ *   --primaer, --akzent, --hintergrund, --text   colours measured from the flyer
+ *   --auf-primaer, --auf-akzent                  readable text on those colours
+ *   --ueberschrift                               primary/accent if >= 3:1 on the background
+ *   --schrift                                    font stack chosen from the flyer's look
+ * =============================================================================
+ */
+
+/* --- Map the Mnemosyneum variables onto the flyer's ------------------------ */
+.thema-flyer, html:has(.thema-flyer) {
+  --bg: var(--hintergrund);
+  --fg: var(--text);
+  --muted: color-mix(in srgb, var(--text) 68%, var(--hintergrund));
+  --panel: color-mix(in srgb, var(--text) 5%, var(--hintergrund));
+  --line: color-mix(in srgb, var(--text) 14%, transparent);
+  --line2: color-mix(in srgb, var(--text) 26%, transparent);
+  --cyan: var(--ueberschrift);
+  --violet: var(--akzent);
+  --sans: var(--schrift);
+  color-scheme: light dark;
+}
+html:has(.thema-flyer) { background: var(--hintergrund); }
+
+/* --- Header: a band in the flyer's main colour ------------------------------ */
+.thema-flyer .kopf { max-width: none; margin: 0; padding: 14px max(16px, calc((100% - 900px) / 2 + 16px));
+  background: var(--primaer); color: var(--auf-primaer); }
+.thema-flyer .marke { color: var(--auf-primaer); font-family: var(--schrift); font-size: 1.15rem; font-weight: 700;
+  letter-spacing: .01em; text-transform: none; }
+.thema-flyer .logo { animation: none; filter: none; }
+.thema-flyer .hauptmenue a { color: var(--auf-primaer); }
+.thema-flyer .hauptmenue a:hover { border-color: currentColor; }
+.thema-flyer .hauptmenue a[aria-current="page"] { border-color: currentColor; background: color-mix(in srgb, var(--auf-primaer) 14%, transparent); }
+.thema-flyer .menue-knopf { background: transparent; color: var(--auf-primaer); border-color: currentColor; }
+
+/* Accessibility bar: small and unobtrusive above the band */
+.thema-flyer .a11y { position: static; padding-top: 6px; }
+.thema-flyer .a11y button { background: var(--hintergrund); }
+
+/* --- Title and texts ----------------------------------------------------------- */
+.thema-flyer h1 { background: none; color: var(--ueberschrift); -webkit-text-fill-color: currentColor;
+  font-family: var(--schrift); letter-spacing: .01em; }
+.thema-flyer .typed { font-family: var(--schrift); font-size: 1.05rem; letter-spacing: 0; }
+.thema-flyer .cursor { display: none; }
+.thema-flyer .inhalt h2, .thema-flyer .page > h2, .thema-flyer .karte h2 {
+  font-family: var(--schrift); font-size: 1.35rem; font-weight: 700; letter-spacing: .01em; text-transform: none;
+  color: var(--ueberschrift); }
+.thema-flyer .inhalt h2::after { background: linear-gradient(90deg, var(--akzent), transparent); height: 2px; }
+.thema-flyer .inhalt blockquote { border-left-color: var(--akzent); background: var(--panel); }
+
+/* Products and prices: Markdown tables become a clean menu card */
+.thema-flyer .tabelle { background: var(--panel); }
+.thema-flyer thead th { font-family: var(--schrift); font-size: .85rem; letter-spacing: 0; color: var(--ueberschrift); }
+.thema-flyer td:last-child { white-space: nowrap; }
+
+/* --- Cards and buttons: flat, in the accent colour ------------------------------- */
+.thema-flyer .karte, .thema-flyer .card { backdrop-filter: none; }
+.thema-flyer .card::before { display: none; }
+.thema-flyer .btn { color: var(--auf-akzent); background: var(--akzent); box-shadow: none; }
+.thema-flyer .btn:hover { box-shadow: 0 4px 14px color-mix(in srgb, var(--akzent) 40%, transparent); }
+.thema-flyer .btn.zweit { color: var(--fg); background: transparent; border: 1px solid var(--line2); }
+.thema-flyer .visitenkarte .vk-name { animation: none; }
+.thema-flyer .hinweis { background: var(--panel); }
+.thema-flyer pre, .thema-flyer code { color: var(--fg); background: var(--panel); }
+.thema-flyer input, .thema-flyer select, .thema-flyer textarea { background: var(--hintergrund); }
+
+/* --- Footer ---------------------------------------------------------------------- */
+.thema-flyer .fuss p { font-family: var(--schrift); letter-spacing: .02em; font-size: .8rem; color: var(--muted); }
+
+/* High contrast: the flyer's colours give way to plain black on white */
+html.contrast .thema-flyer { --hintergrund: #ffffff; --text: #000000; --ueberschrift: #000000;
+  --primaer: #000000; --auf-primaer: #ffffff; --akzent: #000000; --auf-akzent: #ffffff; }

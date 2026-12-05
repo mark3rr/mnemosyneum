@@ -112,6 +112,11 @@ If it triggers too often on other speech, raise the value a bit again. Follow li
 Important: **follow the wake word with a command** – the word alone results in
 "stt-no-text-recognized" and looks like "no reaction".
 
+**As of 2026-12-05:** after the nightly retraining "Nemo" triggered too often.
+The threshold is now **0.97** and the window **10** (`sliding_window_size`,
+before 0.95/8), in `/opt/voice-pe-nemo/model/nemo.json`. If it reacts too
+rarely to the real "Nemo", go back to 0.96.
+
 ## Typical pitfalls (all experienced)
 
 | Symptom | Cause | Solution |
@@ -126,6 +131,15 @@ Important: **follow the wake word with a command** – the word alone results in
 ---
 
 ## Recording page & nightly auto-update
+
+> **Training paused (since 2026-12-05).** The training data (about 40 GB:
+> negative datasets, features, Python environment, synthetic samples) was
+> deleted on request and the nightly update switched off; the installer no
+> longer sets it up either. Kept: the real recordings (`samples_real*`), the
+> models (`ergebnis/`) and the scripts; the recording page keeps collecting.
+> "Nemo" on the device works unchanged. A new, leaner approach is open
+> (`docs/TODO.md`). To set it up again by hand: `bash generated/wakeword/setup.sh`,
+> then `systemctl enable --now mnemosyneum-wakeword-update.timer`.
 
 Real voices make "Nemo" considerably more robust. For this there's a recording page and a nightly
 automation:
@@ -156,10 +170,10 @@ automation:
 - So **anyone can train their own wake word**: record the word on the page, then
   `./venv/bin/python train_wakeword.py <id> <text> <display> <word>`.
 
-**Included in the installation package.** The automation (recording service + nightly retraining/
-OTA) is installed too: the **scripts** are a package template under `services/ki/wakeword/`, the
-installer rolls them out to `generated/wakeword/`, sets up the training environment (`setup.sh`)
-and enables the services (`mnemosyneum-wakeword-recorder` + `…-update.timer`). The **recordings**
+**Included in the installation package.** The **scripts** are a package template under
+`services/ki/wakeword/`; the installer rolls them out to `generated/wakeword/` and enables the
+recording page (`mnemosyneum-wakeword-recorder`). It currently sets up neither the training
+environment nor the nightly retraining (paused, see above). The **recordings**
 (`samples_real*/`) are personal voice data and stay exclusively in `generated/` – **never in
 Git/the package**. The Voice PE's **OTA target IP** is private as well and isn't in the package;
 it's read at runtime from `config/mnemo/zugaenge/voice-pe-nemo.json` (field `geraet_ip`). Details:

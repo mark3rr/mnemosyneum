@@ -23,6 +23,7 @@ handed over to publishing; whole projects expire after PROJECT_MAX_AGE_DAYS.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
@@ -31,7 +32,6 @@ import re
 import secrets
 import shutil
 import subprocess
-import sys
 import threading
 import time
 from datetime import datetime
@@ -59,8 +59,16 @@ _PAGE_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
 _KONTAKT_KEYS = ("name", "firma", "titel", "email", "telefon", "strasse", "plz", "ort", "web")
 _RUNNING: set[str] = set()         # projects with a worker running right now
 
-sys.path.insert(0, str(REPO / "scripts" / "dienst"))
-from website import passwort_hash  # noqa: E402 -- same PBKDF2 format the CMS checks
+# PBKDF2 like scripts/dienst/website.py -- the CMS (Security::passwortPruefen)
+# rejects fewer than 100 000 iterations; 600 000 = OWASP recommendation.
+# Own copy, because scripts/dienst/ is private and not in the package.
+PBKDF2_ITER = 600_000
+
+
+def passwort_hash(passwort: str) -> str:
+    salz = secrets.token_bytes(16)
+    roh = hashlib.pbkdf2_hmac("sha256", passwort.encode(), salz, PBKDF2_ITER)
+    return f"pbkdf2_sha256${PBKDF2_ITER}${base64.b64encode(salz).decode()}${base64.b64encode(roh).decode()}"
 
 
 class WebflyerError(Exception):

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- Logo der Website (Flat-File-CMS): Sechseck-"M" wie das Mnemosyneum-Favicon,
+       aber OHNE dunkles Hintergrund-Kästchen, steht frei auf der Seite.
+       Das Favicon (dashboard/favicon.svg) behält sein Kästchen, damit es in
+       hellen Browser-Tabs sichtbar bleibt. -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#48e0ff"/><stop offset="1" stop-color="#9b7bff"/>
+    </linearGradient>
+  </defs>
+  <path d="M32 7 53.6 19.5v25L32 57 10.4 44.5v-25z" fill="none" stroke="url(#g)" stroke-width="3.6" stroke-linejoin="round"/>
+  <path d="M21 42V23l11 12 11-12v19" fill="none" stroke="url(#g)" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="32" cy="7" r="3" fill="#48e0ff"/><circle cx="53.6" cy="44.5" r="3" fill="#9b7bff"/><circle cx="10.4" cy="44.5" r="3" fill="#7aa6ff"/>
+</svg>

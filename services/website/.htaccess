@@ -1,0 +1,58 @@
+# =============================================================================
+# Mnemosyneum-Website -- Apache-Regeln (ADR-0109)
+# =============================================================================
+# Liegt im Wurzelordner der Website auf dem Webspace (versteckter Ordner mit
+# Zufallsnamen, siehe scripts/dienst/website.py). Aufgaben:
+#   1. kein Verzeichnislisting,
+#   2. interne Ordner (app, config, content, data, dateien) und Punktdateien sperren --
+#      zusätzlich zur eigenen .htaccess in jedem dieser Ordner (zwei Schichten),
+#   3. schöne URLs: alles, was keine echte Datei unter assets/ oder media/ ist,
+#      geht an index.php.
+# Robots/noindex setzt index.php selbst (Schalter im Admin-Bereich).
+# =============================================================================
+
+Options -Indexes
+# index.html zusätzlich: im Hauptordner einer Domain haben Unterordner anderer
+# Projekte (z. B. statische Seiten) oft eine index.html als Startdatei.
+DirectoryIndex index.php index.html
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # --- Interne Ordner und Punktdateien: immer 403 ---------------------------
+  RewriteRule ^(app|config|content|data|dateien)(/|$) - [F,L]
+  RewriteRule (^|/)\. - [F,L]
+
+  # --- Authorization-Kopf an PHP-FPM weiterreichen (Worker-API) --------------
+  RewriteCond %{HTTP:Authorization} .
+  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+  # --- Front-Controller selbst nicht erneut umschreiben ----------------------
+  RewriteRule ^index\.php$ - [L]
+
+  # --- Vorhandene Ordner durchreichen ----------------------------------------
+  # Liegt die Website im Hauptordner einer Domain, gehören Unterordner wie
+  # /wiki/ oder /sketch/ anderen Projekten -- nicht an den Router schicken.
+  # (Interne Ordner sind oben schon gesperrt; "/" selbst liefert DirectoryIndex.)
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+
+  # --- Vorhandene Dateien direkt ausliefern -----------------------------------
+  # Nicht nur assets/ und media/: im Hauptordner einer Domain wendet Apache
+  # diese Regeln auch auf Dateien in Unterordnern anderer Projekte an (z. B.
+  # wiki/index.php, wiki/load.php) -- die dürfen nicht beim Router landen.
+  # Sicher, weil interne Ordner und Punktdateien oben schon mit 403 enden und
+  # im Website-Hauptordner selbst nur index.php als PHP-Datei liegt.
+  RewriteCond %{REQUEST_FILENAME} -f
+  RewriteRule ^ - [L]
+
+  # --- Alles andere: Router ---------------------------------------------------
+  RewriteRule ^ index.php [QSA,L]
+</IfModule>
+
+# Früher hier: Sperre aller PHP-Dateien außer index.php. Entfernt, weil eine
+# .htaccess auch für alle Unterordner gilt -- im Hauptordner einer Domain hätte
+# sie fremde PHP-Projekte (z. B. ein Wiki unter /wiki/) lahmgelegt. Die
+# internen Ordner app/, config/, content/, data/ bleiben zweifach gesperrt:
+# durch die Rewrite-Regel oben (403) und durch je eine eigene .htaccess
+# ("Require all denied") in jedem dieser Ordner.

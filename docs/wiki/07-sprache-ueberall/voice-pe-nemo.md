@@ -115,6 +115,11 @@ Löst die Erkennung zu oft bei anderer Sprache aus, den Wert wieder etwas
 anheben. Live mitlesen (zeigt „Detected 'Nemo' … probability …"):
 `… esphome:latest logs … --device <GERÄT-IP>`.
 
+**Stand 2026-12-05:** Nach dem nächtlichen Nachtrainieren sprang „Nemo“ zu oft
+an. Die Schwelle steht jetzt auf **0.97** und das Messfenster auf **10**
+(`sliding_window_size`, vorher 0.95/8), in `/opt/voice-pe-nemo/model/nemo.json`.
+Reagiert es auf das echte „Nemo“ zu selten, auf 0.96 zurückgehen.
+
 Wichtig: Nach dem Wake-Word **einen Befehl hinterherschicken** – nur das Wort
 allein ergibt „stt-no-text-recognized" und wirkt wie „keine Reaktion".
 
@@ -132,6 +137,16 @@ allein ergibt „stt-no-text-recognized" und wirkt wie „keine Reaktion".
 ---
 
 ## Aufnahmeseite & nächtliche Auto-Aktualisierung
+
+> **Training pausiert (seit 2026-12-05).** Die Trainingsdaten (rund 40 GB:
+> Negativ-Datensätze, Merkmale, Python-Umgebung, synthetische Beispiele) wurden
+> auf Wunsch gelöscht und die nächtliche Aktualisierung abgeschaltet; der
+> Installer richtet sie auch nicht mehr ein. Erhalten sind die echten Aufnahmen
+> (`samples_real*`), die Modelle (`ergebnis/`) und die Skripte, die Aufnahmeseite
+> sammelt weiter. „Nemo“ auf dem Gerät funktioniert unverändert. Ein neuer,
+> schlankerer Ansatz ist offen (`docs/TODO.md`). Wieder einrichten von Hand:
+> `bash generated/wakeword/setup.sh`, dann `systemctl enable --now
+> mnemosyneum-wakeword-update.timer`.
 
 Echte Stimmen machen „Nemo" deutlich robuster. Dafür gibt es eine
 Aufnahmeseite und eine nächtliche Automatik:
@@ -167,11 +182,11 @@ Aufnahmeseite und eine nächtliche Automatik:
 - So kann sich **jede*r ein eigenes Weckwort** antrainieren: Wort auf der Seite
   einsprechen, dann `./venv/bin/python train_wakeword.py <id> <text> <Anzeige> <wort>`.
 
-**Im Installationspaket enthalten.** Die Automatik (Aufnahmedienst + nächtliches
-Neutraining/OTA) wird mitinstalliert: Die **Skripte** liegen als Paket-Vorlage
+**Im Installationspaket enthalten.** Die **Skripte** liegen als Paket-Vorlage
 unter `services/ki/wakeword/`, der Installer rollt sie nach
-`generated/wakeword/` aus, richtet die Trainingsumgebung ein (`setup.sh`) und
-aktiviert die Dienste (`mnemosyneum-wakeword-recorder` + `…-update.timer`). Die
+`generated/wakeword/` aus und aktiviert die Aufnahmeseite
+(`mnemosyneum-wakeword-recorder`). Trainingsumgebung und nächtliches
+Neutraining richtet er derzeit nicht ein (pausiert, siehe oben). Die
 **Aufnahmen** (`samples_real*/`) sind persönliche Sprachdaten und bleiben
 ausschließlich in `generated/` — **nie im Git/Paket**. Die **OTA-Ziel-IP** der
 Voice PE ist ebenfalls privat und steht nicht im Paket, sondern wird zur

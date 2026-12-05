@@ -329,7 +329,7 @@ phase_base() {
   head1 "Grundpakete"
   local pkgs=(git curl ca-certificates gnupg lsb-release jq tmux pandoc smartmontools btrfs-progs
               avahi-daemon avahi-utils python3 python3-pip python3-yaml python3-requests python3-jsonschema
-              python3-venv python3-cryptography python3-websockets pciutils unzip ffmpeg python3-pil poppler-utils tesseract-ocr tesseract-ocr-deu)  # cryptography: Web Push, ADR-0105; websockets: sprache-einrichten.py, ADR-0115; pil/poppler/tesseract: webflyer colours, PDF flyers, OCR (ADR-0142/0145)
+              python3-venv python3-cryptography python3-websockets pciutils unzip ffmpeg python3-pil poppler-utils tesseract-ocr tesseract-ocr-deu php-cli)  # cryptography: Web Push, ADR-0105; websockets: sprache-einrichten.py, ADR-0115; pil/poppler/tesseract/php-cli: webflyer colours, PDF flyers, OCR, preview of the CMS pages (ADR-0142/0145)
   run apt-get update -qq
   run env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${pkgs[@]}" && ok "Grundpakete installiert"
   # rclone >= 1.69 (iCloud backend, ADR-0092) -- Debian's 1.60 is too old
@@ -917,11 +917,11 @@ phase_services() {
     run cp "$REPO_ROOT"/services/ki/wakeword/*.py \
            "$REPO_ROOT"/services/ki/wakeword/*.sh "$ww/"
     run chmod +x "$ww/naechtliche-aktualisierung.sh" "$ww/setup.sh"
-    # setup.sh is expensive (venv, repos, models) -> only when the venv is missing.
-    if [ ! -d "$ww/venv" ]; then
-      run bash "$ww/setup.sh" >/dev/null && ok "Wake-Word: Trainingsumgebung eingerichtet"
-    fi
-    ok "Wake-Word-Skripte ausgerollt (Aufnahmeseite + Nacht-Update)"
+    # 2026-12-05: training is paused and its ~40 GB of data were removed on the
+    # owner's wish (docs/TODO.md "Weckwort-Training neu denken"). So no automatic
+    # setup.sh any more -- it would download all of it again. By hand when needed:
+    #   bash generated/wakeword/setup.sh
+    ok "Wake-Word-Skripte ausgerollt (Aufnahmeseite; Training pausiert)"
   fi
 
   local u units=() enable=()
@@ -931,6 +931,8 @@ phase_services() {
     case "$b" in
       mnemosyneum-leds-off.service) command -v openrgb >/dev/null || { info "übersprungen: $b (OpenRGB nicht installiert, nur für RGB-Hardware)"; continue; } ;;
       mnemosyneum-gpu-persistence.service) command -v nvidia-smi >/dev/null || { info "übersprungen: $b (keine NVIDIA-GPU)"; continue; } ;;
+      # Wake word retraining paused (2026-12-05, see above): not enabled by the installer.
+      mnemosyneum-wakeword-update.timer|mnemosyneum-wakeword-update.service) info "übersprungen: $b (Weckwort-Training pausiert)"; continue ;;
       # Fan control only makes sense with an NVIDIA GPU; the unit itself stays
       # inactive until /etc/mnemosyneum/gpu-fan.conf is written (wiki gpu-luefter).
       mnemosyneum-gpu-fan.service) command -v nvidia-smi >/dev/null || { info "übersprungen: $b (keine NVIDIA-GPU)"; continue; } ;;

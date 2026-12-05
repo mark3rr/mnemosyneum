@@ -69,8 +69,10 @@ shared core `scripts/rag/core.py`.
 
 ### Generating images and SVG
 
-**Images:** switch on the image icon in the input line and describe what
-should be shown (German is fine). The image is made locally with
+**Images:** in the input line tap **Integrations** on the left (slider icon
+next to the "+"), switch on **Generate an image** and describe what should be
+shown (German is fine). If the switch is missing, reload the page once – Open
+WebUI only reads the setting when the page loads. The image is made locally with
 FLUX.1 schnell in ComfyUI, about 15–30 seconds. During that time the chat model
 is taken out of GPU memory and loaded again afterwards. Everything is set up
 with `sudo scripts/bilder-einrichten.sh` (model ~17 GB on the system disk under
@@ -92,7 +94,7 @@ about a minute (depending on question and model).
 
 ## Common problems
 
-- **No image icon or no image ("Unauthorized"):** image generation is switched
+- **No "Generate an image" switch or no image ("Unauthorized"):** reload the page first. If that doesn't help: image generation is switched
   off in Open WebUI or the address is still the stock `api.openai.com` instead
   of the local bridge – the request would then go to OpenAI. Fix:
   `python3 scripts/openwebui_seed_config.py`, then `docker restart openwebui`.

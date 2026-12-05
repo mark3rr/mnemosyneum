@@ -79,8 +79,10 @@ gemeinsamen Kern `scripts/rag/core.py`.
 
 ### Bilder und SVG erzeugen
 
-**Bilder:** In der Eingabezeile das Bildsymbol einschalten und beschreiben,
-was zu sehen sein soll (Deutsch genügt). Das Bild entsteht lokal mit
+**Bilder:** In der Eingabezeile links auf **Integrationen** (Regler-Symbol
+neben dem „+“) tippen, **Bild generieren** einschalten und beschreiben, was zu
+sehen sein soll (Deutsch genügt). Fehlt der Schalter, die Seite einmal neu
+laden – Open WebUI liest die Einstellung nur beim Laden. Das Bild entsteht lokal mit
 FLUX.1 schnell in ComfyUI, ca. 15–30 Sekunden. Für diese Zeit wird das
 Chat-Modell aus dem Grafikspeicher genommen und danach neu geladen.
 Eingerichtet wird alles mit `sudo scripts/bilder-einrichten.sh`
@@ -102,7 +104,7 @@ etwa einer Minute (je nach Frage und Modell) eine Antwort.
 
 ## Typische Fehler
 
-- **Kein Bildsymbol oder kein Bild („Unauthorized“):** Die Bilderzeugung ist
+- **Kein Schalter „Bild generieren“ oder kein Bild („Unauthorized“):** Erst die Seite neu laden. Hilft das nicht: Die Bilderzeugung ist
   in Open WebUI ausgeschaltet oder die Adresse steht auf der Voreinstellung
   `api.openai.com` statt auf der lokalen Brücke – dann ginge der Wunsch an
   OpenAI. Beheben: `python3 scripts/openwebui_seed_config.py`, danach

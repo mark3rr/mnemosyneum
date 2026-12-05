@@ -57,8 +57,10 @@ result, and you know what it may and may not do.
     Assistant, APIs), not localhost and not the Internet. Plus the tool
     `scan_netz` (find devices with open ports, e.g. ESPHome on port 6053). Call:
     `MNEMO_AGENT_STUFE=netz MNEMO_AGENT=lokal mnemo task "…"`.
-  - Flashing (e.g. an ESP32 via ESPHome) is not possible yet; it gets its own
-    tool with confirmation.
+  - **Flashing** (ESP32/ESP8266 via ESPHome): the agent only files a request
+    with `flash_anfordern`. Nothing is flashed until you approve it on the
+    "ESP flashing" page or with `mnemo esp freigeben <id>`, see
+    [ESPHome](../02-dienste/esphome.md).
 - **Model limits:** in a test the agent found a device correctly, then repeated
   itself and summarised wrongly. The program now stops repetitions; the log stays
   the reliable source.

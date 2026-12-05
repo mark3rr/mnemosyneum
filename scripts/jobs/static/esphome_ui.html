@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-en="ESP flashing · Mnemosyneum">ESP flashen · Mnemosyneum</title>
+<!-- Language switch DE/EN (ADR-0136); the fallback keeps the page German if the helper cannot load -->
+<script src="/mnemo-i18n.js"></script>
+<script>window.mnemoT = window.mnemoT || function (de) { return de; }; window.mnemoLang = window.mnemoLang || "de";</script>
+<!--
+  =============================================================================
+  ESP flashing -- approve flash requests of the local agent (ADR-0144)
+  =============================================================================
+  Served by the Job API (scripts/jobs/job_api.py) under /esphome, also on the
+  app origin. The push message "ESP flashen?" links here.
+
+  The local agent cannot flash: it files a request (ESPHome YAML + target).
+  Here the owner reads the YAML, lets ESPHome validate it and approves or
+  rejects. Flashing itself: scripts/esphome/flash.py (pinned ESPHome
+  container, Zigbee USB port blocked, Wi-Fi secrets only on the server).
+
+  Data paths (with API key, admins only):
+    GET /v1/esphome, GET /v1/esphome/<id>,
+    POST /v1/esphome/<id>/pruefen | freigeben | ablehnen
+  =============================================================================
+-->
+<style>
+  :root { --bg:#060912; --fg:#e6ecff; --muted:#8593b8; --card:#101a30; --border:#2a3858; --accent:#48e0ff; --accent-fg:#04121a; --danger:#fb7185; --ok:#4ade80; }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; padding: 16px 16px 72px; max-width: 900px; background: var(--bg); color: var(--fg);
+         font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+  h1 { font-size: 1.3rem; margin: 8px 0 4px; } h2 { font-size: 1.05rem; margin: 0 0 10px; }
+  .sub { color: var(--muted); font-size: .85rem; line-height: 1.45; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  label { display: block; font-size: .8rem; color: var(--muted); margin: 0 0 4px; }
+  input { width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--border); background: #0a1222; color: var(--fg); font: inherit; }
+  button { padding: 9px 14px; border-radius: 8px; border: 0; background: var(--accent); color: var(--accent-fg); font-weight: 600; cursor: pointer; }
+  button.sek { background: transparent; color: var(--fg); border: 1px solid var(--border); }
+  button.gefahr { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
+  button:disabled { opacity: .5; cursor: default; }
+  .knoepfe { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .zeile { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--border); cursor: pointer; }
+  .zeile:first-child { border-top: 0; }
+  .zeile small { color: var(--muted); }
+  pre { white-space: pre-wrap; word-break: break-word; font-size: .75rem; background: #0a1222; border-radius: 8px; padding: 10px; max-height: 360px; overflow: auto; }
+  #status { margin-top: 8px; min-height: 1.2em; } .ok { color: var(--ok); } .fehler { color: var(--danger); }
+</style>
+<link rel="stylesheet" href="/theme.css">
+</head>
+<body>
+  <h1 data-en="ESP flashing">ESP flashen</h1>
+  <p class="sub" data-en="The local agent cannot flash devices itself. It files a request here; nothing is flashed until you approve it.">Der lokale Agent kann Geräte nicht selbst flashen. Er legt hier eine Anfrage ab; geflasht wird erst, wenn du sie freigibst.</p>
+
+  <div class="card">
+    <label for="apiKey" data-en="API key">API-Schlüssel</label>
+    <input type="password" id="apiKey" autocomplete="off">
+  </div>
+
+  <div class="card">
+    <h2 data-en="Requests">Anfragen</h2>
+    <div id="liste"><span class="sub" data-en="No requests.">Keine Anfragen.</span></div>
+  </div>
+
+  <div class="card" id="detail" hidden>
+    <h2 id="titel"></h2>
+    <div class="sub" id="info"></div>
+    <pre id="yaml"></pre>
+    <div class="knoepfe">
+      <button id="pruefen" class="sek" type="button" data-en="Validate">Prüfen</button>
+      <button id="freigeben" type="button" data-en="Approve and flash">Freigeben und flashen</button>
+      <button id="ablehnen" class="gefahr" type="button" data-en="Reject">Ablehnen</button>
+    </div>
+    <div id="status"></div>
+    <pre id="ausgabe" hidden></pre>
+  </div>
+
+  <div class="card">
+    <h2 data-en="USB ports">USB-Anschlüsse</h2>
+    <div id="geraete" class="sub"></div>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+  // --- Helpers --------------------------------------------------------------
+  var T = window.mnemoT;
+  function $(id) { return document.getElementById(id); }
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  var key = $("apiKey");
+  key.value = lsGet("mnemoJobApiKey") || "";
+  key.addEventListener("change", function () { lsSet("mnemoJobApiKey", key.value.trim()); laden(); });
+  function api(method, path) {
+    return fetch("/v1/" + path, { method: method, headers: { "X-Mnemo-Api-Key": key.value.trim() } })
+      .then(function (r) { return r.json().then(function (d) {
+        if (!r.ok) { throw new Error((d.error && d.error.message) || ("HTTP " + r.status)); } return d; }); });
+  }
+  function status(text, cls) { $("status").textContent = text || ""; $("status").className = cls || ""; }
+  function ausgabe(text) { $("ausgabe").hidden = !text; $("ausgabe").textContent = text || ""; }
+
+  var aktuell = null, poll = null;
+  var STATUS = { "offen": T("offen", "open"), "läuft": T("läuft", "running"), "geflasht": T("geflasht", "flashed"),
+                 "fehlgeschlagen": T("fehlgeschlagen", "failed") };
+
+  // --- List -----------------------------------------------------------------
+  function laden() {
+    if (!key.value.trim()) { return; }
+    api("GET", "esphome").then(function (d) {
+      var l = $("liste"); l.innerHTML = "";
+      if (!d.anfragen.length) { l.innerHTML = '<span class="sub">' + T("Keine Anfragen.", "No requests.") + "</span>"; }
+      d.anfragen.forEach(function (a) {
+        var z = document.createElement("div"); z.className = "zeile";
+        z.innerHTML = "<span></span><small></small>";
+        z.firstChild.textContent = a.name + " → " + a.ziel;
+        z.lastChild.textContent = (STATUS[a.status] || a.status) + " · " + a.angelegt + " · " + a.quelle;
+        z.addEventListener("click", function () { zeigen(a.id); });
+        l.appendChild(z);
+      });
+      var g = $("geraete"); g.innerHTML = "";
+      if (!d.geraete.length) { g.textContent = T("Kein USB-Seriell-Gerät angeschlossen.", "No USB serial device connected."); }
+      d.geraete.forEach(function (u) {
+        var p = document.createElement("div");
+        p.textContent = "usb:" + u.name + (u.gesperrt ? "  — " + T("gesperrt (anderer Dienst, z. B. Zigbee)", "blocked (used by another service, e.g. Zigbee)") : "");
+        g.appendChild(p);
+      });
+    }).catch(function (e) { $("liste").textContent = e.message; });
+  }
+
+  // --- One request ----------------------------------------------------------
+  function zeigen(id) {
+    api("GET", "esphome/" + id).then(function (a) {
+      aktuell = a; $("detail").hidden = false;
+      $("titel").textContent = a.name + " → " + a.ziel;
+      $("info").textContent = (STATUS[a.status] || a.status) + " · " + a.quelle + (a.hinweis ? " · " + a.hinweis : "");
+      $("yaml").textContent = a.yaml;
+      var offen = a.status === "offen" || a.status === "fehlgeschlagen";
+      $("freigeben").disabled = !offen; $("ablehnen").disabled = a.status === "läuft";
+      ausgabe(a.protokoll);
+      if (a.status === "läuft") { status(T("Wird kompiliert und geflasht …", "Compiling and flashing …")); }
+      else if (a.status === "geflasht") { status(T("Geflasht.", "Flashed."), "ok"); }
+      else if (a.status === "fehlgeschlagen") { status(T("Flashen fehlgeschlagen – Protokoll unten.", "Flashing failed – log below."), "fehler"); }
+      else { status(""); }
+      clearTimeout(poll);
+      if (a.status === "läuft") { poll = setTimeout(function () { zeigen(id); laden(); }, 4000); }
+    }).catch(function (e) { status(e.message, "fehler"); });
+  }
+
+  $("pruefen").addEventListener("click", function () {
+    status(T("ESPHome prüft die Konfiguration …", "ESPHome is validating the configuration …"));
+    api("POST", "esphome/" + aktuell.id + "/pruefen").then(function (r) {
+      status(r.ok ? T("Konfiguration gültig.", "Configuration valid.") : T("Konfiguration fehlerhaft.", "Configuration invalid."), r.ok ? "ok" : "fehler");
+      ausgabe(r.ok ? "" : r.ausgabe);
+    }).catch(function (e) { status(e.message, "fehler"); });
+  });
+  $("freigeben").addEventListener("click", function () {
+    // Real hardware: one explicit confirmation, naming device and target.
+    if (!confirm(T("Wirklich ", "Really flash ") + aktuell.name + T(" nach ", " to ") + aktuell.ziel + T(" flashen?", "?"))) { return; }
+    api("POST", "esphome/" + aktuell.id + "/freigeben").then(function () { zeigen(aktuell.id); laden(); })
+      .catch(function (e) { status(e.message, "fehler"); });
+  });
+  $("ablehnen").addEventListener("click", function () {
+    api("POST", "esphome/" + aktuell.id + "/ablehnen").then(function () { $("detail").hidden = true; aktuell = null; laden(); })
+      .catch(function (e) { status(e.message, "fehler"); });
+  });
+
+  laden();
+})();
+</script>
+</body>
+</html>

@@ -53,7 +53,8 @@
   // otherwise it would get the photo icon).
   function iconFor(name) {
     var n = (name || "").toLowerCase();
-    var key = /3d aus|3d-modell/.test(n) ? "cube" : /externes llm|externes modell|\bllm\b/.test(n) ? "chip" :
+    var key = /3d aus|3d-modell/.test(n) ? "cube" : /esp flashen|esphome/.test(n) ? "chip" :  // ADR-0144
+      /externes llm|externes modell|\bllm\b/.test(n) ? "chip" :
       /weckwort|mikrofon|aufnehmen/.test(n) ? "mic" : /steuern|fernbedienung/.test(n) ? "sliders" : /container|docker/.test(n) ? "stack" :
       /webui|chat-ober|^chat$/.test(n) ? "chat" : /chat-import|import/.test(n) ? "import" : /wiki/.test(n) ? "wiki" :
       /immich|foto/.test(n) ? "photo" : /navidrome|musik|music assistant/.test(n) ? "music" : /jellyfin|video/.test(n) ? "video" :

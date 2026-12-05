@@ -42,10 +42,17 @@ STEPS = 4                  # FLUX schnell is distilled for 1-4 steps
 MAX_SIDE = 1440            # larger sizes cost memory and time for little gain
 IMAGE_TIMEOUT = 300        # seconds for one picture incl. model loading
 REPO = Path(__file__).resolve().parents[2]
+# 2026-12-05: images had garbled signs ("BONIEHHEIM" for a place name the
+# translation turned into a sign) and odd extra objects from overloaded prompts.
+# FLUX schnell can't spell and gets confused by long lists -- so: a short,
+# concrete scene, place names only as atmosphere, no lettering unless asked for.
 TRANSLATE_PROMPT = (
-    "Translate the following image request into one concise English image prompt for an "
-    "image generator. Keep all details (subject, style, colours, text to show). Output only "
-    "the prompt, nothing else.\n\nRequest: ")
+    "Turn the following image request into ONE short English prompt for the FLUX image model "
+    "(at most 45 words). Describe one clear, coherent scene: main subject first, then setting, "
+    "light and style. Keep the user's details and wishes; do not invent extra objects, people or "
+    "props. Place names describe the atmosphere only -- never put them on signs. Add NO signs, "
+    "lettering, labels or text unless the request explicitly asks for written text; if it does, "
+    "quote that text exactly and keep it short. Output only the prompt.\n\nRequest: ")
 
 _LOCK = threading.Lock()   # one image at a time: the GPU fits only one FLUX run
 

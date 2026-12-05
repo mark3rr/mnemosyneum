@@ -259,6 +259,18 @@ def _set_config(cur: sqlite3.Cursor, key: str, value) -> None:
 
 
 # --- Sollwerte schreiben: Einstellungen und Modelle --------------------------
+# Open WebUI's own stock values: a key still holding one counts as "not set by
+# anyone" and gets the seed. 2026-12-05: image generation stayed off (stock False)
+# and -- worse -- the base URL stayed at api.openai.com, so a test prompt went to
+# OpenAI instead of the local bridge. Switching image generation off by hand would
+# be undone by the next seed; for this part of the setup (ADR-0143) that is intended.
+_STOCK_VALUES = {
+    "image_generation.enable": (False,),
+    "image_generation.openai.api_base_url": ("https://api.openai.com/v1",),
+    "image_generation.size": ("512x512",),
+}
+
+
 def seed_config(cur: sqlite3.Cursor, force: bool, dry_run: bool) -> list[str]:
     changed = []
     for key, value in CONFIG_SEEDS.items():
@@ -270,6 +282,8 @@ def seed_config(cur: sqlite3.Cursor, force: bool, dry_run: bool) -> list[str]:
                 for t in [entry.get("title", [""])]
             )
             needs_set = force or is_stock_or_empty
+        elif key in _STOCK_VALUES:
+            needs_set = force or current is None or current in _STOCK_VALUES[key]
         else:
             needs_set = force or current in (None, "", [], {})
         if not needs_set or current == value:

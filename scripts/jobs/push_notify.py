@@ -40,6 +40,8 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlparse
 
+from sprache import t  # ADR-0149: messages German/English per request
+
 REPO_ROOT = Path("/Mnemosyneum")
 PUSH_DIR = REPO_ROOT / "config" / "mnemo" / "push"
 VAPID_FILE = PUSH_DIR / "vapid.json"
@@ -129,19 +131,19 @@ def add_subscription(sub: dict, label: str = "", client_id: str = "") -> dict:
     keys = (sub or {}).get("keys") or {}
     u = urlparse(endpoint)
     if u.scheme != "https" or not u.netloc:
-        raise ValueError("ungültiges Abo: endpoint muss eine https-Adresse sein")
+        raise ValueError(t("ungültiges Abo: endpoint muss eine https-Adresse sein", "invalid subscription: endpoint must be an https address"))
     try:
         if len(_b64u_dec(keys.get("p256dh", ""))) != 65 or len(_b64u_dec(keys.get("auth", ""))) != 16:
             raise ValueError
     except ValueError:
-        raise ValueError("ungültiges Abo: keys.p256dh/keys.auth fehlen oder falsch") from None
+        raise ValueError(t("ungültiges Abo: keys.p256dh/keys.auth fehlen oder falsch", "invalid subscription: keys.p256dh/keys.auth missing or wrong")) from None
     entry = {"endpoint": endpoint, "keys": {"p256dh": keys["p256dh"], "auth": keys["auth"]},
              "label": (label or "")[:80], "client_id": client_id,
              "created": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
     with _lock:
         subs = [s for s in load_subscriptions() if s.get("endpoint") != endpoint]
         if len(subs) >= MAX_SUBSCRIPTIONS:
-            raise ValueError(f"zu viele Abos (max. {MAX_SUBSCRIPTIONS})")
+            raise ValueError(t(f"zu viele Abos (max. {MAX_SUBSCRIPTIONS})", f"too many subscriptions (max. {MAX_SUBSCRIPTIONS})"))
         subs.append(entry)
         _write_json(SUBS_FILE, subs)
     return entry
@@ -185,7 +187,7 @@ def encrypt(payload: bytes, p256dh: str, auth: str, *, _as_priv=None, _salt: byt
     nonce = _hkdf(salt, ikm, b"Content-Encoding: nonce\x00", 12)
     rs = 4096
     if len(payload) + 1 + 16 > rs:
-        raise ValueError("Nachricht zu groß für einen Datensatz")
+        raise ValueError(t("Nachricht zu groß für einen Datensatz", "message too large for one record"))
     ct = AESGCM(cek).encrypt(nonce, payload + b"\x02", None)
     return salt + struct.pack(">IB", rs, len(as_pub_raw)) + as_pub_raw + ct
 

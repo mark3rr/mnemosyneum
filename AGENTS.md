@@ -240,8 +240,18 @@ Das Projekt soll viele Nutzer erreichen, die Self-Hosting-Szene liest
    Bestehende Namen, Konfigurationsfelder, API-Pfade und Dateinamen bleiben
    (Kompatibilität mit vorhandenen Installationen und Daten). Bestehende
    deutsche Kommentare werden schrittweise übersetzt; wer eine Datei
-   anfasst, übersetzt mindestens die berührten Stellen. Die **Oberfläche**
-   (Texte für Nutzer) bleibt vorerst Deutsch, bis sie umschaltbar wird.
+   anfasst, übersetzt mindestens die berührten Stellen.
+5. **Oberfläche umschaltbar** (ADR-0136): Texte für Nutzer stehen auf Deutsch
+   mit Englisch daneben -- `data-en*` im Markup, `mnemoT("Deutsch",
+   "English")` im Skript.
+6. **Texte, die der Server erzeugt** (Fehlermeldungen, Hinweise, Status;
+   ADR-0149): `t("Deutsch", "English")` aus `scripts/jobs/sprache.py`. Die
+   Sprache kommt pro Anfrage aus der Kopfzeile `X-Mnemo-Lang`, die
+   `mnemo-i18n.js` mitschickt. Was ein Hintergrundlauf speichert (Status,
+   Schritte, Gründe), bleibt deutsch gespeichert und wird beim Ausliefern mit
+   `gespeichert()` übersetzt -- neue feste Phrasen dort in die Tabelle
+   eintragen. Werte, auf die eine Oberfläche prüft (z. B. `status: "fehler"`),
+   bleiben Codes; angezeigt wird ein eigenes Feld (z. B. `status_text`).
 
 # Fremde Daten strikt abkapseln (Gesamtregel seit 2026-11-12)
 

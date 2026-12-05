@@ -21,6 +21,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from sprache import t  # ADR-0149: messages German/English per request
+
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[1]
 JOBS_DIR = REPO_ROOT / "generated" / "wissen-jobs"
@@ -122,8 +124,10 @@ def _drm_hinweis(url: str) -> dict:
         if vorschlag:
             break
     return {"type": "drm",
-            "message": "Dieser Link ist kopiergeschützt und lässt sich nicht direkt laden. "
-                       "Podcasts fügst du über ihren RSS-Feed hinzu – dann kannst du jede Folge auswählen.",
+            "message": t("Dieser Link ist kopiergeschützt und lässt sich nicht direkt laden. "
+                         "Podcasts fügst du über ihren RSS-Feed hinzu – dann kannst du jede Folge auswählen.",
+                         "This link is copy-protected and can't be loaded directly. Add podcasts via their RSS "
+                         "feed – then you can choose every episode."),
             "titel": kandidaten[0] if kandidaten else None, "vorschlag": vorschlag}
 
 
@@ -132,7 +136,7 @@ def preview(url: str) -> dict:
     Copy-protected services (Spotify, Apple) are detected and pointed to the RSS feed."""
     p = urllib.parse.urlsplit(url or "")
     if p.scheme not in ("http", "https") or not p.netloc:
-        raise WissenError("Bitte eine vollständige http(s)://-Adresse angeben")
+        raise WissenError(t("Bitte eine vollständige http(s)://-Adresse angeben", "please give a complete http(s):// address"))
     host = p.netloc.lower().split("@")[-1].split(":")[0]
     if any(host == h or host.endswith("." + h) for h in _DRM_HOSTS):
         return _drm_hinweis(url)
@@ -208,23 +212,25 @@ def _known_urls() -> list:
 
 def create(kind: str, params: dict, client_id: str) -> dict:
     if kind not in ("media", "crawl"):
-        raise WissenError("unbekannter Auftrag")
+        raise WissenError(t("unbekannter Auftrag", "unknown job"))
     if not params.get("topic_id"):
-        raise WissenError("Bitte ein Thema wählen")
+        raise WissenError(t("Bitte ein Thema wählen", "please choose a topic"))
     if kind == "media":
         p = urllib.parse.urlsplit(params.get("url") or "")
         if p.scheme not in ("http", "https") or not p.netloc:
-            raise WissenError("Bitte eine vollständige http(s)://-Adresse angeben")
+            raise WissenError(t("Bitte eine vollständige http(s)://-Adresse angeben", "please give a complete http(s):// address"))
         host = p.netloc.lower().split("@")[-1].split(":")[0]
         if any(host == h or host.endswith("." + h) for h in _DRM_HOSTS):
             # Would otherwise only fail in the background at yt-dlp's DRM block
-            raise WissenError("Dieser Link ist kopiergeschützt (z. B. Spotify, Apple). "
-                              "Füge den Podcast über seinen RSS-Feed hinzu – „Prüfen“ schlägt ihn vor.")
+            raise WissenError(t("Dieser Link ist kopiergeschützt (z. B. Spotify, Apple). "
+                                "Füge den Podcast über seinen RSS-Feed hinzu – „Prüfen“ schlägt ihn vor.",
+                                "This link is copy-protected (e.g. Spotify, Apple). Add the podcast via its RSS feed – "
+                                "\"Check\" suggests it."))
         if params.get("model") not in (None, "", "base", "small", "medium"):
-            raise WissenError("Whisper-Modell: base, small oder medium")
+            raise WissenError(t("Whisper-Modell: base, small oder medium", "Whisper model: base, small or medium"))
     else:
         if len((params.get("query") or "").strip()) < 3:
-            raise WissenError("Bitte ein Stichwort (mind. 3 Zeichen) angeben")
+            raise WissenError(t("Bitte ein Stichwort (mind. 3 Zeichen) angeben", "please give a keyword (at least 3 characters)"))
     jid = time.strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(3)
     d = JOBS_DIR / jid
     d.mkdir(parents=True)
@@ -335,10 +341,10 @@ def _progress(d: Path) -> dict:
 
 def status(jid: str) -> dict:
     if not re.fullmatch(r"[0-9]{8}-[0-9]{6}-[0-9a-f]{6}", jid or ""):
-        raise WissenError("unbekannter Auftrag")
+        raise WissenError(t("unbekannter Auftrag", "unknown job"))
     d = JOBS_DIR / jid
     if not (d / "state.json").exists():
-        raise WissenError("unbekannter Auftrag")
+        raise WissenError(t("unbekannter Auftrag", "unknown job"))
     st = json.loads((d / "state.json").read_text())
     pr = _progress(d)
     return {"id": jid, **st, "step": pr.get("step"), "done": pr.get("done"), "total": pr.get("total"),

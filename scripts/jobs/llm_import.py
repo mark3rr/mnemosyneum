@@ -41,6 +41,8 @@ OLLAMA_URL = "http://localhost:11434"
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from rag.core import ki_modelle  # noqa: E402
 
+from sprache import t  # ADR-0149: messages German/English per request
+
 SUGGEST_MODEL = ki_modelle()["chat"]["modell"]
 # Same num_ctx as every other caller: a different one makes Ollama reload the model.
 SUGGEST_NUM_CTX = int(ki_modelle()["chat"]["num_ctx"])
@@ -208,11 +210,11 @@ def parse_export(zip_path: Path) -> dict:
     try:
         zf = zipfile.ZipFile(zip_path)
     except zipfile.BadZipFile as exc:
-        raise ValueError("Die Datei ist kein gültiges ZIP-Archiv.") from exc
+        raise ValueError(t("Die Datei ist kein gültiges ZIP-Archiv.", "the file is not a valid ZIP archive.")) from exc
     with zf:
         conv_names = _find_members(zf, r"^conversations(-\d+)?\.json$")
         if not conv_names:
-            raise ValueError("Keine conversations.json im ZIP gefunden -- ist das ein Datenexport von ChatGPT oder Claude?")
+            raise ValueError(t("Keine conversations.json im ZIP gefunden -- ist das ein Datenexport von ChatGPT oder Claude?", "no conversations.json found in the ZIP -- is this a data export from ChatGPT or Claude?"))
         raw = _load_json_members(zf, conv_names)
         sample = next((c for c in raw if isinstance(c, dict)), {})
         if "mapping" in sample:
@@ -223,7 +225,7 @@ def parse_export(zip_path: Path) -> dict:
             raw_projects = _load_json_members(zf, _find_members(zf, r"^projects\.json$"))
             conversations, projects = _parse_claude(raw, raw_projects)
         else:
-            raise ValueError("Unbekanntes Exportformat (weder ChatGPT- noch Claude-Struktur erkannt).")
+            raise ValueError(t("Unbekanntes Exportformat (weder ChatGPT- noch Claude-Struktur erkannt).", "unknown export format (neither ChatGPT nor Claude structure recognised)."))
     conversations = [c for c in conversations if c["id"]]
     return {"provider": provider, "conversations": conversations, "projects": projects}
 

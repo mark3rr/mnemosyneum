@@ -448,7 +448,7 @@
       $("projektKunde").textContent = p.kunde || T("ohne Kunde", "no customer");
       var ch = chip(p); $("projektChip").className = "chip " + ch[0]; $("projektChip").textContent = ch[1];
       schritte(p);
-      status((p.laeuft ? T("Der Agent arbeitet: ", "The agent is working: ") : "") + (p.status || ""), p.status === "fehler" ? "fehler" : "");
+      status((p.laeuft ? T("Der Agent arbeitet: ", "The agent is working: ") : "") + (p.status_text || p.status || ""), p.status === "fehler" ? "fehler" : "");
       $("antwort").textContent = p.antwort || "";
       $("protokoll").textContent = p.status === "fehler" ? (p.protokoll || "") : "";
       var stand = (p.geaendert || "") + p.laeuft;
@@ -604,7 +604,7 @@
   // then offer to take it over or to overwrite on purpose.
   function mitAbgleich(aufruf) {
     return aufruf(false).catch(function (e) {
-      if (e.code !== 409 || !/Backend/.test(e.message)) { throw e; }
+      if (e.code !== 409 || !/backend/i.test(e.message)) { throw e; }
       if (confirm(e.message + "\n\n" + T("OK = Änderungen vom Webspace übernehmen (empfohlen)\nAbbrechen = weitere Auswahl",
                                          "OK = take over the changes from the webspace (recommended)\nCancel = more options"))) {
         return api("POST", "webflyer/" + aktuell + "/uebernehmen", {}).then(function () { return { hinweis: T("Übernommen – bitte prüfen und dann erneut hochladen.", "Taken over – please check, then upload again.") }; });

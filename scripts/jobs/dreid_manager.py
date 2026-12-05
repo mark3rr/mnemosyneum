@@ -36,6 +36,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from sprache import gespeichert_felder, t  # ADR-0149: messages German/English; stored steps on delivery
+
 # --- Configuration -----------------------------------------------------------
 BASIS = Path(os.environ.get("MNEMO_3D_DIR", "/var/lib/mnemo-3d"))
 AUFTRAEGE = BASIS / "auftraege"
@@ -122,11 +124,11 @@ def _ordner(auftrag_id: str, client_id: str, admin: bool) -> Path:
     """Job folder with ownership check (foreign jobs = 404, not 403,
     so nobody can find out whether an ID exists)."""
     if not _ID.fullmatch(auftrag_id or ""):
-        raise DreiDFehler("unbekannter Auftrag", 404)
+        raise DreiDFehler(t("unbekannter Auftrag", "unknown job"), 404)
     ordner = AUFTRAEGE / auftrag_id
     daten = _json(ordner / "auftrag.json")
     if not daten or (not admin and daten.get("besitzer") != client_id):
-        raise DreiDFehler("unbekannter Auftrag", 404)
+        raise DreiDFehler(t("unbekannter Auftrag", "unknown job"), 404)
     return ordner
 
 
@@ -150,26 +152,27 @@ def liste(client_id: str, admin: bool) -> list[dict]:
         if _ID.fullmatch(ordner.name):
             daten = _json(ordner / "auftrag.json")
             if daten and (admin or daten.get("besitzer") == client_id):
-                out.append(_zusammenfassung(ordner))
+                out.append(gespeichert_felder(_zusammenfassung(ordner), "schritt", "meldung"))
     return sorted(out, key=lambda a: a.get("erstellt") or "", reverse=True)
 
 
 def status(auftrag_id: str, client_id: str, admin: bool) -> dict:
-    return _zusammenfassung(_ordner(auftrag_id, client_id, admin))
+    # Step and message are written by the worker (German); translated for the reader (ADR-0149).
+    return gespeichert_felder(_zusammenfassung(_ordner(auftrag_id, client_id, admin)), "schritt", "meldung")
 
 
 # --- Jobs: create, photos, start ---------------------------------------------
 def anlegen(client_id: str, modus: str, name: str) -> dict:
     if not eingerichtet():
-        raise DreiDFehler("3D aus Fotos ist nicht eingerichtet (scripts/3d-aus-fotos/einrichten.sh)", 503)
+        raise DreiDFehler(t("3D aus Fotos ist nicht eingerichtet (scripts/3d-aus-fotos/einrichten.sh)", "3D from photos is not set up (scripts/3d-aus-fotos/einrichten.sh)"), 503)
     if modus not in MAX_FOTOS:
-        raise DreiDFehler("Modus muss 'schnell' oder 'genau' sein")
+        raise DreiDFehler(t("Modus muss 'schnell' oder 'genau' sein", "mode must be 'schnell' or 'genau'"))
     if shutil.disk_usage(AUFTRAEGE).free < MIN_FREI_BYTES:
-        raise DreiDFehler("Zu wenig freier Speicher auf dem Server", 507)
+        raise DreiDFehler(t("Zu wenig freier Speicher auf dem Server", "not enough free space on the server"), 507)
     with _lock:
         eigene = [a for a in liste(client_id, False)]
         if len(eigene) >= MAX_OFFEN_JE_NUTZER:
-            raise DreiDFehler(f"Höchstens {MAX_OFFEN_JE_NUTZER} Aufträge gleichzeitig -- bitte alte löschen", 429)
+            raise DreiDFehler(t(f"Höchstens {MAX_OFFEN_JE_NUTZER} Aufträge gleichzeitig -- bitte alte löschen", f"at most {MAX_OFFEN_JE_NUTZER} jobs at a time -- please delete old ones"), 429)
         auftrag_id = secrets.token_hex(16)
         ordner = AUFTRAEGE / auftrag_id
         ordner.mkdir(mode=0o700)
@@ -191,14 +194,14 @@ def foto_hinzufuegen(auftrag_id: str, client_id: str, admin: bool, lesen, laenge
     """Ein Foto als Rohdaten-Body annehmen (gestreamt, ohne alles im Speicher)."""
     ordner = _ordner(auftrag_id, client_id, admin)
     if _json(ordner / "status.json").get("status") != "hochladen":
-        raise DreiDFehler("Auftrag läuft schon -- keine weiteren Fotos möglich", 409)
+        raise DreiDFehler(t("Auftrag läuft schon -- keine weiteren Fotos möglich", "job is already running -- no more photos possible"), 409)
     daten = _json(ordner / "auftrag.json")
     if laenge <= 0:
-        raise DreiDFehler("leere Datei", 411)
+        raise DreiDFehler(t("leere Datei", "empty file"), 411)
     if laenge > MAX_FOTO_BYTES:
-        raise DreiDFehler(f"Foto größer als {MAX_FOTO_BYTES // 1024 ** 2} MB", 413)
+        raise DreiDFehler(t(f"Foto größer als {MAX_FOTO_BYTES // 1024 ** 2} MB", f"photo larger than {MAX_FOTO_BYTES // 1024 ** 2} MB"), 413)
     if daten.get("fotos", 0) >= MAX_FOTOS[daten["modus"]]:
-        raise DreiDFehler(f"Höchstens {MAX_FOTOS[daten['modus']]} Fotos für dieses Verfahren", 413)
+        raise DreiDFehler(t(f"Höchstens {MAX_FOTOS[daten['modus']]} Fotos für dieses Verfahren", f"at most {MAX_FOTOS[daten['modus']]} photos for this method"), 413)
     kopf = lesen(min(16, laenge))
     endung = next((e for k, e in _KENNUNGEN if kopf.startswith(k)), None)
     if kopf[:4] == b"RIFF" and kopf[8:12] == b"WEBP":
@@ -211,7 +214,7 @@ def foto_hinzufuegen(auftrag_id: str, client_id: str, admin: bool, lesen, laenge
             if not block:
                 break
             rest -= len(block)
-        raise DreiDFehler("Nur JPEG, PNG oder WebP", 415)
+        raise DreiDFehler(t("Nur JPEG, PNG oder WebP", "only JPEG, PNG or WebP"), 415)
     # Reserve the number only BRIEFLY under the lock, then write WITHOUT the lock.
     # Previously the whole (slow) upload ran under _lock -- a hanging or
     # aborting upload blocked all other 3D operations, including the page's
@@ -219,7 +222,7 @@ def foto_hinzufuegen(auftrag_id: str, client_id: str, admin: bool, lesen, laenge
     with _lock:
         d = _json(ordner / "auftrag.json")
         if d.get("fotos", 0) >= MAX_FOTOS[d["modus"]]:
-            raise DreiDFehler(f"Höchstens {MAX_FOTOS[d['modus']]} Fotos für dieses Verfahren", 413)
+            raise DreiDFehler(t(f"Höchstens {MAX_FOTOS[d['modus']]} Fotos für dieses Verfahren", f"at most {MAX_FOTOS[d['modus']]} photos for this method"), 413)
         nummer = d.get("fotos", 0) + 1
         d["fotos"] = nummer
         _schreiben(ordner / "auftrag.json", d)
@@ -235,7 +238,7 @@ def foto_hinzufuegen(auftrag_id: str, client_id: str, admin: bool, lesen, laenge
                 f.write(block)
                 rest -= len(block)
         if rest > 0:
-            raise DreiDFehler("Upload abgebrochen -- bitte erneut versuchen")
+            raise DreiDFehler(t("Upload abgebrochen -- bitte erneut versuchen", "upload interrupted -- please try again"))
         _dem_dienst_geben(datei, 0o600)
     except Exception:
         # Undo the reservation, so the count is right and the space is freed
@@ -253,9 +256,9 @@ def starten(auftrag_id: str, client_id: str, admin: bool) -> dict:
     ordner = _ordner(auftrag_id, client_id, admin)
     daten, st = _json(ordner / "auftrag.json"), _json(ordner / "status.json")
     if st.get("status") != "hochladen":
-        raise DreiDFehler("Auftrag wurde schon gestartet", 409)
+        raise DreiDFehler(t("Auftrag wurde schon gestartet", "job was already started"), 409)
     if daten.get("fotos", 0) < MIN_FOTOS[daten["modus"]]:
-        raise DreiDFehler(f"Mindestens {MIN_FOTOS[daten['modus']]} Fotos nötig", 400)
+        raise DreiDFehler(t(f"Mindestens {MIN_FOTOS[daten['modus']]} Fotos nötig", f"at least {MIN_FOTOS[daten['modus']]} photos needed"), 400)
     _schreiben(ordner / "status.json", {"status": "wartend", "schritt": "wartet auf den Dienst",
                                         "fortschritt": 0, "gestartet": _jetzt(), "aktualisiert": _jetzt()})
     return status(auftrag_id, client_id, admin)
@@ -267,10 +270,10 @@ DATEIEN = {"modell.glb": "model/gltf-binary", "modell.obj.zip": "application/zip
 
 def datei(auftrag_id: str, name: str, client_id: str, admin: bool) -> tuple[Path, str]:
     if name not in DATEIEN:
-        raise DreiDFehler("unbekannte Datei", 404)
+        raise DreiDFehler(t("unbekannte Datei", "unknown file"), 404)
     pfad = _ordner(auftrag_id, client_id, admin) / "ergebnis" / name
     if not pfad.is_file():
-        raise DreiDFehler("Ergebnis (noch) nicht vorhanden", 404)
+        raise DreiDFehler(t("Ergebnis (noch) nicht vorhanden", "result not available (yet)"), 404)
     return pfad, DATEIEN[name]
 
 
@@ -327,15 +330,15 @@ def archivieren(auftrag_id: str, client_id: str, admin: bool) -> dict:
     photos. Administrators only: that makes it a deliberate decision of the
     owner that the object belongs to them (own belongings)."""
     if not admin:
-        raise DreiDFehler("Nur Verwalter können ins Archiv speichern", 403)
+        raise DreiDFehler(t("Nur Verwalter können ins Archiv speichern", "only administrators can save to the archive"), 403)
     ordner = _ordner(auftrag_id, client_id, admin)
     ziel_basis = archiv_ordner()
     if ziel_basis is None:
-        raise DreiDFehler("Kein Archiv-Speicherort gefunden (MNEMO_3D_ARCHIV setzen)", 503)
+        raise DreiDFehler(t("Kein Archiv-Speicherort gefunden (MNEMO_3D_ARCHIV setzen)", "no archive location found (set MNEMO_3D_ARCHIV)"), 503)
     daten = _json(ordner / "auftrag.json")
     dateien = [ordner / "ergebnis" / n for n in DATEIEN if (ordner / "ergebnis" / n).is_file()]
     if not dateien:
-        raise DreiDFehler("Kein Ergebnis zum Speichern", 409)
+        raise DreiDFehler(t("Kein Ergebnis zum Speichern", "no result to save"), 409)
     slug = re.sub(r"[^a-z0-9]+", "-", daten.get("name", "objekt").lower()
                   .replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")).strip("-") or "objekt"
     ziel = ziel_basis / f"{datetime.now():%Y-%m-%d}-{slug}-{daten.get('modus')}-{auftrag_id[:6]}"

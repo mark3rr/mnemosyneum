@@ -57,6 +57,8 @@ from urllib.parse import quote_plus, urlparse
 # push_notify lives in the same directory (scripts/jobs/) -- sends to all subscriptions.
 import push_notify
 
+from sprache import t  # ADR-0149: messages German/English per request
+
 # --- Paths and constants -----------------------------------------------------
 REPO_ROOT = Path(__file__).resolve().parents[2]
 KONFIG_DATEI = REPO_ROOT / "config" / "mnemo" / "alarme.json"
@@ -167,7 +169,7 @@ def _tipp_url_ok(url: str) -> bool:
 def _zahl(wert, name: str) -> float:
     """Eine Zahl aus JSON-Eingabe robust lesen (auch "600" oder "599,90")."""
     if isinstance(wert, bool):  # bool is an int subclass in Python -> exclude it
-        raise AlarmError(f"{name}: Zahl erwartet")
+        raise AlarmError(t(f"{name}: Zahl erwartet", f"{name}: number expected"))
     if isinstance(wert, (int, float)):
         return float(wert)
     if isinstance(wert, str):
@@ -177,7 +179,7 @@ def _zahl(wert, name: str) -> float:
             return float(s)
         except ValueError:
             pass
-    raise AlarmError(f"{name}: keine gueltige Zahl ({wert!r})")
+    raise AlarmError(t(f"{name}: keine gueltige Zahl ({wert!r})", f"{name}: not a valid number ({wert!r})"))
 
 
 # Defaults and minimums per type. intervall/min_intervall in seconds.
@@ -207,11 +209,11 @@ def validiere_waechter(roh: dict) -> dict:
     nothing unexpected gets into the config.
     """
     if not isinstance(roh, dict):
-        raise AlarmError("Waechter muss ein Objekt sein")
+        raise AlarmError(t("Waechter muss ein Objekt sein", "watcher must be an object"))
 
     typ = str(roh.get("typ") or "").strip().lower()
     if typ not in TYPEN:
-        raise AlarmError(f"unbekannter Typ {typ!r} (unterstuetzt: {', '.join(TYPEN)})")
+        raise AlarmError(t(f"unbekannter Typ {typ!r} (unterstuetzt: {', '.join(TYPEN)})", f"unknown type {typ!r} (supported: {', '.join(TYPEN)})"))
 
     wid = str(roh.get("id") or "").strip().lower()
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,47}", wid):
@@ -221,7 +223,7 @@ def validiere_waechter(roh: dict) -> dict:
 
     titel = str(roh.get("titel") or "").strip()[:120]
     if not titel:
-        raise AlarmError("Titel fehlt")
+        raise AlarmError(t("Titel fehlt", "title missing"))
 
     # Per type: (default interval, minimum interval, default debounce,
     # braucht_schwelle). Local conditions short (~30 s = almost real time),
@@ -244,7 +246,7 @@ def validiere_waechter(roh: dict) -> dict:
         schwelle = _zahl(roh.get("schwelle"), "Schwelle")
         obergrenze = 100 if typ == "ressource" else SCHWELLE_MAX
         if not (0 < schwelle <= obergrenze):
-            raise AlarmError(f"Schwelle muss eine Zahl zwischen 0 und {obergrenze} sein")
+            raise AlarmError(t(f"Schwelle muss eine Zahl zwischen 0 und {obergrenze} sein", f"threshold must be a number between 0 and {obergrenze}"))
 
     # Notification channels (action): push and/or voice; default push.
     kanaele = [k for k in (roh.get("kanaele") or _kanaele_aus_aktion(roh.get("aktion"))) if k in KANAELE]
@@ -293,7 +295,7 @@ def _validiere_parameter(typ: str, p: dict) -> dict:
     """Check type-specific parameters -- take over allowed fields only.
     Each type has exactly one branch here; new types = another branch."""
     if not isinstance(p, dict):
-        raise AlarmError("parameter muss ein Objekt sein")
+        raise AlarmError(t("parameter muss ein Objekt sein", "parameter must be an object"))
 
     if typ == "preis":
         suchbegriff = str(p.get("suchbegriff") or "").strip()[:120]
@@ -302,17 +304,17 @@ def _validiere_parameter(typ: str, p: dict) -> dict:
             # A directly given product URL may only point to an allowed
             # shop (whitelist) -- never an arbitrary target.
             if not (url.startswith("https://") and _host_erlaubt(url)):
-                raise AlarmError("URL nur als https auf amazon.de oder geizhals.de erlaubt")
+                raise AlarmError(t("URL nur als https auf amazon.de oder geizhals.de erlaubt", "URL only allowed as https on amazon.de or geizhals.de"))
         if not suchbegriff and not url:
-            raise AlarmError("Preis-Waechter braucht einen Suchbegriff oder eine URL")
+            raise AlarmError(t("Preis-Waechter braucht einen Suchbegriff oder eine URL", "a price watcher needs a search term or a URL"))
         quellen = [q for q in (p.get("quellen") or ["amazon", "geizhals"])
                    if q in PREIS_QUELLEN]
         if not quellen:
-            raise AlarmError(f"quellen: nur {', '.join(PREIS_QUELLEN)} erlaubt")
+            raise AlarmError(t(f"quellen: nur {', '.join(PREIS_QUELLEN)} erlaubt", f"quellen: only {', '.join(PREIS_QUELLEN)} allowed"))
         preis_min = _zahl(p.get("preis_min", 1), "preis_min")
         preis_max = _zahl(p.get("preis_max", SCHWELLE_MAX), "preis_max")
         if preis_min < 0 or preis_max <= preis_min:
-            raise AlarmError("preis_min/preis_max unplausibel")
+            raise AlarmError(t("preis_min/preis_max unplausibel", "preis_min/preis_max implausible"))
         roh_tokens = p.get("titel_muss_enthalten")
         if isinstance(roh_tokens, str):
             roh_tokens = roh_tokens.split()
@@ -328,13 +330,13 @@ def _validiere_parameter(typ: str, p: dict) -> dict:
         # Only a (Docker) service name -- no arbitrary commands possible.
         dienst = str(p.get("dienst") or "").strip()[:64]
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", dienst):
-            raise AlarmError("dienst_offline: Feld 'dienst' = ein Container-/Dienstname")
+            raise AlarmError(t("dienst_offline: Feld 'dienst' = ein Container-/Dienstname", "dienst_offline: field 'dienst' = a container/service name"))
         return {"dienst": dienst}
 
     if typ == "ressource":
         messwert = str(p.get("messwert") or "").strip().lower()
         if messwert not in RESSOURCEN:
-            raise AlarmError(f"ressource: messwert muss {', '.join(RESSOURCEN)} sein")
+            raise AlarmError(t(f"ressource: messwert muss {', '.join(RESSOURCEN)} sein", f"ressource: messwert must be {', '.join(RESSOURCEN)}"))
         ziel = str(p.get("ziel") or "").strip()[:64]  # only for 'platte' (label/path)
         return {"messwert": messwert, "ziel": ziel}
 
@@ -352,10 +354,11 @@ def _validiere_parameter(typ: str, p: dict) -> dict:
         # entity IDs itself, so no arbitrary HA entity or URL can be addressed.
         praefix = str(p.get("praefix") or "").strip().lower()[:64]
         if not re.fullmatch(r"[a-z0-9_]{1,64}", praefix):
-            raise AlarmError("drucker: Feld 'praefix' = Entitaets-Praefix aus Home Assistant, z. B. werkstatt_octoprint")
+            raise AlarmError(t("drucker: Feld 'praefix' = Entitaets-Praefix aus Home Assistant, z. B. werkstatt_octoprint", "drucker: field 'praefix' = entity prefix from Home Assistant, e.g. werkstatt_octoprint"))
         ereignis = str(p.get("ereignis") or "fertig").strip().lower()
         if ereignis not in DRUCKER_EREIGNISSE:
-            raise AlarmError("drucker: ereignis muss " + ", ".join(f"'{e}'" for e in DRUCKER_EREIGNISSE) + " sein")
+            ereignisse = ", ".join(f"'{e}'" for e in DRUCKER_EREIGNISSE)
+            raise AlarmError(t(f"drucker: ereignis muss {ereignisse} sein", f"drucker: ereignis must be {ereignisse}"))
         return {"praefix": praefix, "ereignis": ereignis}
 
     raise AlarmError(f"keine Parameter-Regeln fuer Typ {typ}")  # pragma: no cover
@@ -365,12 +368,12 @@ def waechter_speichern(liste) -> dict:
     """Save the complete validated watcher list (replaces the config).
     Duplicate ids are rejected (unambiguous mapping in the state)."""
     if not isinstance(liste, list):
-        raise AlarmError("waechter muss eine Liste sein")
+        raise AlarmError(t("waechter muss eine Liste sein", "waechter must be a list"))
     geprueft, ids = [], set()
     for roh in liste:
         w = validiere_waechter(roh)
         if w["id"] in ids:
-            raise AlarmError(f"doppelte id: {w['id']}")
+            raise AlarmError(t(f"doppelte id: {w['id']}", f"duplicate id: {w['id']}"))
         ids.add(w["id"])
         geprueft.append(w)
     with _lock:
@@ -1183,14 +1186,14 @@ def freitext_deuten(freitext: str) -> dict:
     """
     freitext = (freitext or "").strip()
     if not freitext:
-        raise AlarmError("Bitte eine Regel eingeben")
+        raise AlarmError(t("Bitte eine Regel eingeben", "please enter a rule"))
     try:
         roh = _llm_json(freitext)
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise AlarmError("Das KI-Modell ist gerade nicht erreichbar: "
+        raise AlarmError(t("Das KI-Modell ist gerade nicht erreichbar: ", "the AI model is not reachable right now: ")
                          + str(exc)[:120]) from exc
     except (ValueError, KeyError, IndexError) as exc:
-        raise AlarmError("Die Antwort des Modells war nicht lesbar: "
+        raise AlarmError(t("Die Antwort des Modells war nicht lesbar: ", "the model's answer was not readable: ")
                          + str(exc)[:120]) from exc
 
     if not isinstance(roh, dict) or roh.get("fehler") or not roh.get("typ"):
@@ -1203,26 +1206,29 @@ def freitext_deuten(freitext: str) -> dict:
     try:
         waechter = validiere_waechter(roh)
     except AlarmError as exc:
-        raise AlarmError(f"So ist die Regel nicht umsetzbar: {exc}") from exc
+        raise AlarmError(t(f"So ist die Regel nicht umsetzbar: {exc}", f"the rule can't be implemented like this: {exc}")) from exc
     return {"waechter": waechter, "deutung": _deutung_text(waechter)}
 
 
 def _deutung_text(w: dict) -> str:
-    """Kurzer, verstaendlicher Satz der Deutung -- zum Bestaetigen anzeigen."""
-    wie = " + ".join({"push": "Benachrichtigung", "voice": "Ansage"}.get(k, k) for k in w["kanaele"])
+    """Short, understandable sentence of the interpretation -- shown for confirmation.
+    In the reader's language (ADR-0149): the UI shows it right away."""
+    wie = " + ".join({"push": t("Benachrichtigung", "notification"), "voice": t("Ansage", "announcement")}.get(k, k)
+                     for k in w["kanaele"])
     p = w["parameter"]
     if w["typ"] == "preis":
-        quellen = " + ".join({"amazon": "Amazon", "geizhals": "Geizhals"}.get(q, q)
-                             for q in p["quellen"])
-        return (f"Typ Preis, Suche „{p['suchbegriff'] or p.get('url', '')}“, "
-                f"Schwelle {w['schwelle']:.0f} €, Quelle {quellen}, Meldung per {wie}")
+        quellen = " + ".join({"amazon": "Amazon", "geizhals": "Geizhals"}.get(q, q) for q in p["quellen"])
+        suche = p["suchbegriff"] or p.get("url", "")
+        return t(f"Typ Preis, Suche „{suche}“, Schwelle {w['schwelle']:.0f} €, Quelle {quellen}, Meldung per {wie}",
+                 f"Type price, search \"{suche}\", threshold {w['schwelle']:.0f} €, source {quellen}, report by {wie}")
     if w["typ"] == "dienst_offline":
-        return f"Typ Dienst läuft nicht, Dienst „{p['dienst']}“, Meldung per {wie}"
+        return t(f"Typ Dienst läuft nicht, Dienst „{p['dienst']}“, Meldung per {wie}",
+                 f"Type service not running, service \"{p['dienst']}\", report by {wie}")
     if w["typ"] == "ressource":
         ziel = f" {p['ziel']}" if p.get("ziel") else ""
-        return (f"Typ Auslastung, {p['messwert'].upper()}{ziel} über "
-                f"{w['schwelle']:.0f} %, Meldung per {wie}")
-    return f"Typ fehlgeschlagene Dienste, Meldung per {wie}"
+        return t(f"Typ Auslastung, {p['messwert'].upper()}{ziel} über {w['schwelle']:.0f} %, Meldung per {wie}",
+                 f"Type load, {p['messwert'].upper()}{ziel} above {w['schwelle']:.0f} %, report by {wie}")
+    return t(f"Typ fehlgeschlagene Dienste, Meldung per {wie}", f"Type failed services, report by {wie}")
 
 
 # --- CLI (test / manual run) -------------------------------------------------

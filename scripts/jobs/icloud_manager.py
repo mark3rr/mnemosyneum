@@ -24,6 +24,8 @@ import subprocess
 import time
 from pathlib import Path
 
+import sprache  # ADR-0149: messages German/English (sprache.t; a local name t exists here)
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ARCHIVE = Path("/srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc/Archive")
 PHOTOS_DIR = ARCHIVE / "media" / "photos" / "icloud"
@@ -115,7 +117,7 @@ def _apple_error(text: str) -> str:
 def set_apple_id(apple_id: str) -> dict:
     apple_id = (apple_id or "").strip()
     if not APPLE_ID_RE.match(apple_id):
-        raise ICloudError("Das sieht nicht wie eine Apple-ID (E-Mail-Adresse) aus.")
+        raise ICloudError(sprache.t("Das sieht nicht wie eine Apple-ID (E-Mail-Adresse) aus.", "this doesn't look like an Apple ID (e-mail address)."))
     state = _load_state()
     changed = state.get("apple_id") != apple_id
     state["apple_id"] = apple_id
@@ -125,7 +127,7 @@ def set_apple_id(apple_id: str) -> dict:
     r = _run(["docker", "compose", "-p", COMPOSE_PROJECT, "--env-file", str(ENV_FILE),
               "-f", str(COMPOSE_FILE), "up", "-d"], timeout=300)
     if r.returncode != 0:
-        raise ICloudError("Foto-Container konnte nicht gestartet werden: " + (r.stderr or r.stdout)[-300:])
+        raise ICloudError(sprache.t("Foto-Container konnte nicht gestartet werden: ", "photo container could not be started: ") + (r.stderr or r.stdout)[-300:])
     if changed and RCLONE_CONF.exists():
         # different Apple ID -> the old Drive login no longer belongs to it
         RCLONE_CONF.unlink()
@@ -185,9 +187,9 @@ def drive_login(password: str) -> dict:
     state = _load_state()
     apple_id = state.get("apple_id")
     if not apple_id:
-        raise ICloudError("Zuerst die Apple-ID eintragen.")
+        raise ICloudError(sprache.t("Zuerst die Apple-ID eintragen.", "enter the Apple ID first."))
     if not password:
-        raise ICloudError("Passwort fehlt.")
+        raise ICloudError(sprache.t("Passwort fehlt.", "password missing."))
     if RCLONE_CONF.exists():
         RCLONE_CONF.unlink()
     r = _rclone(["config", "create", REMOTE, "iclouddrive", f"apple_id={apple_id}",
@@ -197,7 +199,7 @@ def drive_login(password: str) -> dict:
         state["drive_pending"] = {"state": q["State"], "asked": time.time(),
                                   "help": ((q.get("Option") or {}).get("Help") or "")[:300]}
         _save_state(state)
-        return {"step": "code", "message": "Apple hat einen Bestätigungscode an deine Geräte geschickt. Bitte hier eingeben."}
+        return {"step": "code", "message": sprache.t("Apple hat einen Bestätigungscode an deine Geräte geschickt. Bitte hier eingeben.", "Apple sent a verification code to your devices. Please enter it here.")}
     if r.returncode != 0:
         raise ICloudError(_apple_error(r.stderr + r.stdout))
     return _drive_finish(state)
@@ -207,10 +209,10 @@ def drive_code(code: str) -> dict:
     state = _load_state()
     pending = state.get("drive_pending")
     if not pending:
-        raise ICloudError("Es läuft gerade keine Anmeldung -- bitte zuerst Passwort senden.")
+        raise ICloudError(sprache.t("Es läuft gerade keine Anmeldung -- bitte zuerst Passwort senden.", "no sign-in in progress -- please send the password first."))
     code = re.sub(r"\D", "", code or "")
     if len(code) != 6:
-        raise ICloudError("Der Code hat 6 Ziffern.")
+        raise ICloudError(sprache.t("Der Code hat 6 Ziffern.", "the code has 6 digits."))
     r = _rclone(["config", "update", REMOTE, "--continue", "--state", pending["state"],
                  "--result", code, "--non-interactive"], timeout=120)
     q = _rclone_question(r)
@@ -218,7 +220,7 @@ def drive_code(code: str) -> dict:
         state["drive_pending"] = {"state": q["State"], "asked": time.time(),
                                   "help": ((q.get("Option") or {}).get("Help") or "")[:300]}
         _save_state(state)
-        raise ICloudError("Code nicht akzeptiert -- bitte den neuesten Code eingeben.")
+        raise ICloudError(sprache.t("Code nicht akzeptiert -- bitte den neuesten Code eingeben.", "code not accepted -- please enter the newest code."))
     if r.returncode != 0:
         raise ICloudError(_apple_error(r.stderr + r.stdout))
     return _drive_finish(state)
@@ -230,8 +232,8 @@ def _drive_finish(state: dict) -> dict:
     _save_state(state)
     t = drive_test()
     if not t["ok"]:
-        raise ICloudError("Angemeldet, aber iCloud Drive antwortet nicht: " + t["error"])
-    return {"step": "done", "message": "iCloud Drive ist verbunden. Erster Abgleich startet."} | {"sync": drive_sync()}
+        raise ICloudError(sprache.t("Angemeldet, aber iCloud Drive antwortet nicht: ", "signed in, but iCloud Drive doesn't answer: ") + t["error"])
+    return {"step": "done", "message": sprache.t("iCloud Drive ist verbunden. Erster Abgleich startet.", "iCloud Drive is connected. First sync is starting.")} | {"sync": drive_sync()}
 
 
 def drive_test() -> dict:
@@ -245,12 +247,12 @@ def drive_test() -> dict:
 
 def drive_sync() -> dict:
     if not RCLONE_CONF.exists():
-        raise ICloudError("iCloud Drive ist noch nicht verbunden.")
+        raise ICloudError(sprache.t("iCloud Drive ist noch nicht verbunden.", "iCloud Drive is not connected yet."))
     if _unit_active(SYNC_UNIT):
-        return {"started": False, "message": "Abgleich läuft bereits."}
+        return {"started": False, "message": sprache.t("Abgleich läuft bereits.", "sync is already running.")}
     r = _run(["systemd-run", f"--unit={SYNC_UNIT}", "--collect", str(SYNC_SCRIPT)], timeout=30)
     if r.returncode != 0:
-        raise ICloudError("Abgleich konnte nicht gestartet werden: " + r.stderr[-200:])
+        raise ICloudError(sprache.t("Abgleich konnte nicht gestartet werden: ", "sync could not be started: ") + r.stderr[-200:])
     return {"started": True}
 
 

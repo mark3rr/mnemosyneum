@@ -38,6 +38,8 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from sprache import t  # ADR-0149: texts German/English per request
+
 # --- Configuration: storage locations ----------------------------------------
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = Path("/srv/mnemo/private/Gesundheit/mnemosyneum-health")
@@ -57,7 +59,7 @@ _UID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,47}$")
 @contextlib.contextmanager
 def as_user(uid: str):
     if not _UID_RE.match(uid or ""):
-        raise HealthError(f"ungültiger Nutzername: {uid!r}")
+        raise HealthError(t(f"ungültiger Nutzername: {uid!r}", f"invalid user name: {uid!r}"))
     tok = _USER.set(uid)
     try:
         yield
@@ -68,7 +70,7 @@ def as_user(uid: str):
 def _uid() -> str:
     uid = _USER.get()
     if not uid:
-        raise HealthError("kein Nutzer gesetzt (as_user)")
+        raise HealthError(t("kein Nutzer gesetzt (as_user)", "no user set (as_user)"))
     return uid
 
 
@@ -213,7 +215,7 @@ def _find_export_xml(zf: zipfile.ZipFile) -> str:
     cands = [i for i in zf.infolist() if i.filename.lower().endswith(".xml")
              and "cda" not in i.filename.lower() and not i.filename.startswith("__MACOSX")]
     if not cands:
-        raise HealthError("Keine export.xml im ZIP gefunden -- ist das ein Apple-Health-Export?")
+        raise HealthError(t("Keine export.xml im ZIP gefunden -- ist das ein Apple-Health-Export?", "no export.xml found in the ZIP -- is this an Apple Health export?"))
     return max(cands, key=lambda i: i.file_size).filename
 
 
@@ -577,16 +579,16 @@ def receive_upload(stream, length: int, filename: str) -> Path:
             remaining -= len(chunk)
     if remaining > 0:
         path.unlink(missing_ok=True)
-        raise HealthError("Upload abgebrochen -- bitte erneut versuchen")
+        raise HealthError(t("Upload abgebrochen -- bitte erneut versuchen", "upload interrupted -- please try again"))
     if not zipfile.is_zipfile(path):
         path.unlink(missing_ok=True)
-        raise HealthError("Das ist keine ZIP-Datei. In der Health-App: Profilbild → „Alle Gesundheitsdaten exportieren“.")
+        raise HealthError(t("Das ist keine ZIP-Datei. In der Health-App: Profilbild → „Alle Gesundheitsdaten exportieren“.", "this is not a ZIP file. In the Health app: profile picture → \"Export All Health Data\"."))
     return path
 
 
 def start_apple_import(path: Path) -> dict:
     if _state().get("status") == "importing":
-        raise HealthError("Es läuft bereits ein Import")
+        raise HealthError(t("Es läuft bereits ein Import", "an import is already running"))
     def run():
         try:
             import_apple_zip(path)
@@ -618,9 +620,9 @@ def strava_set_app(client_id: str, client_secret: str) -> dict:
     client_id = (client_id or "").strip()
     client_secret = (client_secret or "").strip()
     if not re.fullmatch(r"\d{3,10}", client_id):
-        raise HealthError("Client-ID besteht aus Ziffern (strava.com/settings/api)")
+        raise HealthError(t("Client-ID besteht aus Ziffern (strava.com/settings/api)", "the client ID consists of digits (strava.com/settings/api)"))
     if not re.fullmatch(r"[0-9a-f]{40}", client_secret):
-        raise HealthError("Client-Secret hat 40 Zeichen (0-9, a-f)")
+        raise HealthError(t("Client-Secret hat 40 Zeichen (0-9, a-f)", "the client secret has 40 characters (0-9, a-f)"))
     cfg = _strava_cfg()
     if cfg.get("client_id") != client_id:
         cfg = {}  # new app -> old tokens are no longer valid
@@ -659,7 +661,7 @@ def strava_authorize_url(redirect_uri: str) -> dict:
     pastes back into the Gesundheit page (strava_code)."""
     cfg = _strava_cfg()
     if not cfg.get("client_id"):
-        raise HealthError("Zuerst Client-ID und Client-Secret der Strava-App eintragen")
+        raise HealthError(t("Zuerst Client-ID und Client-Secret der Strava-App eintragen", "first enter client ID and client secret of the Strava app"))
     mode = "direct"
     if not redirect_uri or not _redirect_accepted(cfg["client_id"], redirect_uri):
         mode, redirect_uri = "paste", LOCALHOST_REDIRECT
@@ -677,7 +679,7 @@ def strava_code(pasted: str) -> dict:
     text = (pasted or "").strip()
     q = urllib.parse.parse_qs(urllib.parse.urlsplit(text).query if "?" in text else text)
     if "error" in q:
-        raise HealthError("Strava-Zustimmung wurde abgebrochen")
+        raise HealthError(t("Strava-Zustimmung wurde abgebrochen", "the Strava consent was cancelled"))
     strava_callback(q.get("code", [""])[0], q.get("state", [""])[0], q.get("scope", [""])[0])
     return strava_status()
 
@@ -688,7 +690,8 @@ def _post_form(url: str, data: dict) -> dict:
         with urllib.request.urlopen(req, timeout=30) as r:
             return json.load(r)
     except urllib.error.HTTPError as exc:
-        raise HealthError(f"Strava antwortet {exc.code}: {exc.read()[:200].decode('utf-8', 'replace')}") from exc
+        antwort = exc.read()[:200].decode('utf-8', 'replace')   # read once: both language variants use it
+        raise HealthError(t(f"Strava antwortet {exc.code}: {antwort}", f"Strava answers {exc.code}: {antwort}")) from exc
 
 
 def user_for_state(state: str) -> str | None:
@@ -705,9 +708,9 @@ def user_for_state(state: str) -> str | None:
 def strava_callback(code: str, state: str, scope: str) -> None:
     cfg = _strava_cfg()
     if not code or not state or state != cfg.get("oauth_state"):
-        raise HealthError("Ungültige Rückmeldung von Strava (state stimmt nicht) -- bitte neu verbinden")
+        raise HealthError(t("Ungültige Rückmeldung von Strava (state stimmt nicht) -- bitte neu verbinden", "invalid answer from Strava (state doesn't match) -- please connect again"))
     if "activity:read" not in (scope or ""):
-        raise HealthError("Strava wurde ohne Zugriff auf Aktivitäten freigegeben -- Haken bei „Aktivitäten“ setzen")
+        raise HealthError(t("Strava wurde ohne Zugriff auf Aktivitäten freigegeben -- Haken bei „Aktivitäten“ setzen", "Strava was authorised without access to activities -- tick \"activities\""))
     tok = _post_form(STRAVA_TOKEN, {"client_id": cfg["client_id"], "client_secret": cfg["client_secret"],
                                     "code": code, "grant_type": "authorization_code"})
     cfg.update(access_token=tok["access_token"], refresh_token=tok["refresh_token"],
@@ -720,7 +723,7 @@ def strava_callback(code: str, state: str, scope: str) -> None:
 def _strava_token() -> str:
     cfg = _strava_cfg()
     if not cfg.get("refresh_token"):
-        raise HealthError("Strava ist nicht verbunden")
+        raise HealthError(t("Strava ist nicht verbunden", "Strava is not connected"))
     if cfg.get("expires_at", 0) < time.time() + 120:
         tok = _post_form(STRAVA_TOKEN, {"client_id": cfg["client_id"], "client_secret": cfg["client_secret"],
                                         "grant_type": "refresh_token", "refresh_token": cfg["refresh_token"]})
@@ -747,7 +750,7 @@ def _strava_get(path: str, token: str, params: dict | None = None):
             raise _RateLimited() from exc
         if exc.code == 404:
             return None
-        raise HealthError(f"Strava antwortet {exc.code}") from exc
+        raise HealthError(t(f"Strava antwortet {exc.code}", f"Strava answers {exc.code}")) from exc
     try:
         if int(usage[0]) >= int(limit[0]) - 5 or int(usage[1]) >= int(limit[1]) - 30:
             _strava_get.exhausted = True
@@ -987,6 +990,7 @@ def _nutrition(daily: dict, latest: dict) -> dict:
 
 # --- Training: heart rate zones, load, recovery ------------------------------
 ZONE_NAMES = ("Erholung", "Grundlage", "Tempo", "Schwelle", "Anaerob")
+ZONE_NAMES_EN = ("Recovery", "Endurance", "Tempo", "Threshold", "Anaerobic")   # ADR-0149
 
 
 def _ts(s: str):
@@ -1086,10 +1090,10 @@ def _training(rows: list, allrows: list, zones: list, zsrc: str, since: str, end
     sports = defaultdict(lambda: {"count": 0, "hours": 0.0, "km": 0.0, "kcal": 0.0, "elev": 0.0})
     eff = []
     for r in rows:
-        t = _ts(r["start"])
-        if not t:
+        zeit = _ts(r["start"])      # not "t": that is the translation helper (ADR-0149)
+        if not zeit:
             continue
-        w = weekly[t.strftime(bfmt)]
+        w = weekly[zeit.strftime(bfmt)]
         if r["zone_s"]:
             w["zones"] = [a + b / 3600 for a, b in zip(w["zones"], r["zone_s"])]
         w["kcal"] += r["energy_kcal"] or 0
@@ -1122,7 +1126,7 @@ def _training(rows: list, allrows: list, zones: list, zsrc: str, since: str, end
                 load.append([ds, round(ctl, 1), round(atl, 1), round(tsb, 1)])
             d += timedelta(days=1)
     recovery = _recovery(ctl, atl, daily, allrows, end_d, daily_m or {}, daily_ctx or {}) if allrows else None
-    return {"zones": [{"name": f"Z{i + 1} {ZONE_NAMES[i]}", "lo": lo, "hi": hi} for i, (lo, hi) in enumerate(zones)],
+    return {"zones": [{"name": f"Z{i + 1} {t(ZONE_NAMES[i], ZONE_NAMES_EN[i])}", "lo": lo, "hi": hi} for i, (lo, hi) in enumerate(zones)],
             "zone_source": zsrc, "zone_s": zsum,
             "zone_coverage": {"with_hr": sum(1 for r in rows if r["zone_s"]), "total": len(rows)},
             "totals": totals,
@@ -1158,48 +1162,65 @@ def _recovery(ctl: float, atl: float, daily: dict, allrows: list, end_d, daily_m
     ready, out_of_red = days_until(-10), days_until(-30)
     ready_date = (end_d + timedelta(days=ready)).isoformat() if ready is not None else None
     if rel < -30:
-        state, colour = "stark ermüdet", "red"
-        advice = ("Du hast zuletzt deutlich mehr gemacht, als dein Körper aus den Wochen davor gewohnt ist. "
-                  "Ruhetag oder nur sehr locker "
-                  f"(Spaziergang, lockeres Radeln in Zone 1–2, höchstens 30–45 Minuten). Harte oder lange Einheiten "
-                  f"erst wieder, wenn die Form über −10 % liegt" +
-                  (f" – ohne weiteres Training etwa in {ready} Tag{'en' if ready != 1 else ''} ({ready_date})." if ready else "."))
+        state, colour = t("stark ermüdet", "very fatigued"), "red"
+        advice = t("Du hast zuletzt deutlich mehr gemacht, als dein Körper aus den Wochen davor gewohnt ist. "
+                   "Ruhetag oder nur sehr locker "
+                   "(Spaziergang, lockeres Radeln in Zone 1–2, höchstens 30–45 Minuten). Harte oder lange Einheiten "
+                   "erst wieder, wenn die Form über −10 % liegt",
+                   "Lately you did clearly more than your body is used to from the weeks before. "
+                   "Rest day or only very easy (walk, easy cycling in zone 1–2, at most 30–45 minutes). Hard or long "
+                   "sessions only once the form is above −10 %") + \
+            ((t(f" – ohne weiteres Training etwa in {ready} Tag{'en' if ready != 1 else ''} ({ready_date}).",
+                f" – without further training in about {ready} day{'s' if ready != 1 else ''} ({ready_date}).")) if ready else ".")
     elif rel < -10:
-        state, colour = "produktiv belastet", "orange"
-        advice = ("Du trainierst mehr als gewohnt – genau so wird man fitter. Normal weitertrainieren, aber nicht "
-                  "weiter steigern; mindestens einen lockeren Tag pro Woche einplanen."
-                  + (f" Für eine harte Einheit oder einen Wettkampf wärst du nach etwa {ready} Ruhetag"
-                     f"{'en' if ready != 1 else ''} frisch." if ready else ""))
+        state, colour = t("produktiv belastet", "productively loaded"), "orange"
+        advice = t("Du trainierst mehr als gewohnt – genau so wird man fitter. Normal weitertrainieren, aber nicht "
+                   "weiter steigern; mindestens einen lockeren Tag pro Woche einplanen.",
+                   "You train more than usual – that is exactly how you get fitter. Keep training normally, but don't "
+                   "increase further; plan at least one easy day per week.") \
+            + (t(f" Für eine harte Einheit oder einen Wettkampf wärst du nach etwa {ready} Ruhetag{'en' if ready != 1 else ''} frisch.",
+                 f" For a hard session or a race you'd be fresh after about {ready} rest day{'s' if ready != 1 else ''}.")
+               if ready else "")
     elif rel <= 5:
-        state, colour = "ausgewogen", "green"
-        advice = ("Belastung und Erholung passen zusammen. Gute Phase für eine intensive oder lange Einheit; "
-                  "wer fitter werden will, kann die Umfänge vorsichtig erhöhen (ca. +10 % pro Woche).")
+        state, colour = t("ausgewogen", "balanced"), "green"
+        advice = t("Belastung und Erholung passen zusammen. Gute Phase für eine intensive oder lange Einheit; "
+                   "wer fitter werden will, kann die Umfänge vorsichtig erhöhen (ca. +10 % pro Woche).",
+                   "Load and recovery match. A good phase for an intense or long session; to get fitter, raise the "
+                   "volume carefully (about +10 % per week).")
     else:
-        state, colour = "frisch / erholt", "blue"
-        advice = ("Du bist ausgeruht – ideal für einen Wettkampf oder eine Schlüsseleinheit. Bleibt es länger so, "
-                  "sinkt die Fitness langsam wieder: dann wieder regelmäßig trainieren.")
+        state, colour = t("frisch / erholt", "fresh / recovered"), "blue"
+        advice = t("Du bist ausgeruht – ideal für einen Wettkampf oder eine Schlüsseleinheit. Bleibt es länger so, "
+                   "sinkt die Fitness langsam wieder: dann wieder regelmäßig trainieren.",
+                   "You are rested – ideal for a race or a key session. If it stays like this for long, fitness slowly "
+                   "drops again: then train regularly again.")
     big = [r for r in top if ctl > 1 and r["load"] > 3 * ctl]
     if big:
         b = big[0]
-        advice += (f" Hinweis: „{b['name'] or b['sport']}“ ({b['start'][:10]}) war eine außergewöhnlich lange Belastung "
-                   f"(so viel wie ~{b['load'] / ctl:.0f} normale Trainingstage). Das Modell kennt nur den Puls – Muskeln, "
-                   "Sehnen und Gelenke (z. B. Knie) brauchen danach oft länger als angezeigt. Bei Schmerzen oder "
-                   "Schwellung gilt der Körper, nicht die Zahl.")
+        name, tag, faktor = b["name"] or b["sport"], b["start"][:10], b["load"] / ctl
+        advice += t(f" Hinweis: „{name}“ ({tag}) war eine außergewöhnlich lange Belastung "
+                    f"(so viel wie ~{faktor:.0f} normale Trainingstage). Das Modell kennt nur den Puls – Muskeln, "
+                    "Sehnen und Gelenke (z. B. Knie) brauchen danach oft länger als angezeigt. Bei Schmerzen oder "
+                    "Schwellung gilt der Körper, nicht die Zahl.",
+                    f" Note: \"{name}\" ({tag}) was an unusually long load (as much as ~{faktor:.0f} normal training "
+                    "days). The model only knows the heart rate – muscles, tendons and joints (e.g. knees) often need "
+                    "longer than shown. With pain or swelling the body counts, not the number.")
     signals = []
     def avg(series, n=None):
         v = [p[1] for p in series][-n:] if n else [p[1] for p in series]
         return sum(v) / len(v) if v else None
-    for key, label, worse in (("resting_hr", "Ruhepuls", 1), ("hrv_ms", "HRV", -1)):
+    for key, label, worse in (("resting_hr", t("Ruhepuls", "Resting heart rate"), 1), ("hrv_ms", "HRV", -1)):
         cur = avg(daily_m.get(key, []), 3)
         base = avg(daily_ctx.get(key, []) + daily_m.get(key, [])[:-3])
         if cur and base:
             diff = cur - base
             limit = 3 if key == "resting_hr" else base * 0.1
             if diff * worse > limit:
-                signals.append(f"{label} der letzten Tage {'höher' if diff > 0 else 'niedriger'} als üblich "
-                               f"({cur:.0f} statt {base:.0f}) – spricht ebenfalls für mehr Erholung.")
+                signals.append(t(f"{label} der letzten Tage {'höher' if diff > 0 else 'niedriger'} als üblich "
+                                 f"({cur:.0f} statt {base:.0f}) – spricht ebenfalls für mehr Erholung.",
+                                 f"{label} of the last days {'higher' if diff > 0 else 'lower'} than usual "
+                                 f"({cur:.0f} instead of {base:.0f}) – also points to more recovery."))
             elif abs(diff) <= limit:
-                signals.append(f"{label} im üblichen Bereich ({cur:.0f}).")
+                signals.append(t(f"{label} im üblichen Bereich ({cur:.0f}).", f"{label} in the usual range ({cur:.0f})."))
     return {"ctl": round(ctl), "atl": round(atl), "tsb": round(tsb), "rel": round(rel),
             "state": state, "colour": colour, "advice": advice, "signals": signals,
             "sum7": round(sum7), "avg7": round(sum7 / 7), "ready_in_days": ready, "ready_date": ready_date,

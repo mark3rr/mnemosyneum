@@ -42,6 +42,7 @@ from pathlib import Path
 
 import backup_manager as bm
 from backup_manager import BackupError
+import sprache  # ADR-0149: messages German/English per request
 
 SITES_FILE = bm.CONFIG_DIR / "sites.json"
 PUBLISH_DIR = bm.REPO_ROOT / "generated" / "publish"
@@ -66,7 +67,7 @@ def load_sites() -> dict:
 def _site(site_id: str) -> dict:
     s = load_sites().get(site_id)
     if not s:
-        raise BackupError("Seite nicht gefunden")
+        raise BackupError(sprache.t("Seite nicht gefunden", "site not found"))
     return s
 
 
@@ -80,24 +81,24 @@ def save_site(data: dict) -> dict:
     conns = bm.load_connections()
     name = (data.get("name") or "").strip()
     if not name:
-        raise BackupError("Name der Seite fehlt")
+        raise BackupError(sprache.t("Name der Seite fehlt", "site name missing"))
     site_id = data.get("id") or bm.unique_id(name, sites)
     bm._check_id(site_id, "Seiten")
     if data.get("connection") not in conns:
-        raise BackupError("Verbindung fehlt oder existiert nicht")
+        raise BackupError(sprache.t("Verbindung fehlt oder existiert nicht", "connection missing or doesn't exist"))
     src = data.get("source") or {}
     stype = src.get("type") or "upload"
     if stype not in ("upload", "folder"):
-        raise BackupError("Quelle muss 'upload' oder 'folder' sein")
+        raise BackupError(sprache.t("Quelle muss 'upload' oder 'folder' sein", "source must be 'upload' or 'folder'"))
     source = {"type": stype}
     if stype == "folder":
         source["path"] = bm.check_local_path((src.get("path") or "").strip(), bm.load_settings()["push_source_roots"], "Quellordner")
     mode = data.get("mode") or "copy"
     if mode not in ("copy", "sync"):
-        raise BackupError("Modus muss 'copy' oder 'sync' sein")
+        raise BackupError(sprache.t("Modus muss 'copy' oder 'sync' sein", "mode must be 'copy' or 'sync'"))
     url = (data.get("url") or "").strip()
     if url and not re.match(r"^https?://", url):
-        raise BackupError("Adresse der Seite muss mit http:// oder https:// beginnen")
+        raise BackupError(sprache.t("Adresse der Seite muss mit http:// oder https:// beginnen", "the address of the site must start with http:// or https://"))
     site = {
         "name": name, "connection": data["connection"],
         "remote_path": bm._clean_remote_path(data.get("remote_path") or ""),
@@ -107,7 +108,7 @@ def save_site(data: dict) -> dict:
     }
     if mode == "sync" and not site["remote_path"] and not bm.load_connections()[site["connection"]].get("base_path"):
         # Mirroring into the webspace's start folder would delete everything else there
-        raise BackupError("Spiegeln braucht einen Zielordner (nicht den Startordner des Webspace)")
+        raise BackupError(sprache.t("Spiegeln braucht einen Zielordner (nicht den Startordner des Webspace)", "mirroring needs a target folder (not the webspace's root folder)"))
     sites[site_id] = site
     bm._write_json(SITES_FILE, sites)
     return {"id": site_id, **site}
@@ -116,9 +117,9 @@ def save_site(data: dict) -> dict:
 def delete_site(site_id: str) -> None:
     sites = load_sites()
     if sites.pop(site_id, None) is None:
-        raise BackupError("Seite nicht gefunden")
+        raise BackupError(sprache.t("Seite nicht gefunden", "site not found"))
     if bm.load_state().get(_state_key(site_id), {}).get("status") == "running":
-        raise BackupError("Seite wird gerade veröffentlicht")
+        raise BackupError(sprache.t("Seite wird gerade veröffentlicht", "site is being published right now"))
     bm._write_json(SITES_FILE, sites)
     shutil.rmtree(PUBLISH_DIR / site_id, ignore_errors=True)
     bm._with_state(lambda s: s.pop(_state_key(site_id), None))
@@ -141,7 +142,7 @@ def _safe_rel(name: str) -> Path:
     """Relativer Pfad aus Dateiname/ZIP-Eintrag -- ohne absolute Pfade und '..' (Zip-Slip)."""
     parts = [p for p in name.replace("\\", "/").split("/") if p not in ("", ".")]
     if not parts or any(p == ".." for p in parts):
-        raise BackupError(f"Ungültiger Dateiname: {name}")
+        raise BackupError(sprache.t(f"Ungültiger Dateiname: {name}", f"invalid file name: {name}"))
     return Path(*parts)
 
 
@@ -149,14 +150,14 @@ def _extract_zip(zpath: Path, dest: Path) -> int:
     try:
         zf = zipfile.ZipFile(zpath)
     except zipfile.BadZipFile as exc:
-        raise BackupError("ZIP-Datei ist beschädigt") from exc
+        raise BackupError(sprache.t("ZIP-Datei ist beschädigt", "ZIP file is damaged")) from exc
     with zf:
         infos = [i for i in zf.infolist() if not i.is_dir() and not i.filename.startswith("__MACOSX/")
                  and not i.filename.rsplit("/", 1)[-1] in (".DS_Store", "Thumbs.db")]
         if len(infos) > MAX_EXTRACT_FILES:
-            raise BackupError(f"ZIP enthält zu viele Dateien (> {MAX_EXTRACT_FILES})")
+            raise BackupError(sprache.t(f"ZIP enthält zu viele Dateien (> {MAX_EXTRACT_FILES})", f"ZIP contains too many files (> {MAX_EXTRACT_FILES})"))
         if sum(i.file_size for i in infos) > MAX_EXTRACT_BYTES:
-            raise BackupError("ZIP ist entpackt größer als 2 GB")
+            raise BackupError(sprache.t("ZIP ist entpackt größer als 2 GB", "ZIP is larger than 2 GB when unpacked"))
         # If everything lies in exactly one top folder (typical for "compress
         # folder"), drop it -- index.html should land directly in the
         # target folder, not in a subfolder.
@@ -181,9 +182,9 @@ def receive_upload(site_id: str, filename: str, rfile, length: int, session: str
     state), they land together in one state."""
     site = _site(site_id)
     if site["source"]["type"] != "upload":
-        raise BackupError("Diese Seite veröffentlicht einen Ordner auf dem Server, keinen Upload")
+        raise BackupError(sprache.t("Diese Seite veröffentlicht einen Ordner auf dem Server, keinen Upload", "this site publishes a folder on the server, not an upload"))
     if length <= 0 or length > MAX_UPLOAD_BYTES:
-        raise BackupError("Datei fehlt oder ist größer als 1 GB")
+        raise BackupError(sprache.t("Datei fehlt oder ist größer als 1 GB", "file missing or larger than 1 GB"))
     rel = _safe_rel(filename or "datei")
     udir = _uploads_dir(site_id)
     snap = None
@@ -207,7 +208,7 @@ def receive_upload(site_id: str, filename: str, rfile, length: int, session: str
             remaining -= len(chunk)
     if remaining > 0:
         tmp.unlink(missing_ok=True)
-        raise BackupError("Upload abgebrochen -- bitte erneut versuchen")
+        raise BackupError(sprache.t("Upload abgebrochen -- bitte erneut versuchen", "upload interrupted -- please try again"))
     try:
         if rel.suffix.lower() == ".zip":
             count = _extract_zip(tmp, snap)
@@ -239,11 +240,11 @@ def _source_dir(site_id: str, site: dict) -> Path:
     if site["source"]["type"] == "folder":
         p = Path(bm.check_local_path(site["source"]["path"], bm.load_settings()["push_source_roots"], "Quellordner"))
         if not p.is_dir():
-            raise BackupError(f"Quellordner {p} existiert nicht")
+            raise BackupError(sprache.t(f"Quellordner {p} existiert nicht", f"source folder {p} doesn't exist"))
         return p
     snap = _latest_upload(site_id)
     if not snap:
-        raise BackupError("Noch nichts hochgeladen")
+        raise BackupError(sprache.t("Noch nichts hochgeladen", "nothing uploaded yet"))
     return snap
 
 
@@ -321,15 +322,18 @@ def publish(site_id: str, force_all: bool = False, allow_no_backup: bool = False
                 log.line("Zielordner ist leer oder neu -- nichts zu sichern")
                 backed_up = True
             elif mb > _limit_mb() and not allow_no_backup:
-                raise BackupError(f"Zielordner ist {mb:.0f} MB groß (Grenze für die Rückgängig-Sicherung: {_limit_mb()} MB) -- "
-                                  "mit „ohne Sicherung“ trotzdem veröffentlichen oder Grenze in settings.json erhöhen")
+                raise BackupError(sprache.t(
+                    f"Zielordner ist {mb:.0f} MB groß (Grenze für die Rückgängig-Sicherung: {_limit_mb()} MB) -- "
+                    "mit „ohne Sicherung“ trotzdem veröffentlichen oder Grenze in settings.json erhöhen",
+                    f"target folder is {mb:.0f} MB (limit for the undo backup: {_limit_mb()} MB) -- "
+                    "publish \"without backup\" anyway or raise the limit in settings.json"))
             elif mb > _limit_mb():
                 log.line(f"WARNUNG: Zielordner {mb:.0f} MB -- ohne Rückgängig-Sicherung veröffentlicht (ausdrücklich gewählt)")
             else:
                 log.line(f"Sichere bisherigen Stand ({size.get('count')} Dateien, {mb:.1f} MB) für „Rückgängig“ …")
                 rb = bm._rclone(["copy", dst, str(run_dir / "vorher"), "-v"], env, log=log.f)
                 if rb.returncode != 0:
-                    raise BackupError("Sicherung des bisherigen Stands fehlgeschlagen -- nichts veröffentlicht")
+                    raise BackupError(sprache.t("Sicherung des bisherigen Stands fehlgeschlagen -- nichts veröffentlicht", "backup of the previous state failed -- nothing published"))
                 backed_up = True
         else:
             log.line("Zielordner existiert noch nicht -- wird angelegt")
@@ -341,7 +345,7 @@ def publish(site_id: str, force_all: bool = False, allow_no_backup: bool = False
             flags.append("--ignore-times")
         r = bm._rclone([site["mode"], str(src), dst] + flags, env, log=log.f)
         if r.returncode != 0:
-            raise BackupError(f"Hochladen fehlgeschlagen (Exit {r.returncode}) -- Details im Protokoll"
+            raise BackupError(sprache.t(f"Hochladen fehlgeschlagen (Exit {r.returncode}) -- Details im Protokoll", f"upload failed (exit {r.returncode}) -- details in the log")
                               + ("; mit „Rückgängig“ lässt sich der vorherige Stand wiederherstellen" if backed_up else ""))
         bm._write_json(run_dir / "manifest.json", {"site": site_id, "source": str(src), "target": dst, "mode": site["mode"],
                                                    "backed_up": backed_up, "finished": bm._now()})
@@ -385,7 +389,7 @@ def undo(site_id: str) -> bool:
     ok, error = True, None
     try:
         if not run:
-            raise BackupError("Keine Veröffentlichung mit Sicherung zum Rückgängigmachen vorhanden")
+            raise BackupError(sprache.t("Keine Veröffentlichung mit Sicherung zum Rückgängigmachen vorhanden", "no publication with a backup to undo"))
         env = bm.rclone_env_for_connection(site["connection"])
         dst = bm.remote_spec(site["connection"], site["remote_path"])
         before = run / "vorher"
@@ -396,7 +400,7 @@ def undo(site_id: str) -> bool:
             log.line("Zielordner war vorher leer -- lösche die veröffentlichten Dateien")
             r = bm._rclone(["delete", dst, "-v", "--rmdirs"], env, log=log.f)
         if r.returncode != 0:
-            raise BackupError(f"Rückgängig fehlgeschlagen (Exit {r.returncode}) -- Details im Protokoll")
+            raise BackupError(sprache.t(f"Rückgängig fehlgeschlagen (Exit {r.returncode}) -- Details im Protokoll", f"undo failed (exit {r.returncode}) -- details in the log"))
         (run / "undone").touch()
     except BackupError as exc:
         ok, error = False, str(exc)
@@ -418,7 +422,7 @@ def spawn(args: list[str], unit_hint: str) -> str:
 def cancel(site_id: str) -> None:
     st = bm.load_state().get(_state_key(site_id), {})
     if st.get("status") != "running" or not st.get("unit"):
-        raise BackupError("Nichts läuft gerade")
+        raise BackupError(sprache.t("Nichts läuft gerade", "nothing is running"))
     subprocess.run(["systemctl", "stop", st["unit"]], check=False)
     bm.update_job_state(_state_key(site_id), status="failed", finished=bm._now(), error="Abgebrochen")
 

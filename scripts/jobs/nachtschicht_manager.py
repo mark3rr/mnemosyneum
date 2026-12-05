@@ -20,6 +20,8 @@ import sys
 import time
 from pathlib import Path
 
+from sprache import gespeichert_felder, t  # ADR-0149: messages German/English per request
+
 REPO = Path(__file__).resolve().parents[2]
 NACHT = REPO / "scripts" / "nachtschicht"
 BERICHTE = REPO / "generated" / "nachtschicht" / "berichte"
@@ -109,7 +111,7 @@ def status() -> dict:
     berichte = sorted(BERICHTE.glob("wochenbericht-*.md")) if BERICHTE.exists() else []
     return {
         "konfiguration": konfiguration.laden(),
-        "zustand": z,
+        "zustand": gespeichert_felder(z, "grund"),   # reason written by the night shift (German), ADR-0149
         "aufgaben": {aid: {k: m.AUFGABE.get(k) for k in ("titel", "beschreibung", "felder",
                                                                       "titel_en", "beschreibung_en", "felder_en")} for aid, m in registry.items()},
         "rag_trend": trend,
@@ -131,9 +133,9 @@ def konfig_speichern(body: dict) -> dict:
 def starten(aufgabe: str | None, ohne_bedingungen: bool) -> dict:
     _k, zustand, registry = _module()
     if aufgabe and aufgabe not in registry:
-        raise NachtschichtError("unbekannte Aufgabe")
+        raise NachtschichtError(t("unbekannte Aufgabe", "unknown task"))
     if _unit_aktiv("mnemosyneum-nachtschicht*") or _unit_aktiv("mnemo-nachtschicht-jetzt-*"):
-        raise NachtschichtError("Die Nachtschicht läuft bereits")
+        raise NachtschichtError(t("Die Nachtschicht läuft bereits", "the night shift is already running"))
     cmd = ["systemd-run", f"--unit=mnemo-nachtschicht-jetzt-{int(time.time())}", "--collect", "--nice=15",
            "-p", "IOSchedulingClass=idle", f"--working-directory={REPO}",
            "/usr/bin/python3", str(NACHT / "nachtschicht.py"), "jetzt"]
@@ -143,16 +145,18 @@ def starten(aufgabe: str | None, ohne_bedingungen: bool) -> dict:
         cmd.append("--ohne-bedingungen")
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
     if r.returncode != 0:
-        raise NachtschichtError("Start fehlgeschlagen: " + r.stderr.strip()[:200])
+        raise NachtschichtError(t("Start fehlgeschlagen: ", "start failed: ") + r.stderr.strip()[:200])
     zustand.setzen(status="laeuft", aufgabe=aufgabe or "", grund="manuell gestartet", seit=time.time())
-    return {"message": f"Gestartet{': ' + registry[aufgabe].AUFGABE['titel'] if aufgabe else ' (alle aktiven Aufgaben)'}"}
+    was = registry[aufgabe].AUFGABE["titel"] if aufgabe else ""
+    return {"message": t(f"Gestartet: {was}" if was else "Gestartet (alle aktiven Aufgaben)",
+                         f"Started: {was}" if was else "Started (all active tasks)")}
 
 
 def stoppen() -> dict:
     _k, zustand, _r = _module()
     zustand.ORDNER.mkdir(parents=True, exist_ok=True)
     zustand.STOP.touch()
-    return {"message": "Stopp angefordert -- die laufende Aufgabe endet beim nächsten Prüfpunkt"}
+    return {"message": t("Stopp angefordert -- die laufende Aufgabe endet beim nächsten Prüfpunkt", "stop requested -- the running task ends at the next checkpoint")}
 
 
 def bericht(name: str | None = None) -> dict:
@@ -170,4 +174,4 @@ def isolation() -> dict:
     try:
         return json.loads(r.stdout)
     except ValueError as exc:
-        raise NachtschichtError("Prüfung lieferte kein Ergebnis: " + (r.stderr or r.stdout)[-200:]) from exc
+        raise NachtschichtError(t("Prüfung lieferte kein Ergebnis: ", "the check returned no result: ") + (r.stderr or r.stdout)[-200:]) from exc

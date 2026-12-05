@@ -43,6 +43,7 @@ import sys
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
+import sprache  # ADR-0149: messages German/English (sprache.t; a local name t exists here)
 
 # --- Configuration: storage locations and connection types -------------------
 REPO_ROOT = Path("/Mnemosyneum")
@@ -138,7 +139,7 @@ def _read_json(path: Path, default):
     except FileNotFoundError:
         return default
     except json.JSONDecodeError as exc:
-        raise BackupError(f"{path} ist kein gültiges JSON: {exc}") from exc
+        raise BackupError(sprache.t(f"{path} ist kein gültiges JSON: {exc}", f"{path} is not valid JSON: {exc}")) from exc
 
 
 def _write_json(path: Path, data, mode: int | None = None) -> None:
@@ -231,7 +232,7 @@ def update_job_state(job_id: str, **fields) -> None:
 # --- Validation --------------------------------------------------------------
 def _check_id(item_id: str, what: str) -> str:
     if not isinstance(item_id, str) or not ID_RE.match(item_id):
-        raise BackupError(f"Ungültige {what}-ID '{item_id}' (nur a-z, 0-9, Bindestrich, max. 48 Zeichen)")
+        raise BackupError(sprache.t(f"Ungültige {what}-ID '{item_id}' (nur a-z, 0-9, Bindestrich, max. 48 Zeichen)", f"invalid {what} ID '{item_id}' (only a-z, 0-9, hyphen, max. 48 characters)"))
     return item_id
 
 
@@ -253,19 +254,19 @@ def unique_id(base: str, existing) -> str:
 def check_local_path(path: str, roots: list[str], what: str) -> str:
     """Pfad muss (aufgeloest) innerhalb einer der erlaubten Wurzeln liegen."""
     if not path or not path.startswith("/"):
-        raise BackupError(f"{what}: absoluter Pfad erwartet")
+        raise BackupError(sprache.t(f"{what}: absoluter Pfad erwartet", f"{what}: absolute path expected"))
     real = os.path.realpath(path)
     for root in roots:
         r = os.path.realpath(root)
         if real == r or real.startswith(r + os.sep):
             return real
-    raise BackupError(f"{what} '{path}' liegt außerhalb der erlaubten Bereiche ({', '.join(roots)})")
+    raise BackupError(sprache.t(f"{what} '{path}' liegt außerhalb der erlaubten Bereiche ({', '.join(roots)})", f"{what} '{path}' is outside the allowed areas ({', '.join(roots)})"))
 
 
 def _clean_remote_path(p: str) -> str:
     p = (p or "").strip().strip("/")
     if ".." in p.split("/"):
-        raise BackupError("Zielpfad darf kein '..' enthalten")
+        raise BackupError(sprache.t("Zielpfad darf kein '..' enthalten", "target path must not contain '..'"))
     return p
 
 
@@ -280,11 +281,11 @@ def _parse_kv_lines(text) -> dict:
         if not line or line.startswith("#"):
             continue
         if "=" not in line:
-            raise BackupError(f"Zeile '{line}' hat kein '=' (Format: option=wert)")
+            raise BackupError(sprache.t(f"Zeile '{line}' hat kein '=' (Format: option=wert)", f"line '{line}' has no '=' (format: option=value)"))
         k, v = line.split("=", 1)
         k = k.strip().replace("-", "_")
         if not re.match(r"^[a-z0-9_]+$", k):
-            raise BackupError(f"Ungültiger Optionsname '{k}'")
+            raise BackupError(sprache.t(f"Ungültiger Optionsname '{k}'", f"invalid option name '{k}'"))
         out[k] = v.strip()
     return out
 
@@ -293,10 +294,10 @@ def save_connection(data: dict) -> dict:
     conns = load_connections()
     ctype = data.get("type")
     if ctype not in CONNECTION_TYPES:
-        raise BackupError(f"Unbekannter Verbindungstyp '{ctype}'")
+        raise BackupError(sprache.t(f"Unbekannter Verbindungstyp '{ctype}'", f"unknown connection type '{ctype}'"))
     name = (data.get("name") or "").strip()
     if not name:
-        raise BackupError("Name der Verbindung fehlt")
+        raise BackupError(sprache.t("Name der Verbindung fehlt", "connection name missing"))
     conn_id = data.get("id") or unique_id((CUSTOMER_PREFIX if data.get("kunde") else "") + name, conns)
     _check_id(conn_id, "Verbindungs")
     conn = {
@@ -310,11 +311,11 @@ def save_connection(data: dict) -> dict:
         "modified": _now(),
     }
     if ctype in ("sftp", "ftp", "ftps", "ftps-implicit", "webdav") and not conn["host"]:
-        raise BackupError("Host/Adresse fehlt")
+        raise BackupError(sprache.t("Host/Adresse fehlt", "host/address missing"))
     if ctype == "local":
         conn["base_path"] = check_local_path(conn["base_path"], load_settings()["pull_target_roots"] + ["/media", "/mnt"], "Ordner")
     if ctype == "custom" and not conn["rclone_type"]:
-        raise BackupError("Bei 'Anderer rclone-Typ' muss der rclone-Typ angegeben werden")
+        raise BackupError(sprache.t("Bei 'Anderer rclone-Typ' muss der rclone-Typ angegeben werden", "with 'other rclone type' the rclone type must be given"))
     if data.get("kunde"):
         conn["kunde"] = True                     # shown as customer login, not offered for own backups
     conns[conn_id] = conn
@@ -346,11 +347,11 @@ def public_connection(conn_id: str, conn: dict) -> dict:
 def delete_connection(conn_id: str) -> None:
     jobs = [j["name"] for j in load_jobs().values() if j.get("connection") == conn_id]
     if jobs:
-        raise BackupError(f"Verbindung wird noch von Jobs benutzt: {', '.join(jobs)}")
+        raise BackupError(sprache.t(f"Verbindung wird noch von Jobs benutzt: {', '.join(jobs)}", f"connection is still used by jobs: {', '.join(jobs)}"))
     conns = load_connections()
     conn = conns.pop(conn_id, None)
     if conn is None:
-        raise BackupError("Verbindung nicht gefunden")
+        raise BackupError(sprache.t("Verbindung nicht gefunden", "connection not found"))
     _write_connection(conn_id, None)
     delete_secret("conn", conn_id)
     other = [c for c in conns.values() if c.get("host") == conn.get("host") and c.get("port") == conn.get("port")]
@@ -381,7 +382,7 @@ def learn_host_key(conn: dict) -> str:
     r = subprocess.run(["ssh-keyscan", "-T", "10", "-p", port, conn["host"]], capture_output=True, text=True)
     lines = [l for l in r.stdout.splitlines() if l and not l.startswith("#")]
     if not lines:
-        raise BackupError(f"Kein SSH-Host-Key von {conn['host']}:{port} erhalten ({r.stderr.strip()[:200]})")
+        raise BackupError(sprache.t(f"Kein SSH-Host-Key von {conn['host']}:{port} erhalten ({r.stderr.strip()[:200]})", f"no SSH host key received from {conn['host']}:{port} ({r.stderr.strip()[:200]})"))
     KNOWN_HOSTS_FILE.parent.mkdir(parents=True, exist_ok=True)
     with KNOWN_HOSTS_FILE.open("a") as f:
         f.write("\n".join(lines) + "\n")
@@ -405,7 +406,7 @@ def rclone_env_for_connection(conn_id: str, remote_name: str = "ZIEL") -> dict:
     conns = load_connections()
     conn = conns.get(conn_id)
     if not conn:
-        raise BackupError(f"Verbindung '{conn_id}' existiert nicht")
+        raise BackupError(sprache.t(f"Verbindung '{conn_id}' existiert nicht", f"connection '{conn_id}' doesn't exist"))
     sec = load_secret("conn", conn_id)
     tdef = CONNECTION_TYPES[conn["type"]]
     rtype = conn.get("rclone_type") or tdef["rclone_type"]
@@ -424,7 +425,7 @@ def rclone_env_for_connection(conn_id: str, remote_name: str = "ZIEL") -> dict:
         opts["user"] = conn["user"]
     if rtype == "sftp":
         if not _host_key_known(conn):
-            raise BackupError("SSH-Host-Key dieser Verbindung ist noch unbekannt -- erst 'Verbindung testen'")
+            raise BackupError(sprache.t("SSH-Host-Key dieser Verbindung ist noch unbekannt -- erst 'Verbindung testen'", "SSH host key of this connection is still unknown -- 'test connection' first"))
         opts["known_hosts_file"] = str(KNOWN_HOSTS_FILE)
         if sec.get("key_pem"):
             opts["key_pem"] = sec["key_pem"].strip().replace("\n", "\\n")
@@ -466,7 +467,7 @@ def _rclone(args: list[str], env_extra: dict, timeout: int | None = None, log=No
 def test_connection(conn_id: str) -> dict:
     conn = load_connections().get(conn_id)
     if not conn:
-        raise BackupError("Verbindung nicht gefunden")
+        raise BackupError(sprache.t("Verbindung nicht gefunden", "connection not found"))
     learned = None
     if conn["type"] == "sftp" and not _host_key_known(conn):
         learned = learn_host_key(conn)
@@ -504,7 +505,7 @@ def browse_local(path: str, roots: list[str]) -> dict:
     try:
         dirs = sorted(e.name for e in os.scandir(real) if e.is_dir(follow_symlinks=False) and not e.name.startswith("."))
     except OSError as exc:
-        raise BackupError(f"Ordner nicht lesbar: {exc}") from exc
+        raise BackupError(sprache.t(f"Ordner nicht lesbar: {exc}", f"folder not readable: {exc}")) from exc
     return {"path": real, "dirs": dirs[:500], "roots": False}
 
 
@@ -512,7 +513,7 @@ def _clean_folder_name(name: str) -> str:
     """Neuer Ordnername (eine Ebene): keine Pfadtrenner, kein '..'."""
     n = (name or "").strip()
     if not n or n in (".", "..") or "/" in n or "\\" in n or len(n) > 120 or any(ord(c) < 32 for c in n):
-        raise BackupError("Ungültiger Ordnername (keine Schrägstriche, nicht leer, max. 120 Zeichen)")
+        raise BackupError(sprache.t("Ungültiger Ordnername (keine Schrägstriche, nicht leer, max. 120 Zeichen)", "invalid folder name (no slashes, not empty, max. 120 characters)"))
     return n
 
 
@@ -539,9 +540,9 @@ def mkdir_local(path: str, name: str, roots: list[str]) -> dict:
         st = os.stat(parent)
         os.chown(new, st.st_uid, st.st_gid)
     except FileExistsError:
-        raise BackupError("Diesen Ordner gibt es schon")
+        raise BackupError(sprache.t("Diesen Ordner gibt es schon", "this folder already exists"))
     except OSError as exc:
-        raise BackupError(f"Ordner konnte nicht angelegt werden: {exc}") from exc
+        raise BackupError(sprache.t(f"Ordner konnte nicht angelegt werden: {exc}", f"folder could not be created: {exc}")) from exc
     return {"path": new}
 
 
@@ -562,18 +563,18 @@ def save_job(data: dict) -> dict:
     settings = load_settings()
     name = (data.get("name") or "").strip()
     if not name:
-        raise BackupError("Name des Jobs fehlt")
+        raise BackupError(sprache.t("Name des Jobs fehlt", "job name missing"))
     job_id = data.get("id") or unique_id(name, jobs)
     _check_id(job_id, "Job")
     direction = data.get("direction")
     if direction not in ("pull", "push"):
-        raise BackupError("Richtung muss 'pull' (holen) oder 'push' (senden) sein")
+        raise BackupError(sprache.t("Richtung muss 'pull' (holen) oder 'push' (senden) sein", "direction must be 'pull' or 'push'"))
     conn_id = data.get("connection")
     if conn_id not in conns:
-        raise BackupError("Verbindung fehlt oder existiert nicht")
+        raise BackupError(sprache.t("Verbindung fehlt oder existiert nicht", "connection missing or doesn't exist"))
     mode = data.get("mode") or "sync"
     if mode not in ("sync", "copy"):
-        raise BackupError("Modus muss 'sync' oder 'copy' sein")
+        raise BackupError(sprache.t("Modus muss 'sync' oder 'copy' sein", "mode must be 'sync' or 'copy'"))
 
     job = {
         "name": name, "enabled": bool(data.get("enabled", True)), "direction": direction,
@@ -595,9 +596,9 @@ def save_job(data: dict) -> dict:
                         "ssh_port": str(m.get("ssh_port") or "").strip()}
         if job["mysql"]["enabled"]:
             if conns[conn_id]["type"] != "sftp":
-                raise BackupError("MySQL-Dump geht nur über eine SFTP/SSH-Verbindung")
+                raise BackupError(sprache.t("MySQL-Dump geht nur über eine SFTP/SSH-Verbindung", "MySQL dump only works over an SFTP/SSH connection"))
             if not job["mysql"]["db_name"] or not job["mysql"]["db_user"]:
-                raise BackupError("MySQL: Datenbankname und -benutzer angeben")
+                raise BackupError(sprache.t("MySQL: Datenbankname und -benutzer angeben", "MySQL: give database name and user"))
         job["encrypt"] = {"enabled": False}
     else:
         sources = []
@@ -608,10 +609,10 @@ def save_job(data: dict) -> dict:
                 p = check_local_path(s["path"], settings["push_source_roots"], "Quelle")
                 sources.append({"path": p, "label": slug(s.get("label") or Path(p).name)})
         if not sources:
-            raise BackupError("Mindestens eine Quelle angeben")
+            raise BackupError(sprache.t("Mindestens eine Quelle angeben", "give at least one source"))
         labels = [s["label"] for s in sources]
         if len(set(labels)) != len(labels):
-            raise BackupError("Zwei Quellen haben denselben Namen am Ziel -- bitte umbenennen")
+            raise BackupError(sprache.t("Zwei Quellen haben denselben Namen am Ziel -- bitte umbenennen", "two sources have the same name at the target -- please rename"))
         job["sources"] = sources
         job["encrypt"] = {"enabled": bool((data.get("encrypt") or {}).get("enabled")),
                           "filenames": bool((data.get("encrypt") or {}).get("filenames", True)),
@@ -621,11 +622,11 @@ def save_job(data: dict) -> dict:
     if old and old.get("encrypt", {}).get("enabled") and job["encrypt"]["enabled"] is False and old.get("direction") == "push":
         # Switching encryption off afterwards would leave unreadable old data behind
         if not data.get("force_encrypt_change"):
-            raise BackupError("Verschlüsselung kann für einen bestehenden Job nicht abgeschaltet werden -- neuen Job mit neuem Zielordner anlegen")
+            raise BackupError(sprache.t("Verschlüsselung kann für einen bestehenden Job nicht abgeschaltet werden -- neuen Job mit neuem Zielordner anlegen", "encryption can't be switched off for an existing job -- create a new job with a new target folder"))
     if old and old.get("direction") == "push" and old.get("encrypt", {}).get("enabled") is False and job["encrypt"]["enabled"] \
             and load_state().get(job_id, {}).get("last_ok"):
         if not data.get("force_encrypt_change"):
-            raise BackupError("Dieser Job hat schon unverschlüsselt gesichert -- für Verschlüsselung bitte neuen Job mit neuem Zielordner anlegen")
+            raise BackupError(sprache.t("Dieser Job hat schon unverschlüsselt gesichert -- für Verschlüsselung bitte neuen Job mit neuem Zielordner anlegen", "this job has already backed up unencrypted -- for encryption create a new job with a new target folder"))
 
     sec = load_secret("job", job_id)
     if direction == "push" and job["encrypt"]["enabled"] and not sec.get("crypt_password"):
@@ -637,7 +638,7 @@ def save_job(data: dict) -> dict:
         if data.get("mysql_password"):
             sec["mysql_password"] = data["mysql_password"]
         if not sec.get("mysql_password"):
-            raise BackupError("MySQL: Datenbank-Passwort angeben")
+            raise BackupError(sprache.t("MySQL: Datenbank-Passwort angeben", "MySQL: give the database password"))
     save_secret("job", job_id, sec)
     jobs[job_id] = job
     _write_json(JOBS_FILE, jobs)
@@ -647,7 +648,7 @@ def save_job(data: dict) -> dict:
 def confirm_key(job_id: str) -> None:
     jobs = load_jobs()
     if job_id not in jobs:
-        raise BackupError("Job nicht gefunden")
+        raise BackupError(sprache.t("Job nicht gefunden", "job not found"))
     jobs[job_id].setdefault("encrypt", {})["key_confirmed"] = True
     _write_json(JOBS_FILE, jobs)
 
@@ -655,7 +656,7 @@ def confirm_key(job_id: str) -> None:
 def get_crypt_key(job_id: str) -> dict:
     sec = load_secret("job", job_id)
     if not sec.get("crypt_password"):
-        raise BackupError("Dieser Job ist nicht verschlüsselt")
+        raise BackupError(sprache.t("Dieser Job ist nicht verschlüsselt", "this job is not encrypted"))
     job = load_jobs()[job_id]
     return {"password": sec["crypt_password"], "salt": sec["crypt_salt"],
             "filename_encryption": "standard" if job["encrypt"].get("filenames", True) else "off",
@@ -665,9 +666,9 @@ def get_crypt_key(job_id: str) -> dict:
 def delete_job(job_id: str) -> None:
     jobs = load_jobs()
     if jobs.pop(job_id, None) is None:
-        raise BackupError("Job nicht gefunden")
+        raise BackupError(sprache.t("Job nicht gefunden", "job not found"))
     if load_state().get(job_id, {}).get("status") == "running":
-        raise BackupError("Job läuft gerade -- erst abbrechen")
+        raise BackupError(sprache.t("Job läuft gerade -- erst abbrechen", "job is running -- cancel it first"))
     _write_json(JOBS_FILE, jobs)
     delete_secret("job", job_id)
     _with_state(lambda s: s.pop(job_id, None))
@@ -686,14 +687,14 @@ def _allowed_flag(f) -> bool:
 def _validate_schedule(s: dict) -> dict:
     t = s.get("type", "manual")
     if t not in SCHEDULE_TYPES:
-        raise BackupError(f"Unbekannter Zeitplan '{t}'")
+        raise BackupError(sprache.t(f"Unbekannter Zeitplan '{t}'", f"unknown schedule '{t}'"))
     out = {"type": t}
     if t == "hourly":
         out["minute"] = min(59, max(0, int(s.get("minute", 0))))
     if t in ("daily", "weekly", "monthly"):
         tm = s.get("time") or "03:00"
         if not re.match(r"^([01]\d|2[0-3]):[0-5]\d$", tm):
-            raise BackupError("Uhrzeit im Format HH:MM")
+            raise BackupError(sprache.t("Uhrzeit im Format HH:MM", "time in the format HH:MM"))
         out["time"] = tm
     if t == "weekly":
         out["weekday"] = min(6, max(0, int(s.get("weekday", 0))))  # 0 = Monday
@@ -793,7 +794,7 @@ def _make_git_bundle(job_id: str, log: _Log) -> Path:
     tmp = out / "mnemosyneum.bundle.tmp"
     r = subprocess.run(["git", "-C", str(REPO_ROOT), "bundle", "create", str(tmp), "--all"], capture_output=True, text=True)
     if r.returncode != 0:
-        raise BackupError(f"git bundle fehlgeschlagen: {r.stderr.strip()[:300]}")
+        raise BackupError(sprache.t(f"git bundle fehlgeschlagen: {r.stderr.strip()[:300]}", f"git bundle failed: {r.stderr.strip()[:300]}"))
     tmp.replace(bundle)
     head = subprocess.run(["git", "-C", str(REPO_ROOT), "log", "-1", "--format=%h %s"], capture_output=True, text=True).stdout.strip()
     (out / "LIESMICH.txt").write_text(
@@ -847,8 +848,9 @@ def _mysql_dump(job_id: str, job: dict, ts: str, log: _Log, dry_run: bool) -> No
             key_file.unlink(missing_ok=True)
     if r.returncode != 0 or tmp.stat().st_size < 100:
         tmp.unlink(missing_ok=True)
-        raise BackupError(f"MySQL-Dump fehlgeschlagen (Exit {r.returncode}): {r.stderr.decode(errors='replace').strip()[:300]}"
-                          " -- erlaubt der Hoster SSH-Befehle (nicht nur SFTP)?")
+        fehler = r.stderr.decode(errors="replace").strip()[:300]
+        raise BackupError(sprache.t(f"MySQL-Dump fehlgeschlagen (Exit {r.returncode}): {fehler} -- erlaubt der Hoster SSH-Befehle (nicht nur SFTP)?",
+                                    f"MySQL dump failed (exit {r.returncode}): {fehler} -- does the host allow SSH commands (not only SFTP)?"))
     tmp.replace(target)
     log.line(f"MySQL-Dump gespeichert: {target.name} ({target.stat().st_size // 1024} KB)")
 
@@ -882,13 +884,13 @@ def run_job(job_id: str, dry_run: bool = False, trigger: str = "manuell") -> boo
     jobs = load_jobs()
     job = jobs.get(job_id)
     if not job:
-        raise BackupError(f"Job '{job_id}' existiert nicht")
+        raise BackupError(sprache.t(f"Job '{job_id}' existiert nicht", f"job '{job_id}' doesn't exist"))
     LOCK_DIR.mkdir(parents=True, exist_ok=True)
     lock = open(LOCK_DIR / f"{job_id}.lock", "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
-        raise BackupError("Job läuft bereits")
+        raise BackupError(sprache.t("Job läuft bereits", "job is already running"))
     ts = datetime.now().strftime("%Y%m%d-%H%M%S")
     log_path = LOG_DIR / f"{job_id}-{ts}{'-probelauf' if dry_run else ''}.log"
     log = _Log(log_path)
@@ -913,7 +915,7 @@ def run_job(job_id: str, dry_run: bool = False, trigger: str = "manuell") -> boo
             log.line(f"rclone {verb} {src} -> {target / 'aktuell'}")
             r = _rclone([verb, src, str(target / "aktuell")] + flags, env, log=log.f)
             if r.returncode != 0:
-                raise BackupError(f"rclone beendet mit Exit-Code {r.returncode} (Details im Protokoll)")
+                raise BackupError(sprache.t(f"rclone beendet mit Exit-Code {r.returncode} (Details im Protokoll)", f"rclone ended with exit code {r.returncode} (details in the log)"))
             if job["versioning"]["enabled"]:
                 _prune_versions("", env, job["versioning"]["keep_days"], log, dry_run, local_dir=target / "versionen")
             if job.get("mysql", {}).get("enabled"):
@@ -945,7 +947,7 @@ def run_job(job_id: str, dry_run: bool = False, trigger: str = "manuell") -> boo
             if job["versioning"]["enabled"]:
                 _prune_versions(_join(root, "versionen"), env, job["versioning"]["keep_days"], log, dry_run)
             if failures:
-                raise BackupError(f"{failures} von {len(job['sources'])} Quellen fehlgeschlagen (Details im Protokoll)")
+                raise BackupError(sprache.t(f"{failures} von {len(job['sources'])} Quellen fehlgeschlagen (Details im Protokoll)", f"{failures} of {len(job['sources'])} sources failed (details in the log)"))
     except BackupError as exc:
         ok, error = False, str(exc)
     except Exception as exc:  # noqa: BLE001 -- every error should end up in the status
@@ -994,15 +996,15 @@ def restore(job_id: str, target: str, version: str | None = None, trigger: str =
     Never writes into a non-empty folder."""
     job = load_jobs().get(job_id)
     if not job:
-        raise BackupError("Job nicht gefunden")
+        raise BackupError(sprache.t("Job nicht gefunden", "job not found"))
     if job["direction"] != "push":
-        raise BackupError("Wiederherstellen gibt es nur für Sende-Jobs -- bei Hol-Jobs liegt die Kopie schon lokal")
+        raise BackupError(sprache.t("Wiederherstellen gibt es nur für Sende-Jobs -- bei Hol-Jobs liegt die Kopie schon lokal", "restore is only available for push jobs -- for pull jobs the copy is already local"))
     settings = load_settings()
     tgt = Path(check_local_path(target, settings["pull_target_roots"], "Wiederherstellungsziel"))
     if tgt.exists() and any(tgt.iterdir()):
-        raise BackupError("Zielordner ist nicht leer -- bitte einen neuen/leeren Ordner angeben")
+        raise BackupError(sprache.t("Zielordner ist nicht leer -- bitte einen neuen/leeren Ordner angeben", "target folder is not empty -- please give a new/empty folder"))
     if version and not re.match(r"^\d{8}-\d{6}$", version):
-        raise BackupError("Ungültige Version")
+        raise BackupError(sprache.t("Ungültige Version", "invalid version"))
     tgt.mkdir(parents=True, exist_ok=True)
     root, env = _push_root(job_id, job)
     src = _join(root, "versionen", version) if version else _join(root, "aktuell")
@@ -1058,7 +1060,7 @@ def spawn(args: list[str], unit_hint: str) -> str:
 def cancel(job_id: str) -> None:
     unit = load_state().get(job_id, {}).get("unit")
     if not unit:
-        raise BackupError("Kein laufender Lauf bekannt")
+        raise BackupError(sprache.t("Kein laufender Lauf bekannt", "no running run known"))
     subprocess.run(["systemctl", "stop", unit], check=False)
     update_job_state(job_id, status="failed", finished=_now(), error="Abgebrochen")
 

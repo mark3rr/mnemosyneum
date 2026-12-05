@@ -42,6 +42,9 @@ import time
 import uuid
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "jobs"))
+from sprache import gespeichert, t  # noqa: E402 -- ADR-0149: messages German/English per request
+
 # --- Configuration -----------------------------------------------------------
 REPO = Path(__file__).resolve().parents[2]
 BASE = Path(os.environ.get("MNEMO_ESPHOME_DIR", "/var/lib/mnemo-esphome"))
@@ -72,7 +75,7 @@ def _save_meta(rid: str, meta: dict) -> None:
 
 def _check_id(rid: str) -> str:
     if not ID_RE.match(rid or "") or not (QUEUE / rid).is_dir():
-        raise SystemExit(f"flash: keine Anfrage {rid!r}")
+        raise SystemExit(t(f"flash: keine Anfrage {rid!r}", f"flash: no request {rid!r}"))
     return rid
 
 
@@ -81,7 +84,7 @@ def queue_request(yaml_text: str, target: str, source: str, note: str = "") -> s
     target = target.strip()
     _resolve_target(target)                       # refuse bad targets right away
     if len(yaml_text.encode()) > MAX_YAML_BYTES or "esphome:" not in yaml_text:
-        raise SystemExit("flash: das ist keine ESPHome-Konfiguration (Abschnitt esphome: fehlt)")
+        raise SystemExit(t("flash: das ist keine ESPHome-Konfiguration (Abschnitt esphome: fehlt)", "flash: this is not an ESPHome configuration (section esphome: missing)"))
     rid = uuid.uuid4().hex[:12]
     d = QUEUE / rid
     d.mkdir(parents=True, mode=0o700)
@@ -143,13 +146,13 @@ def _resolve_target(target: str) -> tuple[str, str]:
         name = target[4:]
         p = Path("/dev/serial/by-id") / name
         if "/" in name or not p.exists():
-            raise SystemExit(f"flash: USB-Gerät {name!r} nicht gefunden (flash.py geraete)")
+            raise SystemExit(t(f"flash: USB-Gerät {name!r} nicht gefunden (flash.py geraete)", f"flash: USB device {name!r} not found (flash.py geraete)"))
         real = os.path.realpath(p)
         if real in _busy_ports():
-            raise SystemExit(f"flash: {name} wird von einem anderen Dienst benutzt (Zigbee) -- gesperrt")
+            raise SystemExit(t(f"flash: {name} wird von einem anderen Dienst benutzt (Zigbee) -- gesperrt", f"flash: {name} is used by another service (Zigbee) -- blocked"))
         return "usb", real
     if not HOST_RE.match(target):
-        raise SystemExit(f"flash: ungültiges Ziel {target!r} (IP, Hostname oder usb:<name>)")
+        raise SystemExit(t(f"flash: ungültiges Ziel {target!r} (IP, Hostname oder usb:<name>)", f"flash: invalid target {target!r} (IP, host name or usb:<name>)"))
     return "ota", target
 
 
@@ -276,7 +279,7 @@ def main() -> int:
     if a.cmd == "freigeben":
         m = _meta(rid)
         if m["status"] not in ("offen", "fehlgeschlagen"):
-            raise SystemExit(f"flash: Anfrage ist {m['status']}")
+            raise SystemExit(t(f"flash: Anfrage ist {m['status']}", f"flash: request is {gespeichert(m['status'])}"))
         if not a.ja and input(f"{m['name']} nach {m['ziel']} flashen? Zum Bestätigen 'ja' tippen: ").strip() != "ja":
             print("nicht geflasht")
             return 1

@@ -59,6 +59,8 @@ import flash as esp_flash  # ADR-0144: ESP flash requests of the local agent, fl
 import wissen_manager  # likewise, ADR-0102 (audio/video/research)
 import wissenskarte_manager  # likewise, ADR-0122 (semantic knowledge map: refresh/forget)
 import push_notify  # likewise, ADR-0105 (Web Push for the Mnemosyneum app)
+import sprache  # ADR-0149: server texts German/English per request
+from sprache import t
 import nachtschicht_manager  # likewise, ADR-0107/0108 (night shift, test service overview)
 import kamera_manager  # likewise, ADR-0117 (view your own cameras in the dashboard)
 import dreid_manager  # likewise, ADR-0119 (3D from photos, isolated jobs)
@@ -225,11 +227,11 @@ def _scope_allows(client_id: str, route: str) -> bool:
 def _add_user(uid: str, name: str, scopes: list) -> dict:
     import secrets as _secrets
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,47}", uid or ""):
-        raise ValueError("Nutzername: nur Kleinbuchstaben, Ziffern, - und _ (z. B. nura)")
+        raise ValueError(t("Nutzername: nur Kleinbuchstaben, Ziffern, - und _ (z. B. nura)", "user name: only lower-case letters, digits, - and _ (e.g. nura)"))
     with _clients_lock:
         data = _load_clients()
         if uid in data:
-            raise ValueError(f"Nutzer {uid} gibt es schon")
+            raise ValueError(t(f"Nutzer {uid} gibt es schon", f"user {uid} already exists"))
         key = _secrets.token_urlsafe(32)
         data[uid] = {"key": key, "enabled": True, "rate_limit_per_minute": 10, "name": name or uid, "scopes": scopes}
         tmp = CLIENTS_FILE.with_suffix(".tmp")
@@ -244,9 +246,9 @@ def _set_user_enabled(uid: str, enabled: bool) -> None:
     with _clients_lock:
         data = _load_clients()
         if uid not in data:
-            raise ValueError(f"Nutzer {uid} unbekannt")
+            raise ValueError(t(f"Nutzer {uid} unbekannt", f"unknown user {uid}"))
         if not enabled and not data[uid].get("scopes"):
-            raise ValueError("Verwalter-Zugänge lassen sich hier nicht sperren")
+            raise ValueError(t("Verwalter-Zugänge lassen sich hier nicht sperren", "administrator access can't be blocked here"))
         data[uid]["enabled"] = enabled
         tmp = CLIENTS_FILE.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
@@ -708,6 +710,8 @@ class Handler(BaseHTTPRequestHandler):
     # --- Routing -------------------------------------------------------------
     def _dispatch(self):
         self.request_id = str(uuid.uuid4())
+        # ADR-0149: language of server texts for this request (UI choice, else browser).
+        sprache.setzen(self.headers.get("X-Mnemo-Lang"), self.headers.get("Accept-Language"))
         self._start_time = time.monotonic()
         self.client_id = None
 
@@ -812,7 +816,7 @@ class Handler(BaseHTTPRequestHandler):
             self._error(401, "unauthorized", "missing or invalid X-Mnemo-Api-Key")
             return
         if not _scope_allows(self.client_id, route):
-            self._error(403, "forbidden", "dieser Zugang ist nur für bestimmte Bereiche freigegeben")
+            self._error(403, "forbidden", t("dieser Zugang ist nur für bestimmte Bereiche freigegeben", "this access is only enabled for certain areas"))
             return
         if route == "/me" and self.command == "GET":
             c = _CLIENTS.get(self.client_id, {})
@@ -1022,7 +1026,7 @@ class Handler(BaseHTTPRequestHandler):
             # these hold login data; the coder chat's client gets no access here.
             if route.startswith("/webflyer/kunden") or route == "/webflyer/einstellungen":
                 if not _is_admin(cid):
-                    return self._error(403, "forbidden", "nur für Verwalter")
+                    return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
                 if route == "/webflyer/kunden" and get:
                     return self._json_response(200, {"kunden": wm.kunden_liste()}, cache=False)
                 if route == "/webflyer/kunden" and post:
@@ -1075,7 +1079,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(exc.code, "webflyer", str(exc))
         except Exception as exc:  # noqa: BLE001 -- e.g. BackupError from publishing
             return self._error(400, "webflyer", str(exc))
-        return self._error(404, "not_found", f"unbekannter Webflyer-Endpunkt {self.command} {route}")
+        return self._error(404, "not_found", t(f"unbekannter Webflyer-Endpunkt {self.command} {route}", f"unknown webflyer endpoint {self.command} {route}"))
 
     def _handle_esphome(self, route: str):
         """ADR-0144 -- ESP flash requests (filed by the local agent or by hand):
@@ -1086,14 +1090,14 @@ class Handler(BaseHTTPRequestHandler):
         POST /esphome/<id>/ablehnen   -> delete the request
         Admins only: flashing changes real hardware in the house."""
         if not _is_admin(self.client_id):
-            return self._error(403, "forbidden", "nur für Verwalter")
+            return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
         get, post = self.command == "GET", self.command == "POST"
         if route == "/esphome" and get:
             return self._json_response(200, {"anfragen": esp_flash.list_requests(),
                                              "geraete": esp_flash.usb_ports()}, cache=False)
         m = re.fullmatch(r"/esphome/([0-9a-f]{12})(?:/([a-z]+))?", route)
         if not m or not (esp_flash.QUEUE / m.group(1)).is_dir():
-            return self._error(404, "not_found", "keine solche Flash-Anfrage")
+            return self._error(404, "not_found", t("keine solche Flash-Anfrage", "no such flash request"))
         rid, teil = m.group(1), m.group(2)
         d = esp_flash.QUEUE / rid
         try:
@@ -1106,7 +1110,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json_response(200, {"ok": ok, "ausgabe": text}, cache=False)
             if teil == "freigeben" and post:
                 if esp_flash._meta(rid)["status"] not in ("offen", "fehlgeschlagen"):
-                    return self._error(409, "conflict", "Anfrage ist schon erledigt oder läuft")
+                    return self._error(409, "conflict", t("Anfrage ist schon erledigt oder läuft", "the request is already done or running"))
                 esp_flash._resolve_target(esp_flash._meta(rid)["ziel"])  # refuse before the thread starts
                 # Compiling takes 1-3 min (first time longer: toolchain download).
                 threading.Thread(target=esp_flash.flash, args=(rid,), daemon=True).start()
@@ -1116,7 +1120,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json_response(200, {"status": "abgelehnt"}, cache=False)
         except SystemExit as exc:  # flash.py reports refusals (e.g. blocked USB port) this way
             return self._error(400, "esphome", str(exc))
-        return self._error(404, "not_found", f"unbekannter ESPHome-Endpunkt {self.command} {route}")
+        return self._error(404, "not_found", t(f"unbekannter ESPHome-Endpunkt {self.command} {route}", f"unknown ESPHome endpoint {self.command} {route}"))
 
     def _handle_dreid(self, route: str):
         """GET  /3d                 -> service state + own jobs
@@ -1163,7 +1167,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._dreid_datei(aid, teil, cid, admin)
         except dreid_manager.DreiDFehler as exc:
             return self._error(exc.code, "dreid", str(exc))
-        return self._error(404, "not_found", f"unbekannter 3D-Endpunkt {self.command} {route}")
+        return self._error(404, "not_found", t(f"unbekannter 3D-Endpunkt {self.command} {route}", f"unknown 3D endpoint {self.command} {route}"))
 
     def _dreid_datei(self, auftrag_id: str, name: str, client_id: str, admin: bool):
         """Ergebnisdatei gestreamt ausliefern (GLB kann einige MB groß sein)."""
@@ -1245,9 +1249,9 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             length = 0
         if length <= 0:
-            return self._error(411, "length_required", "Content-Length fehlt oder ist 0")
+            return self._error(411, "length_required", t("Content-Length fehlt oder ist 0", "Content-Length missing or 0"))
         if length > MAX_UPLOAD_BYTES:
-            return self._error(413, "too_large", f"Datei größer als {MAX_UPLOAD_BYTES // 1024 ** 3} GB")
+            return self._error(413, "too_large", t(f"Datei größer als {MAX_UPLOAD_BYTES // 1024 ** 3} GB", f"file larger than {MAX_UPLOAD_BYTES // 1024 ** 3} GB"))
         import_id = uuid.uuid4().hex
         session = IMPORTS_DIR / import_id
         session.mkdir(parents=True, exist_ok=True)
@@ -1261,9 +1265,9 @@ class Handler(BaseHTTPRequestHandler):
                     f.write(chunk)
                     remaining -= len(chunk)
         except OSError as exc:
-            return self._error(500, "upload_failed", f"Speichern fehlgeschlagen: {exc}")
+            return self._error(500, "upload_failed", t(f"Speichern fehlgeschlagen: {exc}", f"saving failed: {exc}"))
         if remaining > 0:
-            return self._error(400, "upload_incomplete", "Upload abgebrochen -- bitte erneut versuchen")
+            return self._error(400, "upload_incomplete", t("Upload abgebrochen -- bitte erneut versuchen", "upload interrupted -- please try again"))
 
         filename = (self.headers.get("X-Filename") or "export.zip")[:200]
         state = {"id": import_id, "status": "analysing", "created": _now_iso(), "filename": filename,
@@ -1286,23 +1290,24 @@ class Handler(BaseHTTPRequestHandler):
             state = _imports.get(import_id)
             body = json.loads(json.dumps(state)) if state else None
         if body is None:
-            return self._error(404, "not_found", f"kein Import {import_id}")
+            return self._error(404, "not_found", t(f"kein Import {import_id}", f"no import {import_id}"))
         body["topics"] = _list_topics()
+        body["error"] = sprache.gespeichert(body.get("error"))   # stored by the background analysis
         self._json_response(200, body)
 
     def _handle_import_commit(self, import_id: str):
         with _imports_lock:
             state = _imports.get(import_id)
         if state is None:
-            return self._error(404, "not_found", f"kein Import {import_id}")
+            return self._error(404, "not_found", t(f"kein Import {import_id}", f"no import {import_id}"))
         if state.get("status") not in ("ready", "done", "interrupted", "failed_import"):
-            return self._error(409, "not_ready", f"Import ist im Zustand '{state.get('status')}'")
+            return self._error(409, "not_ready", t(f"Import ist im Zustand '{state.get('status')}'", f"import is in state '{state.get('status')}'"))
         try:
             body = self._read_json()
         except json.JSONDecodeError:
             return self._error(400, "bad_request", "body must be valid JSON")
         if not isinstance(body.get("groups"), dict):
-            return self._error(400, "bad_request", "'groups' (Zuordnung je Projekt) fehlt")
+            return self._error(400, "bad_request", t("'groups' (Zuordnung je Projekt) fehlt", "'groups' (assignment per project) missing"))
         _update_import(import_id, status="importing", mapping=body, error=None)
         threading.Thread(target=_run_import_commit, args=(import_id, body), daemon=True).start()
         self._json_response(202, {"import_id": import_id, "status": "importing"})
@@ -1321,7 +1326,7 @@ class Handler(BaseHTTPRequestHandler):
     def _handle_users(self, route: str):
         """Nutzerverwaltung (ADR-0100) -- nur für Verwalter."""
         if not _is_admin(self.client_id):
-            return self._error(403, "forbidden", "nur für Verwalter")
+            return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
         try:
             if self.command == "GET" and route == "/users":
                 return self._json_response(200, {"users": [
@@ -1338,7 +1343,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json_response(200, {"ok": True})
         except ValueError as exc:
             return self._error(400, "bad_request", str(exc))
-        return self._error(404, "not_found", "unbekannter Endpunkt")
+        return self._error(404, "not_found", t("unbekannter Endpunkt", "unknown endpoint"))
 
     def _handle_health_api_user(self, route: str):
         hm = health_manager
@@ -1352,15 +1357,15 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     length = 0
                 if length <= 0:
-                    return self._error(411, "length_required", "Content-Length fehlt")
+                    return self._error(411, "length_required", t("Content-Length fehlt", "Content-Length missing"))
                 if length > 8 * 1024 ** 3:
-                    return self._error(413, "too_large", "Datei größer als 8 GB")
+                    return self._error(413, "too_large", t("Datei größer als 8 GB", "file larger than 8 GB"))
                 path = hm.receive_upload(self.rfile, length, self.headers.get("X-Filename") or "export.zip")
                 return self._json_response(202, hm.start_apple_import(path))
             if post and (route == "/health/apple/auto" or route.startswith("/health/apple/auto/")):  # Health Auto Export (ADR-0101)
                 length = int(self.headers.get("Content-Length", 0) or 0)
                 if length > 512 * 1024 ** 2:
-                    return self._error(413, "too_large", "Daten größer als 512 MB -- Zeitraum in der App verkleinern")
+                    return self._error(413, "too_large", t("Daten größer als 512 MB -- Zeitraum in der App verkleinern", "data larger than 512 MB -- choose a shorter period in the app"))
                 raw = self.rfile.read(length) or b"{}"
                 meta = {k: self.headers.get(k) for k in ("Automation-Name", "Automation-Aggregation", "Automation-Period")}
                 hm.keep_last_push(raw, meta)          # troubleshooting: last delivery (private, 0600)
@@ -1385,8 +1390,8 @@ class Handler(BaseHTTPRequestHandler):
         except hm.HealthError as exc:
             return self._error(400, "health_error", str(exc))
         except (json.JSONDecodeError, ValueError):
-            return self._error(400, "bad_request", "ungültige Anfrage")
-        return self._error(404, "not_found", f"unbekannter Gesundheits-Endpunkt {route}")
+            return self._error(400, "bad_request", t("ungültige Anfrage", "invalid request"))
+        return self._error(404, "not_found", t(f"unbekannter Gesundheits-Endpunkt {route}", f"unknown health endpoint {route}"))
 
     def _handle_strava_callback(self):
         """Strava redirects back here after authorization (without API key,
@@ -1399,7 +1404,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise health_manager.HealthError("Freigabe bei Strava abgelehnt")
             uid = health_manager.user_for_state(q.get("state", ""))
             if not uid:
-                raise health_manager.HealthError("Ungültige Rückmeldung von Strava (state unbekannt) -- bitte neu verbinden")
+                raise health_manager.HealthError(t("Ungültige Rückmeldung von Strava (state unbekannt) -- bitte neu verbinden", "invalid answer from Strava (unknown state) -- please connect again"))
             with health_manager.as_user(uid):
                 health_manager.strava_callback(q.get("code", ""), q.get("state", ""), q.get("scope", ""))
                 self._bg(health_manager.strava_sync, True)
@@ -1439,8 +1444,8 @@ class Handler(BaseHTTPRequestHandler):
         except ic.ICloudError as exc:
             return self._error(400, "icloud_error", str(exc))
         except subprocess.TimeoutExpired:
-            return self._error(504, "timeout", "Zeitüberschreitung bei Apple/iCloud")
-        return self._error(404, "not_found", f"unbekannter iCloud-Endpunkt {route}")
+            return self._error(504, "timeout", t("Zeitüberschreitung bei Apple/iCloud", "timeout at Apple/iCloud"))
+        return self._error(404, "not_found", t(f"unbekannter iCloud-Endpunkt {route}", f"unknown iCloud endpoint {route}"))
 
     # --- Backup (ADR-0079) ---------------------------------------------------
     def _handle_backup(self, route: str):
@@ -1464,11 +1469,11 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) >= 2 and parts[0] == "sites":
                 sid = parts[1]
                 if sid not in pm.load_sites():
-                    return self._error(404, "not_found", "Seite nicht gefunden")
+                    return self._error(404, "not_found", t("Seite nicht gefunden", "page not found"))
                 action = parts[2] if len(parts) > 2 else ""
                 running = bm.load_state().get(f"site:{sid}", {}).get("status") == "running"
                 if post and action in ("publish", "undo") and running:
-                    return self._error(409, "running", "Für diese Seite läuft gerade schon etwas")
+                    return self._error(409, "running", t("Für diese Seite läuft gerade schon etwas", "something is already running for this page"))
                 if post and action == "preview":
                     return self._json_response(200, pm.preview(sid))
                 if post and action == "publish":
@@ -1501,7 +1506,7 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) >= 2 and parts[0] == "connections":
                 cid = parts[1]
                 if cid not in bm.load_connections():
-                    return self._error(404, "not_found", "Verbindung nicht gefunden")
+                    return self._error(404, "not_found", t("Verbindung nicht gefunden", "connection not found"))
                 action = parts[2] if len(parts) > 2 else ""
                 if post and action == "test":
                     return self._json_response(200, bm.test_connection(cid))
@@ -1519,12 +1524,12 @@ class Handler(BaseHTTPRequestHandler):
                 jid = parts[1]
                 jobs = bm.load_jobs()
                 if jid not in jobs:
-                    return self._error(404, "not_found", "Job nicht gefunden")
+                    return self._error(404, "not_found", t("Job nicht gefunden", "job not found"))
                 action = parts[2] if len(parts) > 2 else ""
                 running = bm.load_state().get(jid, {}).get("status") == "running"
                 if post and action == "run":
                     if running and not body.get("force"):
-                        return self._error(409, "running", "Job läuft bereits")
+                        return self._error(409, "running", t("Job läuft bereits", "job is already running"))
                     args = ["run", jid] + (["--dry-run"] if body.get("dry_run") else [])
                     unit = bm.spawn(args, jid)
                     return self._json_response(202, {"started": True, "unit": unit})
@@ -1546,7 +1551,7 @@ class Handler(BaseHTTPRequestHandler):
                         f"{s['default_restore_base'].rstrip('/')}/{jid}-{time.strftime('%Y%m%d-%H%M%S')}"
                     bm.check_local_path(target, s["pull_target_roots"], "Wiederherstellungsziel")
                     if jobs[jid]["direction"] != "push":
-                        return self._error(400, "bad_request", "Wiederherstellen gibt es nur für Sende-Jobs")
+                        return self._error(400, "bad_request", t("Wiederherstellen gibt es nur für Sende-Jobs", "restore is only available for push jobs"))
                     args = ["restore", jid, target] + (["--version", body["version"]] if body.get("version") else [])
                     unit = bm.spawn(args, f"{jid}-restore")
                     return self._json_response(202, {"started": True, "target": target, "unit": unit})
@@ -1556,8 +1561,8 @@ class Handler(BaseHTTPRequestHandler):
         except bm.BackupError as exc:
             return self._error(400, "backup_error", str(exc))
         except subprocess.TimeoutExpired:
-            return self._error(504, "timeout", "Zeitüberschreitung bei der Verbindung")
-        return self._error(404, "not_found", f"unbekannter Backup-Endpunkt {route}")
+            return self._error(504, "timeout", t("Zeitüberschreitung bei der Verbindung", "connection timeout"))
+        return self._error(404, "not_found", t(f"unbekannter Backup-Endpunkt {route}", f"unknown backup endpoint {route}"))
 
     # --- Webspace upload (ADR-0081) ------------------------------------------
     def _handle_site_upload(self, site_id: str):
@@ -1674,7 +1679,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.command == "POST" and route in ("/knowledge/media", "/knowledge/crawl"):
                 kind = route.rsplit("/", 1)[1]
                 if body.get("topic_id") not in {t["id"] for t in _list_topics()}:
-                    return self._error(400, "bad_request", "unbekanntes Thema -- bitte eines auswählen")
+                    return self._error(400, "bad_request", t("unbekanntes Thema -- bitte eines auswählen", "unknown topic -- please choose one"))
                 keep = ("url", "title", "kind", "model", "prefer", "language", "podcast", "published",
                         "topic_id", "tags", "query", "depth", "max_pages", "same_domain")
                 params = {k: body[k] for k in keep if k in body}
@@ -1691,9 +1696,9 @@ class Handler(BaseHTTPRequestHandler):
         except wm.WissenError as exc:
             return self._error(400, "bad_request", str(exc))
         except (json.JSONDecodeError, ValueError, TypeError):
-            return self._error(400, "bad_request", "ungültige Anfrage")
+            return self._error(400, "bad_request", t("ungültige Anfrage", "invalid request"))
         except subprocess.TimeoutExpired:
-            return self._error(504, "timeout", "Abruf hat zu lange gedauert")
+            return self._error(504, "timeout", t("Abruf hat zu lange gedauert", "the request took too long"))
         return self._error(404, "not_found", f"no such endpoint: {self.command} {route}")
 
     def _handle_wissenskarte(self, route: str):
@@ -1701,7 +1706,7 @@ class Handler(BaseHTTPRequestHandler):
         an object. Administrators only throughout -- the map also contains
         summaries of private objects, and forgetting deletes permanently."""
         if not _is_admin(self.client_id):
-            return self._error(403, "forbidden", "Die Wissenskarte ist nur für Verwalter-Zugänge")
+            return self._error(403, "forbidden", t("Die Wissenskarte ist nur für Verwalter-Zugänge", "the knowledge map is for administrator access only"))
         wk = wissenskarte_manager
         try:
             if self.command == "GET" and route == "/knowledge/wissenskarte":
@@ -1724,7 +1729,7 @@ class Handler(BaseHTTPRequestHandler):
         except wk.WissenskarteError as exc:
             return self._error(400, "bad_request", str(exc))
         except (json.JSONDecodeError, ValueError, TypeError):
-            return self._error(400, "bad_request", "ungültige Anfrage")
+            return self._error(400, "bad_request", t("ungültige Anfrage", "invalid request"))
         return self._error(404, "not_found", f"no such endpoint: {self.command} {route}")
 
     def _handle_add_url_source(self):
@@ -1746,7 +1751,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(400, "bad_request", "'topic_id' is required -- siehe GET /v1/topics oder POST /v1/topics")
         known_topic_ids = {t["id"] for t in _list_topics()}
         if topic_id not in known_topic_ids:
-            return self._error(400, "bad_request", f"unbekanntes topic_id '{topic_id}' -- zuerst per POST /v1/topics anlegen")
+            return self._error(400, "bad_request", t(f"unbekanntes topic_id '{topic_id}' -- zuerst per POST /v1/topics anlegen", f"unknown topic_id '{topic_id}' -- create it first with POST /v1/topics"))
 
         # Fetch server-side as SERVICE_USER, not as root (this
         # service runs as root) -- no need to process arbitrary external
@@ -1758,7 +1763,7 @@ class Handler(BaseHTTPRequestHandler):
                 capture_output=True, text=True, timeout=60,
             )
         except subprocess.TimeoutExpired:
-            return self._error(504, "timeout", "Abruf der Seite hat zu lange gedauert")
+            return self._error(504, "timeout", t("Abruf der Seite hat zu lange gedauert", "fetching the page took too long"))
         content = result.stdout.strip()
         if result.returncode != 0 or not content:
             return self._error(
@@ -1799,7 +1804,7 @@ class Handler(BaseHTTPRequestHandler):
         self._json_response(202, {
             "source_id": slug, "title": title, "topic_id": topic_id,
             "markdown_file": str(md_path.relative_to(REPO_ROOT)),
-            "status": "verarbeitung läuft im Hintergrund (Knowledge Pipeline + Qdrant-Index)",
+            "status": t("verarbeitung läuft im Hintergrund (Knowledge Pipeline + Qdrant-Index)", "processing runs in the background (knowledge pipeline + Qdrant index)"),
             "log_file": str(log_path.relative_to(REPO_ROOT)),
         })
 
@@ -1838,7 +1843,7 @@ class Handler(BaseHTTPRequestHandler):
     def _handle_push(self, route: str):
         """Web Push (ADR-0105): Geräte-Abos der Mnemosyneum-App verwalten -- nur Verwalter."""
         if not _is_admin(self.client_id):
-            return self._error(403, "forbidden", "Benachrichtigungen sind nur für Verwalter-Zugänge")
+            return self._error(403, "forbidden", t("Benachrichtigungen sind nur für Verwalter-Zugänge", "notifications are for administrator access only"))
         try:
             if self.command == "GET" and route == "/push/key":
                 return self._json_response(200, {"public_key": push_notify.public_key()})
@@ -1855,7 +1860,7 @@ class Handler(BaseHTTPRequestHandler):
                     "Mnemosyneum", "Testnachricht -- Benachrichtigungen funktionieren.", url="/", tag="test"))
         except ValueError as exc:
             return self._error(400, "invalid_request", str(exc))
-        return self._error(404, "not_found", f"unbekannter Push-Endpunkt {route}")
+        return self._error(404, "not_found", t(f"unbekannter Push-Endpunkt {route}", f"unknown push endpoint {route}"))
 
     # --- Night shift and test service (ADR-0107/0108) --------------------------
     def _handle_nachtschicht(self, route: str):
@@ -1878,7 +1883,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json_response(200, nachtschicht_manager.isolation(), cache=False)
         except nachtschicht_manager.NachtschichtError as exc:
             return self._error(400, "nachtschicht", str(exc))
-        return self._error(404, "not_found", f"unbekannter Nachtschicht-Endpunkt {route}")
+        return self._error(404, "not_found", t(f"unbekannter Nachtschicht-Endpunkt {route}", f"unknown night shift endpoint {route}"))
 
     # --- External LLM (OpenAI-compatible, optional) ---------------------------
     def _handle_externes_llm(self, route: str):
@@ -1912,7 +1917,7 @@ class Handler(BaseHTTPRequestHandler):
 
         # Everything else changes secrets -> administrators only.
         if not _is_admin(self.client_id):
-            return self._error(403, "forbidden", "nur Administratoren duerfen das externe LLM einstellen")
+            return self._error(403, "forbidden", t("nur Administratoren duerfen das externe LLM einstellen", "only administrators may configure the external LLM"))
 
         if self.command == "POST" and route == "/externes-llm":
             body = self._read_json()
@@ -1972,7 +1977,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:  # noqa: BLE001
                 return self._json_response(200, {"ok": False, "fehler": str(exc)[:200]}, cache=False)
 
-        return self._error(404, "not_found", f"unbekannter Externes-LLM-Endpunkt {route}")
+        return self._error(404, "not_found", t(f"unbekannter Externes-LLM-Endpunkt {route}", f"unknown external LLM endpoint {route}"))
 
     # --- Alarm agent (ADR-0123) ----------------------------------------------
     def _handle_alarme(self, route: str):
@@ -1984,7 +1989,7 @@ class Handler(BaseHTTPRequestHandler):
         lives in alarme_manager; this handler is only the HTTP layer.
         """
         if not _is_admin(self.client_id):
-            return self._error(403, "forbidden", "Alarme sind nur für Verwalter-Zugänge")
+            return self._error(403, "forbidden", t("Alarme sind nur für Verwalter-Zugänge", "alarms are for administrator access only"))
         get, post = self.command == "GET", self.command == "POST"
         try:
             if get and route == "/alarme":
@@ -2018,7 +2023,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json_response(200, {"gestartet": True}, cache=False)
         except alarme_manager.AlarmError as exc:
             return self._error(400, "invalid_request", str(exc))
-        return self._error(404, "not_found", f"unbekannter Alarm-Endpunkt {route}")
+        return self._error(404, "not_found", t(f"unbekannter Alarm-Endpunkt {route}", f"unknown alarm endpoint {route}"))
 
     def do_GET(self):
         self._dispatch()

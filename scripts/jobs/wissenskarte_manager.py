@@ -55,6 +55,8 @@ if str(REPO_ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "scripts"))
 from rag import core  # noqa: E402
 
+from sprache import t  # ADR-0149: messages German/English per request
+
 _trigger = None            # set by the Job API: () -> Path (pipeline log)
 _service_user = None
 
@@ -155,11 +157,11 @@ def karte() -> dict:
     if not KARTE_JSON.exists():
         return {"schema_version": 1, "erzeugt": None, "methode": None, "anzahl": 0,
                 "themen": [], "objekte": [],
-                "hinweis": "Karte noch nicht erzeugt -- laeuft naechste Nachtschicht."}
+                "hinweis": t("Karte noch nicht erzeugt -- laeuft naechste Nachtschicht.", "map not created yet -- runs in the next night shift.")}
     try:
         return json.loads(KARTE_JSON.read_text())
     except (OSError, json.JSONDecodeError) as exc:
-        raise WissenskarteError(f"Karte nicht lesbar: {exc}") from exc
+        raise WissenskarteError(t(f"Karte nicht lesbar: {exc}", f"map not readable: {exc}")) from exc
 
 
 # --- Section: refresh (trigger re-curation) ----------------------------------
@@ -169,10 +171,10 @@ def auffrischen(obj_id: str) -> dict:
     on the next run; the Qdrant index follows afterwards. Non-
     blocking (the pipeline runs as its own systemd unit)."""
     if not obj_id or not _objekt_datei(obj_id):
-        raise WissenskarteError("unbekanntes Wissensobjekt")
+        raise WissenskarteError(t("unbekanntes Wissensobjekt", "unknown knowledge object"))
     quelle_pfad = _quelle_zu_objekt(obj_id)
     if not quelle_pfad:
-        raise WissenskarteError("keine verknuepfte Quelle -- dieses Objekt kann nicht neu kuratiert werden")
+        raise WissenskarteError(t("keine verknuepfte Quelle -- dieses Objekt kann nicht neu kuratiert werden", "no linked source -- this object can't be curated again"))
 
     quelle = json.loads(quelle_pfad.read_text())
     # Clear the checksum (the standard way, as knowledge-pipeline-run.sh detects it)
@@ -192,7 +194,7 @@ def auffrischen(obj_id: str) -> dict:
         "status": "angestossen",
         "wissensobjekt_id": obj_id,
         "quelle": quelle.get("id"),
-        "meldung": "Neukuratierung angestossen -- laeuft im Hintergrund (Pipeline + Index).",
+        "meldung": t("Neukuratierung angestossen -- laeuft im Hintergrund (Pipeline + Index).", "re-curation started -- runs in the background (pipeline + index)."),
         "log_file": str(log_pfad.relative_to(REPO_ROOT)) if log_pfad else None,
     }
 
@@ -207,7 +209,7 @@ def vergessen(obj_id: str) -> dict:
        Permanent; the deleted object cannot be restored."""
     datei = _objekt_datei(obj_id)
     if not obj_id or not datei:
-        raise WissenskarteError("unbekanntes Wissensobjekt")
+        raise WissenskarteError(t("unbekanntes Wissensobjekt", "unknown knowledge object"))
 
     obj = json.loads(datei.read_text())
     sammlung = obj.get("sammlung") or datei.parent.name
@@ -225,13 +227,13 @@ def vergessen(obj_id: str) -> dict:
         punkte_geloescht = True
     except requests.exceptions.RequestException as exc:
         # Abort hard: otherwise the index would be inconsistent (points without a file).
-        raise WissenskarteError(f"Qdrant-Punkte konnten nicht geloescht werden: {exc}") from exc
+        raise WissenskarteError(t(f"Qdrant-Punkte konnten nicht geloescht werden: {exc}", f"Qdrant points could not be deleted: {exc}")) from exc
 
     # 2) Delete the object file.
     try:
         datei.unlink()
     except OSError as exc:
-        raise WissenskarteError(f"Objekt-Datei konnte nicht geloescht werden: {exc}") from exc
+        raise WissenskarteError(t(f"Objekt-Datei konnte nicht geloescht werden: {exc}", f"object file could not be deleted: {exc}")) from exc
 
     # 3) Set the source (if present) to inactive.
     quelle_id = None
@@ -254,7 +256,7 @@ def vergessen(obj_id: str) -> dict:
         "sammlung": sammlung,
         "qdrant_geloescht": punkte_geloescht,
         "quelle_inaktiv": quelle_id,
-        "meldung": "Wissensobjekt vollstaendig entfernt (Datei + Qdrant); Quelle inaktiv gesetzt.",
+        "meldung": t("Wissensobjekt vollstaendig entfernt (Datei + Qdrant); Quelle inaktiv gesetzt.", "knowledge object removed completely (file + Qdrant); source set inactive."),
     }
 
 
@@ -275,7 +277,7 @@ def privat_setzen(obj_id: str, privat: bool) -> dict:
     a later refresh keeps the marker)."""
     datei = _objekt_datei(obj_id)
     if not obj_id or not datei:
-        raise WissenskarteError("unbekanntes Wissensobjekt")
+        raise WissenskarteError(t("unbekanntes Wissensobjekt", "unknown knowledge object"))
     obj = json.loads(datei.read_text())
     sammlung = obj.get("sammlung") or datei.parent.name
     tags = _tags_mit_merker(obj.get("tags"), privat)
@@ -291,7 +293,7 @@ def privat_setzen(obj_id: str, privat: bool) -> dict:
         )
         r.raise_for_status()
     except requests.exceptions.RequestException as exc:
-        raise WissenskarteError(f"Qdrant konnte nicht aktualisiert werden: {exc}") from exc
+        raise WissenskarteError(t(f"Qdrant konnte nicht aktualisiert werden: {exc}", f"Qdrant could not be updated: {exc}")) from exc
 
     # 2) Object file and 3) linked source.
     obj["tags"] = tags
@@ -306,4 +308,4 @@ def privat_setzen(obj_id: str, privat: bool) -> dict:
     _protokoll({"aktion": "privat" if privat else "oeffentlich", "wissensobjekt_id": obj_id,
                 "sammlung": sammlung, "zeit": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
     return {"status": "gesetzt", "wissensobjekt_id": obj_id, "privat": privat,
-            "meldung": "Als privat markiert." if privat else "Als öffentlich markiert."}
+            "meldung": t("Als privat markiert.", "marked as private.") if privat else t("Als öffentlich markiert.", "marked as public.")}

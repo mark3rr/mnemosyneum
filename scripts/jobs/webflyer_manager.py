@@ -37,6 +37,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from sprache import gespeichert, t  # ADR-0149: messages German/English per request
+
 # --- Configuration -----------------------------------------------------------
 REPO = Path(__file__).resolve().parents[2]
 BASE = Path("/var/lib/mnemo-webflyer")
@@ -80,10 +82,10 @@ class WebflyerError(Exception):
 # --- Storage helpers -----------------------------------------------------------
 def _dir(pid: str) -> Path:
     if not _ID_RE.match(pid or ""):
-        raise WebflyerError("Unbekanntes Projekt", 404)
+        raise WebflyerError(t("Unbekanntes Projekt", "unknown website"), 404)
     d = BASE / pid
     if not d.is_dir():
-        raise WebflyerError("Unbekanntes Projekt", 404)
+        raise WebflyerError(t("Unbekanntes Projekt", "unknown website"), 404)
     return d
 
 
@@ -127,7 +129,7 @@ def ticket(pid: str) -> str:
 def _own(pid: str, cid: str, admin: bool) -> dict:
     m = _meta(pid)
     if not admin and m.get("besitzer") != cid:
-        raise WebflyerError("Unbekanntes Projekt", 404)
+        raise WebflyerError(t("Unbekanntes Projekt", "unknown website"), 404)
     return m
 
 
@@ -162,7 +164,9 @@ def liste(cid: str, admin: bool) -> list[dict]:
         if _ID_RE.match(d.name):
             m = _read(d / "meta.json", {})
             if admin or m.get("besitzer") == cid:
-                out.append({"id": d.name, **{k: m.get(k) for k in ("name", "kunde", "kunde_id", "status", "geaendert", "live", "testort")}})
+                out.append({"id": d.name, **{k: m.get(k) for k in ("name", "kunde", "kunde_id", "status", "geaendert", "live", "testort")},
+                            # "status" stays the code the UI decides on; this is what it shows (ADR-0149).
+                            "status_text": gespeichert(m.get("status"))})
     return sorted(out, key=lambda p: p.get("geaendert") or "", reverse=True)
 
 
@@ -170,7 +174,7 @@ def anlegen(name: str, cid: str, kunde_id: str = "") -> dict:
     """New project (one website) of a customer (ADR-0146: customers with webspace login)."""
     name = (name or "").strip()[:80]
     if not name:
-        raise WebflyerError("Bitte einen Namen für das Projekt angeben")
+        raise WebflyerError(t("Bitte einen Namen für das Projekt angeben", "please enter a name for the website"))
     pid = secrets.token_hex(8)
     d = BASE / pid
     d.mkdir(parents=True, mode=0o700)
@@ -187,7 +191,7 @@ def anlegen(name: str, cid: str, kunde_id: str = "") -> dict:
 def status(pid: str, cid: str, admin: bool) -> dict:
     m = _own(pid, cid, admin)
     d = _dir(pid)
-    return {"id": pid, **m, "laeuft": pid in _RUNNING,
+    return {"id": pid, **m, "status_text": gespeichert(m.get("status")), "laeuft": pid in _RUNNING,
             "flyer": any(d.glob("flyer.*")), "ausgelesen": (d / "flyer.json").exists(),
             "seiten": _pages(pid), "kontakt": _read(d / "kontakt.json", None),
             "stil": _read(d / "style.json", None), "vorschau": (d / "vorschau" / "start.html").exists(),
@@ -200,9 +204,9 @@ def flyer_hochladen(pid: str, cid: str, admin: bool, filename: str, read, length
     _own(pid, cid, admin)
     ext = Path(filename or "").suffix.lower()
     if ext not in FLYER_TYPES:
-        raise WebflyerError("Bitte ein Bild (JPG, PNG, WebP) oder PDF hochladen")
+        raise WebflyerError(t("Bitte ein Bild (JPG, PNG, WebP) oder PDF hochladen", "please upload an image (JPG, PNG, WebP) or a PDF"))
     if not 0 < length <= MAX_FLYER_BYTES:
-        raise WebflyerError("Datei fehlt oder ist größer als 30 MB")
+        raise WebflyerError(t("Datei fehlt oder ist größer als 30 MB", "file missing or larger than 30 MB"))
     d = _dir(pid)
     for old in d.glob("flyer*"):
         old.unlink()
@@ -217,12 +221,12 @@ def flyer_hochladen(pid: str, cid: str, admin: bool, filename: str, read, length
 # --- Editing: pages, contact data, style -------------------------------------------
 def _check_page(slug: str, text: str) -> None:
     if not _PAGE_RE.match(slug or ""):
-        raise WebflyerError("Seitenname: nur Kleinbuchstaben, Ziffern und Bindestrich")
+        raise WebflyerError(t("Seitenname: nur Kleinbuchstaben, Ziffern und Bindestrich", "page name: only lower-case letters, digits and hyphens"))
     if not isinstance(text, str) or len(text.encode()) > MAX_PAGE_BYTES:
-        raise WebflyerError("Seite fehlt oder ist zu lang")
+        raise WebflyerError(t("Seite fehlt oder ist zu lang", "page missing or too long"))
     # The CMS reads its page data (title, menu position) from the front matter.
     if not re.match(r"^---\n.*?\n---\n", text.replace("\r\n", "\n"), re.S):
-        raise WebflyerError(f"Seite {slug}: Kopfdaten zwischen --- fehlen (titel, navigation, vorlage)")
+        raise WebflyerError(t(f"Seite {slug}: Kopfdaten zwischen --- fehlen (titel, navigation, vorlage)", f"page {slug}: header data between --- missing (titel, navigation, vorlage)"))
 
 
 def speichern(pid: str, cid: str, admin: bool, seiten: dict | None = None, kontakt: dict | None = None,
@@ -239,7 +243,7 @@ def speichern(pid: str, cid: str, admin: bool, seiten: dict | None = None, konta
             _write(d / "seiten" / f"{slug}.md", text.replace("\r\n", "\n").rstrip() + "\n")
     for slug in loeschen or []:
         if slug == "start":
-            raise WebflyerError("Die Startseite kann nicht gelöscht werden")
+            raise WebflyerError(t("Die Startseite kann nicht gelöscht werden", "the home page can't be deleted"))
         if _PAGE_RE.match(str(slug)):
             (d / "seiten" / f"{slug}.md").unlink(missing_ok=True)
     if isinstance(kontakt, dict):
@@ -282,13 +286,13 @@ def aufbau_setzen(pid: str, cid: str, admin: bool, aufbau: str) -> dict:
     menu/offer section moves between the start page and its own page."""
     _own(pid, cid, admin)
     if aufbau not in ("einseitig", "mehrseitig"):
-        raise WebflyerError("Aufbau: einseitig oder mehrseitig")
+        raise WebflyerError(t("Aufbau: einseitig oder mehrseitig", "layout: einseitig or mehrseitig"))
     if pid in _RUNNING:
-        raise WebflyerError("Der Agent arbeitet gerade an diesem Projekt", 409)
+        raise WebflyerError(t("Der Agent arbeitet gerade an diesem Projekt", "the agent is working on this website right now"), 409)
     d = _dir(pid) / "seiten"
     start_f, prod_f = d / "start.md", d / f"{_PRODUKTE}.md"
     if not start_f.exists():
-        raise WebflyerError("Erst einen Flyer hochladen")
+        raise WebflyerError(t("Erst einen Flyer hochladen", "upload a flyer first"))
     front, body = _split(start_f.read_text())
     teile = _sections(body)
     if aufbau == "einseitig" and prod_f.exists():
@@ -321,7 +325,7 @@ def neu_aus_flyer(pid: str, cid: str, admin: bool) -> dict:
     """Write the pages again from what was read off the flyer (overwrites edits)."""
     _own(pid, cid, admin)
     if not (_dir(pid) / "flyer.json").exists():
-        raise WebflyerError("Erst einen Flyer hochladen")
+        raise WebflyerError(t("Erst einen Flyer hochladen", "upload a flyer first"))
     return starten(pid, cid, admin, "seiten")
 
 
@@ -455,13 +459,13 @@ def _run(pid: str, cmd: str, wish: str) -> None:
 def starten(pid: str, cid: str, admin: bool, cmd: str, wish: str = "") -> dict:
     _own(pid, cid, admin)
     if cmd not in ("extract", "seiten", "build", "style"):
-        raise WebflyerError("Unbekannter Schritt")
+        raise WebflyerError(t("Unbekannter Schritt", "unknown step"))
     if cmd == "style" and not wish.strip():
-        raise WebflyerError("Was soll anders werden?")
+        raise WebflyerError(t("Was soll anders werden?", "what should change?"))
     if cmd in ("build", "style") and not (_dir(pid) / "seiten").is_dir():
-        raise WebflyerError("Erst einen Flyer hochladen")
+        raise WebflyerError(t("Erst einen Flyer hochladen", "upload a flyer first"))
     if pid in _RUNNING:
-        raise WebflyerError("Der Agent arbeitet gerade an diesem Projekt", 409)
+        raise WebflyerError(t("Der Agent arbeitet gerade an diesem Projekt", "the agent is working on this website right now"), 409)
     _RUNNING.add(pid)
     _save_meta(pid, status={"extract": "liest Flyer", "seiten": "schreibt Seiten", "build": "baut",
                             "style": "passt an"}[cmd], antwort="")
@@ -473,21 +477,21 @@ def starten(pid: str, cid: str, admin: bool, cmd: str, wish: str = "") -> dict:
 def vorschau(pid: str, path: str, tkt: str) -> tuple[bytes, str]:
     """Serve the rendered pages (vorschau/<slug>.html) and the site's assets."""
     if not hmac.compare_digest(tkt or "", ticket(pid)):
-        raise WebflyerError("Kein Zugriff", 403)
+        raise WebflyerError(t("Kein Zugriff", "no access"), 403)
     d = _dir(pid)
     path = (path or "").strip("/")
     if path.startswith("assets/"):
         name = path[len("assets/"):]
         f = d / "site" / "assets" / name
         if "/" in name or ".." in name or f.suffix.lower() not in ASSET_TYPES or not f.is_file():
-            raise WebflyerError("Nicht gefunden", 404)
+            raise WebflyerError(t("Nicht gefunden", "not found"), 404)
         return f.read_bytes(), (mimetypes.guess_type(name)[0] or "application/octet-stream")
     if path in ("design.css", "logo.svg"):      # colours and monogram (rendered CMS routes, ADR-0147)
         return (d / "vorschau" / path).read_bytes(), "text/css; charset=utf-8" if path.endswith(".css") else "image/svg+xml"
     slug = path or "start"
     f = d / "vorschau" / f"{slug}.html"
     if not _PAGE_RE.match(slug) or not f.is_file():
-        raise WebflyerError("Diese Seite gibt es in der Vorschau nicht", 404)
+        raise WebflyerError(t("Diese Seite gibt es in der Vorschau nicht", "this page doesn't exist in the preview"), 404)
     return f.read_bytes(), "text/html; charset=utf-8"
 
 
@@ -531,11 +535,11 @@ def kunde_speichern(data: dict) -> dict:
     kunden = _customers()
     kid = data.get("id") or ""
     if kid and kid not in kunden:
-        raise WebflyerError("Unbekannter Kunde", 404)
+        raise WebflyerError(t("Unbekannter Kunde", "unknown customer"), 404)
     kid = kid or "k" + secrets.token_hex(5)
     name = str(data.get("name") or "").strip()[:80]
     if not name:
-        raise WebflyerError("Bitte einen Namen für den Kunden angeben")
+        raise WebflyerError(t("Bitte einen Namen für den Kunden angeben", "please enter a name for the customer"))
     k = {**kunden.get(kid, {}), "name": name, "notiz": str(data.get("notiz") or "")[:500],
          "zielordner": str(data.get("zielordner") or "").strip()[:200],
          "adresse": str(data.get("adresse") or "").strip()[:300]}
@@ -556,7 +560,7 @@ def kunde_testen(kid: str) -> dict:
     import backup_manager as bm
     k = _customers().get(kid)
     if not k or not k.get("verbindung"):
-        raise WebflyerError("Für diesen Kunden ist kein Webspace hinterlegt")
+        raise WebflyerError(t("Für diesen Kunden ist kein Webspace hinterlegt", "no webspace stored for this customer"))
     try:
         return bm.test_connection(k["verbindung"])
     except bm.BackupError as exc:
@@ -568,9 +572,9 @@ def kunde_loeschen(kid: str) -> dict:
     import backup_manager as bm
     kunden = _customers()
     if kid not in kunden:
-        raise WebflyerError("Unbekannter Kunde", 404)
+        raise WebflyerError(t("Unbekannter Kunde", "unknown customer"), 404)
     if any(p.get("kunde_id") == kid for p in liste("", True)):
-        raise WebflyerError("Der Kunde hat noch Websites -- erst diese löschen")
+        raise WebflyerError(t("Der Kunde hat noch Websites -- erst diese löschen", "the customer still has websites -- delete them first"))
     k = kunden.pop(kid)
     if k.get("verbindung"):
         try:
@@ -592,9 +596,9 @@ def einstellungen_speichern(data: dict) -> dict:
     neu = {k: str(data.get(k) or "").strip()[:300] for k in ("vorschau_verbindung", "vorschau_ordner", "vorschau_adresse")}
     if neu["vorschau_verbindung"]:
         if neu["vorschau_verbindung"].startswith(bm.CUSTOMER_PREFIX) or neu["vorschau_verbindung"] not in bm.load_connections():
-            raise WebflyerError("Für den eigenen Vorschau-Bereich bitte eine eigene Verbindung wählen")
+            raise WebflyerError(t("Für den eigenen Vorschau-Bereich bitte eine eigene Verbindung wählen", "please choose one of your own connections for the preview area"))
         if not neu["vorschau_ordner"].strip("/"):
-            raise WebflyerError("Bitte einen Ordner für den Vorschau-Bereich angeben (nicht das Hauptverzeichnis)")
+            raise WebflyerError(t("Bitte einen Ordner für den Vorschau-Bereich angeben (nicht das Hauptverzeichnis)", "please enter a folder for the preview area (not the root folder)"))
     CUSTOMER_DIR.mkdir(mode=0o700, exist_ok=True)
     SETTINGS_FILE.write_text(json.dumps(neu, indent=2, ensure_ascii=False))
     SETTINGS_FILE.chmod(0o600)
@@ -682,12 +686,17 @@ def _upload(pid: str, ziel: str, target: dict, ueberschreiben: bool = False) -> 
     import publish_manager
     m = _meta(pid)
     if not target["verbindung"] or not target["ordner"].strip("/"):
-        raise WebflyerError("Webspace und Zielordner fehlen" + (" (Kunde)" if ziel == "live" else " (Vorschau-Bereich)"))
+        raise WebflyerError(t("Webspace und Zielordner fehlen", "webspace and target folder missing")
+                            + (t(" (Kunde)", " (customer)") if ziel == "live" else t(" (Vorschau-Bereich)", " (preview area)")))
     if not ueberschreiben:
         geaendert = _backend_changes(pid, ziel, target)
         if geaendert:
-            raise WebflyerError("Auf der Website wurde im Backend etwas geändert (" + ", ".join(geaendert[:6]) +
-                                "). Erst „Vom Webspace übernehmen“ – oder bewusst „trotzdem überschreiben“.", 409)
+            # The UI recognises this case by status 409 + the word "backend" (both languages).
+            liste = ", ".join(geaendert[:6])
+            raise WebflyerError(t(f"Auf der Website wurde im Backend etwas geändert ({liste}). Erst „Vom Webspace übernehmen“ "
+                                  "– oder bewusst „trotzdem überschreiben“.",
+                                  f"Something was changed in the website's backend ({liste}). First \"take over from the "
+                                  "webspace\" – or deliberately \"overwrite anyway\"."), 409)
     key = "seite_" + ziel
     site = publish_manager.save_site({"id": m.get(key) or None,
                                       "name": f"Webflyer {m.get('name')} ({'Test' if ziel == 'test' else 'live'})",
@@ -715,11 +724,11 @@ def ziel_speichern(pid: str, cid: str, admin: bool, kunde_id: str | None = None,
     changes = {}
     if kunde_id is not None:
         if kunde_id and kunde_id not in _customers():
-            raise WebflyerError("Unbekannter Kunde", 404)
+            raise WebflyerError(t("Unbekannter Kunde", "unknown customer"), 404)
         changes.update(kunde_id=kunde_id, kunde=_customers().get(kunde_id, {}).get("name", m.get("kunde", "")))
     if testort is not None:
         if testort not in ("eigen", "kunde"):
-            raise WebflyerError("Testort: eigen oder kunde")
+            raise WebflyerError(t("Testort: eigen oder kunde", "test location: eigen or kunde"))
         changes["testort"] = testort
         if testort == "eigen" and not m.get("test_unterordner"):
             # Own sub-folder per website; random part, so nobody guesses other test sites.
@@ -745,16 +754,16 @@ def uebernehmen(pid: str, cid: str, admin: bool) -> dict:
     import tempfile
     _own(pid, cid, admin)
     if pid in _RUNNING:
-        raise WebflyerError("Der Agent arbeitet gerade an diesem Projekt", 409)
+        raise WebflyerError(t("Der Agent arbeitet gerade an diesem Projekt", "the agent is working on this website right now"), 409)
     ziel, target = _aktuelles_ziel(pid)
     if not _meta(pid).get("seite_" + ziel):
-        raise WebflyerError("Die Website wurde noch nicht hochgeladen")
+        raise WebflyerError(t("Die Website wurde noch nicht hochgeladen", "the website hasn't been uploaded yet"))
     d = _dir(pid)
     with tempfile.TemporaryDirectory() as tmp:
         _remote_state(target, Path(tmp))
         seiten = {f.stem: f.read_text() for f in (Path(tmp) / "content" / "pages").glob("*.md") if _PAGE_RE.match(f.stem)}
         if not seiten:
-            raise WebflyerError("Auf dem Webspace wurden keine Seiten gefunden")
+            raise WebflyerError(t("Auf dem Webspace wurden keine Seiten gefunden", "no pages found on the webspace"))
         for slug, text in seiten.items():
             _check_page(slug, text)
         for old in (d / "seiten").glob("*.md"):
@@ -781,14 +790,14 @@ def hochladen(pid: str, cid: str, admin: bool, ueberschreiben: bool = False) -> 
     _own(pid, cid, admin)
     d = _dir(pid)
     if not (d / "vorschau" / "start.html").exists():
-        raise WebflyerError("Erst eine Website erzeugen")
+        raise WebflyerError(t("Erst eine Website erzeugen", "create a website first"))
     if pid in _RUNNING:
-        raise WebflyerError("Der Agent arbeitet gerade an diesem Projekt", 409)
+        raise WebflyerError(t("Der Agent arbeitet gerade an diesem Projekt", "the agent is working on this website right now"), 409)
     out = _upload(pid, "test", _targets(pid)["test"], ueberschreiben)
     for f in d.glob("flyer.*"):         # the raw flyer is not needed any more (AGENTS.md)
         f.unlink()
     _save_meta(pid, status="im Testbetrieb", live=False)
-    return {**out, "hinweis": "Testkopie wird hochgeladen – geschützt mit dem Vorschau-Passwort."}
+    return {**out, "hinweis": t("Testkopie wird hochgeladen – geschützt mit dem Vorschau-Passwort.", "Test copy is being uploaded – protected with the preview password.")}
 
 
 PRUEFPUNKTE = ("impressum", "datenschutz", "preise", "kontakt")   # must all be confirmed before going live
@@ -805,9 +814,9 @@ def live_schalten(pid: str, cid: str, admin: bool, live: bool, geprueft: dict | 
     import backup_manager as bm
     m = _own(pid, cid, admin)
     if pid in _RUNNING:
-        raise WebflyerError("Der Agent arbeitet gerade an diesem Projekt", 409)
+        raise WebflyerError(t("Der Agent arbeitet gerade an diesem Projekt", "the agent is working on this website right now"), 409)
     if live and not all((geprueft or {}).get(k) for k in PRUEFPUNKTE):
-        raise WebflyerError("Vor dem Scharfschalten bitte Impressum, Datenschutz, Preise und Kontakt prüfen und abhaken")
+        raise WebflyerError(t("Vor dem Scharfschalten bitte Impressum, Datenschutz, Preise und Kontakt prüfen und abhaken", "before switching live please check and tick imprint, privacy policy, prices and contact"))
     targets = _targets(pid)
     if live:
         out = _upload(pid, "live", targets["live"], ueberschreiben)
@@ -819,17 +828,17 @@ def live_schalten(pid: str, cid: str, admin: bool, live: bool, geprueft: dict | 
             except bm.BackupError:
                 pass
         _save_meta(pid, live=True, status="live", live_seit=datetime.now().isoformat(timespec="seconds"))
-        return {**out, "live": True, "hinweis": "Die Website ist jetzt öffentlich. Wird hochgeladen (Verlauf: Backup → Seiten veröffentlichen)."}
+        return {**out, "live": True, "hinweis": t("Die Website ist jetzt öffentlich. Wird hochgeladen (Verlauf: Backup → Seiten veröffentlichen).", "The website is public now. Uploading (history: Backup → publish pages).")}
     # Back to test mode: the customer's site becomes protected again right where it is.
     out = _upload(pid, "test", targets["live"] if m.get("live") else targets["test"], ueberschreiben)
     _save_meta(pid, live=False, status="im Testbetrieb")
-    return {**out, "live": False, "hinweis": "Die Website ist wieder im geschützten Testbetrieb."}
+    return {**out, "live": False, "hinweis": t("Die Website ist wieder im geschützten Testbetrieb.", "The website is back in protected test mode.")}
 
 
 def loeschen(pid: str, cid: str, admin: bool) -> dict:
     _own(pid, cid, admin)
     if pid in _RUNNING:
-        raise WebflyerError("Der Agent arbeitet gerade an diesem Projekt", 409)
+        raise WebflyerError(t("Der Agent arbeitet gerade an diesem Projekt", "the agent is working on this website right now"), 409)
     shutil.rmtree(_dir(pid))
     (ACCESS_DIR / f"{pid}.json").unlink(missing_ok=True)
     return {"geloescht": pid}

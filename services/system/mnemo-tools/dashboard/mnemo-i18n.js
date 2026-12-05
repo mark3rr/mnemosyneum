@@ -55,6 +55,40 @@
     });
   }
   window.mnemoI18nApply = apply;
+
+  // --- Tell the server the language (ADR-0149) ---------------------------------
+  // Texts the server creates (error messages, status, hints) follow the same
+  // choice: every same-origin fetch carries "X-Mnemo-Lang". Wrapping fetch once
+  // here reaches all pages without touching each of their API helpers.
+  if (window.fetch && !window.fetch.mnemoLang) {
+    var urspruenglich = window.fetch;
+    var mitSprache = function (input, init) {
+      var url = typeof input === "string" ? input : (input && input.url) || "";
+      var gleicheHerkunft = url.charAt(0) === "/" || url.indexOf(location.origin) === 0;
+      if (gleicheHerkunft) {
+        init = init || {};
+        var h = new Headers(init.headers || (typeof input !== "string" && input.headers) || {});
+        if (!h.has("X-Mnemo-Lang")) { h.set("X-Mnemo-Lang", lang); }
+        init.headers = h;
+      }
+      return urspruenglich.call(this, input, init);
+    };
+    mitSprache.mnemoLang = true;
+    window.fetch = mitSprache;
+  }
+  // Uploads with progress use XMLHttpRequest (backup, import, health pages): same header there.
+  if (window.XMLHttpRequest && !XMLHttpRequest.prototype.mnemoLang) {
+    var oeffnen = XMLHttpRequest.prototype.open, senden = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.open = function (method, url) {
+      this.mnemoGleicheHerkunft = String(url).charAt(0) === "/" || String(url).indexOf(location.origin) === 0;
+      return oeffnen.apply(this, arguments);
+    };
+    XMLHttpRequest.prototype.send = function () {
+      if (this.mnemoGleicheHerkunft) { try { this.setRequestHeader("X-Mnemo-Lang", lang); } catch (e) { /* already sent */ } }
+      return senden.apply(this, arguments);
+    };
+    XMLHttpRequest.prototype.mnemoLang = true;
+  }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { apply(); });
   else apply();
 })();

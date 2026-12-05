@@ -21,8 +21,11 @@ ARG TORCH_VERSION=2.14.1
 ARG TORCH_INDEX=https://download.pytorch.org/whl/cu126
 
 # --- System packages: git for the checkout, libgl/ffmpeg libs some nodes need --
+# gcc + libc6-dev: PyTorch 2.14 itself runs some ops through Triton, which builds
+# small kernels with a C compiler at run time (Qwen-Image failed with "Failed to
+# find C compiler", 2026-12-05). The kernels are cached under HOME (/data/user).
 RUN apt-get update \
- && apt-get install -y --no-install-recommends git libgl1 libglib2.0-0 \
+ && apt-get install -y --no-install-recommends git libgl1 libglib2.0-0 gcc libc6-dev \
  && rm -rf /var/lib/apt/lists/*
 
 # --- PyTorch first (largest layer, changes least often) -----------------------

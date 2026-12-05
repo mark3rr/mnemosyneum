@@ -81,7 +81,7 @@ gemeinsamen Kern `scripts/rag/core.py`.
 
 **Bilder:** In der Eingabezeile das Bildsymbol einschalten und beschreiben,
 was zu sehen sein soll (Deutsch genügt). Das Bild entsteht lokal mit
-FLUX.1 schnell in ComfyUI, ca. 15 Sekunden. Für diese Zeit wird das
+FLUX.1 schnell in ComfyUI, ca. 15–30 Sekunden. Für diese Zeit wird das
 Chat-Modell aus dem Grafikspeicher genommen und danach neu geladen.
 Eingerichtet wird alles mit `sudo scripts/bilder-einrichten.sh`
 (Modell ~17 GB auf der Systemplatte unter `/var/lib/mnemo-comfyui/models`,
@@ -102,6 +102,14 @@ etwa einer Minute (je nach Frage und Modell) eine Antwort.
 
 ## Typische Fehler
 
+- **Kein Bildsymbol oder kein Bild („Unauthorized“):** Die Bilderzeugung ist
+  in Open WebUI ausgeschaltet oder die Adresse steht auf der Voreinstellung
+  `api.openai.com` statt auf der lokalen Brücke – dann ginge der Wunsch an
+  OpenAI. Beheben: `python3 scripts/openwebui_seed_config.py`, danach
+  `docker restart openwebui`. Kontrolle: Admin-Einstellungen → Bilder →
+  Adresse `http://host.docker.internal:5051/v1`, Modell `flux-schnell`.
+  Brücke und ComfyUI prüfen: `systemctl status mnemo-bild-bridge`,
+  `docker ps | grep comfyui`.
 - **Seite lädt nicht:** Das Programm läuft nicht oder der Server ist
   nicht erreichbar — siehe [Systemübersicht](../01-systemueberblick/systemuebersicht.md).
 - **Antwort dauert sehr lange oder bleibt aus:** Große Modelle brauchen

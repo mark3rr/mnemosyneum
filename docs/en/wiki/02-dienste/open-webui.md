@@ -71,7 +71,7 @@ shared core `scripts/rag/core.py`.
 
 **Images:** switch on the image icon in the input line and describe what
 should be shown (German is fine). The image is made locally with
-FLUX.1 schnell in ComfyUI, about 15 seconds. During that time the chat model
+FLUX.1 schnell in ComfyUI, about 15–30 seconds. During that time the chat model
 is taken out of GPU memory and loaded again afterwards. Everything is set up
 with `sudo scripts/bilder-einrichten.sh` (model ~17 GB on the system disk under
 `/var/lib/mnemo-comfyui/models`, container `comfyui`, bridge
@@ -92,6 +92,13 @@ about a minute (depending on question and model).
 
 ## Common problems
 
+- **No image icon or no image ("Unauthorized"):** image generation is switched
+  off in Open WebUI or the address is still the stock `api.openai.com` instead
+  of the local bridge – the request would then go to OpenAI. Fix:
+  `python3 scripts/openwebui_seed_config.py`, then `docker restart openwebui`.
+  Check: admin settings → Images → address `http://host.docker.internal:5051/v1`,
+  model `flux-schnell`. Check bridge and ComfyUI: `systemctl status
+  mnemo-bild-bridge`, `docker ps | grep comfyui`.
 - **Answer takes very long or never arrives:** large models need computing
   power; if several requests run at once they queue up. If it hangs
   permanently: reload the page, if necessary `docker restart openwebui`.

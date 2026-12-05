@@ -34,37 +34,47 @@ wie die Daten der Kunden geschützt sind.
 
 1. Dashboard → **Webprojekte**. Unter **Kunden-Websites** stehen alle
    Websites mit Status (Test/live); „Neue Kunden-Website“ öffnet `/webflyer`.
-2. **Kunde** und **Website** eintragen, **+ Neue Website**. Ein Kunde kann
+2. Einmalig: **Kunden & Webspace-Zugänge** aufklappen, Kunden anlegen und –
+   falls vorhanden – seinen Webspace eintragen (SFTP/FTPS/FTP, Server,
+   Benutzer, Passwort, Standard-Zielordner, Adresse). **Verbindung testen**
+   zeigt die Ordner auf dem Webspace.
+3. Einmalig, falls du Testkopien bei dir zeigen willst: **Mein
+   Vorschau-Bereich** – eigene Verbindung, Ordner (z. B. `html/vorschau`) und
+   dessen Adresse.
+4. Kunde wählen, **Website** benennen, **+ Neue Website**. Ein Kunde kann
    mehrere Websites haben; die Liste ist nach Kunden gruppiert.
-3. **Flyer hochladen** (Foto, JPG/PNG oder PDF). Der Agent liest ihn in etwa
+5. **Flyer hochladen** (Foto, JPG/PNG oder PDF). Der Agent liest ihn in etwa
    20–30 Sekunden aus, rechts erscheint die **Vorschau**. Links in der
    Vorschau funktionieren wie auf der echten Seite.
-4. **Seiten bearbeiten**: Seite wählen (start, produkte, impressum, …), oben
+6. **Seiten bearbeiten**: Seite wählen (start, produkte, impressum, …), oben
    die Kopfdaten (Titel, Menü-Position), darunter der Inhalt im
    **WYSIWYG-Editor** (Überschriften, fett, Listen, Tabellen, Links; unten
    rechts lässt sich auf Markdown umschalten). Bausteine wie `[[karte]]` und
    `[[visitenkarte]]` stehen allein in einer Zeile. **Speichern & neu bauen**.
-5. **Kontakt** (Visitenkarte, Karte, vCard) und **Gestaltung** (Farben,
+7. **Kontakt** (Visitenkarte, Karte, vCard) und **Gestaltung** (Farben,
    Schriftstil) darunter ändern.
-6. **Stil-Dialog**: schreib, was anders werden soll, z. B. „Farben wärmer“
+8. **Stil-Dialog**: schreib, was anders werden soll, z. B. „Farben wärmer“
    oder „auf der Startseite einen Satz zur Lieferung ergänzen“.
-7. **Oder im Coder-Chat** (Open WebUI, Modell **Mnemo-Coder**): z. B. „Ändere
+9. **Oder im Coder-Chat** (Open WebUI, Modell **Mnemo-Coder**): z. B. „Ändere
    beim Webflyer Anadolu Grill den Preis für Dürüm auf 8 €“. Der Coder liest
    die Seiten über sein Werkzeug „Webflyer“ und speichert die Änderung; die
    Vorschau zeigt sie danach. Für Kundenarbeit am besten einen
    **temporären Chat** nutzen (siehe unten).
-8. **Hochladen**: Verbindung, Zielordner und Adresse eintragen, **Jetzt auf
-   den Webspace hochladen**. Vorher wird der alte Stand gesichert
-   („Rückgängig“ auf der Seite Backup).
-9. **Testbetrieb**: Die Seite steht jetzt auf dem Webspace, aber Besucher
-   sehen nur eine **Baustellenseite**. Mit dem **Vorschau-Passwort** (steht
-   im Bereich Veröffentlichen) öffnen du und der Kunde die echte Seite.
-   Impressum und Datenschutz bleiben öffentlich, Suchmaschinen bekommen
-   „noindex“.
-10. **Scharf schalten**: Impressum, Datenschutz, Preise und Kontakt prüfen,
-    die vier Haken setzen, **Scharf schalten**. Die Seite wird ohne
-    Baustelle neu hochgeladen und ist öffentlich. **Zurück in den
-    Testbetrieb** geht jederzeit.
+10. **Ziel und Testort** im Bereich Veröffentlichen: Kunde, **Testort**
+    („direkt auf dem Webspace des Kunden“ oder „auf meinem Webspace“) sowie
+    Ordner und Adresse für live (vorbelegt vom Kunden). **In den
+    Testbetrieb hochladen**. Vorher wird der alte Stand gesichert
+    („Rückgängig“ auf der Seite Backup).
+11. **Testbetrieb**: Besucher sehen am Testort nur eine **Baustellenseite**.
+    Mit dem **Vorschau-Passwort** öffnen du und der Kunde die echte Seite.
+    Impressum und Datenschutz bleiben öffentlich, Suchmaschinen bekommen
+    „noindex“. Auf deinem Webspace liegt jede Website in einem eigenen
+    Unterordner mit Zufallsteil.
+12. **Scharf schalten**: Impressum, Datenschutz, Preise und Kontakt prüfen,
+    die vier Haken setzen, **Scharf schalten**. Die Seite geht ohne
+    Baustelle auf den **Webspace des Kunden**; eine Testkopie auf deinem
+    Webspace wird dabei entfernt. **Zurück in den Testbetrieb** schützt die
+    Seite beim Kunden wieder.
 
 ---
 
@@ -93,6 +103,10 @@ Live-Vorschau.
   erreicht er nur über ein Tor, das nichts außer Chat-Anfragen durchlässt.
 - Die Passwörter der Websites liegen root-only in
   `/var/lib/mnemo-webflyer/.zugang`, für den Agenten unsichtbar.
+- Die **Webspace-Zugänge der Kunden** liegen root-only in
+  `/var/lib/mnemo-webflyer/.kunden` – nicht bei deinen eigenen Verbindungen,
+  nicht in Git, in keinem eigenen Backup. Auf der Seite Backup erscheinen
+  sie als Kunden-Verbindungen, weil das Hochladen denselben Weg nutzt.
 - Der Coder-Chat nutzt einen eigenen Schlüssel, der nur die Webflyer-Routen
   darf. Was er liest, steht aber im Chatverlauf – deshalb für Kunden einen
   temporären Chat verwenden.

@@ -154,12 +154,12 @@ def liste(cid: str, admin: bool) -> list[dict]:
         if _ID_RE.match(d.name):
             m = _read(d / "meta.json", {})
             if admin or m.get("besitzer") == cid:
-                out.append({"id": d.name, **{k: m.get(k) for k in ("name", "kunde", "status", "geaendert", "seite", "live")}})
+                out.append({"id": d.name, **{k: m.get(k) for k in ("name", "kunde", "kunde_id", "status", "geaendert", "live", "testort")}})
     return sorted(out, key=lambda p: p.get("geaendert") or "", reverse=True)
 
 
-def anlegen(name: str, cid: str, kunde: str = "") -> dict:
-    """New project (one website). "kunde" groups several sites of one customer on the page."""
+def anlegen(name: str, cid: str, kunde_id: str = "") -> dict:
+    """New project (one website) of a customer (ADR-0146: customers with webspace login)."""
     name = (name or "").strip()[:80]
     if not name:
         raise WebflyerError("Bitte einen Namen für das Projekt angeben")
@@ -167,8 +167,10 @@ def anlegen(name: str, cid: str, kunde: str = "") -> dict:
     d = BASE / pid
     d.mkdir(parents=True, mode=0o700)
     shutil.chown(d, USER, USER)
-    (d / "meta.json").write_text(json.dumps({"name": name, "kunde": (kunde or name).strip()[:80], "besitzer": cid,
-                                             "status": "neu", "live": False,
+    kunde = _customers().get(kunde_id, {})
+    (d / "meta.json").write_text(json.dumps({"name": name, "kunde_id": kunde_id if kunde else "",
+                                             "kunde": kunde.get("name", ""), "besitzer": cid,
+                                             "status": "neu", "live": False, "testort": "kunde",
                                              "angelegt": datetime.now().isoformat(timespec="seconds")}, ensure_ascii=False))
     return status(pid, cid, True)
 
@@ -180,7 +182,7 @@ def status(pid: str, cid: str, admin: bool) -> dict:
             "flyer": any(d.glob("flyer.*")), "ausgelesen": (d / "flyer.json").exists(),
             "seiten": _pages(pid), "kontakt": _read(d / "kontakt.json", None),
             "stil": _read(d / "style.json", None), "vorschau": (d / "vorschau" / "start.html").exists(),
-            "ticket": ticket(pid),
+            "ticket": ticket(pid), "ziele": _targets(pid),
             **({"admin_passwort": _access(pid)["passwort"], "vorschau_passwort": _access(pid)["vorschau"]}
                if (d / "seiten").is_dir() else {})}
 
@@ -247,15 +249,16 @@ def neu_aus_flyer(pid: str, cid: str, admin: bool) -> dict:
 
 
 # --- CMS assembly (root) -------------------------------------------------------------
-def _php_config(pid: str) -> str:
+def _php_config(pid: str, live: bool = False, basis_url: str = "") -> str:
     """config/config.php of the instance: JSON inside a PHP body, the same form as
     scripts/dienst/website.py. The JSON is escaped for a single-quoted PHP string
-    (backslash and quote), so customer text can never break out into PHP code."""
+    (backslash and quote), so customer text can never break out into PHP code.
+    live/basis_url differ per upload target (ADR-0146): the test copy (own or
+    customer webspace) is always protected, only the live upload is public."""
     d = BASE / pid
     kontakt = _read(d / "kontakt.json", {})
     farben = (_read(d / "style.json", {}) or {}).get("farben") or {}
     acc = _access(pid)
-    live = bool(_meta(pid).get("live"))
     primaer = farben.get("primaer") if re.fullmatch(r"#[0-9a-fA-F]{6}", str(farben.get("primaer"))) else "#2b6cb0"
     site = {
         "site_name": kontakt.get("name") or _meta(pid).get("name") or "Website",
@@ -268,7 +271,7 @@ def _php_config(pid: str) -> str:
         # Unused without "dienst", but the CMS expects a value: a hash nobody knows the key to.
         "worker_token_hash": hashlib.sha256(secrets.token_bytes(32)).hexdigest(),
         "geheimnis": acc["geheimnis"],
-        "basis_url": _meta(pid).get("adresse", ""),
+        "basis_url": basis_url,
         # Building blocks [[visitenkarte]] / [[karte]] and the vCard read these.
         "visitenkarte": {k: kontakt.get(k, "") for k in _KONTAKT_KEYS} | {"land": "", "mobil": "", "karte_suche": ""},
         "design": {"thema": "flyer", "primaer": primaer},
@@ -397,68 +400,228 @@ def vorschau(pid: str, path: str, tkt: str) -> tuple[bytes, str]:
     return f.read_bytes(), "text/html; charset=utf-8"
 
 
-# --- Publishing ---------------------------------------------------------------------
-def uebergeben(pid: str, cid: str, admin: bool, verbindung: str, zielordner: str, adresse: str,
-               sofort: bool = False) -> dict:
-    """Create/update a publish site, give it the current CMS instance as an upload
-    and -- with "sofort" -- upload it to the webspace right away.
+# --- Customers and their webspace logins (ADR-0146) ---------------------------------
+# A customer = name + webspace login. The login is a connection of
+# backup_manager with an id "kunde-..." -- stored root-only in
+# /var/lib/mnemo-webflyer/.kunden (never in the repo, Git or own backups), but
+# usable by publish_manager like any other connection.
+CUSTOMER_DIR = BASE / ".kunden"
+CUSTOMERS_FILE = CUSTOMER_DIR / "kunden.json"
+SETTINGS_FILE = CUSTOMER_DIR / "einstellungen.json"
+_CONN_FIELDS = ("type", "host", "port", "user", "base_path", "password", "key_pem")
+_KID_RE = re.compile(r"^k[0-9a-f]{10}$")
 
-    Publishing itself (backup of the old state, upload, undo) is publish_manager's
-    job, the same as on the /backup page. The raw flyer is deleted now: the site
-    is the deliverable (AGENTS.md)."""
-    import publish_manager  # local import: only needed here, keeps start-up light
+
+def _customers() -> dict:
+    return _read(CUSTOMERS_FILE, {})
+
+
+def _save_customers(data: dict) -> None:
+    CUSTOMER_DIR.mkdir(mode=0o700, exist_ok=True)
+    CUSTOMERS_FILE.write_text(json.dumps(data, indent=2, ensure_ascii=False))
+    CUSTOMERS_FILE.chmod(0o600)
+
+
+def kunden_liste() -> list[dict]:
+    """Customers with their login data -- without passwords (has_password only)."""
+    import backup_manager as bm
+    conns = bm.load_connections()
+    out = []
+    for kid, k in sorted(_customers().items(), key=lambda kv: kv[1].get("name", "").lower()):
+        conn = conns.get(k.get("verbindung") or "")
+        out.append({"id": kid, **k, "webspace": bm.public_connection(k["verbindung"], conn) if conn else None})
+    return out
+
+
+def kunde_speichern(data: dict) -> dict:
+    """Create or update a customer; webspace login fields are optional (a customer
+    without own webspace is tested and later hosted elsewhere)."""
+    import backup_manager as bm
+    kunden = _customers()
+    kid = data.get("id") or ""
+    if kid and kid not in kunden:
+        raise WebflyerError("Unbekannter Kunde", 404)
+    kid = kid or "k" + secrets.token_hex(5)
+    name = str(data.get("name") or "").strip()[:80]
+    if not name:
+        raise WebflyerError("Bitte einen Namen für den Kunden angeben")
+    k = {**kunden.get(kid, {}), "name": name, "notiz": str(data.get("notiz") or "")[:500],
+         "zielordner": str(data.get("zielordner") or "").strip()[:200],
+         "adresse": str(data.get("adresse") or "").strip()[:300]}
+    ws = data.get("webspace") or {}
+    if ws.get("host"):
+        try:
+            conn = bm.save_connection({**{f: ws.get(f) for f in _CONN_FIELDS}, "kunde": True,
+                                       "id": k.get("verbindung") or None, "name": name})   # id becomes "kunde-<name>"
+        except bm.BackupError as exc:
+            raise WebflyerError(str(exc)) from exc
+        k["verbindung"] = conn["id"]
+    kunden[kid] = k
+    _save_customers(kunden)
+    return {"id": kid, **k}
+
+
+def kunde_testen(kid: str) -> dict:
+    import backup_manager as bm
+    k = _customers().get(kid)
+    if not k or not k.get("verbindung"):
+        raise WebflyerError("Für diesen Kunden ist kein Webspace hinterlegt")
+    try:
+        return bm.test_connection(k["verbindung"])
+    except bm.BackupError as exc:
+        raise WebflyerError(str(exc)) from exc
+
+
+def kunde_loeschen(kid: str) -> dict:
+    """Delete a customer and his webspace login -- only without websites."""
+    import backup_manager as bm
+    kunden = _customers()
+    if kid not in kunden:
+        raise WebflyerError("Unbekannter Kunde", 404)
+    if any(p.get("kunde_id") == kid for p in liste("", True)):
+        raise WebflyerError("Der Kunde hat noch Websites -- erst diese löschen")
+    k = kunden.pop(kid)
+    if k.get("verbindung"):
+        try:
+            bm.delete_connection(k["verbindung"])
+        except bm.BackupError:
+            pass                                   # already gone
+    _save_customers(kunden)
+    return {"geloescht": kid}
+
+
+def einstellungen() -> dict:
+    """Own preview area for test copies (ADR-0146): a connection to MY webspace,
+    a base folder and the matching web address."""
+    return {"vorschau_verbindung": "", "vorschau_ordner": "", "vorschau_adresse": "", **_read(SETTINGS_FILE, {})}
+
+
+def einstellungen_speichern(data: dict) -> dict:
+    import backup_manager as bm
+    neu = {k: str(data.get(k) or "").strip()[:300] for k in ("vorschau_verbindung", "vorschau_ordner", "vorschau_adresse")}
+    if neu["vorschau_verbindung"]:
+        if neu["vorschau_verbindung"].startswith(bm.CUSTOMER_PREFIX) or neu["vorschau_verbindung"] not in bm.load_connections():
+            raise WebflyerError("Für den eigenen Vorschau-Bereich bitte eine eigene Verbindung wählen")
+        if not neu["vorschau_ordner"].strip("/"):
+            raise WebflyerError("Bitte einen Ordner für den Vorschau-Bereich angeben (nicht das Hauptverzeichnis)")
+    CUSTOMER_DIR.mkdir(mode=0o700, exist_ok=True)
+    SETTINGS_FILE.write_text(json.dumps(neu, indent=2, ensure_ascii=False))
+    SETTINGS_FILE.chmod(0o600)
+    return neu
+
+
+# --- Publishing ---------------------------------------------------------------------
+def _targets(pid: str) -> dict:
+    """Where test and live copy go. Live: always the customer's webspace. Test:
+    "eigen" = a sub-folder of MY preview area, "kunde" = the customer's webspace."""
+    m = _meta(pid)
+    k = _customers().get(m.get("kunde_id") or "", {})
+    live = {"verbindung": k.get("verbindung", ""), "ordner": m.get("zielordner") or k.get("zielordner", ""),
+            "adresse": m.get("adresse") or k.get("adresse", "")}
+    if m.get("testort") == "eigen":
+        e = einstellungen()
+        sub = m.get("test_unterordner") or ""
+        test = {"verbindung": e["vorschau_verbindung"], "ordner": f"{e['vorschau_ordner'].strip('/')}/{sub}" if sub else "",
+                "adresse": f"{e['vorschau_adresse'].rstrip('/')}/{sub}/" if sub and e["vorschau_adresse"] else ""}
+    else:
+        test = dict(live)
+    return {"test": test, "live": live}
+
+
+def _upload(pid: str, ziel: str, target: dict) -> dict:
+    """Copy the built site into publish_manager's upload area with the config of
+    this target and start publishing. publish_manager backs up the old state
+    first ("Rückgängig" on the Backup page)."""
+    import publish_manager
+    m = _meta(pid)
+    if not target["verbindung"] or not target["ordner"].strip("/"):
+        raise WebflyerError("Webspace und Zielordner fehlen" + (" (Kunde)" if ziel == "live" else " (Vorschau-Bereich)"))
+    key = "seite_" + ziel
+    site = publish_manager.save_site({"id": m.get(key) or None,
+                                      "name": f"Webflyer {m.get('name')} ({'Test' if ziel == 'test' else 'live'})",
+                                      "connection": target["verbindung"], "remote_path": target["ordner"],
+                                      "source": {"type": "upload"}, "mode": "copy", "url": target["adresse"]})
+    snap = publish_manager._uploads_dir(site["id"]) / datetime.now().strftime("%Y%m%d-%H%M%S")
+    # data/ holds the CMS's runtime files (rate limits) from the preview render.
+    shutil.copytree(_dir(pid) / "site", snap, ignore=shutil.ignore_patterns("data"))
+    (snap / "config" / "config.php").write_text(_php_config(pid, live=ziel == "live", basis_url=target["adresse"]))
+    unit = publish_manager.spawn(["publish", site["id"]], "webflyer")
+    _save_meta(pid, **{key: site["id"]})
+    return {"seite": site["id"], "unit": unit, "adresse": target["adresse"]}
+
+
+def ziel_speichern(pid: str, cid: str, admin: bool, kunde_id: str | None = None, testort: str | None = None,
+                   zielordner: str | None = None, adresse: str | None = None) -> dict:
+    """Customer, test location and live target of a website."""
     m = _own(pid, cid, admin)
+    changes = {}
+    if kunde_id is not None:
+        if kunde_id and kunde_id not in _customers():
+            raise WebflyerError("Unbekannter Kunde", 404)
+        changes.update(kunde_id=kunde_id, kunde=_customers().get(kunde_id, {}).get("name", m.get("kunde", "")))
+    if testort is not None:
+        if testort not in ("eigen", "kunde"):
+            raise WebflyerError("Testort: eigen oder kunde")
+        changes["testort"] = testort
+        if testort == "eigen" and not m.get("test_unterordner"):
+            # Own sub-folder per website; random part, so nobody guesses other test sites.
+            changes["test_unterordner"] = (re.sub(r"[^a-z0-9]+", "-", (m.get("name") or "seite").lower()).strip("-")[:30]
+                                           + "-" + secrets.token_hex(3))
+    if zielordner is not None:
+        changes["zielordner"] = zielordner.strip()[:200]
+    if adresse is not None:
+        changes["adresse"] = adresse.strip()[:300]
+    _save_meta(pid, **changes)
+    return status(pid, cid, admin)
+
+
+def hochladen(pid: str, cid: str, admin: bool) -> dict:
+    """Upload the protected test copy to the chosen test location."""
+    _own(pid, cid, admin)
     d = _dir(pid)
     if not (d / "vorschau" / "start.html").exists():
         raise WebflyerError("Erst eine Website erzeugen")
     if pid in _RUNNING:
         raise WebflyerError("Der Agent arbeitet gerade an diesem Projekt", 409)
-    if adresse and adresse != m.get("adresse"):
-        # The public address goes into the CMS config (search engines, links in the vCard).
-        _save_meta(pid, adresse=adresse.strip()[:300])
-        _assemble(pid)
-    site = publish_manager.save_site({"id": m.get("seite") or None, "name": f"Webflyer {m.get('name')}",
-                                      "connection": verbindung, "remote_path": zielordner,
-                                      "source": {"type": "upload"}, "mode": "copy", "url": adresse})
-    snap = publish_manager._uploads_dir(site["id"]) / datetime.now().strftime("%Y%m%d-%H%M%S")
-    # data/ holds the CMS's runtime files (rate limits) from the preview render.
-    shutil.copytree(d / "site", snap, ignore=shutil.ignore_patterns("data"))
-    for f in d.glob("flyer.*"):
+    out = _upload(pid, "test", _targets(pid)["test"])
+    for f in d.glob("flyer.*"):         # the raw flyer is not needed any more (AGENTS.md)
         f.unlink()
-    _save_meta(pid, seite=site["id"], status="übergeben")
-    if sofort:
-        unit = publish_manager.spawn(["publish", site["id"]], "webflyer")
-        return {"seite": site["id"], "unit": unit,
-                "hinweis": "Wird jetzt hochgeladen. Verlauf und „Rückgängig“: Backup → Seiten veröffentlichen."}
-    return {"seite": site["id"], "hinweis": "Auf der Seite „Backup → Seiten veröffentlichen“ prüfen und hochladen."}
+    _save_meta(pid, status="im Testbetrieb", live=False)
+    return {**out, "hinweis": "Testkopie wird hochgeladen – geschützt mit dem Vorschau-Passwort."}
 
 
 PRUEFPUNKTE = ("impressum", "datenschutz", "preise", "kontakt")   # must all be confirmed before going live
 
 
 def live_schalten(pid: str, cid: str, admin: bool, live: bool, geprueft: dict | None) -> dict:
-    """Switch the site live (no test mode, indexable) or back into test mode.
+    """Switch the site live on the customer's webspace, or back into test mode.
 
     Going live needs every check confirmed on the page -- legal texts and prices
-    come from a model reading a flyer and must have been read by a human. If the
-    site already has a webspace target, the changed configuration is uploaded
-    right away."""
-    import publish_manager
+    come from a model reading a flyer and must have been read by a human. Live
+    always goes to the customer's webspace. A test copy in MY preview area is
+    removed then (it is not needed any more and should not linger)."""
+    import backup_manager as bm
     m = _own(pid, cid, admin)
     if pid in _RUNNING:
         raise WebflyerError("Der Agent arbeitet gerade an diesem Projekt", 409)
     if live and not all((geprueft or {}).get(k) for k in PRUEFPUNKTE):
         raise WebflyerError("Vor dem Scharfschalten bitte Impressum, Datenschutz, Preise und Kontakt prüfen und abhaken")
-    _save_meta(pid, live=bool(live), live_seit=datetime.now().isoformat(timespec="seconds") if live else "")
-    _assemble(pid)
-    if not m.get("seite"):
-        return {"live": live, "hinweis": "Gespeichert. Wirkt auf dem Webspace beim nächsten Hochladen."}
-    snap = publish_manager._uploads_dir(m["seite"]) / datetime.now().strftime("%Y%m%d-%H%M%S")
-    shutil.copytree(_dir(pid) / "site", snap, ignore=shutil.ignore_patterns("data"))
-    unit = publish_manager.spawn(["publish", m["seite"]], "webflyer")
-    return {"live": live, "unit": unit,
-            "hinweis": ("Die Website ist jetzt öffentlich." if live else "Die Website ist wieder im geschützten Testbetrieb.")
-                       + " Wird hochgeladen (Verlauf: Backup → Seiten veröffentlichen)."}
+    targets = _targets(pid)
+    if live:
+        out = _upload(pid, "live", targets["live"])
+        if m.get("testort") == "eigen" and m.get("seite_test") and targets["test"]["ordner"]:
+            # Only the website's own random sub-folder below the preview area.
+            try:
+                env = bm.rclone_env_for_connection(targets["test"]["verbindung"])
+                bm._rclone(["purge", bm.remote_spec(targets["test"]["verbindung"], targets["test"]["ordner"])], env, timeout=300)
+            except bm.BackupError:
+                pass
+        _save_meta(pid, live=True, status="live", live_seit=datetime.now().isoformat(timespec="seconds"))
+        return {**out, "live": True, "hinweis": "Die Website ist jetzt öffentlich. Wird hochgeladen (Verlauf: Backup → Seiten veröffentlichen)."}
+    # Back to test mode: the customer's site becomes protected again right where it is.
+    out = _upload(pid, "test", targets["live"] if m.get("live") else targets["test"])
+    _save_meta(pid, live=False, status="im Testbetrieb")
+    return {**out, "live": False, "hinweis": "Die Website ist wieder im geschützten Testbetrieb."}
 
 
 def loeschen(pid: str, cid: str, admin: bool) -> dict:

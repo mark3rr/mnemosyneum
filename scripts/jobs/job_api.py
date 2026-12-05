@@ -995,8 +995,11 @@ class Handler(BaseHTTPRequestHandler):
         POST /webflyer/<id>/inhalt       -> save {seiten: {slug: markdown}, kontakt, stil, loeschen}, rebuild
         POST /webflyer/<id>/neu          -> write the pages again from the flyer (overwrites edits)
         POST /webflyer/<id>/stil         -> dialog {wunsch}: agent changes style/texts
-        POST /webflyer/<id>/uebergeben   -> {verbindung, zielordner, adresse, sofort} to publishing
-                                            (sofort: upload to the webspace right away)
+        POST /webflyer/<id>/ziel         -> {kunde_id, testort: eigen|kunde, zielordner, adresse}
+        POST /webflyer/<id>/hochladen    -> protected test copy to the test location
+        GET/POST /webflyer/kunden        -> customers / create-update {id?, name, webspace{type, host, ...}}
+        POST /webflyer/kunden/<kid>/testen | /loeschen
+        GET/POST /webflyer/einstellungen -> own preview area {vorschau_verbindung, _ordner, _adresse}
         POST /webflyer/<id>/live         -> {live, geprueft: {impressum, datenschutz, preise, kontakt}}:
                                             switch live / back into protected test mode
         POST /webflyer/<id>/loeschen     -> delete project
@@ -1012,7 +1015,24 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json_response(200, {"projekte": wm.liste(cid, admin)}, cache=False)
             if route == "/webflyer" and post:
                 b = self._read_json()
-                return self._json_response(201, wm.anlegen(str(b.get("name", "")), cid, str(b.get("kunde", ""))), cache=False)
+                return self._json_response(201, wm.anlegen(str(b.get("name", "")), cid, str(b.get("kunde_id", ""))), cache=False)
+            # ADR-0146: customers (with webspace login) and the own preview area -- admins only,
+            # these hold login data; the coder chat's client gets no access here.
+            if route.startswith("/webflyer/kunden") or route == "/webflyer/einstellungen":
+                if not _is_admin(cid):
+                    return self._error(403, "forbidden", "nur für Verwalter")
+                if route == "/webflyer/kunden" and get:
+                    return self._json_response(200, {"kunden": wm.kunden_liste()}, cache=False)
+                if route == "/webflyer/kunden" and post:
+                    return self._json_response(200, wm.kunde_speichern(self._read_json()), cache=False)
+                mk = re.fullmatch(r"/webflyer/kunden/(k[0-9a-f]{10})/(testen|loeschen)", route)
+                if mk and post:
+                    fn = wm.kunde_testen if mk.group(2) == "testen" else wm.kunde_loeschen
+                    return self._json_response(200, fn(mk.group(1)), cache=False)
+                if route == "/webflyer/einstellungen" and get:
+                    return self._json_response(200, wm.einstellungen(), cache=False)
+                if route == "/webflyer/einstellungen" and post:
+                    return self._json_response(200, wm.einstellungen_speichern(self._read_json()), cache=False)
             m = re.fullmatch(r"/webflyer/([0-9a-f]{16})(?:/([a-z]+))?", route)
             if m:
                 pid, teil = m.group(1), m.group(2)
@@ -1033,11 +1053,12 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json_response(200, wm.neu_aus_flyer(pid, cid, admin), cache=False)
                 if teil == "stil" and post:
                     return self._json_response(200, wm.starten(pid, cid, admin, "style", str(self._read_json().get("wunsch", ""))), cache=False)
-                if teil == "uebergeben" and post:
+                if teil == "ziel" and post:
                     b = self._read_json()
-                    return self._json_response(200, wm.uebergeben(pid, cid, admin, str(b.get("verbindung", "")),
-                                                                  str(b.get("zielordner", "")), str(b.get("adresse", "")),
-                                                                  bool(b.get("sofort"))), cache=False)
+                    return self._json_response(200, wm.ziel_speichern(pid, cid, admin, b.get("kunde_id"), b.get("testort"),
+                                                                      b.get("zielordner"), b.get("adresse")), cache=False)
+                if teil == "hochladen" and post:
+                    return self._json_response(200, wm.hochladen(pid, cid, admin), cache=False)
                 if teil == "live" and post:
                     b = self._read_json()
                     return self._json_response(200, wm.live_schalten(pid, cid, admin, bool(b.get("live")),

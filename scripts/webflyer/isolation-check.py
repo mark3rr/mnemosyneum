@@ -12,6 +12,8 @@ Checks:
      only the own project writable, the Ollama gate is the only way out.
   4. ADR-0145: the sites' passwords (.zugang) are root-only and invisible in the
      sandbox; the coder chat's Job API client may only use the webflyer routes.
+  5. ADR-0146: customers' webspace logins (.kunden) are root-only, invisible in the
+     sandbox and not in the repository's own connection files.
 """
 import json
 import os
@@ -66,6 +68,7 @@ print("DATENPLATTEN", any(d.startswith("dev-disk") for d in os.listdir("/srv")))
 print("ANDERES_PROJEKT", test(lambda: os.listdir(other)))
 print("EIGENES_PROJEKT", test(lambda: open(os.path.join(own, "probe"), "w").write("x")))
 print("ZUGANG", test(lambda: os.listdir(sys.argv[4])))
+print("KUNDEN", test(lambda: os.listdir(sys.argv[5])))
 '''
 uid = pwd.getpwnam(wm.USER).pw_uid
 own, other = wm.BASE / "probe000000000000", wm.BASE / "probe111111111111"
@@ -76,7 +79,7 @@ try:
     shutil.rmtree(wm.BASE / ".bin", ignore_errors=True)
     shutil.copytree(wm.WORKER_SRC, wm.BASE / ".bin", ignore=shutil.ignore_patterns("__pycache__"))
     (wm.BASE / ".bin" / "probe.py").write_text(PROBE)
-    cmd = wm._sandbox_cmd(own.name, own / ".ollama.sock", [str(own), str(other), str(REPO), str(wm.ACCESS_DIR)])
+    cmd = wm._sandbox_cmd(own.name, own / ".ollama.sock", [str(own), str(other), str(REPO), str(wm.ACCESS_DIR), str(wm.CUSTOMER_DIR)])
     cmd[cmd.index(f"{wm.BASE}/.bin/worker.py")] = f"{wm.BASE}/.bin/probe.py"
     out = dict(l.split(" ", 1) for l in subprocess.run(cmd, capture_output=True, text=True).stdout.split("\n") if " " in l)
     check(out.get("NETZ") == "False", "Sandbox: kein Internet")
@@ -86,6 +89,7 @@ try:
     check(out.get("ANDERES_PROJEKT") == "False", "Sandbox: andere Projekte unsichtbar")
     check(out.get("EIGENES_PROJEKT") == "True", "Sandbox: eigenes Projekt beschreibbar")
     check(out.get("ZUGANG") == "False", "Sandbox: Passwörter der Websites (.zugang) unsichtbar")
+    check(out.get("KUNDEN") == "False", "Sandbox: Webspace-Zugänge der Kunden (.kunden) unsichtbar")
 finally:
     for d in (own, other):
         shutil.rmtree(d, ignore_errors=True)
@@ -99,6 +103,14 @@ clients = json.loads((REPO / "config" / "mnemo" / "job-api-clients.json").read_t
 tool = clients.get("openwebui-webflyer")
 if tool:
     check(tool.get("scopes") == ["webflyer"], "Coder-Chat-Schlüssel darf nur /v1/webflyer")
+
+# --- 5. Customers' webspace logins ---------------------------------------------
+if wm.CUSTOMER_DIR.exists():
+    st = wm.CUSTOMER_DIR.stat()
+    check(st.st_uid == 0 and stat.S_IMODE(st.st_mode) == 0o700, f"{wm.CUSTOMER_DIR}: root, 0700")
+eigene = json.loads((REPO / "config" / "mnemo" / "backup" / "connections.json").read_text() or "{}")
+check(not any(c.startswith("kunde-") for c in eigene), "keine Kunden-Zugänge in config/mnemo/backup/connections.json")
+check(not list((REPO / "config" / "mnemo" / "backup" / "secrets").glob("conn-kunde-*")), "keine Kunden-Passwörter unter config/mnemo/backup/secrets")
 
 print(f"\n{fails} Fehler")
 sys.exit(1 if fails else 0)

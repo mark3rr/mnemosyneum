@@ -52,6 +52,13 @@ JOBS_FILE = CONFIG_DIR / "jobs.json"
 SETTINGS_FILE = CONFIG_DIR / "settings.json"
 KNOWN_HOSTS_FILE = CONFIG_DIR / "known_hosts"
 SECRETS_DIR = CONFIG_DIR / "secrets"
+# ADR-0146: webspace logins of webflyer CUSTOMERS are third-party data. They
+# live root-only in the webflyer area (outside the repo, Git and every own
+# backup) but work like any other connection here, so publishing (backup of
+# the old state, upload, undo) is the same code. Their ids start with "kunde-".
+CUSTOMER_CONN_DIR = Path("/var/lib/mnemo-webflyer/.kunden")
+CUSTOMER_CONN_FILE = CUSTOMER_CONN_DIR / "connections.json"
+CUSTOMER_PREFIX = "kunde-"
 RUNTIME_DIR = REPO_ROOT / "generated" / "backup"
 LOG_DIR = RUNTIME_DIR / "logs"
 STATE_FILE = RUNTIME_DIR / "state.json"
@@ -150,7 +157,26 @@ def load_settings() -> dict:
 
 
 def load_connections() -> dict:
-    return _read_json(CONNECTIONS_FILE, {})
+    """Own connections + customer connections (ADR-0146, kept in a separate place)."""
+    return {**_read_json(CONNECTIONS_FILE, {}), **_read_json(CUSTOMER_CONN_FILE, {})}
+
+
+def _own_or_customer_file(conn_id: str) -> Path:
+    return CUSTOMER_CONN_FILE if conn_id.startswith(CUSTOMER_PREFIX) else CONNECTIONS_FILE
+
+
+def _write_connection(conn_id: str, conn: dict | None) -> None:
+    """Write (or with conn=None remove) one connection in the file it belongs to."""
+    path = _own_or_customer_file(conn_id)
+    data = _read_json(path, {})
+    if conn is None:
+        data.pop(conn_id, None)
+    else:
+        data[conn_id] = conn
+    if path == CUSTOMER_CONN_FILE:
+        CUSTOMER_CONN_DIR.mkdir(parents=True, exist_ok=True)
+        os.chmod(CUSTOMER_CONN_DIR, 0o700)
+    _write_json(path, data, mode=0o600 if path == CUSTOMER_CONN_FILE else None)
 
 
 def load_jobs() -> dict:
@@ -158,6 +184,8 @@ def load_jobs() -> dict:
 
 
 def _secret_path(kind: str, item_id: str) -> Path:
+    if kind == "conn" and item_id.startswith(CUSTOMER_PREFIX):   # ADR-0146: customer logins stay apart
+        return CUSTOMER_CONN_DIR / f"{kind}-{item_id}.json"
     return SECRETS_DIR / f"{kind}-{item_id}.json"
 
 
@@ -166,9 +194,10 @@ def load_secret(kind: str, item_id: str) -> dict:
 
 
 def save_secret(kind: str, item_id: str, data: dict) -> None:
-    SECRETS_DIR.mkdir(parents=True, exist_ok=True)
-    os.chmod(SECRETS_DIR, 0o700)
-    _write_json(_secret_path(kind, item_id), data, mode=0o600)
+    path = _secret_path(kind, item_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    os.chmod(path.parent, 0o700)
+    _write_json(path, data, mode=0o600)
 
 
 def delete_secret(kind: str, item_id: str) -> None:
@@ -268,7 +297,7 @@ def save_connection(data: dict) -> dict:
     name = (data.get("name") or "").strip()
     if not name:
         raise BackupError("Name der Verbindung fehlt")
-    conn_id = data.get("id") or unique_id(name, conns)
+    conn_id = data.get("id") or unique_id((CUSTOMER_PREFIX if data.get("kunde") else "") + name, conns)
     _check_id(conn_id, "Verbindungs")
     conn = {
         "name": name, "type": ctype,
@@ -286,8 +315,10 @@ def save_connection(data: dict) -> dict:
         conn["base_path"] = check_local_path(conn["base_path"], load_settings()["pull_target_roots"] + ["/media", "/mnt"], "Ordner")
     if ctype == "custom" and not conn["rclone_type"]:
         raise BackupError("Bei 'Anderer rclone-Typ' muss der rclone-Typ angegeben werden")
+    if data.get("kunde"):
+        conn["kunde"] = True                     # shown as customer login, not offered for own backups
     conns[conn_id] = conn
-    _write_json(CONNECTIONS_FILE, conns)
+    _write_connection(conn_id, conn)
 
     # Secrets: only overwrite what was sent (empty = keep)
     sec = load_secret("conn", conn_id)
@@ -320,7 +351,7 @@ def delete_connection(conn_id: str) -> None:
     conn = conns.pop(conn_id, None)
     if conn is None:
         raise BackupError("Verbindung nicht gefunden")
-    _write_json(CONNECTIONS_FILE, conns)
+    _write_connection(conn_id, None)
     delete_secret("conn", conn_id)
     other = [c for c in conns.values() if c.get("host") == conn.get("host") and c.get("port") == conn.get("port")]
     if conn.get("type") == "sftp" and not other:

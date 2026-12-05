@@ -33,35 +33,44 @@ customers' data is protected.
 
 1. Dashboard → **Web projects**. Under **Customer websites** all sites are
    listed with their state (test/live); "New customer website" opens `/webflyer`.
-2. Enter **customer** and **website**, **+ New website**. One customer can
-   have several websites; the list is grouped by customer.
-3. **Upload the flyer** (photo, JPG/PNG or PDF). The agent reads it in about
+2. Once: open **Customers & webspace logins**, create the customer and – if
+   available – enter their web space (SFTP/FTPS/FTP, server, user, password,
+   default target folder, address). **Test connection** lists the folders.
+3. Once, if you want to show test copies on your side: **My preview area** –
+   own connection, folder (e.g. `html/vorschau`) and its address.
+4. Choose the customer, name the **website**, **+ New website**. One customer
+   can have several websites; the list is grouped by customer.
+5. **Upload the flyer** (photo, JPG/PNG or PDF). The agent reads it in about
    20–30 seconds, the **preview** appears on the right. Links in the preview
    work like on the real site.
-4. **Edit pages**: choose a page (start, produkte, impressum, …); at the top
+6. **Edit pages**: choose a page (start, produkte, impressum, …); at the top
    the header data (title, menu position), below it the content in the
    **WYSIWYG editor** (headings, bold, lists, tables, links; bottom right
    switches to Markdown). Building blocks like `[[karte]]` and
    `[[visitenkarte]]` stand alone on a line. **Save & rebuild**.
-5. Change **contact** (business card, map, vCard) and **design** (colours,
+7. Change **contact** (business card, map, vCard) and **design** (colours,
    font style) below.
-6. **Style dialog**: write what should change, e.g. "warmer colours" or
+8. **Style dialog**: write what should change, e.g. "warmer colours" or
    "add a sentence about delivery on the home page".
-7. **Or in the coder chat** (Open WebUI, model **Mnemo-Coder**): e.g. "In the
+9. **Or in the coder chat** (Open WebUI, model **Mnemo-Coder**): e.g. "In the
    webflyer Anadolu Grill change the price of Dürüm to 8 €". The coder reads
    the pages through its tool "Webflyer" and saves the change; the preview
    shows it afterwards. For customer work best use a **temporary chat** (see
    below).
-8. **Upload**: enter connection, target folder and address, **Upload to
-   webspace now**. The old state is backed up first ("Undo" on the Backup
-   page).
-9. **Test mode**: the site is now on the web space, but visitors only see an
-   **under construction** page. With the **preview password** (shown in the
-   Publish area) you and the customer open the real site. Imprint and privacy
-   policy stay public, search engines get "noindex".
-10. **Switch live**: check imprint, privacy policy, prices and contact, tick
-    the four boxes, **Switch live**. The site is uploaded again without the
-    construction page and is public. **Back to test mode** works any time.
+10. **Target and test location** in the Publish area: customer, **test
+    location** ("directly on the customer's webspace" or "on my webspace")
+    and folder and address for live (prefilled from the customer). **Upload
+    into test mode**. The old state is backed up first ("Undo" on the Backup
+    page).
+11. **Test mode**: at the test location visitors only see an **under
+    construction** page. With the **preview password** you and the customer
+    open the real site. Imprint and privacy policy stay public, search engines
+    get "noindex". On your web space every website gets its own sub-folder
+    with a random part.
+12. **Switch live**: check imprint, privacy policy, prices and contact, tick
+    the four boxes, **Switch live**. The site goes to the **customer's web
+    space** without the construction page; a test copy on your web space is
+    removed. **Back to test mode** protects the site at the customer again.
 
 ---
 
@@ -88,6 +97,10 @@ pages in the same WYSIWYG editor, with live preview.
   only through a gate that lets nothing but chat requests through.
 - The sites' passwords are root-only in `/var/lib/mnemo-webflyer/.zugang`,
   invisible to the agent.
+- The **customers' web space logins** are root-only in
+  `/var/lib/mnemo-webflyer/.kunden` – not with your own connections, not in
+  Git, in no own backup. On the Backup page they appear as customer
+  connections, because uploading uses the same path.
 - The coder chat uses its own key that may only use the webflyer routes. What
   it reads ends up in the chat history, though – so use a temporary chat for
   customers.

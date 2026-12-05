@@ -27,8 +27,11 @@
 
   Data paths (with API key):
     GET/POST /v1/webflyer, GET /v1/webflyer/<id>, POST .../flyer, .../inhalt
-    {seiten, kontakt, stil, loeschen}, .../neu, .../stil, .../uebergeben {sofort},
-    .../loeschen; GET /v1/backup/overview (connections)
+    {seiten, kontakt, stil, loeschen}, .../neu, .../stil, .../ziel, .../hochladen,
+    .../live, .../loeschen; GET/POST /v1/webflyer/kunden (+ /<kid>/testen|loeschen),
+    GET/POST /v1/webflyer/einstellungen; GET /v1/backup/overview (own connections)
+  ADR-0146: customers with their webspace login; test copy either on the
+  customer's webspace or in MY preview area, live always on the customer's.
   =============================================================================
 -->
 <style>
@@ -82,11 +85,57 @@
     <h2 data-en="Customers and websites">Kunden und Websites</h2>
     <div id="projekte" class="projekte"></div>
     <div class="spalten" style="margin-top:8px">
-      <div><input type="text" id="neuKunde" placeholder="Kunde, z. B. Familie Yilmaz" data-en-placeholder="Customer, e.g. Yilmaz family"></div>
+      <div><select id="neuKunde" aria-label="Kunde"></select></div>
       <div><input type="text" id="neuName" placeholder="Website, z. B. Anadolu Grill" data-en-placeholder="Website, e.g. Anadolu Grill"></div>
       <div style="flex:0 0 auto"><button id="neu" type="button" data-en="+ New website">+ Neue Website</button></div>
     </div>
   </div>
+
+  <!-- ADR-0146: customers with their webspace login (stored root-only, outside repo and backups) -->
+  <details class="card" id="kundenKarte">
+    <summary><h2 style="display:inline" data-en="Customers &amp; webspace logins">Kunden &amp; Webspace-Zugänge</h2></summary>
+    <div class="knoepfe" id="kundenWahl" style="margin-top:10px"></div>
+    <div class="spalten">
+      <div><label for="kuName" data-en="Customer name">Name des Kunden</label><input type="text" id="kuName"></div>
+      <div><label for="kuNotiz" data-en="Note">Notiz</label><input type="text" id="kuNotiz"></div>
+    </div>
+    <p class="hinweis" data-en="Webspace of the customer (optional). Login data is stored root-only on the server, never in Git or in your own backups. Leave the password empty to keep the stored one.">Webspace des Kunden (optional). Die Zugangsdaten liegen nur root-lesbar auf dem Server, nie in Git oder in deinen eigenen Backups. Passwort leer lassen = gespeichertes behalten.</p>
+    <div class="spalten">
+      <div style="flex:0 0 150px"><label for="kuTyp" data-en="Type">Typ</label>
+        <select id="kuTyp"><option value="sftp">SFTP</option><option value="ftps">FTPS (explizit)</option>
+          <option value="ftps-implicit">FTPS (implizit)</option><option value="ftp" data-en="FTP (unencrypted)">FTP (unverschlüsselt)</option></select></div>
+      <div><label for="kuHost" data-en="Server">Server</label><input type="text" id="kuHost" placeholder="z. B. ftp.example.de"></div>
+      <div style="flex:0 0 90px"><label for="kuPort">Port</label><input type="text" id="kuPort"></div>
+    </div>
+    <div class="spalten">
+      <div><label for="kuUser" data-en="User">Benutzer</label><input type="text" id="kuUser" autocomplete="off"></div>
+      <div><label for="kuPass" data-en="Password">Passwort</label><input type="password" id="kuPass" autocomplete="new-password"></div>
+      <div><label for="kuBasis" data-en="Base folder (optional)">Basisordner (optional)</label><input type="text" id="kuBasis"></div>
+    </div>
+    <div class="spalten">
+      <div><label for="kuZiel" data-en="Default target folder">Standard-Zielordner</label><input type="text" id="kuZiel" placeholder="z. B. html"></div>
+      <div><label for="kuAdresse" data-en="Address of the website">Adresse der Website</label><input type="text" id="kuAdresse" placeholder="https://…"></div>
+    </div>
+    <div class="knoepfe">
+      <button id="kuSpeichern" type="button" data-en="Save customer">Kunde speichern</button>
+      <button id="kuTesten" type="button" class="sek" data-en="Test connection">Verbindung testen</button>
+      <button id="kuNeu" type="button" class="sek" data-en="New customer">Neuer Kunde</button>
+      <button id="kuLoeschen" type="button" class="gefahr" data-en="Delete customer">Kunde löschen</button>
+    </div>
+    <p id="kuStatus" class="hinweis"></p>
+  </details>
+
+  <!-- ADR-0146: own preview area for test copies on MY webspace -->
+  <details class="card">
+    <summary><h2 style="display:inline" data-en="My preview area (test copies on my webspace)">Mein Vorschau-Bereich (Testkopien auf meinem Webspace)</h2></summary>
+    <p class="hinweis" data-en="Websites with test location &quot;my webspace&quot; are uploaded into their own sub-folder here, protected by the preview password. On switching live the test copy is removed.">Websites mit Testort „mein Webspace“ kommen hier in einen eigenen Unterordner, geschützt mit dem Vorschau-Passwort. Beim Scharfschalten wird die Testkopie entfernt.</p>
+    <div class="spalten">
+      <div><label for="evVerbindung" data-en="Connection (own webspace)">Verbindung (eigener Webspace)</label><select id="evVerbindung"></select></div>
+      <div><label for="evOrdner" data-en="Folder">Ordner</label><input type="text" id="evOrdner" placeholder="z. B. html/vorschau"></div>
+      <div><label for="evAdresse" data-en="Address of this folder">Adresse dieses Ordners</label><input type="text" id="evAdresse" placeholder="https://example.de/vorschau"></div>
+    </div>
+    <div class="knoepfe"><button id="evSpeichern" type="button" data-en="Save">Speichern</button></div>
+  </details>
 
   <div id="projekt" hidden>
     <div class="card">
@@ -157,6 +206,20 @@
         <div class="card">
           <h2 data-en="Publish">Veröffentlichen</h2>
           <p class="hinweis" data-en="Check imprint, privacy policy and prices first. The webspace needs PHP 8.1 or newer. The old state is backed up before every upload (&quot;Undo&quot; on the Backup page). Pages changed in the site's admin area are overwritten by a new upload.">Vorher Impressum, Datenschutz und Preise prüfen. Der Webspace braucht PHP 8.1 oder neuer. Vor jedem Hochladen wird der alte Stand gesichert („Rückgängig“ auf der Seite Backup). Im Admin-Bereich der Website geänderte Seiten überschreibt ein neues Hochladen.</p>
+          <label for="pKunde" data-en="Customer">Kunde</label><select id="pKunde"></select>
+          <label data-en="Test location">Testort</label>
+          <label class="haken"><input type="radio" name="testort" value="kunde"> <span data-en="Directly on the customer's webspace">Direkt auf dem Webspace des Kunden</span></label>
+          <label class="haken"><input type="radio" name="testort" value="eigen"> <span data-en="On my webspace (preview area)">Auf meinem Webspace (Vorschau-Bereich)</span></label>
+          <div class="spalten">
+            <div><label for="zielordner" data-en="Live: folder on the customer's webspace">Live: Ordner auf dem Kunden-Webspace</label><input type="text" id="zielordner" placeholder="z. B. html"></div>
+            <div><label for="adresse" data-en="Live: address">Live: Adresse</label><input type="text" id="adresse" placeholder="https://…"></div>
+          </div>
+          <p id="zielInfo" class="hinweis"></p>
+          <div class="knoepfe">
+            <button id="zielSpeichern" type="button" class="sek" data-en="Save target">Ziel speichern</button>
+            <button id="hochladenWeb" type="button" data-en="Upload into test mode">In den Testbetrieb hochladen</button>
+            <button id="loeschen" type="button" class="gefahr" data-en="Delete project">Projekt löschen</button>
+          </div>
           <div id="zugang" class="abschnitt" hidden>
             <p><strong id="liveStatus"></strong></p>
             <p class="hinweis" data-en="Until it is switched live, visitors only see an &quot;under construction&quot; page. With the preview password you and the customer can check the real site. Imprint and privacy policy stay public.">Bis zum Scharfschalten sehen Besucher nur eine Baustellenseite. Mit dem Vorschau-Passwort können du und der Kunde die echte Seite prüfen. Impressum und Datenschutz bleiben öffentlich.</p>
@@ -172,14 +235,6 @@
               <button id="scharf" type="button" data-en="Switch live">Scharf schalten</button>
               <button id="zurueck" type="button" class="sek" data-en="Back to test mode">Zurück in den Testbetrieb</button>
             </div>
-          </div>
-          <label for="verbindung" data-en="Connection (webspace)">Verbindung (Webspace)</label><select id="verbindung"></select>
-          <label for="zielordner" data-en="Target folder on the webspace">Zielordner auf dem Webspace</label><input type="text" id="zielordner" placeholder="z. B. html/doener" data-en-placeholder="e.g. html/kebab">
-          <label for="adresse" data-en="Address of the site">Adresse der Seite</label><input type="text" id="adresse" placeholder="https://…">
-          <div class="knoepfe">
-            <button id="hochladenWeb" type="button" data-en="Upload to webspace now">Jetzt auf den Webspace hochladen</button>
-            <button id="uebergeben" type="button" class="sek" data-en="Only hand over (check on Backup page)">Nur übergeben (auf Seite Backup prüfen)</button>
-            <button id="loeschen" type="button" class="gefahr" data-en="Delete project">Projekt löschen</button>
           </div>
         </div>
         <pre id="protokoll"></pre>
@@ -240,13 +295,76 @@
       var wunsch = new URLSearchParams(location.search).get("projekt");
       if (wunsch && !aktuell && d.projekte.some(function (p) { return p.id === wunsch; })) { oeffnen(wunsch); }
     }).catch(function (e) { status(e.message, "fehler"); });
-    api("GET", "backup/overview").then(function (d) {
-      var sel = $("verbindung"); sel.innerHTML = "";
-      (d.connections || []).forEach(function (c) { var o = document.createElement("option"); o.value = c.id; o.textContent = c.name; sel.appendChild(o); });
+    kundenLaden();
+    // Own connections only (customer logins start with "kunde-") for MY preview area.
+    Promise.all([api("GET", "backup/overview"), api("GET", "webflyer/einstellungen")]).then(function (r) {
+      var sel = $("evVerbindung"); sel.innerHTML = '<option value="">–</option>';
+      (r[0].connections || []).filter(function (c) { return c.id.indexOf("kunde-") !== 0; }).forEach(function (c) {
+        var o = document.createElement("option"); o.value = c.id; o.textContent = c.name; sel.appendChild(o); });
+      sel.value = r[1].vorschau_verbindung || ""; $("evOrdner").value = r[1].vorschau_ordner || ""; $("evAdresse").value = r[1].vorschau_adresse || "";
     }).catch(function () {});
   }
+  $("evSpeichern").onclick = function () {
+    api("POST", "webflyer/einstellungen", { vorschau_verbindung: $("evVerbindung").value, vorschau_ordner: $("evOrdner").value,
+      vorschau_adresse: $("evAdresse").value }).then(function () { status(mnemoT("Vorschau-Bereich gespeichert.", "Preview area saved."), "ok"); })
+      .catch(function (e) { status(e.message, "fehler"); });
+  };
+
+  // --- Customers (ADR-0146) ----------------------------------------------------
+  var kunden = [], kundeAktiv = "";
+  function kundenLaden() {
+    return api("GET", "webflyer/kunden").then(function (d) {
+      kunden = d.kunden || [];
+      ["neuKunde", "pKunde"].forEach(function (id) {
+        var sel = $(id), alt = sel.value; sel.innerHTML = '<option value="">' + mnemoT("– Kunde wählen –", "– choose customer –") + "</option>";
+        kunden.forEach(function (k) { var o = document.createElement("option"); o.value = k.id; o.textContent = k.name; sel.appendChild(o); });
+        sel.value = alt;
+      });
+      var box = $("kundenWahl"); box.innerHTML = "";
+      kunden.forEach(function (k) {
+        var b = document.createElement("button"); b.type = "button"; b.className = k.id === kundeAktiv ? "" : "sek";
+        b.textContent = k.name + (k.webspace ? " · " + k.webspace.host : ""); b.onclick = function () { kundeZeigen(k.id); };
+        box.appendChild(b);
+      });
+    }).catch(function () {});
+  }
+  function kundeZeigen(id) {
+    kundeAktiv = id;
+    var k = kunden.filter(function (x) { return x.id === id; })[0] || {}, w = k.webspace || {};
+    $("kuName").value = k.name || ""; $("kuNotiz").value = k.notiz || ""; $("kuTyp").value = w.type || "sftp";
+    $("kuHost").value = w.host || ""; $("kuPort").value = w.port || ""; $("kuUser").value = w.user || "";
+    $("kuPass").value = ""; $("kuPass").placeholder = w.has_password ? mnemoT("gespeichert", "stored") : "";
+    $("kuBasis").value = w.base_path || ""; $("kuZiel").value = k.zielordner || ""; $("kuAdresse").value = k.adresse || "";
+    $("kuStatus").textContent = ""; kundenLaden();
+  }
+  $("kuNeu").onclick = function () { kundeZeigen(""); };
+  $("kuSpeichern").onclick = function () {
+    var daten = { id: kundeAktiv || undefined, name: $("kuName").value, notiz: $("kuNotiz").value, zielordner: $("kuZiel").value,
+      adresse: $("kuAdresse").value };
+    if ($("kuHost").value.trim()) {
+      daten.webspace = { type: $("kuTyp").value, host: $("kuHost").value, port: $("kuPort").value, user: $("kuUser").value,
+        password: $("kuPass").value, base_path: $("kuBasis").value };
+    }
+    api("POST", "webflyer/kunden", daten).then(function (k) { kundeAktiv = k.id; return kundenLaden(); })
+      .then(function () { kundeZeigen(kundeAktiv); $("kuStatus").textContent = mnemoT("Gespeichert.", "Saved."); })
+      .catch(function (e) { $("kuStatus").textContent = e.message; });
+  };
+  $("kuTesten").onclick = function () {
+    if (!kundeAktiv) { return; }
+    $("kuStatus").textContent = mnemoT("Teste Verbindung …", "Testing connection …");
+    api("POST", "webflyer/kunden/" + kundeAktiv + "/testen", {}).then(function (r) {
+      $("kuStatus").textContent = r.ok ? mnemoT("Verbindung ok. Ordner: ", "Connection ok. Folders: ") + (r.dirs || []).slice(0, 12).join(", ")
+                                       : mnemoT("Fehler: ", "Error: ") + r.error;
+    }).catch(function (e) { $("kuStatus").textContent = e.message; });
+  };
+  $("kuLoeschen").onclick = function () {
+    if (!kundeAktiv || !confirm(mnemoT("Kunden samt Webspace-Zugang löschen?", "Delete customer with webspace login?"))) { return; }
+    api("POST", "webflyer/kunden/" + kundeAktiv + "/loeschen", {}).then(function () { kundeZeigen(""); laden(); })
+      .catch(function (e) { $("kuStatus").textContent = e.message; });
+  };
+
   $("neu").onclick = function () {
-    api("POST", "webflyer", { name: $("neuName").value, kunde: $("neuKunde").value })
+    api("POST", "webflyer", { name: $("neuName").value, kunde_id: $("neuKunde").value })
       .then(function (p) { $("neuName").value = ""; laden(); oeffnen(p.id); })
       .catch(function (e) { status(e.message, "fehler"); });
   };
@@ -337,7 +455,13 @@
     $("cPrimaer").value = f.primaer || "#2b6cb0"; $("cAkzent").value = f.akzent || "#ed8936";
     $("cHintergrund").value = f.hintergrund || "#ffffff"; $("cText").value = f.text || "#1b1b1f";
     $("schrift").value = s.schrift || "serifenlos";
-    $("adresse").value = p.adresse || $("adresse").value;
+    // ADR-0146: customer, test location, targets
+    $("pKunde").value = p.kunde_id || "";
+    document.querySelectorAll("input[name=testort]").forEach(function (r) { r.checked = r.value === (p.testort || "kunde"); });
+    var z = p.ziele || { test: {}, live: {} };
+    $("zielordner").value = p.zielordner || z.live.ordner || ""; $("adresse").value = p.adresse || z.live.adresse || "";
+    $("zielInfo").textContent = mnemoT("Test: ", "Test: ") + (z.test.adresse || z.test.ordner || mnemoT("noch kein Ziel", "no target yet")) +
+      " · " + mnemoT("Live: ", "Live: ") + (z.live.adresse || z.live.ordner || mnemoT("noch kein Ziel", "no target yet"));
     $("zugang").hidden = !p.admin_passwort;
     $("vorschauPw").textContent = p.vorschau_passwort || ""; $("adminPw").textContent = p.admin_passwort || "";
     $("liveStatus").textContent = p.live ? mnemoT("Live – öffentlich sichtbar", "Live – publicly visible")
@@ -372,14 +496,21 @@
     api("POST", "webflyer/" + aktuell + "/stil", { wunsch: $("wunsch").value }).then(function () { $("wunsch").value = ""; letzterStand = ""; holen(); })
       .catch(function (e) { status(e.message, "fehler"); });
   };
-  function uebergeben(sofort) {
-    if (sofort && !confirm(mnemoT("Jetzt nach „" + $("zielordner").value + "“ hochladen?", "Upload to \"" + $("zielordner").value + "\" now?"))) { return; }
-    api("POST", "webflyer/" + aktuell + "/uebergeben", { verbindung: $("verbindung").value, zielordner: $("zielordner").value,
-      adresse: $("adresse").value, sofort: sofort })
-      .then(function (d) { status(d.hinweis, "ok"); }).catch(function (e) { status(e.message, "fehler"); });
+  function zielDaten() {
+    var t = document.querySelector("input[name=testort]:checked");
+    return { kunde_id: $("pKunde").value, testort: t ? t.value : "kunde", zielordner: $("zielordner").value, adresse: $("adresse").value };
   }
-  $("uebergeben").onclick = function () { uebergeben(false); };
-  $("hochladenWeb").onclick = function () { uebergeben(true); };
+  $("zielSpeichern").onclick = function () {
+    api("POST", "webflyer/" + aktuell + "/ziel", zielDaten()).then(function () { letzterStand = ""; holen(); laden(); })
+      .catch(function (e) { status(e.message, "fehler"); });
+  };
+  $("hochladenWeb").onclick = function () {
+    // Save the target first, then upload the protected test copy there.
+    api("POST", "webflyer/" + aktuell + "/ziel", zielDaten())
+      .then(function () { return api("POST", "webflyer/" + aktuell + "/hochladen", {}); })
+      .then(function (d) { status(d.hinweis, "ok"); letzterStand = ""; holen(); laden(); })
+      .catch(function (e) { status(e.message, "fehler"); });
+  };
   function liveSetzen(live) {
     var geprueft = {};
     document.querySelectorAll("[data-pruef]").forEach(function (c) { geprueft[c.dataset.pruef] = c.checked; });

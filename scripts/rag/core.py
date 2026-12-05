@@ -1191,8 +1191,8 @@ NO_MATCH_ANSWER = (
 _LANGUAGE_RULE = (
     "Antworte grundsaetzlich auf Deutsch. Wenn die Frage eindeutig in "
     "einer anderen Sprache gestellt wurde, antworte stattdessen in "
-    "dieser Sprache."
-)
+    "dieser Sprache. Sprich den Nutzer immer mit „du“ an, nie mit „Sie“."
+)  # Duzen: Wunsch des Nutzers (2026-12-05), gilt für alle Modelle und Wege
 
 
 # ADR-0115: short answers for voice devices (Alexa bridge, Assist/satellites).

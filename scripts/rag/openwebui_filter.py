@@ -177,10 +177,12 @@ class Filter:
         # WebUI Filters run only from the `function.content` database
         # column -- editing this file alone does NOT change the running
         # system. Run scripts/openwebui_seed_config.py to re-sync it.
+        # Duzen: Wunsch des Nutzers (2026-12-05) -- this filter runs for every
+        # Open WebUI model (chat, Mnemo-Coder), so one place covers all of them.
         language_rule = (
             "Antworte grundsaetzlich auf Deutsch. Wenn die Frage eindeutig "
             "in einer anderen Sprache gestellt wurde, antworte stattdessen "
-            "in dieser Sprache."
+            "in dieser Sprache. Sprich den Nutzer immer mit „du“ an, nie mit „Sie“."
         )
         # Date/time and weather come from the shared core (also used by the Ask
         # API for Assist/Alexa); weather/date questions skip the knowledge search,

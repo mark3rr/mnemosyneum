@@ -994,6 +994,7 @@ class Handler(BaseHTTPRequestHandler):
         POST /webflyer/<id>/flyer?name=  -> flyer as raw body, then the agent reads it
         POST /webflyer/<id>/inhalt       -> save {seiten: {slug: markdown}, kontakt, stil, loeschen}, rebuild
         POST /webflyer/<id>/neu          -> write the pages again from the flyer (overwrites edits)
+        POST /webflyer/<id>/aufbau       -> {aufbau: einseitig|mehrseitig}: menu/offer on the start page or own page
         POST /webflyer/<id>/stil         -> dialog {wunsch}: agent changes style/texts
         POST /webflyer/<id>/ziel         -> {kunde_id, testort: eigen|kunde, zielordner, adresse}
         POST /webflyer/<id>/hochladen    -> protected test copy to the test location {ueberschreiben}
@@ -1052,6 +1053,8 @@ class Handler(BaseHTTPRequestHandler):
                                                                  b.get("stil"), b.get("loeschen")), cache=False)
                 if teil == "neu" and post:
                     return self._json_response(200, wm.neu_aus_flyer(pid, cid, admin), cache=False)
+                if teil == "aufbau" and post:
+                    return self._json_response(200, wm.aufbau_setzen(pid, cid, admin, str(self._read_json().get("aufbau", ""))), cache=False)
                 if teil == "stil" and post:
                     return self._json_response(200, wm.starten(pid, cid, admin, "style", str(self._read_json().get("wunsch", ""))), cache=False)
                 if teil == "ziel" and post:

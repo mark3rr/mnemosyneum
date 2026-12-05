@@ -16,6 +16,8 @@ Usage (by the manager, not by hand):
 Project folder layout:
   flyer.<ext>      the uploaded flyer (image or PDF); deleted on hand-over
   flyer.json       what the vision model read (initial source for the pages)
+  aufbau.txt       "einseitig" (everything on the start page, like a flyer -- default)
+                   or "mehrseitig" (menu/offer as its own page); written by the manager
   kontakt.json     contact data -> CMS config "visitenkarte" ([[visitenkarte]], [[karte]])
   style.json       colours, font style, light/dark
   seiten/*.md      the CMS pages -- from the first extract on the source of truth,
@@ -46,8 +48,6 @@ VISION_MODEL = os.environ.get("MNEMO_WEBFLYER_VISION", "qwen2.5vl:7b")
 TEXT_MODEL = os.environ.get("MNEMO_WEBFLYER_TEXT", "qwen3:30b-a3b-instruct-2507-q4_K_M")
 TEMPLATES = Path(__file__).resolve().parent / "vorlage"
 MAX_IMAGE_SIDE = 1600      # vision model input; larger flyers are scaled down
-PRODUCTS_ON_START = 6      # up to this many products stay on the start page;
-                           # more get their own menu/offer page
 PAGE_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")   # page slugs = file names in seiten/
 # Font styles the model may choose; the font stacks behind them are in
 # services/website/app/Design.php (SCHRIFTEN) -- one place for the CSS.
@@ -268,7 +268,9 @@ def seiten(project: Path) -> None:
     plzort = " ".join(x for x in (k.get("plz"), k.get("ort")) if x)
     adresse = ", ".join(x for x in (k.get("strasse"), plzort) if x)
     produkte = _products_md(flyer.get("kategorien"))
-    count = produkte.count("\n| **")
+    # ADR-0148: one page like the flyer itself (default) or the menu/offer on its own page.
+    aufbau = (project / "aufbau.txt").read_text().strip() if (project / "aufbau.txt").exists() else "einseitig"
+    einseitig = aufbau != "mehrseitig"
     titel = _clean(flyer.get("produkte_titel")) or "Angebot"
     zeiten = [z for z in flyer.get("oeffnungszeiten") or [] if _clean(z.get("tage")) or _clean(z.get("zeiten"))]
     kontaktzeilen = "  \n".join(x for x in (
@@ -279,8 +281,8 @@ def seiten(project: Path) -> None:
         "beschreibung": str(flyer.get("beschreibung") or "").replace("[[", "[").strip(),
         "abschnitte": _sections_md(flyer),
         "produkte_titel": _front_value(titel), "produkte": produkte,
-        # Few products: right on the start page; many: own page, linked from the start page.
-        "produkte_kurz": (f"## {titel}\n\n{produkte}" if count <= PRODUCTS_ON_START
+        # One page: the whole menu/offer opened right on the start page; otherwise a link.
+        "produkte_kurz": (f"## {titel}\n\n{produkte}" if einseitig
                           else f"## {titel}\n\nDas ganze Angebot: [{titel}](produkte)") if produkte else "",
         "zeiten": ("## Öffnungszeiten\n\n| Tage | Zeiten |\n|---|---|\n" + "\n".join(
             f"| {_clean(z.get('tage'))} | {_clean(z.get('zeiten'))} |" for z in zeiten)) if zeiten else "",
@@ -299,7 +301,7 @@ def seiten(project: Path) -> None:
     for old in out.glob("*.md"):
         old.unlink()
     for t in TEMPLATES.glob("*.md"):
-        if t.stem == "produkte" and (not produkte or count <= PRODUCTS_ON_START):
+        if t.stem == "produkte" and (not produkte or einseitig):
             continue
         text = _fill(t.read_text(), values)
         (out / t.name).write_text(re.sub(r"\n{3,}", "\n\n", text).strip() + "\n")

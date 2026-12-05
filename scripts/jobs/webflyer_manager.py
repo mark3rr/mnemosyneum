@@ -171,6 +171,7 @@ def anlegen(name: str, cid: str, kunde_id: str = "") -> dict:
     (d / "meta.json").write_text(json.dumps({"name": name, "kunde_id": kunde_id if kunde else "",
                                              "kunde": kunde.get("name", ""), "besitzer": cid,
                                              "status": "neu", "live": False, "testort": "kunde",
+                                             "aufbau": "einseitig",     # ADR-0148: like a flyer, all on one page
                                              "angelegt": datetime.now().isoformat(timespec="seconds")}, ensure_ascii=False))
     return status(pid, cid, True)
 
@@ -182,7 +183,7 @@ def status(pid: str, cid: str, admin: bool) -> dict:
             "flyer": any(d.glob("flyer.*")), "ausgelesen": (d / "flyer.json").exists(),
             "seiten": _pages(pid), "kontakt": _read(d / "kontakt.json", None),
             "stil": _read(d / "style.json", None), "vorschau": (d / "vorschau" / "start.html").exists(),
-            "ticket": ticket(pid), "ziele": _targets(pid),
+            "ticket": ticket(pid), "ziele": _targets(pid), "aufbau": _aufbau(pid),
             **({"admin_passwort": _access(pid)["passwort"], "vorschau_passwort": _access(pid)["vorschau"]}
                if (d / "seiten").is_dir() else {})}
 
@@ -237,6 +238,74 @@ def speichern(pid: str, cid: str, admin: bool, seiten: dict | None = None, konta
         _write(d / "kontakt.json", {k: str(kontakt.get(k) or "")[:200] for k in _KONTAKT_KEYS})
     if isinstance(stil, dict):
         _write(d / "style.json", stil)
+    return starten(pid, cid, admin, "build")
+
+
+# --- Layout: one page like the flyer, or the menu/offer as its own page (ADR-0148) ---
+_PRODUKTE = "produkte"                     # slug of the menu/offer page
+
+
+def _aufbau(pid: str) -> str:
+    """Chosen layout; projects from before ADR-0148 keep what they have."""
+    m = _meta(pid)
+    if m.get("aufbau") in ("einseitig", "mehrseitig"):
+        return m["aufbau"]
+    return "mehrseitig" if (BASE / pid / "seiten" / f"{_PRODUKTE}.md").exists() else "einseitig"
+
+
+def _split(text: str) -> tuple[str, str]:
+    """(front matter incl. ---, body) of a page."""
+    m = re.match(r"^(---\n.*?\n---)\n?(.*)$", text.replace("\r\n", "\n"), re.S)
+    return (m.group(1), m.group(2)) if m else ("", text)
+
+
+def _sections(body: str) -> list[str]:
+    """Body cut at the "## " headings (the first part may be the intro)."""
+    return [p for p in re.split(r"(?m)^(?=## )", body) if p.strip()]
+
+
+def _front(front: str, key: str) -> str:
+    m = re.search(rf"(?m)^{key}:\s*(.*)$", front)
+    return m.group(1).strip() if m else ""
+
+
+def aufbau_setzen(pid: str, cid: str, admin: bool, aufbau: str) -> dict:
+    """Switch the layout of an existing website without losing edits: the
+    menu/offer section moves between the start page and its own page."""
+    _own(pid, cid, admin)
+    if aufbau not in ("einseitig", "mehrseitig"):
+        raise WebflyerError("Aufbau: einseitig oder mehrseitig")
+    if pid in _RUNNING:
+        raise WebflyerError("Der Agent arbeitet gerade an diesem Projekt", 409)
+    d = _dir(pid) / "seiten"
+    start_f, prod_f = d / "start.md", d / f"{_PRODUKTE}.md"
+    if not start_f.exists():
+        raise WebflyerError("Erst einen Flyer hochladen")
+    front, body = _split(start_f.read_text())
+    teile = _sections(body)
+    if aufbau == "einseitig" and prod_f.exists():
+        pfront, pbody = _split(prod_f.read_text())
+        titel = _front(pfront, "titel") or "Angebot"
+        block = f"## {titel}\n\n{pbody.strip()}\n\n"
+        # Replace the section that only links to the page; else put it before the opening hours.
+        idx = next((i for i, t in enumerate(teile) if f"]({_PRODUKTE})" in t), None)
+        if idx is None:
+            idx = next((i for i, t in enumerate(teile) if t.startswith(("## Öffnungszeiten", "## Kontakt"))), len(teile))
+            teile.insert(idx, block)
+        else:
+            teile[idx] = block
+        prod_f.unlink()
+    elif aufbau == "mehrseitig" and not prod_f.exists():
+        # The section with the product tables ("| Produkt") becomes its own page.
+        idx = next((i for i, t in enumerate(teile) if t.startswith("## ") and "| Produkt" in t), None)
+        if idx is not None:
+            kopf, _, rest = teile[idx].partition("\n")
+            titel = kopf[3:].strip() or "Angebot"
+            _write(prod_f, f"---\ntitel: {titel}\nbeschreibung: {_front(front, 'titel')}\nnavigation: 20\n"
+                           f"nav_titel: {titel}\nvorlage: seite\n---\n\n{rest.strip()}\n")
+            teile[idx] = f"## {titel}\n\nDas ganze Angebot: [{titel}]({_PRODUKTE})\n\n"
+    _write(start_f, front + "\n\n" + "".join(t if t.endswith("\n") else t + "\n\n" for t in teile).strip() + "\n")
+    _save_meta(pid, aufbau=aufbau)
     return starten(pid, cid, admin, "build")
 
 
@@ -345,6 +414,8 @@ def _run(pid: str, cmd: str, wish: str) -> None:
         shutil.rmtree(BASE / ".bin", ignore_errors=True)
         shutil.copytree(WORKER_SRC, BASE / ".bin", ignore=shutil.ignore_patterns("__pycache__"))
         antwort = ""
+        # The worker reads the chosen layout from the project (it can't see meta's owner data).
+        _write(proj / "aufbau.txt", _aufbau(pid))
         if cmd != "build":
             uid = int(subprocess.run(["id", "-u", USER], capture_output=True, text=True).stdout)
             gate = subprocess.Popen(["python3", str(GATE), str(sock), str(uid)])

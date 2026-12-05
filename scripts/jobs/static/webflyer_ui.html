@@ -192,6 +192,12 @@
               <!-- ---------- Sub-tab: design & contact -->
               <div data-subpanel="gestaltung" hidden>
                 <div class="card">
+                  <h3 style="margin-top:0" data-en="Layout">Aufbau</h3>
+                  <label class="haken"><input type="radio" name="aufbau" value="einseitig"> <span data-en="Everything on one page (webflyer) – menu / services opened right on the start page">Alles auf einer Seite (Webflyer) – Speisekarte bzw. Leistungen direkt aufgeklappt auf der Startseite</span></label>
+                  <label class="haken"><input type="radio" name="aufbau" value="mehrseitig"> <span data-en="Menu / services as their own page (menu item)">Speisekarte bzw. Leistungen als eigene Seite (Menüpunkt)</span></label>
+                  <p class="hinweis" data-en="Switching moves the section; your text changes are kept.">Beim Umschalten wird der Abschnitt verschoben; deine Textänderungen bleiben erhalten.</p>
+                </div>
+                <div class="card">
                   <h3 style="margin-top:0" data-en="Colours and font">Farben und Schrift</h3>
                   <div class="spalten farben">
                     <div><label for="cPrimaer" data-en="Main colour (header)">Hauptfarbe (Kopfleiste)</label><input type="color" id="cPrimaer"></div>
@@ -533,6 +539,7 @@
     $("cPrimaer").value = f.primaer || "#2b6cb0"; $("cAkzent").value = f.akzent || "#ed8936";
     $("cHintergrund").value = f.hintergrund || "#ffffff"; $("cText").value = f.text || "#1b1b1f";
     $("schrift").value = s.schrift || "serifenlos";
+    document.querySelectorAll("input[name=aufbau]").forEach(function (r) { r.checked = r.value === (p.aufbau || "einseitig"); });
     // Publish: customer, test location, targets, passwords, live state
     $("pKunde").value = p.kunde_id || "";
     document.querySelectorAll("input[name=testort]").forEach(function (r) { r.checked = r.value === (p.testort || "kunde"); });
@@ -564,6 +571,14 @@
       .catch(function (e) { status(e.message, "fehler"); });
   }
   $("speichern").onclick = speichern; $("speichern2").onclick = speichern;
+  // ADR-0148: one page like a flyer, or the menu/offer as its own page.
+  document.querySelectorAll("input[name=aufbau]").forEach(function (r) {
+    r.onchange = function () {
+      api("POST", "webflyer/" + aktuell + "/aufbau", { aufbau: r.value })
+        .then(function () { status(T("Aufbau geändert – wird neu gebaut.", "Layout changed – rebuilding."), "ok"); letzterStand = ""; holen(); })
+        .catch(function (e) { status(e.message, "fehler"); letzterStand = ""; holen(); });
+    };
+  });
   $("hochladen").onclick = function () {
     var f = $("flyer").files[0];
     if (!f) { status(T("Bitte zuerst eine Datei wählen.", "Please choose a file first."), "fehler"); return; }

@@ -44,8 +44,13 @@ SVG_WORDS = re.compile(r"\bsvg\b|vektor|\blogo\b|\bicon\b|piktogramm|\bgrafik\b|
                        re.IGNORECASE)
 SVG_RULE = ("Wenn eine Grafik, ein Logo, Icon oder SVG gewünscht ist: Liefere vollständiges, gültiges "
             "SVG (mit xmlns und viewBox, ohne externe Dateien oder Schriften) in genau einem Codeblock "
-            "```svg ... ```, damit Open WebUI es als Vorschau zeigt. Für Fotos oder gemalte Bilder "
-            "gibt es stattdessen den Bildknopf in der Eingabezeile (lokales Bildmodell).")
+            "```svg ... ```, damit Open WebUI es als Vorschau zeigt. Für SVG nie das Bild-Werkzeug "
+            "benutzen -- das erzeugt Pixelbilder, keinen Vektor-Code.")
+# 2026-12-06: with "Generate an image" on by default (ADR-0151) the model answered
+# "Biergarten-Logo als SVG" with the image tool (a pixel picture after a minute,
+# the user cancelled). An explicit SVG/vector wish switches the image tool off for
+# that one message (the filter runs before Open WebUI picks the tools).
+SVG_EXPLICIT = re.compile(r"\bsvg\b|vektor", re.IGNORECASE)
 HEALTH_MAX_WORKOUTS = 10   # the most recent sessions, enough for "last week" questions
 HEALTH_RECENT_DAYS = 7     # daily values listed individually; older ones only as average
 
@@ -201,6 +206,8 @@ class Filter:
                                                include_private=self._may_see_private(__user__))  # ADR-0106
         health = self._health_note(last_user_msg, __user__)
         live = "\n\n".join(x for x in (live, health, SVG_RULE if SVG_WORDS.search(last_user_msg) else "") if x)
+        if SVG_EXPLICIT.search(last_user_msg) and isinstance(body.get("features"), dict):
+            body["features"]["image_generation"] = False
         if not hits and (health or answered):
             # Live data answers the question even without a knowledge hit.
             note = live + "\n\n" + language_rule

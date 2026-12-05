@@ -317,8 +317,20 @@ _OLD_MODEL_PARAMS = {CHAT["modell"]: {"function_calling": "legacy"}}   # until A
 # Meta fields per model, merged in when missing (ADR-0151): "Generate an image"
 # switched on in every new chat; with native tool calls this only offers the
 # image tool, the model decides.
+# Built-in tools Open WebUI offers in native mode that we switch off: the model
+# used them unasked -- 2026-12-06 an "SVG logo" wish ended in an ask_user dialog
+# (style questions) instead of SVG code. Time/date and knowledge come from our
+# filter (scripts/rag/openwebui_filter.py); chats/memory/notes etc. aren't used here.
+# "tools" lets the model write and install new Open WebUI tools (it tried
+# create_tool for the same SVG wish) -- server-side code, never by the model.
+# Kept: image_generation, web_search, code_interpreter, files (attached files).
+_BUILTIN_AUS = {k: False for k in ("user_input", "time", "knowledge", "chats", "subagents", "memory", "notes",
+                                   "channels", "calendar", "automations", "tasks", "notifications", "skills",
+                                   "tools")}
+
 MODEL_META_SEEDS: dict[str, dict] = {
-    CHAT["modell"]: {"defaultFeatureIds": ["image_generation"]},
+    CHAT["modell"]: {"defaultFeatureIds": ["image_generation"], "builtinTools": _BUILTIN_AUS},
+    "mnemo-coder": {"builtinTools": _BUILTIN_AUS},
 }
 
 
@@ -330,7 +342,12 @@ def seed_model_meta(cur: sqlite3.Cursor, dry_run: bool) -> list[str]:
         if row is None:
             continue
         meta = json.loads(row[0] or "{}") or {}
-        fehlend = {k: v for k, v in felder.items() if k not in meta}
+        fehlend = {}
+        for k, v in felder.items():
+            if k not in meta:
+                fehlend[k] = v
+            elif isinstance(v, dict) and isinstance(meta[k], dict) and not set(v) <= set(meta[k]):
+                fehlend[k] = {**v, **meta[k]}     # new sub-keys; values set by hand stay
         if not fehlend:
             continue
         changed.append(f"model {model_id}: meta {fehlend!r}")

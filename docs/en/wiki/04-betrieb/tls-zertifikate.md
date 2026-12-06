@@ -113,6 +113,16 @@ someone happened to visit. A timer does this (`mnemosyneum-tls-warmup.timer`), a
 after each run it checks and logs: are all addresses reachable, and is no
 certificate expired?
 
+**3. Access by IP address (`https://192.168.x.y:<port>/`, ADR-0159).** For the
+bare IP address, `scripts/proxy-ip-zertifikat.py` creates a certificate of its
+own with 90 days validity (signed by the same root CA, so your devices already
+trust it). The hourly run renews it at 45 days left and briefly restarts the
+proxy for it. Previously the proxy gave the IP a 12-hour certificate and renewed
+it in the middle of a connection. Afterwards, access by IP hung for one to two
+minutes every time, and the push message "Dienstfehler … tls-warmup" arrived.
+Access by name (dashboard, app) was never affected. In addition, the check retries
+an unreachable address three times before raising an alarm.
+
 ### How an administrator checks this
 
 For anyone with direct access to the server (SSH/console):

@@ -59,6 +59,12 @@ FRITZ_NAMES=(
   mnemo-vault mnemo-ask mnemo-wiki mnemo-n8n mnemo-jobs mnemo-knowledge
 )
 
+# ADR-0159: the bare IP gets a long-lived certificate of our own in Caddy's
+# storage (renewed at 45 days left, then a short proxy restart) -- Caddy's own
+# 12 h certificate was renewed inside SNI-less handshakes and those hung for
+# 1-2 minutes each time. Before the touch below, so a restart is already done.
+python3 "$(dirname "$0")/proxy-ip-zertifikat.py" --neustart && sleep 3
+
 for port in "${PORTS[@]}"; do
   curl -sk -o /dev/null --max-time 10 "https://${HOST}:${port}/" || true
 done

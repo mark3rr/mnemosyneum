@@ -1064,6 +1064,9 @@ phase_verify() {
   for url in "${urls[@]}"; do
     curl -sk -o /dev/null --max-time 10 -w '%{http_code}' "$url" 2>/dev/null | grep -qE '^(200|30[12])$' && ok "antwortet: $url" || warn "antwortet nicht: $url"
   done
+  # ADR-0159: long-lived certificate for access by IP (Caddy's CA exists by now)
+  run python3 "$REPO_ROOT/scripts/proxy-ip-zertifikat.py" --neustart && sleep 3 \
+    || warn "IP-Zertifikat nicht angelegt -- läuft sonst stündlich über mnemosyneum-tls-warmup nach"
   # Check the certificate strictly (without -k), like a browser with the root
   # certificate installed: covers access by IP among others (default_sni, ADR-0128).
   local ca; ca=$(mktemp)

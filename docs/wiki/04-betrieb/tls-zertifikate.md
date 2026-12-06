@@ -133,6 +133,17 @@ Sprint 023 läuft, seit Sprint 030 zusätzlich nach jedem Durchlauf
 prüft und protokolliert: sind wirklich alle 14 Adressen erreichbar,
 und ist wirklich kein Zertifikat abgelaufen?
 
+**3. Aufruf per IP-Adresse (`https://192.168.x.y:<Port>/`, ADR-0159).** Für
+die reine IP-Adresse legt `scripts/proxy-ip-zertifikat.py` ein eigenes
+Zertifikat mit 90 Tagen Laufzeit an (von derselben Root-CA signiert, also auf
+deinen Geräten schon vertraut). Der stündliche Lauf erneuert es bei 45 Tagen
+Restlaufzeit und startet den Proxy dafür einmal kurz neu. Früher gab der Proxy
+der IP ein 12-Stunden-Zertifikat und erneuerte es mitten in einer Verbindung.
+Danach hingen Aufrufe per IP jedes Mal ein bis zwei Minuten, und es kam die
+Push-Meldung „Dienstfehler … tls-warmup“. Aufrufe über Namen (Dashboard, App)
+waren davon nie betroffen. Die Prüfung wiederholt eine nicht erreichbare
+Adresse außerdem dreimal, bevor sie Alarm schlägt.
+
 ### Wie ein Administrator das überprüft
 
 Für alle, die auf den Server direkt zugreifen können (SSH/Konsole):

@@ -38,14 +38,18 @@ HEALTH_DAILY = {
     "resp_rate": ("Atemfrequenz (/min)", 1), "vo2max": ("VO2max", 1), "distance_km": ("Distanz (km)", 1),
     "intake_kcal": ("Aufgenommene kcal", 0), "protein_g": ("Protein (g)", 0),
 }
-# SVG graphics (ADR-0143): no image model needed -- the language model writes
-# SVG code and Open WebUI shows a live preview of svg/html code blocks.
+# SVG graphics (ADR-0143, ADR-0152): logos and illustrations go through the tool
+# "SVG-Grafik" (image model + vectorizer, scripts/rag/openwebui_svg_tool.py) --
+# hand-written SVG code from the language model looked poor next to the picture
+# (2026-12-06). Only simple icons, shapes and diagrams are still written as code;
+# Open WebUI shows a live preview of svg code blocks.
 SVG_WORDS = re.compile(r"\bsvg\b|vektor|\blogo\b|\bicon\b|piktogramm|\bgrafik\b|illustration|diagramm",
                        re.IGNORECASE)
-SVG_RULE = ("Wenn eine Grafik, ein Logo, Icon oder SVG gewünscht ist: Liefere vollständiges, gültiges "
-            "SVG (mit xmlns und viewBox, ohne externe Dateien oder Schriften) in genau einem Codeblock "
-            "```svg ... ```, damit Open WebUI es als Vorschau zeigt. Für SVG nie das Bild-Werkzeug "
-            "benutzen -- das erzeugt Pixelbilder, keinen Vektor-Code.")
+SVG_RULE = ("Wenn ein Logo, eine Illustration oder Grafik als SVG/Vektor gewünscht ist: Rufe sofort das "
+            "Werkzeug svg_erzeugen auf (konkrete Beschreibung: Motiv, Farben, Stil, ein gewünschter "
+            "Schriftzug in Anführungszeichen) -- ohne Rückfragen, ohne eigenen SVG-Code, nicht das "
+            "Bild-Werkzeug. Nur für einfache Icons, Formen oder Diagramme schreibst du selbst gültiges "
+            "SVG (mit xmlns und viewBox, ohne externe Dateien) in genau einem Codeblock ```svg ... ```.")
 # 2026-12-06: with "Generate an image" on by default (ADR-0151) the model answered
 # "Biergarten-Logo als SVG" with the image tool (a pixel picture after a minute,
 # the user cancelled). An explicit SVG/vector wish switches the image tool off for
@@ -202,7 +206,8 @@ class Filter:
         # matching documents would only add wrong "sources".
         live, answered = (core.live_context(last_user_msg, self._home()) if self.valves.weather_enabled
                           else (core.now_line(), False))
-        hits = [] if answered else core.search(last_user_msg, top_k=self.valves.top_k, min_score=self.valves.min_score,
+        # A graphic wish needs no knowledge: "Logo als SVG ..." got unrelated notes as sources.
+        hits = [] if answered or SVG_EXPLICIT.search(last_user_msg) else core.search(last_user_msg, top_k=self.valves.top_k, min_score=self.valves.min_score,
                                                include_private=self._may_see_private(__user__))  # ADR-0106
         health = self._health_note(last_user_msg, __user__)
         live = "\n\n".join(x for x in (live, health, SVG_RULE if SVG_WORDS.search(last_user_msg) else "") if x)

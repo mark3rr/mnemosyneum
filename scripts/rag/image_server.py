@@ -22,7 +22,13 @@ Models ("model" in the request, Open WebUI: Admin settings -> Images -> model):
   flux-schnell  faster (~15-30 s), more detail errors, can't spell
 Model files: /var/lib/mnemo-comfyui/models (scripts/bilder-einrichten.sh).
 
-Endpoints: POST /v1/images/generations, GET /v1/models, GET /health
+SVG graphics (ADR-0152): POST /v1/svg/generations draws a flat illustration with
+the image model and vectorizes it (scripts/rag/vektorisieren.py, run with the venv
+/opt/mnemo-vektor). The language model writing SVG code by hand gave poor logos;
+a generated picture traced into ~150 flat shapes looks like the picture.
+Used by the Open WebUI tool "SVG-Grafik" (scripts/rag/openwebui_svg_tool.py).
+
+Endpoints: POST /v1/images/generations, POST /v1/svg/generations, GET /v1/models, GET /health
 """
 from __future__ import annotations
 
@@ -30,6 +36,7 @@ import base64
 import json
 import random
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -66,6 +73,20 @@ TRANSLATE_PROMPT = (
     "lettering, labels or text unless the request explicitly asks for written text; if it does, "
     "quote that text exactly and keep it short. Output only the prompt.\n\nRequest: ")
 
+# SVG: the picture is traced into flat colour areas, so ask for exactly that look.
+SVG_STYLE = (", flat vector illustration, clean bold shapes, limited colour palette, "
+             "solid colours without gradients or texture, crisp edges")
+# 2026-12-06: "Logo als SVG: ein Fahrradladen" came back as a street scene with a
+# shop front -- the translation is told to describe "one coherent scene". For
+# logos it must describe an emblem instead.
+LOGO_WORDS = re.compile(r"logo|emblem|signet|icon|wappen|badge|abzeichen", re.IGNORECASE)
+LOGO_HINT = ("This is a LOGO: describe a simple, centred logo design -- one bold symbol or emblem "
+             "plus the requested lettering, on a plain white background. Not a photo, not a scene, "
+             "no surroundings. ")
+VEKTOR_PYTHON = Path("/opt/mnemo-vektor/bin/python")   # pillow, numpy, vtracer (bilder-einrichten.sh)
+VEKTOR_SCRIPT = REPO / "scripts" / "rag" / "vektorisieren.py"
+VEKTOR_TIMEOUT = 180       # seconds; ~15 s for 1328x1328 on this host
+
 _LOCK = threading.Lock()   # one image at a time: the GPU fits only one image model
 
 
@@ -86,12 +107,14 @@ def _chat_model() -> str:
         return "qwen3:8b"
 
 
-def translate(prompt: str) -> str:
-    """German (or any) wish -> English FLUX prompt; unloads the model afterwards."""
-    if not re.search(r"[äöüßÄÖÜ]|\b(ein|eine|der|die|das|mit|und|auf|im)\b", prompt):
+def translate(prompt: str, hint: str = "") -> str:
+    """German (or any) wish -> English image prompt; unloads the model afterwards.
+    `hint` adds an instruction for the kind of picture (SVG logos, see generate_svg)."""
+    if not hint and not re.search(r"[äöüßÄÖÜ]|\b(ein|eine|der|die|das|mit|und|auf|im)\b", prompt):
         return prompt  # already English enough
     try:
-        r = _http(f"{OLLAMA}/api/generate", {"model": _chat_model(), "prompt": TRANSLATE_PROMPT + prompt,
+        r = _http(f"{OLLAMA}/api/generate", {"model": _chat_model(), "prompt": TRANSLATE_PROMPT.replace(
+                      "Output only the prompt.", hint + "Output only the prompt.") + prompt,
                                               "stream": False, "think": False, "keep_alive": 0,
                                               "options": {"num_predict": 200, "temperature": 0.2}}, timeout=120)
         out = (r.get("response") or "").strip().strip('"')
@@ -175,12 +198,13 @@ def _model(requested) -> str:
     return model if model != "qwen-image" or _qwen_installed() else "flux-schnell"
 
 
-def generate(prompt: str, size: str, model: str = STANDARD_MODEL) -> bytes:
-    """One picture as PNG bytes."""
+def generate(prompt: str, size: str, model: str = STANDARD_MODEL, style: str = "", hint: str = "") -> bytes:
+    """One picture as PNG bytes; `style` (English) is appended after the translation,
+    `hint` goes into the translation instruction."""
     width, height = _size(size, model)
     prefix = f"bridge-{int(time.time() * 1000)}"
     with _LOCK:
-        english = translate(prompt)
+        english = translate(prompt, hint) + style
         unload_ollama()
         pid = _http(f"{COMFY}/prompt", {"prompt": workflow(model, english, width, height, prefix)})["prompt_id"]
         deadline = time.time() + IMAGE_TIMEOUT
@@ -207,6 +231,24 @@ def generate(prompt: str, size: str, model: str = STANDARD_MODEL) -> bytes:
                 pass
 
 
+def vectorize(png: bytes, colours: int = 14) -> str:
+    """PNG bytes -> SVG text via vektorisieren.py (separate venv, keeps this file stdlib-only)."""
+    if not VEKTOR_PYTHON.exists():
+        raise RuntimeError("Vektorisierer fehlt -- sudo scripts/bilder-einrichten.sh ausführen")
+    r = subprocess.run([str(VEKTOR_PYTHON), "-I", str(VEKTOR_SCRIPT), "--farben", str(colours)],
+                       input=png, capture_output=True, timeout=VEKTOR_TIMEOUT)
+    if r.returncode != 0:
+        raise RuntimeError("Vektorisieren fehlgeschlagen: " + r.stderr.decode(errors="replace")[-300:])
+    return r.stdout.decode()
+
+
+def generate_svg(prompt: str, size: str, colours: int) -> dict:
+    """Flat illustration -> SVG (plus the picture itself, for download)."""
+    hint = LOGO_HINT if LOGO_WORDS.search(prompt) else ""
+    png = generate(prompt, size, _model(None), SVG_STYLE, hint)
+    return {"svg": vectorize(png, colours), "png_b64": base64.b64encode(png).decode()}
+
+
 # --- HTTP --------------------------------------------------------------------
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
@@ -230,7 +272,8 @@ class Handler(BaseHTTPRequestHandler):
         self._json(404, {"error": "not found"})
 
     def do_POST(self):
-        if self.path.rstrip("/") not in ("/images/generations", "/v1/images/generations"):
+        path = self.path.rstrip("/")
+        if path not in ("/images/generations", "/v1/images/generations", "/v1/svg/generations"):
             return self._json(404, {"error": "not found"})
         try:
             payload = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
@@ -239,6 +282,13 @@ class Handler(BaseHTTPRequestHandler):
         prompt = str(payload.get("prompt") or "").strip()
         if not prompt:
             return self._json(400, {"error": "missing 'prompt'"})
+        if path == "/v1/svg/generations":
+            try:
+                colours = max(4, min(int(payload.get("farben") or 14), 32))
+                return self._json(200, generate_svg(prompt, payload.get("size", "1024x1024"), colours))
+            except Exception as exc:  # noqa: BLE001
+                print(f"[bild-bridge] SVG-Fehler: {exc}", file=sys.stderr)
+                return self._json(500, {"error": {"message": str(exc)}})
         try:
             images = [generate(prompt, payload.get("size", "1024x1024"), _model(payload.get("model")))
                       for _ in range(max(1, min(int(payload.get("n") or 1), 4)))]

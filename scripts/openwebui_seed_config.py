@@ -198,7 +198,8 @@ CUSTOM_MODEL_SEEDS: dict[str, dict] = {
         "base": CODER["modell"],
         "name": "Mnemo-Coder",
         # ADR-0145: may edit webflyer websites (pages, colours, contact) through this tool.
-        "tools": ["webflyer"],
+        # ADR-0152: logos/illustrations as SVG through the image bridge.
+        "tools": ["webflyer", "svg_grafik"],
         "description": f"Lokaler Coding-Assistent ({CODER['modell']}, läuft auf der GPU) -- "
                        "Code erklären, schreiben, prüfen; sauber und kommentiert.",
         "params": {
@@ -329,7 +330,9 @@ _BUILTIN_AUS = {k: False for k in ("user_input", "time", "knowledge", "chats", "
                                    "tools")}
 
 MODEL_META_SEEDS: dict[str, dict] = {
-    CHAT["modell"]: {"defaultFeatureIds": ["image_generation"], "builtinTools": _BUILTIN_AUS},
+    # ADR-0152: "SVG-Grafik" tool -- logos/illustrations as vector graphics.
+    CHAT["modell"]: {"defaultFeatureIds": ["image_generation"], "builtinTools": _BUILTIN_AUS,
+                     "toolIds": ["svg_grafik"]},
     "mnemo-coder": {"builtinTools": _BUILTIN_AUS},
 }
 
@@ -348,6 +351,8 @@ def seed_model_meta(cur: sqlite3.Cursor, dry_run: bool) -> list[str]:
                 fehlend[k] = v
             elif isinstance(v, dict) and isinstance(meta[k], dict) and not set(v) <= set(meta[k]):
                 fehlend[k] = {**v, **meta[k]}     # new sub-keys; values set by hand stay
+            elif isinstance(v, list) and isinstance(meta[k], list) and not set(v) <= set(meta[k]):
+                fehlend[k] = meta[k] + [x for x in v if x not in meta[k]]   # e.g. a new tool id
         if not fehlend:
             continue
         changed.append(f"model {model_id}: meta {fehlend!r}")
@@ -481,6 +486,9 @@ def seed_filter(cur: sqlite3.Cursor, dry_run: bool) -> list[str]:
 TOOL_ID = "webflyer"
 _TOOL_SOURCE_PATH = REPO_ROOT / "scripts" / "rag" / "openwebui_webflyer_tool.py"
 TOOL_CLIENT = "openwebui-webflyer"   # Job API client that may ONLY use /v1/webflyer/...
+# Tool "SVG-Grafik" (scripts/rag/openwebui_svg_tool.py, ADR-0152)
+SVG_TOOL_ID = "svg_grafik"
+_SVG_TOOL_SOURCE_PATH = REPO_ROOT / "scripts" / "rag" / "openwebui_svg_tool.py"
 # Open WebUI generates a tool's function specs when it is saved in the editor;
 # a row written here needs them too. They come from Open WebUI's own code
 # (get_tool_specs), so they match what the editor would store. Importing it
@@ -523,33 +531,43 @@ def _tool_client_key(dry_run: bool) -> str:
     return clients.get(TOOL_CLIENT, {}).get("key", "")
 
 
-def seed_tool(cur: sqlite3.Cursor, dry_run: bool) -> list[str]:
-    """Create/re-sync the "Webflyer" tool from git, like the RAG filter."""
-    if not _TOOL_SOURCE_PATH.exists():
-        return [f"skipped tool sync: {_TOOL_SOURCE_PATH} not found"]
+def _seed_tool_row(cur: sqlite3.Cursor, dry_run: bool, tool_id: str, path: Path, name: str,
+                   description: str, valves_extra: dict) -> list[str]:
+    """Create/re-sync one Open WebUI tool from its file in git, like the RAG filter."""
+    if not path.exists():
+        return [f"skipped tool sync: {path} not found"]
     owner = _first_admin(cur)
     if owner is None:
-        return ["tool webflyer: übersprungen (noch kein Admin-Konto)"]
-    source = _TOOL_SOURCE_PATH.read_text(encoding="utf-8")
-    cur.execute("SELECT content, valves FROM tool WHERE id = ?", (TOOL_ID,))
+        return [f"tool {tool_id}: übersprungen (noch kein Admin-Konto)"]
+    source = path.read_text(encoding="utf-8")
+    cur.execute("SELECT content, valves FROM tool WHERE id = ?", (tool_id,))
     row = cur.fetchone()
-    valves = {**(json.loads(row[1]) if row and row[1] else {}), "api_key": _tool_client_key(dry_run)}
+    valves = {**(json.loads(row[1]) if row and row[1] else {}), **valves_extra}
     if row and row[0] == source and json.loads(row[1] or "{}") == valves:
         return []
     specs = _tool_specs(source)
     if specs is None:
-        return ["tool webflyer: übersprungen (Funktionsbeschreibung nicht erzeugbar -- läuft der openwebui-Container?)"]
+        return [f"tool {tool_id}: übersprungen (Funktionsbeschreibung nicht erzeugbar -- läuft der openwebui-Container?)"]
     now = int(time.time())
-    meta = {"description": "Websites aus Flyern (Webflyer-Agent) im Chat bearbeiten", "manifest": {"version": "1.0.0"}}
+    meta = {"description": description, "manifest": {"version": "1.0.0"}}
     if not dry_run:
         if row:
             cur.execute("UPDATE tool SET content = ?, specs = ?, valves = ?, updated_at = ? WHERE id = ?",
-                        (source, json.dumps(specs), json.dumps(valves), now, TOOL_ID))
+                        (source, json.dumps(specs), json.dumps(valves), now, tool_id))
         else:
             cur.execute("INSERT INTO tool (id, user_id, name, content, specs, meta, created_at, updated_at, valves, is_active) "
                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)",
-                        (TOOL_ID, owner, "Webflyer", source, json.dumps(specs), json.dumps(meta), now, now, json.dumps(valves)))
-    return [f"tool {TOOL_ID}: {'re-synced' if row else 'created'} from {_TOOL_SOURCE_PATH.relative_to(REPO_ROOT)}"]
+                        (tool_id, owner, name, source, json.dumps(specs), json.dumps(meta), now, now, json.dumps(valves)))
+    return [f"tool {tool_id}: {'re-synced' if row else 'created'} from {path.relative_to(REPO_ROOT)}"]
+
+
+def seed_tool(cur: sqlite3.Cursor, dry_run: bool) -> list[str]:
+    """Webflyer (with its own Job API key) and SVG-Grafik (talks to the image bridge, no key)."""
+    return (_seed_tool_row(cur, dry_run, TOOL_ID, _TOOL_SOURCE_PATH, "Webflyer",
+                           "Websites aus Flyern (Webflyer-Agent) im Chat bearbeiten",
+                           {"api_key": _tool_client_key(dry_run)})
+            + _seed_tool_row(cur, dry_run, SVG_TOOL_ID, _SVG_TOOL_SOURCE_PATH, "SVG-Grafik",
+                             "Logos und Illustrationen als SVG (Bildmodell + Vektorisierer)", {}))
 
 
 # --- Start -------------------------------------------------------------------
@@ -566,8 +584,9 @@ def main() -> int:
         changed = (
             seed_config(cur, args.force, args.dry_run)
             + seed_models(cur, args.force, args.dry_run)
-            + seed_model_meta(cur, args.dry_run)
+            # meta after the custom models: their update rewrites meta, the meta seed fills it in again
             + seed_custom_models(cur, args.force, args.dry_run)
+            + seed_model_meta(cur, args.dry_run)
             + seed_filter(cur, args.dry_run)
             + seed_tool(cur, args.dry_run)
         )

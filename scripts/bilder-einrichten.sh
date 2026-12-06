@@ -9,7 +9,8 @@
 #             with >= 22 GB, Qwen-Image (~32 GB, Apache 2.0; the standard model)
 #          3. builds and starts the comfyui container (compose/ki/bilder.yml)
 #          4. installs and starts the image bridge (mnemo-bild-bridge.service)
-#          5. switches on image generation in Open WebUI (openwebui_seed_config.py)
+#          5. venv for the SVG vectorizer (/opt/mnemo-vektor: pillow, numpy, vtracer; ADR-0152)
+#          6. switches on image generation in Open WebUI (openwebui_seed_config.py)
 # Needs:   NVIDIA GPU with >= 16 GB (FLUX fp8; Qwen-Image fp8 needs ~20 GB, so only
 #          from 22 GB on -- below that the bridge uses FLUX), Docker with NVIDIA runtime.
 # =============================================================================
@@ -71,6 +72,17 @@ install -m 0644 "$REPO/scripts/systemd/mnemo-bild-bridge.service" /etc/systemd/s
 systemctl daemon-reload
 systemctl enable --now mnemo-bild-bridge.service
 
-# --- 5. Open WebUI -----------------------------------------------------------
+# --- 5. SVG vectorizer (ADR-0152) ------------------------------------------
+# Own venv: the bridge stays standard-library only and calls
+# scripts/rag/vektorisieren.py with this interpreter (VEKTOR_PYTHON in image_server.py).
+VEKTOR_VENV=/opt/mnemo-vektor
+if ! "$VEKTOR_VENV/bin/python" -c "import vtracer, numpy, PIL" 2>/dev/null; then
+  say "richte Vektorisierer ein ($VEKTOR_VENV) ..."
+  python3 -m venv "$VEKTOR_VENV"
+  "$VEKTOR_VENV/bin/pip" install -q pillow numpy vtracer
+fi
+systemctl restart mnemo-bild-bridge.service
+
+# --- 6. Open WebUI -----------------------------------------------------------
 python3 "$REPO/scripts/openwebui_seed_config.py" >/dev/null && say "Open WebUI: Bilderzeugung eingeschaltet"
 say "fertig -- in Open WebUI: Eingabezeile -> Integrationen -> Bild generieren"

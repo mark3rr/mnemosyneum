@@ -87,9 +87,15 @@ disk under `/var/lib/mnemo-comfyui/models`; Qwen-Image only on GPUs from 22 GB,
 otherwise FLUX; container `comfyui`, bridge `mnemo-bild-bridge.service`,
 ADR-0143, ADR-0150).
 
-**SVG (logos, icons, graphics):** just ask in the chat, e.g. "Create an SVG
-logo for a bike workshop". The model writes the SVG code; Open WebUI shows it
-as a preview (artifact).
+**SVG (logos, illustrations):** just ask in the chat, e.g. "Create a logo
+as SVG for a bike shop, lettering \"Velo\"". The tool **SVG-Grafik** lets the
+image model draw a flat graphic and traces it into clean vector shapes
+(usually 10-200 shapes, about 1-2 minutes). The graphic appears right below
+the answer, with the links **SVG herunterladen** (download SVG) and
+**Vorlage (PNG)** (source picture). Fewer details: "with 6 colours"; more:
+"with 24 colours". The tool is already selected for the chat model and
+Mnemo-Coder (input line → tools). Simple icons, shapes and diagrams are still
+written as SVG code by the model (ADR-0152).
 
 ---
 

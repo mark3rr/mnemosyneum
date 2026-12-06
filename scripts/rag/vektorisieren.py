@@ -11,6 +11,10 @@ Usage:  vektorisieren.py [--farben N] [--detail 1-5] [--transparent] < bild.png 
           --farben       number of colours (2-32, default 14)
           --detail       1 = few, smooth shapes ... 5 = every small detail (default 3)
           --transparent  leave out the background colour (logos on any ground)
+        vektorisieren.py --skizze < foto.jpg > skizze.png
+          prepares an uploaded sketch for the image model (ADR-0154): turned
+          upright (phone photos carry the rotation only as EXIF), transparent
+          parts on white (ComfyUI would make them black), at most 1600 px.
 
 Why not trace the picture directly: generated images carry soft gradients and
 noise. Traced as they are (tried 2026-12-06), one flat illustration gave ~630
@@ -39,7 +43,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import vtracer
-from PIL import Image, ImageFilter
+from PIL import Image, ImageFilter, ImageOps
 from scipy import ndimage as ndi
 
 
@@ -214,13 +218,31 @@ def vectorize(img: Image.Image, colours: int = STANDARD_COLOURS, detail: int = S
     return trace(flatten(img, max(2, min(colours, 32)), level), transparent)
 
 
+def prepare_sketch(img: Image.Image) -> bytes:
+    """Sketch upright, on white, at most MAX_SIDE -- as PNG bytes."""
+    img = ImageOps.exif_transpose(img)
+    if img.mode in ("RGBA", "LA", "P"):
+        img = img.convert("RGBA")
+        white = Image.new("RGBA", img.size, (255, 255, 255, 255))
+        img = Image.alpha_composite(white, img)
+    img = img.convert("RGB")
+    img.thumbnail((MAX_SIDE, MAX_SIDE), Image.LANCZOS)
+    buf = io.BytesIO()
+    img.save(buf, "PNG", optimize=True)
+    return buf.getvalue()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--farben", type=int, default=STANDARD_COLOURS, help="number of colours (2-32)")
     parser.add_argument("--detail", type=int, default=STANDARD_DETAIL, help="1 = simple ... 5 = detailed")
     parser.add_argument("--transparent", action="store_true", help="leave out the background colour")
+    parser.add_argument("--skizze", action="store_true", help="prepare a sketch (PNG out) instead of tracing")
     args = parser.parse_args()
     img = Image.open(io.BytesIO(sys.stdin.buffer.read()))
+    if args.skizze:
+        sys.stdout.buffer.write(prepare_sketch(img))
+        return 0
     sys.stdout.write(vectorize(img, args.farben, args.detail, args.transparent))
     return 0
 

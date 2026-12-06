@@ -4,7 +4,9 @@
 
 Ein Logo oder eine Grafik beschreiben, lokal zeichnen lassen und als saubere
 Vektorgrafik (SVG) herunterladen. Farben und Detailgrad stellst du mit
-Reglern ein (ADR-0152, ADR-0153).
+Reglern ein. Auch eine Skizze lässt sich vorgeben, dazu iPhone- und
+Apple-Watch-App und eine Push-Nachricht, sobald das Bild fertig ist
+(ADR-0152, ADR-0153, ADR-0154).
 
 ---
 
@@ -45,9 +47,29 @@ ein SVG machen, es mit den Reglern feinjustieren und herunterladen.
    erscheinen sofort.
 5. **SVG herunterladen** bzw. **PNG herunterladen**.
 
-**Eigenes Bild:** Mit **Eigenes Bild hochladen …** wandelst du ein
-vorhandenes PNG oder JPEG um (höchstens 15 MB), z. B. ein Logo aus einem
-Flyer.
+**Aus einer Skizze:** Tippe auf **Skizze hinzufügen …** und wähle ein Foto
+deiner Zeichnung. Am Handy geht auch direkt die Kamera, ein Gekritzel reicht.
+Schreib ins Textfeld, was übernommen oder geändert werden soll, z. B.
+`Übernimm Tasse, Dampf und Schriftzug "Bohne", warme Brauntöne, moderner Café-Stil`.
+Der Regler **Nähe zur Skizze** legt fest, wie frei das Bild werden darf:
+1 = nur die Idee, 5 = nah an deinen Linien. Dann **Aus Skizze zeichnen**.
+Nicht zufrieden: im Projekt unter **Beschreibung ändern** Text und Nähe
+anpassen und **Neu zeichnen**.
+
+**Fertiges Bild:** Mit **Fertiges Bild umwandeln …** wird ein vorhandenes PNG
+oder JPEG direkt zum SVG (höchstens 15 MB), z. B. ein Logo aus einem Flyer.
+
+**Push-Nachricht:** Ist das Bild gezeichnet, kommt „Logo fertig“ auf iPhone
+und Uhr (Mnemosyneum-Web-App mit eingeschalteten Benachrichtigungen, siehe
+App & Push). Antippen öffnet das Projekt.
+
+**iPhone- und Apple-Watch-App:** Tab bzw. Seite **Logo**. Einmal koppeln: In
+der Kachel auf **Kopplungscode erzeugen** tippen, in der App unter
+Einstellungen → Logo Adresse und den 6-stelligen Code eintragen (gilt
+10 Minuten, nur einmal). Am iPhone gibt es alles wie hier, mit Kamera für
+Skizzen und „Teilen/Sichern“ für SVG und PNG. Auf der Uhr diktierst du die
+Idee; sie vibriert, wenn das Bild fertig ist, und zeigt es an.
+Bauanleitung: `apps/apple/LIESMICH.md`.
 
 **Aus dem Chat:** Schreibst du in Open WebUI „Logo als SVG für …“, legt das
 Werkzeug **SVG-Grafik** ein Projekt hier an. Im Chat erscheint das SVG mit dem
@@ -71,6 +93,14 @@ Qualitätsverlust beliebig vergrößern.
 - **Zwei ähnliche Farben verschmelzen** (z. B. zwei Grüntöne): mehr Farben.
 - **Grauer statt weißer Hintergrund:** Das Bildmodell malt ihn manchmal grau.
   Dann **Hintergrund transparent** einschalten.
+- **Skizze wird fast unverändert übernommen (ohne Farben):** Nähe zur Skizze
+  niedriger stellen (3 oder 4).
+- **Ergebnis hat mit der Skizze wenig zu tun:** Nähe höher stellen und im Text
+  ausdrücklich sagen, was bleiben soll.
+- **App: „Kein gültiger Kopplungscode“:** Code ist abgelaufen, schon benutzt
+  oder fünfmal falsch eingegeben. Einen neuen erzeugen.
+- **Keine Push-Nachricht:** In der Web-App unter Mehr → Benachrichtigungen
+  Push einschalten.
 - **„Vektorisierer fehlt“:** `sudo scripts/bilder-einrichten.sh` ausführen.
 - **Bild-Bridge nicht erreichbar:** `systemctl status mnemo-bild-bridge`.
 
@@ -103,16 +133,27 @@ vektorisiert wird, sieht wie das Bild aus.
   nachgezeichnet.
 - **Chat:** Werkzeug „SVG-Grafik“ (`scripts/rag/openwebui_svg_tool.py`) mit
   eigenem Schlüssel, der nur `/v1/logo` darf.
+- **Skizze:** Der Vektorisierer bereitet sie in der Sandbox vor (aufrecht,
+  Transparenz auf Weiß, höchstens 1600 px). Die Bild-Bridge lässt das
+  Bildmodell `qwen2.5vl:7b` die Skizze mit dem Wunsch zu einer Bildbeschreibung
+  verarbeiten. Qwen-Image zeichnet dann von der Skizze aus (Bild-zu-Bild). Die
+  Nähe 1–5 entspricht einer Rauschstärke von 0,95 bis 0,72.
+- **Push:** `push_notify.send_all` mit allgemeinem Text (ohne Beschreibung).
+- **Apps:** `apps/apple/` (iOS, watchOS, gemeinsam `shared/LogoClient.swift`).
+  Kopplung: `POST /v1/logo/kopplung` (Verwalter) → Code;
+  `POST /v1/logo/koppeln` (ohne Schlüssel) → eigener Schlüssel `logo-…` mit
+  Bereich `logo`.
 
 ### Steckbrief
 
 | | |
 |---|---|
-| Daten | `/var/lib/mnemo-logo/<id>/` (root, 0700): `logo.json`, `vorlage.png`, `svg/<farben>-<detail>-<transparent>.svg` |
+| Daten | `/var/lib/mnemo-logo/<id>/` (root, 0700): `logo.json`, `skizze.png`, `vorlage.png`, `svg/<farben>-<detail>-<transparent>.svg` |
 | Löschfrist | 30 Tage, höchstens 40 Projekte |
 | Vektorisierer | je Aufruf eine Wegwerf-Sandbox (`systemd-run`, eigener Benutzer, kein Netz, System schreibgeschützt, 4 GB, 240 s) |
 | Dauer | Bild ~1 min, SVG 8–15 s |
-| Seite | `/logo` (Verwalter und das Chat-Werkzeug) |
+| Seite | `/logo` (Verwalter, Chat-Werkzeug und gekoppelte Apps) |
+| Menü der Web-App | Mehr → Logo & SVG |
 
 ### Backup und Wiederherstellung
 

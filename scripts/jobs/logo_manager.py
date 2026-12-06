@@ -9,13 +9,18 @@
 #            (venv /opt/mnemo-vektor) for the SVG.
 #
 # Flow: a description becomes a flat picture (Qwen-Image, ~1 minute, in the
-# background) -- or the owner uploads a picture of their own. The page shows
+# background) -- or a sketch plus a description of what to keep or change
+# (ADR-0154: the vision model reads the sketch, the picture starts from it) --
+# or the owner uploads a finished picture of their own. When a picture is
+# done, a push message goes to the Mnemosyneum app (generic text, no
+# description: the push goes through Apple's/Google's push service). The page shows
 # the picture, then the SVG; the sliders "Farben" and "Detail" and the switch
 # "Hintergrund transparent" vectorize again (8-15 s). Every variant is cached,
 # moving a slider back costs nothing.
 #
 #   /var/lib/mnemo-logo/<id>/
 #       logo.json          description, kind, status, source, timestamps
+#       skizze.png         the sketch (upright, on white; only for sketch projects)
 #       vorlage.png        the picture (generated or uploaded)
 #       svg/<f>-<d>-<t>.svg  cached variants (colours, detail, transparent)
 #
@@ -42,6 +47,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
+import push_notify  # ADR-0105: Web Push to the Mnemosyneum app (iPhone, watch via the phone)
 from sprache import gespeichert_felder, t  # ADR-0149: messages German/English
 
 # --- Configuration -----------------------------------------------------------
@@ -62,6 +68,7 @@ MAX_PROJEKTE = 40                         # oldest go first beyond this
 MAX_UPLOAD_BYTES = 15 * 1024 ** 2
 MAX_BESCHREIBUNG = 600
 ARTEN = ("logo", "illustration")
+NAEHE_STUFEN = range(1, 6)                # "Nähe zur Skizze": 1 = only the idea ... 5 = close to the lines
 _KENNUNGEN = (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")   # PNG, JPEG ("magic bytes")
 _ID = re.compile(r"^[0-9a-f]{12}$")
 
@@ -133,21 +140,46 @@ def anlegen(beschreibung: str, art: str) -> dict:
     return status(pid)
 
 
-def neu_zeichnen(pid: str) -> dict:
-    """Another picture for the same description (the image model varies per seed)."""
+def aus_skizze(lesen, laenge: int, beschreibung: str, art: str, naehe: int) -> dict:
+    """New project from a sketch (PNG/JPEG raw body) plus what to keep or change."""
+    beschreibung = " ".join(str(beschreibung or "").split())[:MAX_BESCHREIBUNG]
+    if len(beschreibung) < 3:
+        raise LogoFehler(t("Bitte beschreiben, was aus der Skizze übernommen oder geändert werden soll.",
+                           "Please describe what to keep from the sketch or change."))
+    daten = _bild_lesen(lesen, laenge)
+    skizze = _sandbox(["--skizze"], daten)   # upright, on white, max. 1600 px (parsing only in the sandbox)
+    pid = _neu(beschreibung, art if art in ARTEN else "logo", "skizze")
+    (BASIS / pid / "skizze.png").write_bytes(skizze)
+    _schreiben(pid, naehe=naehe if naehe in NAEHE_STUFEN else 3)
+    threading.Thread(target=_zeichnen, args=(pid,), daemon=True).start()
+    return status(pid)
+
+
+def neu_zeichnen(pid: str, beschreibung: str = "", naehe: int = 0) -> dict:
+    """Another picture (the image model varies per seed), optionally with a changed
+    description or -- for sketches -- a changed closeness to the sketch."""
     meta = _meta(pid)
-    if meta["quelle"] != "beschreibung":
+    if meta["quelle"] == "upload":
         raise LogoFehler(t("Hochgeladene Bilder lassen sich nicht neu zeichnen.", "Uploaded pictures cannot be redrawn."))
-    if meta["status"] == "zeichnet":
+    if meta["status"] in ("zeichnet", "wartet"):
         raise LogoFehler(t("Das Bild wird gerade gezeichnet.", "The picture is being drawn."), 409)
+    beschreibung = " ".join(str(beschreibung or "").split())[:MAX_BESCHREIBUNG]
+    if len(beschreibung) >= 3:
+        _schreiben(pid, beschreibung=beschreibung)
+    if naehe in NAEHE_STUFEN:
+        _schreiben(pid, naehe=naehe)
+    _schreiben(pid, status="wartet")
     threading.Thread(target=_zeichnen, args=(pid,), daemon=True).start()
     return status(pid)
 
 
 def _zeichnen(pid: str) -> None:
     meta = _schreiben(pid, status="zeichnet", fehler="")
-    body = json.dumps({"prompt": meta["beschreibung"], "art": meta["art"], "size": "1328x1328",
-                       "nur_vorlage": True}).encode()
+    anfrage = {"prompt": meta["beschreibung"], "art": meta["art"], "size": "1328x1328", "nur_vorlage": True}
+    skizze = BASIS / pid / "skizze.png"
+    if skizze.exists():
+        anfrage.update(skizze_b64=base64.b64encode(skizze.read_bytes()).decode(), naehe=meta.get("naehe", 3))
+    body = json.dumps(anfrage).encode()
     req = urllib.request.Request(BRIDGE, data=body, headers={"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=BRIDGE_TIMEOUT) as r:
@@ -157,17 +189,40 @@ def _zeichnen(pid: str) -> None:
         for alt in (d / "svg").glob("*.svg"):      # variants of the old picture
             alt.unlink()
         _schreiben(pid, status="fertig", bild_stand=int(time.time()))
+        _melden(pid, True)
     except (urllib.error.URLError, TimeoutError, KeyError, ValueError, OSError) as exc:
         _schreiben(pid, status="fehler", fehler=t(f"Bild-Bridge: {exc}", f"image bridge: {exc}"))
+        _melden(pid, False)
 
 
-def hochladen(lesen, laenge: int) -> dict:
-    """New project from an own picture (PNG/JPEG as raw request body)."""
+def _melden(pid: str, ok: bool) -> None:
+    """Push to the app: the picture takes a minute, nobody wants to watch the page.
+    Generic text only -- the description could name a customer, and the push
+    leaves the house through Apple's/Google's push service (encrypted, but still)."""
+    try:
+        if ok:
+            push_notify.send_all("Logo fertig", "Dein Bild ist gezeichnet -- jetzt das SVG feinjustieren.",
+                                 url=f"/logo#{pid}", tag=f"logo-{pid}")
+        else:
+            push_notify.send_all("Logo fehlgeschlagen", "Das Bild konnte nicht gezeichnet werden.",
+                                 url=f"/logo#{pid}", tag=f"logo-{pid}")
+    except Exception:  # noqa: BLE001 -- no push subscription / service down: the page still shows it
+        pass
+
+
+def _bild_lesen(lesen, laenge: int) -> bytes:
+    """Raw request body: size and format checked before anything parses it."""
     if not 0 < laenge <= MAX_UPLOAD_BYTES:
         raise LogoFehler(t("Bild fehlt oder ist größer als 15 MB.", "Picture missing or larger than 15 MB."), 413)
     daten = lesen(laenge)
     if not daten.startswith(_KENNUNGEN):
         raise LogoFehler(t("Nur PNG- oder JPEG-Bilder.", "PNG or JPEG pictures only."), 415)
+    return daten
+
+
+def hochladen(lesen, laenge: int) -> dict:
+    """New project from an own picture (PNG/JPEG as raw request body)."""
+    daten = _bild_lesen(lesen, laenge)
     pid = _neu(t("Eigenes Bild", "Own picture"), "illustration", "upload")
     # Stored under the same name; the vectorizer reads JPEG as well.
     (BASIS / pid / "vorlage.png").write_bytes(daten)
@@ -185,19 +240,32 @@ def svg(pid: str, farben: int, detail: int, transparent: bool) -> bytes:
     ziel = d / "svg" / f"{farben}-{detail}-{int(bool(transparent))}.svg"
     if ziel.exists():
         return ziel.read_bytes()
-    cmd = SANDBOX + [VEKTOR_PYTHON, "-I", str(VEKTOR_SCRIPT), "--farben", str(farben), "--detail", str(detail)]
-    if transparent:
-        cmd.append("--transparent")
-    with _LOCK:
-        r = subprocess.run(cmd, input=(d / "vorlage.png").read_bytes(), capture_output=True,
-                           timeout=VEKTOR_TIMEOUT + 30)
-    if r.returncode != 0 or b"<svg" not in r.stdout:
-        # Only the end of stderr, never picture data (third-party rule: no content in logs).
-        raise LogoFehler(t("Vektorisieren fehlgeschlagen: ", "Vectorizing failed: ")
-                         + r.stderr.decode(errors="replace")[-300:], 500)
-    ziel.write_bytes(r.stdout)
+    args = ["--farben", str(farben), "--detail", str(detail)] + (["--transparent"] if transparent else [])
+    ergebnis = _sandbox(args, (d / "vorlage.png").read_bytes())
+    if b"<svg" not in ergebnis:
+        raise LogoFehler(t("Vektorisieren lieferte kein SVG.", "Vectorizing returned no SVG."), 500)
+    ziel.write_bytes(ergebnis)
     _schreiben(pid, zuletzt={"farben": farben, "detail": detail, "transparent": bool(transparent)})
     return r.stdout
+
+
+def _sandbox(args: list[str], eingabe: bytes) -> bytes:
+    """vektorisieren.py in a throwaway sandbox (see header); stdout as bytes."""
+    with _LOCK:
+        r = subprocess.run(SANDBOX + [VEKTOR_PYTHON, "-I", str(VEKTOR_SCRIPT), *args], input=eingabe,
+                           capture_output=True, timeout=VEKTOR_TIMEOUT + 30)
+    if r.returncode != 0:
+        # Only the end of stderr, never picture data (third-party rule: no content in logs).
+        raise LogoFehler(t("Bild konnte nicht verarbeitet werden: ", "The picture could not be processed: ")
+                         + r.stderr.decode(errors="replace")[-300:], 500)
+    return r.stdout
+
+
+def skizze(pid: str) -> bytes:
+    datei = _ordner(pid) / "skizze.png"
+    if not datei.exists():
+        raise LogoFehler(t("Keine Skizze in diesem Projekt.", "No sketch in this project."), 404)
+    return datei.read_bytes()
 
 
 def vorlage(pid: str) -> bytes:
@@ -209,6 +277,45 @@ def vorlage(pid: str) -> bytes:
 
 def vorlage_typ(daten: bytes) -> str:
     return "image/png" if daten.startswith(_KENNUNGEN[0]) else "image/jpeg"
+
+
+# --- Pairing of the iPhone / Apple Watch app --------------------------------------
+# Typing a 43-character API key on a watch is not realistic. The logo page
+# shows a 6-digit code (admins only); the app exchanges it once for its own
+# key that may ONLY use /v1/logo (scope "logo"). Codes live in memory only,
+# expire after KOPPEL_MINUTEN and die after KOPPEL_VERSUCHE wrong guesses --
+# 6 digits are guessable otherwise.
+KOPPEL_MINUTEN = 10
+KOPPEL_VERSUCHE = 5
+_kopplung: dict = {}              # {"code", "bis", "fehl"} -- at most one open code
+_kopplung_lock = threading.Lock()
+
+
+def kopplung_neu() -> dict:
+    with _kopplung_lock:
+        _kopplung.clear()
+        _kopplung.update(code=f"{secrets.randbelow(10 ** 6):06d}", bis=time.time() + KOPPEL_MINUTEN * 60, fehl=0)
+        return {"code": _kopplung["code"], "gueltig_minuten": KOPPEL_MINUTEN}
+
+
+def koppeln(code: str, geraet: str, anlegen) -> dict:
+    """Code -> new scoped key. `anlegen(uid, name, scopes)` is job_api._add_user."""
+    with _kopplung_lock:
+        offen = bool(_kopplung) and time.time() < _kopplung["bis"]
+        if not offen:
+            _kopplung.clear()
+            raise LogoFehler(t("Kein gültiger Kopplungscode -- auf der Logo-Seite einen neuen erzeugen.",
+                               "No valid pairing code -- create a new one on the logo page."), 403)
+        if not secrets.compare_digest(str(code or "").strip(), _kopplung["code"]):
+            _kopplung["fehl"] += 1
+            if _kopplung["fehl"] >= KOPPEL_VERSUCHE:
+                _kopplung.clear()
+            raise LogoFehler(t("Falscher Code.", "Wrong code."), 403)
+        _kopplung.clear()                          # single use
+    name = re.sub(r"[^A-Za-z0-9 äöüÄÖÜß-]", "", str(geraet or ""))[:40] or "App"
+    uid = f"logo-{secrets.token_hex(3)}"
+    eintrag = anlegen(uid, f"Logo-App: {name}", ["logo"])
+    return {"schluessel": eintrag["key"], "id": uid}
 
 
 # --- Overview ----------------------------------------------------------------

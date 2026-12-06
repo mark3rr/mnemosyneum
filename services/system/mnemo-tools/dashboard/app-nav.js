@@ -40,6 +40,7 @@
     wiki: '<path d="M4 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4z"/><path d="M20 4h-4a2 2 0 0 0-2 2"/><path d="M20 4v14h-6"/>',
     bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
     globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/>',
+    pen: '<path d="M4 20l1.2-4.4L16 4.8a2 2 0 0 1 2.8 0l.4.4a2 2 0 0 1 0 2.8L8.4 18.8z"/><path d="M14 7l3 3"/>',  // ADR-0153: logo & SVG
   };
   function svg(k) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + I[k] + "</svg>"; }
 
@@ -65,6 +66,8 @@
     { label: "Smart Home", icon: "house", href: HA, external: true, note: "Home Assistant" },
     { label: tr("Chat-Import", "Chat import"), icon: "imp", href: "/import", match: /^\/import/ },
     { label: "iCloud", icon: "cloud", href: "/icloud", match: /^\/icloud/ },
+    // ADR-0153/0154: describe or sketch a logo -> SVG; the push "Logo fertig" opens /logo#<id>
+    { label: "Logo & SVG", icon: "pen", href: "/logo", match: /^\/logo/, note: tr("Skizze → SVG", "Sketch → SVG") },
     { label: "Wiki", icon: "wiki", href: WIKI, external: true },
     { label: tr("Benachrichtigungen", "Notifications"), icon: "bell", href: "/app.html", match: /^\/app\.html/, note: "App & Push" },
   ];

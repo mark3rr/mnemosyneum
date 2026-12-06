@@ -10,7 +10,9 @@ third-party data rule. Checks:
   2. No backup job and no knowledge source points into the work area.
   3. The vectorizer sandbox (same unit properties logo_manager uses): no
      network, work area and secret files unreadable, system read-only.
-  4. The chat tool's Job API client may only use the logo routes.
+  4. The chat tool's Job API client may only use the logo routes; paired app
+     keys (logo-…) likewise (ADR-0154).
+  5. No sketch left in ComfyUI's input folder (the bridge deletes it after use).
 """
 import json
 import stat
@@ -75,6 +77,14 @@ check(antwort.get("schreiben") == "nein", "Sandbox: System schreibgeschützt")
 clients = json.loads((REPO / "config" / "mnemo" / "job-api-clients.json").read_text())
 eintrag = clients.get("openwebui-logo")
 check(eintrag is None or eintrag.get("scopes") == ["logo"], "Schlüssel des Chat-Werkzeugs darf nur /v1/logo")
+apps = {k: v for k, v in clients.items() if k.startswith("logo-")}
+check(all(v.get("scopes") == ["logo"] for v in apps.values()), f"{len(apps)} gekoppelte App-Schlüssel dürfen nur /v1/logo")
+
+# --- 5. Sketches in ComfyUI's input folder ------------------------------------------
+sys.path.insert(0, str(REPO / "scripts" / "rag"))
+import image_server  # noqa: E402  -- same folder as in production
+alt = [f for f in image_server.INPUT_DIR.glob("*-skizze.png") if f.stat().st_mtime < time.time() - 900]
+check(not alt, "keine liegengebliebene Skizze im ComfyUI-Eingangsordner")
 
 print("\n" + ("Alles getrennt." if not fails else f"{fails} Prüfung(en) fehlgeschlagen."))
 sys.exit(1 if fails else 0)

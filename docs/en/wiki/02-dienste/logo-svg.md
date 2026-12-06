@@ -4,7 +4,8 @@
 
 Describe a logo or graphic, have it drawn locally and download it as a clean
 vector graphic (SVG). Colours and level of detail are set with sliders
-(ADR-0152, ADR-0153).
+A sketch can be given as well; there are iPhone and Apple Watch apps and a
+push message as soon as the picture is done (ADR-0152, ADR-0153, ADR-0154).
 
 ---
 
@@ -45,8 +46,28 @@ an SVG, fine-tune it with the sliders and download it.
    Each setting takes 8-15 seconds. Variants already computed appear at once.
 5. **SVG herunterladen** / **PNG herunterladen** (download).
 
-**Own picture:** **Eigenes Bild hochladen …** converts an existing PNG or
-JPEG (max. 15 MB), e.g. a logo from a flyer.
+**From a sketch:** tap **Skizze hinzufügen …** (add sketch) and choose a photo
+of your drawing. On the phone the camera works too, and a scribble is enough.
+Write in the text field what to keep or change, e.g.
+`keep cup, steam and lettering "Bohne", warm browns, modern café style`.
+The slider **Nähe zur Skizze** (closeness to the sketch) sets how freely the
+picture may develop: 1 = only the idea, 5 = close to your lines. Then **Aus
+Skizze zeichnen** (draw from sketch). Not happy: in the project change text and
+closeness under **Beschreibung ändern** and tap **Neu zeichnen** (draw again).
+
+**Finished picture:** **Fertiges Bild umwandeln …** turns an existing PNG or
+JPEG directly into an SVG (max. 15 MB), e.g. a logo from a flyer.
+
+**Push message:** when the picture is drawn, "Logo fertig" arrives on iPhone
+and watch (Mnemosyneum web app with notifications on, see App & Push). Tapping
+it opens the project.
+
+**iPhone and Apple Watch app:** tab or page **Logo**. Pair once: in the tile
+tap **Kopplungscode erzeugen** (create pairing code), then enter the address
+and the 6-digit code in the app under Settings → Logo (valid 10 minutes, once).
+The iPhone has everything shown here, with the camera for sketches and
+share/save for SVG and PNG. On the watch you dictate the idea; it vibrates
+when the picture is done and shows it. Build guide: `apps/apple/LIESMICH.md`.
 
 **From the chat:** if you write "logo as SVG for …" in Open WebUI, the tool
 **SVG-Grafik** creates a project here. The chat shows the SVG with the link
@@ -69,6 +90,13 @@ graphics programs (Inkscape, Illustrator, Affinity) and scales without loss.
 - **Two similar colours merge** (e.g. two greens): more colours.
 - **Grey instead of white background:** the image model sometimes paints it
   grey. Then switch on **Hintergrund transparent**.
+- **The sketch comes back almost unchanged (no colours):** lower the
+  closeness (3 or 4).
+- **The result has little to do with the sketch:** raise the closeness and
+  say explicitly in the text what should stay.
+- **App: "Kein gültiger Kopplungscode" (no valid pairing code):** the code
+  expired, was used already or was entered wrongly five times. Create a new one.
+- **No push message:** in the web app, More → Notifications, switch on push.
 - **"Vektorisierer fehlt" (vectorizer missing):** run `sudo scripts/bilder-einrichten.sh`.
 - **Image bridge unreachable:** `systemctl status mnemo-bild-bridge`.
 
@@ -101,16 +129,26 @@ afterwards looks like the picture.
   colours, cleared of slivers, smoothed at the edges and then traced.
 - **Chat:** tool "SVG-Grafik" (`scripts/rag/openwebui_svg_tool.py`) with its
   own key that may only use `/v1/logo`.
+- **Sketch:** the vectorizer prepares it in the sandbox (upright,
+  transparency on white, at most 1600 px). The image bridge has the vision
+  model `qwen2.5vl:7b` turn the sketch and the wish into an image description.
+  Qwen-Image then draws starting from the sketch (img2img). Closeness 1-5 means
+  a denoise of 0.95 to 0.72.
+- **Push:** `push_notify.send_all` with a generic text (no description).
+- **Apps:** `apps/apple/` (iOS, watchOS, shared `shared/LogoClient.swift`).
+  Pairing: `POST /v1/logo/kopplung` (admins) → code; `POST /v1/logo/koppeln`
+  (no key) → own key `logo-…` with scope `logo`.
 
 ### Fact sheet
 
 | | |
 |---|---|
-| Data | `/var/lib/mnemo-logo/<id>/` (root, 0700): `logo.json`, `vorlage.png`, `svg/<colours>-<detail>-<transparent>.svg` |
+| Data | `/var/lib/mnemo-logo/<id>/` (root, 0700): `logo.json`, `skizze.png`, `vorlage.png`, `svg/<colours>-<detail>-<transparent>.svg` |
 | Deletion | after 30 days, at most 40 projects |
 | Vectorizer | a throwaway sandbox per call (`systemd-run`, own user, no network, read-only system, 4 GB, 240 s) |
 | Duration | picture ~1 min, SVG 8-15 s |
-| Page | `/logo` (administrators and the chat tool) |
+| Page | `/logo` (administrators, chat tool and paired apps) |
+| Web app menu | More → Logo & SVG |
 
 ### Backup and restore
 

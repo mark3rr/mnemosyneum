@@ -27,7 +27,9 @@ the image model and vectorizes it (scripts/rag/vektorisieren.py, run with the ve
 /opt/mnemo-vektor). The language model writing SVG code by hand gave poor logos;
 a generated picture traced into ~150 flat shapes looks like the picture.
 Request: {prompt, size, farben 2-32, detail 1-5, art "logo"|"illustration",
-nur_vorlage}. Used by the Open WebUI tool "SVG-Grafik" (scripts/rag/openwebui_svg_tool.py)
+nur_vorlage, skizze_b64 (PNG/JPEG), naehe 1-5}. With a sketch the vision model
+(qwen2.5vl) reads it together with the wish and the picture starts from the
+sketch (img2img); "naehe" sets how close it stays (ADR-0154). Used by the Open WebUI tool "SVG-Grafik" (scripts/rag/openwebui_svg_tool.py)
 and, picture only, by the logo page (scripts/jobs/logo_manager.py).
 
 Endpoints: POST /v1/images/generations, POST /v1/svg/generations, GET /v1/models, GET /health
@@ -52,6 +54,7 @@ HOST, PORT = "0.0.0.0", 5051
 OLLAMA = "http://127.0.0.1:11434"
 COMFY = "http://127.0.0.1:8188"
 OUTPUT_DIR = Path("/srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc/Archive/appdata/comfyui/output")
+INPUT_DIR = OUTPUT_DIR.parent / "input"     # sketches for picture-from-sketch, deleted right after use
 STANDARD_MODEL = "qwen-image"   # ADR-0150: owner's choice after the comparison on 2026-12-06
 FLUX_CHECKPOINT = "flux1-schnell-fp8.safetensors"
 FLUX_STEPS = 4             # FLUX schnell is distilled for 1-4 steps
@@ -63,6 +66,12 @@ QWEN_PIXELS = 1328 * 1328  # Qwen-Image's native size; other aspect ratios keep 
 MAX_SIDE = 1440            # FLUX: larger sizes cost memory and time for little gain
 IMAGE_TIMEOUT = 300        # seconds for one picture incl. model loading
 REPO = Path(__file__).resolve().parents[2]
+VISION_MODEL = "qwen2.5vl:7b"   # reads sketches (same model as the webflyer agent's flyer reading)
+# "Nähe zur Skizze" 1-5 -> denoise: 1 = only the idea, 5 = close to the lines.
+# Tested 2026-12-06 with a black line sketch: 0.6 returned the bare lines without
+# any colour, 0.8 kept the elements but moved them around -- the useful range is narrow.
+SKETCH_DENOISE = {1: 0.95, 2: 0.88, 3: 0.82, 4: 0.77, 5: 0.72}
+MAX_SKETCH_BYTES = 15 * 1024 ** 2
 # 2026-12-05: images had garbled signs ("BONIEHHEIM" for a place name the
 # translation turned into a sign) and odd extra objects from overloaded prompts.
 # FLUX schnell can't spell and gets confused by long lists -- so: a short,
@@ -126,6 +135,29 @@ def translate(prompt: str, hint: str = "") -> str:
         return prompt
 
 
+def sketch_prompt(sketch: bytes, wish: str, hint: str = "") -> str:
+    """Sketch + wish (any language) -> English image prompt, written by the vision
+    model that SEES the sketch. The chat model can't see pictures; a prompt from
+    the wish alone would ignore what the sketch shows."""
+    instruction = (
+        "This picture is a rough sketch for a graphic. The owner says what to keep or change: "
+        f"\"{wish}\"\n" + hint +
+        "Write ONE English prompt (at most 60 words) for an image generator that describes the finished, "
+        "polished design: the composition and elements of the sketch that should be kept, with the "
+        "requested changes applied. Quote any lettering exactly. Output only the prompt.")
+    try:
+        r = _http(f"{OLLAMA}/api/chat", {"model": VISION_MODEL, "stream": False, "keep_alive": 0,
+                                          "options": {"num_predict": 220, "temperature": 0.2},
+                                          "messages": [{"role": "user", "content": instruction,
+                                                        "images": [base64.b64encode(sketch).decode()]}]},
+                  timeout=180)
+        out = ((r.get("message") or {}).get("content") or "").strip().strip('"')
+        return out or translate(wish, hint)
+    except Exception as exc:  # noqa: BLE001 -- the wish alone still gives a picture
+        print(f"[bild-bridge] Skizze lesen fehlgeschlagen: {exc}", file=sys.stderr)
+        return translate(wish, hint)
+
+
 def unload_ollama() -> None:
     """Ask Ollama to unload every loaded model and wait until GPU memory is free."""
     for m in _http(f"{OLLAMA}/api/ps").get("models", []):
@@ -146,9 +178,25 @@ def _size(text: str, model: str) -> tuple[int, int]:
     return max(256, int(w * scale) // 16 * 16), max(256, int(h * scale) // 16 * 16)
 
 
-def workflow(model: str, prompt: str, width: int, height: int, prefix: str) -> dict:
-    return _workflow_qwen(prompt, width, height, prefix) if model == "qwen-image" \
+def workflow(model: str, prompt: str, width: int, height: int, prefix: str,
+             sketch: str = "", denoise: float = 1.0) -> dict:
+    """ComfyUI workflow; with `sketch` (file name in ComfyUI's input folder) the
+    picture starts from the sketch instead of noise ("img2img"), `denoise`
+    0.5-0.95 = how far it may move away from the sketch."""
+    wf = _workflow_qwen(prompt, width, height, prefix) if model == "qwen-image" \
         else _workflow_flux(prompt, width, height, prefix)
+    if sketch:
+        latent, sampler, vae = ("8", "9", ["5", 0]) if model == "qwen-image" else ("4", "5", ["1", 2])
+        pixels = QWEN_PIXELS if model == "qwen-image" else MAX_SIDE * MAX_SIDE // 2
+        # The sketch keeps its aspect ratio at the model's usual picture area;
+        # resolution_steps 16 = the latent grid both models need.
+        wf["s1"] = {"class_type": "LoadImage", "inputs": {"image": sketch}}
+        wf["s2"] = {"class_type": "ImageScaleToTotalPixels", "inputs": {
+            "image": ["s1", 0], "upscale_method": "lanczos", "megapixels": round(pixels / 1e6, 2),
+            "resolution_steps": 16}}
+        wf[latent] = {"class_type": "VAEEncode", "inputs": {"pixels": ["s2", 0], "vae": vae}}
+        wf[sampler]["inputs"]["denoise"] = denoise
+    return wf
 
 
 def _workflow_qwen(prompt: str, width: int, height: int, prefix: str) -> dict:
@@ -200,15 +248,27 @@ def _model(requested) -> str:
     return model if model != "qwen-image" or _qwen_installed() else "flux-schnell"
 
 
-def generate(prompt: str, size: str, model: str = STANDARD_MODEL, style: str = "", hint: str = "") -> bytes:
+def generate(prompt: str, size: str, model: str = STANDARD_MODEL, style: str = "", hint: str = "",
+             sketch: bytes = b"", denoise: float = 1.0) -> bytes:
     """One picture as PNG bytes; `style` (English) is appended after the translation,
-    `hint` goes into the translation instruction."""
+    `hint` goes into the translation instruction. With `sketch` the vision model
+    reads the sketch together with the wish and the picture starts from it."""
     width, height = _size(size, model)
     prefix = f"bridge-{int(time.time() * 1000)}"
+    sketch_file = INPUT_DIR / f"{prefix}-skizze.png" if sketch else None
     with _LOCK:
-        english = translate(prompt, hint) + style
+        english = (sketch_prompt(sketch, prompt, hint) if sketch else translate(prompt, hint)) + style
         unload_ollama()
-        pid = _http(f"{COMFY}/prompt", {"prompt": workflow(model, english, width, height, prefix)})["prompt_id"]
+        if sketch_file:
+            sketch_file.write_bytes(sketch)
+        try:
+            pid = _http(f"{COMFY}/prompt", {"prompt": workflow(model, english, width, height, prefix,
+                                                               sketch_file.name if sketch_file else "",
+                                                               denoise)})["prompt_id"]
+        except Exception:
+            if sketch_file:
+                sketch_file.unlink(missing_ok=True)
+            raise
         deadline = time.time() + IMAGE_TIMEOUT
         try:
             while time.time() < deadline:
@@ -227,6 +287,8 @@ def generate(prompt: str, size: str, model: str = STANDARD_MODEL, style: str = "
                 time.sleep(1)
             raise TimeoutError("Bild nicht rechtzeitig fertig")
         finally:
+            if sketch_file:   # third-party rule: the sketch may be a customer's -- never left lying around
+                sketch_file.unlink(missing_ok=True)
             try:  # GPU back to the chat model
                 _http(f"{COMFY}/free", {"unload_models": True, "free_memory": True})
             except Exception:  # noqa: BLE001
@@ -245,7 +307,8 @@ def vectorize(png: bytes, colours: int = 14, detail: int = 3) -> str:
     return r.stdout.decode()
 
 
-def generate_svg(prompt: str, size: str, colours: int, detail: int, kind: str = "", only_picture: bool = False) -> dict:
+def generate_svg(prompt: str, size: str, colours: int, detail: int, kind: str = "", only_picture: bool = False,
+                 sketch: bytes = b"", closeness: int = 3) -> dict:
     """Flat illustration -> SVG (plus the picture itself, for download).
     kind "logo" (or a logo word in the wish) draws an emblem instead of a scene.
     only_picture: just the PNG -- the logo page (scripts/jobs/logo_manager.py)
@@ -254,7 +317,7 @@ def generate_svg(prompt: str, size: str, colours: int, detail: int, kind: str = 
     # The hint alone gave grey grounds (2026-12-06); the English suffix after the
     # translation reaches the image model unchanged.
     style = SVG_STYLE + (", isolated on a pure white background" if hint else "")
-    png = generate(prompt, size, _model(None), style, hint)
+    png = generate(prompt, size, _model(None), style, hint, sketch, SKETCH_DENOISE.get(closeness, 0.8))
     result = {"png_b64": base64.b64encode(png).decode()}
     if not only_picture:
         result["svg"] = vectorize(png, colours, detail)
@@ -298,8 +361,13 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 colours = max(2, min(int(payload.get("farben") or 14), 32))
                 detail = max(1, min(int(payload.get("detail") or 3), 5))
+                sketch = base64.b64decode(payload.get("skizze_b64") or "")
+                if len(sketch) > MAX_SKETCH_BYTES or (sketch and not sketch.startswith((b"\x89PNG", b"\xff\xd8\xff"))):
+                    return self._json(400, {"error": {"message": "Skizze: nur PNG/JPEG bis 15 MB"}})
+                closeness = max(1, min(int(payload.get("naehe") or 3), 5))
                 return self._json(200, generate_svg(prompt, payload.get("size", "1024x1024"), colours, detail,
-                                                    str(payload.get("art") or ""), bool(payload.get("nur_vorlage"))))
+                                                    str(payload.get("art") or ""), bool(payload.get("nur_vorlage")),
+                                                    sketch, closeness))
             except Exception as exc:  # noqa: BLE001
                 print(f"[bild-bridge] SVG-Fehler: {exc}", file=sys.stderr)
                 return self._json(500, {"error": {"message": str(exc)}})

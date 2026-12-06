@@ -816,6 +816,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self._error(exc.code, "webflyer", str(exc))
             return self._send_bytes(data, ctype)
 
+        # ADR-0154: the iPhone/watch app exchanges a 6-digit pairing code (shown on
+        # /logo to an admin) for its own key limited to /v1/logo -- before it has
+        # any key. Codes: single use, 10 min, dead after 5 wrong guesses (logo_manager).
+        if route == "/logo/koppeln" and self.command == "POST":
+            try:
+                body = self._read_json()
+                return self._json_response(201, logo_manager.koppeln(str(body.get("code", "")),
+                                                                     str(body.get("geraet", "")), _add_user), cache=False)
+            except logo_manager.LogoFehler as exc:
+                return self._error(exc.code, "logo", str(exc))
+
         if not self._authenticate():
             self._error(401, "unauthorized", "missing or invalid X-Mnemo-Api-Key")
             return
@@ -854,7 +865,7 @@ class Handler(BaseHTTPRequestHandler):
             or route == "/3d" or route.startswith("/3d/")  # ADR-0119: poll progress
             or route == "/webflyer" or re.fullmatch(r"/webflyer/[0-9a-f]{16}", route) is not None  # ADR-0142
             or route == "/esphome" or re.fullmatch(r"/esphome/[0-9a-f]{12}", route) is not None  # ADR-0144: flash progress
-            or route == "/logo" or re.fullmatch(r"/logo/[0-9a-f]{12}(?:/vorlage)?", route) is not None)  # ADR-0153
+            or route == "/logo" or re.fullmatch(r"/logo/[0-9a-f]{12}(?:/vorlage|/skizze)?", route) is not None)  # ADR-0153
         # ADR-0119: 3D photos arrive as many single uploads in a row
         is_status_poll = is_status_poll or (self.command == "POST" and re.fullmatch(r"/3d/[0-9a-f]{32}/foto", route) is not None)
         if not (is_import_poll or is_backup_read or is_status_poll) and not _check_rate_limit(self.client_id):
@@ -1134,10 +1145,14 @@ class Handler(BaseHTTPRequestHandler):
         GET  /logo                    -> projects (newest first)
         POST /logo                    -> {beschreibung, art: logo|illustration}; picture in the background
         POST /logo/hochladen          -> own picture as raw body (PNG/JPEG, max. 15 MB)
+        POST /logo/skizze?beschreibung=&art=&naehe=  -> sketch as raw body + what to keep/change (ADR-0154)
         GET  /logo/<id>               -> status
         GET  /logo/<id>/vorlage       -> the picture
+        GET  /logo/<id>/skizze        -> the sketch (sketch projects)
         GET  /logo/<id>/svg?farben=&detail=&transparent=  -> SVG (cached, else vectorized: 8-15 s)
-        POST /logo/<id>/neu           -> draw another picture for the description
+        POST /logo/<id>/neu           -> draw another picture {beschreibung?, naehe?}
+        POST /logo/kopplung           -> 6-digit pairing code for the iPhone/watch app (admins)
+        POST /logo/koppeln            -> {code, geraet} -> own key, scope "logo" (no key needed, see above)
         POST /logo/<id>/loeschen      -> delete the project
         Admins, and the chat tool "SVG-Grafik" (client with scope "logo", created by
         scripts/openwebui_seed_config.py): the GPU is shared with the chat, uploads may
@@ -1153,12 +1168,25 @@ class Handler(BaseHTTPRequestHandler):
                 body = self._read_json()
                 return self._json_response(201, lm.anlegen(str(body.get("beschreibung", "")),
                                                            str(body.get("art", ""))), cache=False)
+            if route == "/logo/kopplung" and post:
+                if not _is_admin(self.client_id):   # a paired app must not pair further devices
+                    return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
+                return self._json_response(201, lm.kopplung_neu(), cache=False)
             if route == "/logo/hochladen" and post:
                 try:
                     laenge = int(self.headers.get("Content-Length", 0))
                 except ValueError:
                     laenge = 0
                 return self._json_response(201, lm.hochladen(self.rfile.read, laenge), cache=False)
+            if route == "/logo/skizze" and post:
+                q = parse_qs(urlparse(self.path).query)
+                try:
+                    laenge = int(self.headers.get("Content-Length", 0))
+                    naehe = int((q.get("naehe") or ["3"])[0])
+                except ValueError:
+                    laenge, naehe = 0, 3
+                return self._json_response(201, lm.aus_skizze(self.rfile.read, laenge, (q.get("beschreibung") or [""])[0],
+                                                              (q.get("art") or [""])[0], naehe), cache=False)
             m = re.fullmatch(r"/logo/([0-9a-f]{12})(?:/([a-z]+))?", route)
             if m:
                 pid, teil = m.group(1), m.group(2)
@@ -1173,8 +1201,13 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send_bytes(lm.svg(pid, zahl("farben", 14), zahl("detail", 3),
                                                    (q.get("transparent") or ["0"])[0] == "1"),
                                             "image/svg+xml")
+                if teil == "skizze" and get:
+                    return self._send_bytes(lm.skizze(pid), "image/png")
                 if teil == "neu" and post:
-                    return self._json_response(202, lm.neu_zeichnen(pid), cache=False)
+                    body = self._read_json() if int(self.headers.get("Content-Length", 0) or 0) else {}
+                    naehe = body.get("naehe")
+                    return self._json_response(202, lm.neu_zeichnen(pid, str(body.get("beschreibung") or ""),
+                                                                    naehe if isinstance(naehe, int) else 0), cache=False)
                 if teil == "loeschen" and post:
                     return self._json_response(200, lm.loeschen(pid), cache=False)
         except logo_manager.LogoFehler as exc:

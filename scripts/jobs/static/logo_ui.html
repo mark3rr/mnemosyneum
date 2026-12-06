@@ -14,8 +14,10 @@
   Served by the Job API (scripts/jobs/job_api.py) under /logo; tile
   "Logo & SVG" in the dashboard. Work: scripts/jobs/logo_manager.py.
 
-  1. Describe the logo (or upload an own picture)  -> picture drawn locally
-     by the image model (~1 minute), shown as PNG preview.
+  1. Describe the logo -- optionally with a sketch (photo or drawing) and
+     what to keep or change (ADR-0154) -- or upload a finished picture.
+     The image model draws it locally (~1 minute; push message when done),
+     shown as PNG preview.
   2. SVG preview next to it, re-vectorized when "Farben", "Detail" or
      "Hintergrund transparent" change (8-15 s; every variant is cached).
   3. Download SVG and PNG.
@@ -25,7 +27,8 @@
 
   Data paths (with API key, admins only):
     GET/POST /v1/logo, POST /v1/logo/hochladen, GET /v1/logo/<id>[/vorlage|/svg?...],
-    POST /v1/logo/<id>/neu | loeschen
+    POST /v1/logo/skizze?beschreibung=&art=&naehe=, GET /v1/logo/<id>/skizze,
+    POST /v1/logo/<id>/neu {beschreibung?, naehe?} | loeschen
   =============================================================================
 -->
 <style>
@@ -74,6 +77,8 @@
   .projekt.aktiv { border-color: var(--accent); }
   .projekt .mini { aspect-ratio: 1; background: #fff; display: flex; align-items: center; justify-content: center; }
   .projekt .mini img { max-width: 100%; max-height: 100%; }
+  .skizze-vorschau { display: flex; gap: 12px; align-items: center; margin-top: 10px; }
+  .skizze-vorschau img { width: 84px; height: 84px; object-fit: contain; background: #fff; border-radius: 8px; }
   .projekt div.text { padding: 6px 8px; font-size: .75rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>
 <link rel="stylesheet" href="/theme.css">
@@ -90,15 +95,30 @@
   <!-- 1. Describe or upload -->
   <div class="card">
     <h2 data-en="New logo">Neues Logo</h2>
-    <label for="beschreibung" data-en="What should it show? Motif, colours, style, lettering in quotes">Was soll zu sehen sein? Motiv, Farben, Stil, Schriftzug in Anführungszeichen</label>
+    <label for="beschreibung" id="beschreibungLabel" data-en="What should it show? Motif, colours, style, lettering in quotes">Was soll zu sehen sein? Motiv, Farben, Stil, Schriftzug in Anführungszeichen</label>
     <textarea id="beschreibung" maxlength="600" data-en-placeholder='e.g. ice cream parlour on the beach, turquoise and coral, lettering "Gelato Mare"' placeholder='z. B. Eisdiele am Strand, türkis und koralle, Schriftzug "Gelato Mare"'></textarea>
     <div class="wahl">
       <label><input type="radio" name="art" value="logo" checked> <span data-en="Logo (emblem on white)">Logo (Emblem auf Weiß)</span></label>
       <label><input type="radio" name="art" value="illustration"> <span data-en="Illustration (scene)">Illustration (Szene)</span></label>
     </div>
+    <!-- Optional sketch (ADR-0154): photo of a drawing or a scribble; accept="image/*"
+         offers the camera on phones. The vision model reads it with the text above. -->
+    <div class="skizze-vorschau" id="skizzeBox" hidden>
+      <img id="skizzeBild" alt="">
+      <div style="flex:1">
+        <div class="regler" style="margin-top:0">
+          <div class="kopf"><span data-en="Closeness to the sketch">Nähe zur Skizze</span><b id="naeheWert">3</b></div>
+          <input type="range" id="naehe" min="1" max="5" step="1" value="3">
+          <small data-en="1 = only the idea · 5 = stays close to your lines">1 = nur die Idee · 5 = bleibt nah an deinen Linien</small>
+        </div>
+        <button id="skizzeWeg" class="secondary" type="button" data-en="Remove sketch">Skizze entfernen</button>
+      </div>
+    </div>
     <div class="knoepfe">
       <button id="zeichnen" type="button" data-en="Draw picture">Bild zeichnen</button>
-      <label class="knopf sek" for="datei" style="margin:0" data-en="Upload own picture …">Eigenes Bild hochladen …</label>
+      <label class="knopf sek" for="skizzeDatei" style="margin:0" data-en="Add sketch …">Skizze hinzufügen …</label>
+      <input id="skizzeDatei" type="file" accept="image/*" hidden>
+      <label class="knopf sek" for="datei" style="margin:0" data-en="Convert finished picture …">Fertiges Bild umwandeln …</label>
       <input id="datei" type="file" accept="image/png,image/jpeg" hidden>
     </div>
     <div class="sub" style="margin-top:8px" data-en="Uploaded pictures are deleted automatically after 30 days and never go into backups or the knowledge base.">Hochgeladene Bilder werden nach 30 Tagen automatisch gelöscht und landen nie in Backups oder der Wissensbasis.</div>
@@ -109,11 +129,22 @@
     <h2 id="titel"></h2>
     <div class="vorschauen">
       <div>
+        <div class="skizze-vorschau" id="projektSkizze" hidden style="margin:0 0 10px">
+          <img alt=""><span class="sub" data-en="Your sketch">Deine Skizze</span></div>
         <label data-en="Picture (PNG)">Bild (PNG)</label>
         <div class="bildrahmen" id="pngRahmen"><span class="leer" data-en="No picture yet.">Noch kein Bild.</span>
           <div class="warten" id="pngWarten"></div></div>
+        <!-- Change the wish (and the closeness to the sketch) and draw again -->
+        <div id="nachbessern">
+          <label for="neuText" style="margin-top:12px" data-en="Change the description">Beschreibung ändern</label>
+          <textarea id="neuText" maxlength="600"></textarea>
+          <div class="regler" id="neuNaeheBox" hidden>
+            <div class="kopf"><span data-en="Closeness to the sketch">Nähe zur Skizze</span><b id="neuNaeheWert">3</b></div>
+            <input type="range" id="neuNaehe" min="1" max="5" step="1" value="3">
+          </div>
+        </div>
         <div class="knoepfe">
-          <button id="neuZeichnen" class="secondary" type="button" data-en="Draw another picture">Anderes Bild zeichnen</button>
+          <button id="neuZeichnen" class="secondary" type="button" data-en="Draw again">Neu zeichnen</button>
           <a id="pngLaden" class="knopf sek" hidden data-en="Download PNG">PNG herunterladen</a>
         </div>
       </div>
@@ -140,6 +171,16 @@
     </div>
     <div id="status"></div>
     <div class="knoepfe"><button id="loeschen" class="danger" type="button" data-en="Delete project">Projekt löschen</button></div>
+  </div>
+
+  <!-- 4. Pairing the iPhone / Apple Watch app (ADR-0154): a 6-digit code instead of typing the key -->
+  <div class="card">
+    <h2 data-en="Pair iPhone / Apple Watch app">iPhone- / Apple-Watch-App koppeln</h2>
+    <p class="sub" data-en="In the app under Settings → Logo enter this address and the code. The app gets its own key that may only create logos.">In der App unter Einstellungen → Logo diese Adresse und den Code eintragen. Die App bekommt einen eigenen Schlüssel, der nur Logos anlegen darf.</p>
+    <div class="knoepfe">
+      <button id="koppeln" class="secondary" type="button" data-en="Create pairing code">Kopplungscode erzeugen</button>
+      <span id="koppelCode" class="sub"></span>
+    </div>
   </div>
 
   <!-- 3. Earlier projects -->
@@ -192,7 +233,7 @@
   }
   function download(id, url, name) { var a = $(id); a.href = url; a.download = name; a.hidden = false; }
 
-  var aktuell = null, poll = null, svgZaehler = 0;
+  var aktuell = null, poll = null, svgZaehler = 0, skizze = null;
 
   // --- Project list ---------------------------------------------------------
   function liste() {
@@ -223,7 +264,17 @@
       aktuell = p; $("arbeit").hidden = false;
       history.replaceState(null, "", "#" + p.id);   // reload / share keeps the project
       $("titel").textContent = p.beschreibung;
-      $("neuZeichnen").hidden = p.quelle !== "beschreibung";
+      var zeichenbar = p.quelle !== "upload";
+      $("neuZeichnen").hidden = !zeichenbar; $("nachbessern").hidden = !zeichenbar;
+      if (neu) {
+        $("neuText").value = p.beschreibung;
+        $("neuNaeheBox").hidden = p.quelle !== "skizze";
+        $("neuNaehe").value = p.naehe || 3; $("neuNaeheWert").textContent = p.naehe || 3;
+        $("projektSkizze").hidden = p.quelle !== "skizze";
+        if (p.quelle === "skizze") {
+          blob("logo/" + p.id + "/skizze").then(function (b) { $("projektSkizze").querySelector("img").src = URL.createObjectURL(b); });
+        }
+      }
       if (p.zuletzt && neu) {        // last slider positions of this project
         $("farben").value = p.zuletzt.farben; $("detail").value = p.zuletzt.detail;
         $("transparent").checked = !!p.zuletzt.transparent; regleranzeige();
@@ -270,12 +321,31 @@
   }
 
   // --- Actions --------------------------------------------------------------
+  // A chosen sketch switches the form to "sketch + what to keep/change".
+  function skizzeSetzen(datei) {
+    skizze = datei || null;
+    $("skizzeBox").hidden = !skizze;
+    if (skizze) { $("skizzeBild").src = URL.createObjectURL(skizze); }
+    $("beschreibungLabel").textContent = skizze
+      ? T("Was soll aus der Skizze übernommen oder geändert werden? Farben, Stil, Schriftzug in Anführungszeichen",
+          "What should be kept from the sketch or changed? Colours, style, lettering in quotes")
+      : T("Was soll zu sehen sein? Motiv, Farben, Stil, Schriftzug in Anführungszeichen",
+          "What should it show? Motif, colours, style, lettering in quotes");
+    $("zeichnen").textContent = skizze ? T("Aus Skizze zeichnen", "Draw from sketch") : T("Bild zeichnen", "Draw picture");
+  }
+  $("skizzeDatei").addEventListener("change", function () { skizzeSetzen($("skizzeDatei").files[0]); $("skizzeDatei").value = ""; });
+  $("skizzeWeg").addEventListener("click", function () { skizzeSetzen(null); });
+  $("naehe").addEventListener("input", function () { $("naeheWert").textContent = $("naehe").value; });
+
   $("zeichnen").addEventListener("click", function () {
-    var art = document.querySelector('input[name="art"]:checked').value;
+    var art = document.querySelector('input[name="art"]:checked').value, text = $("beschreibung").value;
     $("zeichnen").disabled = true;
-    api("POST", "logo", { beschreibung: $("beschreibung").value, art: art }).then(function (p) {
-      aktuell = null; oeffnen(p.id); liste();
-    }).catch(function (e) { status(e.message, "fehler"); $("arbeit").hidden = false; })
+    var los = skizze
+      ? anfrage("POST", "logo/skizze?beschreibung=" + encodeURIComponent(text) + "&art=" + art + "&naehe=" + $("naehe").value,
+                skizze, skizze.type || "application/octet-stream").then(function (r) { return r.json(); })
+      : api("POST", "logo", { beschreibung: text, art: art });
+    los.then(function (p) { aktuell = null; skizzeSetzen(null); oeffnen(p.id); liste(); })
+      .catch(function (e) { status(e.message, "fehler"); $("arbeit").hidden = false; })
       .then(function () { $("zeichnen").disabled = false; });
   });
   $("datei").addEventListener("change", function () {
@@ -287,9 +357,12 @@
       .then(function () { $("datei").value = ""; });
   });
   $("neuZeichnen").addEventListener("click", function () {
-    api("POST", "logo/" + aktuell.id + "/neu").then(function () { oeffnen(aktuell.id); })
+    var body = { beschreibung: $("neuText").value };
+    if (aktuell.quelle === "skizze") { body.naehe = parseInt($("neuNaehe").value, 10); }
+    api("POST", "logo/" + aktuell.id + "/neu", body).then(function () { oeffnen(aktuell.id); })
       .catch(function (e) { status(e.message, "fehler"); });
   });
+  $("neuNaehe").addEventListener("input", function () { $("neuNaeheWert").textContent = $("neuNaehe").value; });
   $("loeschen").addEventListener("click", function () {
     if (!confirm(T("Projekt mit Bild und allen SVG-Varianten löschen?", "Delete the project with its picture and all SVG variants?"))) { return; }
     api("POST", "logo/" + aktuell.id + "/loeschen").then(function () { aktuell = null; $("arbeit").hidden = true; liste(); })
@@ -301,6 +374,15 @@
     $(id).addEventListener("change", vektorisieren);
   });
   $("transparent").addEventListener("change", function () { regleranzeige(); vektorisieren(); });
+
+  $("koppeln").addEventListener("click", function () {
+    api("POST", "logo/kopplung").then(function (d) {
+      $("koppelCode").innerHTML = "";
+      var b = document.createElement("b"); b.style.fontSize = "1.4rem"; b.style.letterSpacing = ".15em"; b.textContent = d.code;
+      $("koppelCode").append(T("Adresse: ", "Address: ") + location.origin + " · Code: ", b,
+        T(" (gilt " + d.gueltig_minuten + " Minuten, einmal)", " (valid " + d.gueltig_minuten + " minutes, once)"));
+    }).catch(function (e) { $("koppelCode").textContent = e.message; });
+  });
 
   regleranzeige();
   liste();

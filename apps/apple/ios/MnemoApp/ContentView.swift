@@ -3,8 +3,8 @@
 // -----------------------------------------------------------------------------
 // Datei : ContentView.swift
 // Aufbau: 1. Einstellungen (HA-Adresse + Token, lokal) 2. HA-Client
-//         3. Datenmodell 4. Ansichten (TabView: Fragen, Aktionen, Status,
-//         Logo, Einstellungen). The tab "Logo" (LogoView.swift + shared/
+//         3. Datenmodell 4. Ansichten (TabView: Start (dashboard), Fragen,
+//         Aktionen, Status, Logo, Einstellungen). The tab "Logo" (LogoView.swift + shared/
 //         LogoClient.swift) talks to the Mnemosyneum Job API instead of HA.
 //         Generisch: Aktionen kommen aus euren HA-Szenen/
 //         Skripten, nichts hart verdrahtet. Alles bleibt im Haus (nur HA-API).
@@ -120,6 +120,8 @@ struct ContentView: View {
     @StateObject private var modell = Modell()
     var body: some View {
         TabView {
+            // ADR-0162: the dashboard with all tiles and groups (DashboardView.swift)
+            DashboardView().tabItem { Label("Start", systemImage: "house.fill") }
             FragenView(modell: modell).tabItem { Label("Fragen", systemImage: "mic.fill") }
             AktionenView(modell: modell).tabItem { Label("Aktionen", systemImage: "square.grid.2x2.fill") }
             StatusView(modell: modell).tabItem { Label("Status", systemImage: "chart.bar.fill") }

@@ -66,7 +66,8 @@ benannte Gruppen ordnen, die man auf- und zuklappen kann:
 Die Gruppen gelten auf allen Geräten (gespeichert in
 `config/mnemo/dashboard-gruppen.json`, nicht im Paket). Auf- und Zuklappen
 merkt sich jedes Gerät selbst. Ohne Gruppen bleibt das Dashboard ein
-einfaches Raster wie bisher.
+einfaches Raster wie bisher. Die Gruppen erscheinen überall, wo das Dashboard
+läuft: im Browser, in der Web-App und im Tab „Start“ der iPhone-App.
 
 ## Erfolgskontrolle
 

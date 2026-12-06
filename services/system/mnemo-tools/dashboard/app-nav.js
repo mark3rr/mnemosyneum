@@ -13,6 +13,9 @@
   "use strict";
   if (window.__mnemoAppNav) return;
   window.__mnemoAppNav = true;
+  // ADR-0162: inside the native iPhone app (tab "Start", user agent marker
+  // "MnemoApp/") the app has its own tab bar -- no second one on top.
+  if (/MnemoApp\//.test(navigator.userAgent)) return;
 
   /* --- Target addresses per access path (WiFi .local, VPN .fritz.box, port address) --- */
   var host = location.hostname;

@@ -10,7 +10,7 @@ sind nur noch Kopien.
 
 | Ordner | Inhalt |
 |---|---|
-| `ios/MnemoApp/` | iPhone-App: Fragen, Aktionen, Status, **Logo**, Einstellungen |
+| `ios/MnemoApp/` | iPhone-App: **Start** (Dashboard mit Kachel-Gruppen), Fragen, Aktionen, Status, **Logo**, Einstellungen |
 | `watch/MnemoWatch Watch App/` | Watch-App: Fragen, Aktionen, **Logo**, Einstellungen |
 | `shared/LogoClient.swift` | Logo-Schnittstelle zur Job API – **in beide Targets aufnehmen** |
 | `shared/Antwortsprache.swift` | Sprache der Antworten (Einstellungen) – **in beide Targets aufnehmen** |
@@ -40,6 +40,15 @@ sind nur noch Kopien.
   Entkoppeln: in der App; endgültig sperren lässt sich der Schlüssel auf der
   Job-Seite unter Nutzer (`logo-…`).
 
+## Tab „Start“ (Dashboard)
+
+Zeigt das Mnemosyneum-Dashboard mit allen Kacheln, Live-Werten und den
+Kachel-Gruppen, immer auf dem Stand des Servers. Adresse: die unter
+Einstellungen → Logo eingetragene (sonst `https://mnemosyneum.fritz.box:1443`).
+Eigene Seiten bleiben in der App, Chat, Fotos und Home Assistant öffnen extern.
+Voraussetzung wie bei der Web-App: das Mnemosyneum-Root-Zertifikat ist auf dem
+iPhone installiert und vertraut.
+
 ## Sprache der Antworten
 
 Einstellungen → „Sprache der Antworten“ (Standard: Gerätesprache).
@@ -67,6 +76,10 @@ Logo pairing: tile "Logo & SVG" → **Kopplungscode erzeugen** (create pairing
 code). Enter the address and the 6-digit code in the app under Settings → Logo.
 The code is valid for 10 minutes and works once. The app gets its own key that
 may only use logos.
+
+Tab "Start": the Mnemosyneum dashboard with all tiles, live values and tile
+groups, always as on the server (address from Settings → Logo). Needs the root
+certificate trusted on the iPhone, like the web app.
 
 Answer language: Settings → "Sprache der Antworten" (default: device language);
 Mnemosyneum answers in it. The spoken voice in Home Assistant needs the language

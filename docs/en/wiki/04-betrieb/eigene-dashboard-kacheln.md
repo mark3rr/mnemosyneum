@@ -64,7 +64,8 @@ groups that expand and collapse:
 The groups apply to all devices (stored in
 `config/mnemo/dashboard-gruppen.json`, not in the package). Each device
 remembers on its own which groups are open. Without groups the dashboard stays
-a plain grid as before.
+a plain grid as before. The groups appear wherever the dashboard runs: in the
+browser, in the web app and in the "Start" tab of the iPhone app.
 
 ## Verification
 

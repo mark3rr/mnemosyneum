@@ -42,6 +42,15 @@ bleiben am Xcode-Standardort (DerivedData), nicht auf der Freigabe.
    ablegen (Dashboard → Zertifikat herunterladen), `DEVELOPMENT_TEAM` in
    `project.yml` auf das eigene Apple-Team setzen.
 
+### Alle 7 Tage neu installieren (kostenloses Apple-Konto)
+
+Ohne bezahltes Apple-Entwicklerprogramm gilt eine aus Xcode installierte App
+nur 7 Tage. Danach meldet iOS beim Start „nicht verfügbar“ (zuletzt am
+2026-12-06). Abhilfe: in Xcode einmal neu bauen und installieren. Dafür muss in
+Xcode → Settings → Accounts die Apple-ID angemeldet sein, sonst scheitert der
+Build mit „No Accounts“. Dauerhaft ändert das nur das Entwicklerprogramm
+(siehe TODO, „Nativer Push“).
+
 ## Einrichten (iPhone, Einstellungen)
 
 - **Home Assistant:** Adresse und Langzeit-Token. Die Uhr übernimmt alles
@@ -69,4 +78,5 @@ directly. New Swift files need `xcodegen generate` first, because the project li
 its files. For another installation, put your own root certificate at
 `Shared/mnemo-root.cer` and your Apple team in `project.yml`. Settings on the
 iPhone (Home Assistant, telemetry, answer language, logo pairing) are synced to the
-watch.
+watch. Without the paid Apple developer program an app installed from Xcode runs
+for 7 days only; then iOS says "not available" and it has to be rebuilt.

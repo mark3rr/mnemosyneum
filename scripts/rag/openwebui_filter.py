@@ -56,7 +56,12 @@ SVG_RULE = ("Wenn ein Logo, eine Illustration oder Grafik als SVG/Vektor gewüns
 FOTO_RULE = ("Der Nutzer hat ein Bild angehängt. Soll es verändert oder umgestaltet werden (Stil, Epoche, "
              "Hintergrund, Filter, etwas hinzufügen oder entfernen), rufe das Werkzeug edit_image mit "
              "diesem Bild auf -- nicht generate_image und nicht svg_erzeugen, denn die zeichnen ohne das Foto. "
-             "Beschreibe im Prompt nur die gewünschte Änderung und dass Personen und Aufbau erhalten bleiben.")
+             "Beschreibe im Prompt nur die gewünschte Änderung und dass Personen und Aufbau erhalten bleiben. "
+             "Nachbesserung eines schon erzeugten Bildes (z. B. \"Gesicht ähnlicher\"): übergib in image_urls "
+             "ZUERST das zuletzt erzeugte Bild und DANACH das Originalfoto des Nutzers, und schreibe z. B. "
+             "\"Keep image 1 exactly as it is (style, clothes, background), but make the face match the person "
+             "in image 2 exactly\". Schicke nie nur das Originalfoto mit \"wie im Original\" -- das liefert "
+             "einfach das Original zurück.")
 
 
 def _nur_text(inhalt) -> str:
@@ -197,8 +202,10 @@ class Filter:
         # {"type": "image_url"}), not a string. The pattern checks below then failed
         # with "expected string or bytes-like object, got 'list'" and the whole chat
         # turn broke (2026-12-06, photo + "im 80er-Jahre-Stil").
-        mit_bild = isinstance(letzte, list) and any(
-            isinstance(t, dict) and t.get("type") == "image_url" for t in letzte)
+        # Any picture in the chat counts: a follow-up ("Gesicht ähnlicher") has no
+        # new upload, but still refers to the photo and the last result.
+        mit_bild = any(isinstance(m.get("content"), list) and any(
+            isinstance(t, dict) and t.get("type") == "image_url" for t in m["content"]) for m in messages)
         last_user_msg = _nur_text(letzte)
         if not last_user_msg:
             return body

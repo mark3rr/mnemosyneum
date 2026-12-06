@@ -103,7 +103,9 @@ Jahre“ oder „Setz uns an einen Strand“. Das Modell nutzt dafür das Werkze
 **Bild bearbeiten**. Das lokale Modell **Qwen-Image-Edit** behält Personen,
 Aufbau und alles, was du nicht erwähnst, und ändert nur den gewünschten Teil
 (gut eine Minute). Danach schärft ein Hochskalierer (Real-ESRGAN) das Ergebnis
-auf etwa 2000 Pixel Kantenlänge nach. Das hochgeladene Foto liegt dafür nur während der
+auf etwa 2000 Pixel Kantenlänge nach. Nachbessern geht im selben Chat, z. B.
+„Das Gesicht soll mehr dem Original entsprechen“: Dann bearbeitet das Modell
+das letzte Ergebnis und nimmt das Originalfoto als Vorlage fürs Gesicht. Das hochgeladene Foto liegt dafür nur während der
 Bearbeitung im Eingangsordner der Bilderzeugung und wird danach gelöscht; im
 Chat selbst bleibt es wie jede Unterhaltung gespeichert (ADR-0167).
 

@@ -39,7 +39,8 @@ sets how close it stays (ADR-0154). Used by the Open WebUI tool "SVG-Grafik"
 Photo editing in the chat (ADR-0167): POST /v1/images/edits is the OpenAI edit
 API that Open WebUI calls for its built-in tool "edit_image" ("mach daraus ein
 Bild im 90er-Stil" with an uploaded photo). Multipart form: prompt, image or
-image[] (the first one is used), size, n. It runs the same path as "change by
+image[] (the first is edited, up to two more are references, e.g. the original
+photo whose face to keep), size, n. It runs the same path as "change by
 text" on the logo page -- Qwen-Image-Edit keeps the picture and changes only
 what is asked. Before, the chat had no way to edit a photo and fell back to the
 SVG tool, which drew an unrelated logo (2026-12-06). The uploaded photo is
@@ -90,6 +91,7 @@ EDIT_PIXELS = 1328 * 1328  # same area as Qwen-Image (1.76 MP); 1 MP looked soft
 # left out. Owner's feedback 2026-12-06: the 80s photo looked blurry.
 UPSCALE_MODEL = "RealESRGAN_x2plus.pth"
 UPSCALE_PIXELS = 4_000_000
+REFERENCE_PIXELS = 1024 * 1024   # extra reference pictures of an edit ("image 2/3")
 QWEN_STEPS = 8             # Lightning LoRA: 8 instead of ~50 steps, same look
 QWEN_PIXELS = 1328 * 1328  # Qwen-Image's native size; other aspect ratios keep this area
 MAX_SIDE = 1440            # FLUX: larger sizes cost memory and time for little gain
@@ -282,10 +284,12 @@ def _edit_installed() -> bool:
         (MODELS_DIR / "loras" / EDIT_FILES["lora"]).exists() and _qwen_installed()
 
 
-def _workflow_edit(instruction: str, picture: str, prefix: str) -> dict:
+def _workflow_edit(instruction: str, picture: str, prefix: str, references: tuple[str, ...] = ()) -> dict:
     """ComfyUI workflow for Qwen-Image-Edit-2511 (8-step Lightning LoRA): the
     picture goes into the text encoder as reference AND is the starting latent,
-    so the result keeps its size and everything the instruction doesn't touch."""
+    so the result keeps its size and everything the instruction doesn't touch.
+    `references` (at most two file names) become "image 2" and "image 3" -- e.g.
+    the original photo whose face the edited picture should take on."""
     wf = {
         "1": {"class_type": "UNETLoader", "inputs": {"unet_name": EDIT_FILES["unet"], "weight_dtype": "default"}},
         "2": {"class_type": "LoraLoaderModelOnly", "inputs": {"model": ["1", 0], "lora_name": EDIT_FILES["lora"],
@@ -320,13 +324,24 @@ def _workflow_edit(instruction: str, picture: str, prefix: str) -> dict:
         wf["18"] = {"class_type": "ImageScaleToTotalPixels", "inputs": {
             "image": ["17", 0], "upscale_method": "lanczos", "megapixels": UPSCALE_PIXELS / 1e6, "resolution_steps": 8}}
         wf["15"]["inputs"]["images"] = ["18", 0]
+    # Extra reference pictures: only seen by the text encoder (the result keeps
+    # picture 1's layout); ~1 MP each is enough to recognise a face.
+    for nr, name in enumerate(references[:2], start=2):
+        wf[f"r{nr}"] = {"class_type": "LoadImage", "inputs": {"image": name}}
+        wf[f"rs{nr}"] = {"class_type": "ImageScaleToTotalPixels", "inputs": {
+            "image": [f"r{nr}", 0], "upscale_method": "lanczos", "megapixels": REFERENCE_PIXELS / 1e6,
+            "resolution_steps": 16}}
+        for kodierer in ("8", "9"):
+            wf[kodierer]["inputs"][f"image{nr}"] = [f"rs{nr}", 0]
     return wf
 
 
 EDIT_TRANSLATE_PROMPT = (
     "Turn the following change request for an existing picture into ONE short English instruction for an "
     "image editing model (imperative, at most 30 words, e.g. 'Change the ice cream colour to strawberry pink'). "
-    "Only the requested change; quote any lettering exactly. Output only the instruction.\n\nRequest: ")
+    "Only the requested change; quote any lettering exactly. Keep references to 'image 1', 'image 2', "
+    "'image 3' exactly (image 1 = the picture to edit, the others = references, e.g. a face to copy). "
+    "Output only the instruction.\n\nRequest: ")
 
 
 def translate_edit(wish: str) -> str:
@@ -354,7 +369,8 @@ def _model(requested) -> str:
 
 
 def generate(prompt: str, size: str, model: str = STANDARD_MODEL, style: str = "", hint: str = "",
-             sketch: bytes = b"", denoise: float = 1.0, mode: str = "skizze") -> bytes:
+             sketch: bytes = b"", denoise: float = 1.0, mode: str = "skizze",
+             references: tuple[bytes, ...] = ()) -> bytes:
     """One picture as PNG bytes; `style` (English) is appended after the translation,
     `hint` goes into the translation instruction. With `sketch` the vision model
     reads the sketch together with the wish and the picture starts from it."""
@@ -362,6 +378,7 @@ def generate(prompt: str, size: str, model: str = STANDARD_MODEL, style: str = "
     prefix = f"bridge-{int(time.time() * 1000)}"
     sketch_file = INPUT_DIR / f"{prefix}-skizze.png" if sketch else None
     edit = bool(sketch) and mode == "aendern" and _edit_installed()
+    ref_files = [INPUT_DIR / f"{prefix}-ref{i}.png" for i in range(len(references[:2]))] if edit else []
     with _LOCK:
         if edit:
             english = translate_edit(prompt)
@@ -370,13 +387,16 @@ def generate(prompt: str, size: str, model: str = STANDARD_MODEL, style: str = "
         unload_ollama()
         if sketch_file:
             sketch_file.write_bytes(sketch)
+        for datei, inhalt in zip(ref_files, references):
+            datei.write_bytes(inhalt)
         try:
-            wf = _workflow_edit(english, sketch_file.name, prefix) if edit else \
+            wf = _workflow_edit(english, sketch_file.name, prefix, tuple(f.name for f in ref_files)) if edit else \
                 workflow(model, english, width, height, prefix, sketch_file.name if sketch_file else "", denoise)
             pid = _http(f"{COMFY}/prompt", {"prompt": wf})["prompt_id"]
         except Exception:
-            if sketch_file:
-                sketch_file.unlink(missing_ok=True)
+            for datei in [sketch_file, *ref_files]:
+                if datei:
+                    datei.unlink(missing_ok=True)
             raise
         deadline = time.time() + IMAGE_TIMEOUT
         try:
@@ -396,8 +416,9 @@ def generate(prompt: str, size: str, model: str = STANDARD_MODEL, style: str = "
                 time.sleep(1)
             raise TimeoutError("Bild nicht rechtzeitig fertig")
         finally:
-            if sketch_file:   # third-party rule: the sketch may be a customer's -- never left lying around
-                sketch_file.unlink(missing_ok=True)
+            for datei in [sketch_file, *ref_files]:   # third-party rule: never left lying around
+                if datei:
+                    datei.unlink(missing_ok=True)
             try:  # GPU back to the chat model
                 _http(f"{COMFY}/free", {"unload_models": True, "free_memory": True})
             except Exception:  # noqa: BLE001
@@ -482,12 +503,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(400, {"error": {"message": "ungültiges Formular"}})
         prompt = (felder.get("prompt") or "").strip()
         bild = dateien[0] if dateien else b""
+        # Further pictures are references (Open WebUI sends image[] in the order the
+        # model listed them): "make the face in picture 1 like in picture 2".
+        vorlagen = tuple(d for d in dateien[1:3] if d.startswith(PICTURE_MAGIC))
         if not prompt or not bild.startswith(PICTURE_MAGIC):
             return self._json(400, {"error": {"message": "prompt und ein Bild (PNG/JPEG/WebP) nötig"}})
         try:
             # mode "aendern": Qwen-Image-Edit when installed, else img2img with the
             # vision model describing the changed picture (same as the logo page).
-            images = [generate(prompt, felder.get("size") or "1024x1024", sketch=bild, mode="aendern")
+            images = [generate(prompt, felder.get("size") or "1024x1024", sketch=bild, mode="aendern",
+                               references=vorlagen)
                       for _ in range(max(1, min(int(felder.get("n") or 1), 2)))]
         except Exception as exc:  # noqa: BLE001
             print(f"[bild-bridge] Bearbeiten fehlgeschlagen: {exc}", file=sys.stderr)

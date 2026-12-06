@@ -60,7 +60,7 @@ def passender_befehl(frage: str) -> dict | None:
 
 
 def _ausfuehren(b: dict) -> None:
-    """Kommando starten und Ergebnis nur protokollieren."""
+    """Start the command and only log the result."""
     try:
         r = subprocess.run([str(x) for x in b["befehl"]], cwd=str(REPO), capture_output=True,
                            text=True, timeout=b.get("timeout_s", STANDARD_TIMEOUT_S))

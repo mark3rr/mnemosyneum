@@ -122,7 +122,7 @@ def chat_stream(system_prompt: str, frage: str, max_tokens: Optional[int] = None
 
 
 def maskiere_key(key: str) -> str:
-    """Key fuer die Anzeige maskieren -- nie den Klartext zeigen."""
+    """Mask the key for display -- never show the plain text."""
     if not key:
         return ""
     return "••••" + key[-4:] if len(key) > 4 else "••••"

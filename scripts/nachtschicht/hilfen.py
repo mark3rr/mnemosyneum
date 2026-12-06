@@ -65,7 +65,7 @@ def dienstnutzer_besitz(*pfade: Path) -> None:
 
 
 def pipeline_starten(grund: str) -> Path:
-    """Gleiche Kette wie die Job API (Pipeline Controller, dann Qdrant-Index)."""
+    """Same chain as the Job API (pipeline controller, then Qdrant index)."""
     log = REPO / "generated" / "reports" / f"knowledge-url-pipeline-{time.strftime('%Y%m%d-%H%M%S')}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(["systemd-run", f"--unit=knowledge-url-nachtschicht-{int(time.time())}", "--collect",

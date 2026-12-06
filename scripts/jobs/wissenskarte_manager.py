@@ -66,14 +66,14 @@ class WissenskarteError(Exception):
 
 
 def configure(trigger, service_user) -> None:
-    """Von der Job API beim Start aufgerufen (siehe wissen_manager.configure)."""
+    """Called by the Job API at start (see wissen_manager.configure)."""
     global _trigger, _service_user
     _trigger, _service_user = trigger, service_user
 
 
 # --- Section: helpers --------------------------------------------------------
 def _objekt_datei(obj_id: str) -> Path | None:
-    """Pfad der Objekt-Datei ueber alle Sammlungen suchen (oder None)."""
+    """Find the object file's path across all collections (or None)."""
     for sammlung in core.SAMMLUNGEN:
         p = KNOWLEDGE_DIR / sammlung / f"{obj_id}.json"
         if p.is_file():

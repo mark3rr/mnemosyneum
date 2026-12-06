@@ -45,14 +45,34 @@ def is_german(text: str) -> bool:
 
 
 def comment_lines(path: Path) -> list[str]:
-    """Rough comment extraction: comment lines plus Python docstring lines."""
-    lines, in_doc = [], False
+    """Rough comment extraction: comment lines, Python docstring lines and the
+    inside of multi-line /* ... */ and <!-- ... --> blocks.
+
+    Two gaps found in the revision of 2026-12-06: a one-line docstring (three
+    quotes on both ends of one line) has an even number of quote groups and
+    slipped through (81 German ones), and block-comment lines without a
+    leading "*" were not seen."""
+    lines, in_doc, in_block = [], False, False
     for line in path.read_text(errors="replace").splitlines():
         stripped = line.strip()
-        if path.suffix == ".py" and stripped.count('"""') % 2 == 1:
-            in_doc = not in_doc
-            lines.append(stripped)
-            continue
+        if path.suffix == ".py":
+            quotes = stripped.count('"""')
+            if quotes % 2 == 1:
+                in_doc = not in_doc
+                lines.append(stripped)
+                continue
+            if quotes >= 2 and stripped.startswith('"""'):   # one-line docstring
+                lines.append(stripped)
+                continue
+        elif path.suffix in (".js", ".php", ".css", ".html", ".swift"):
+            # Only a line that STARTS a block counts -- "cache/**" in a UI text
+            # is no comment.
+            opened = stripped.startswith(("/*", "<!--"))
+            closed = "*/" in stripped or "-->" in stripped
+            if in_block or opened:
+                lines.append(stripped)
+                in_block = (in_block or opened) and not closed
+                continue
         if in_doc or COMMENT.search(line):
             lines.append(stripped)
     return lines

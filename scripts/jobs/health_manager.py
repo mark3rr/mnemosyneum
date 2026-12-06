@@ -99,7 +99,7 @@ def _strava_file() -> Path:
 
 
 def users() -> list:
-    """Alle Nutzer mit Gesundheitsdaten oder Strava-Konfiguration."""
+    """All users with health data or a Strava configuration."""
     found = set()
     for base in (DATA_DIR / "users", CONFIG_ROOT / "users"):
         if base.is_dir():

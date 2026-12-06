@@ -790,7 +790,7 @@ phase_stacks() {
     [ -f "$REPO_ROOT/$file" ] || { warn "fehlt: $file"; continue; }
     local comp; comp=$(stack_component "$file")
     if [ -n "$comp" ] && ! wanted "$comp"; then info "abgewählt, übersprungen: $file"; continue; fi
-    in_scope "$comp" || continue   # --hinzufuegen: nur die genannten Bausteine
+    in_scope "$comp" || continue   # --hinzufuegen: only the components named
     if [ "$file" = compose/smarthome/zigbee2mqtt.yml ] && ! ls /dev/serial/by-id/* >/dev/null 2>&1; then
       # Info instead of warning: the normal case on VMs/servers without a stick.
       info "Kein Zigbee-Stick gefunden -- Zigbee2MQTT übersprungen (später: --phase stacks)"; continue

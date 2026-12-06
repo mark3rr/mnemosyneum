@@ -400,7 +400,7 @@ def seed_models(cur: sqlite3.Cursor, force: bool, dry_run: bool) -> list[str]:
 
 
 def seed_custom_models(cur: sqlite3.Cursor, force: bool, dry_run: bool) -> list[str]:
-    """Eigene Modelle (CUSTOM_MODEL_SEEDS) anlegen bzw. mit --force angleichen."""
+    """Create our own models (CUSTOM_MODEL_SEEDS) or align them with --force."""
     changed = []
     now = int(time.time())
     owner = _first_admin(cur)

@@ -231,7 +231,7 @@ def parse_export(zip_path: Path) -> dict:
 
 
 def summarize_groups(parsed: dict, min_messages: int = 2) -> list[dict]:
-    """Gruppen (Projekte + 'Ohne Projekt') fuer die Vorschau."""
+    """Groups (projects + 'Ohne Projekt') for the preview."""
     groups: dict[str, dict] = {}
     for key, p in parsed["projects"].items():
         groups[key] = {**{k: v for k, v in p.items() if k != "docs"}, "doc_count": len(p.get("docs", [])),
@@ -304,7 +304,7 @@ def health_override(text: str, topics: list[dict]) -> str | None:
 
 
 def suggest_for_group(group: dict, topics: list[dict]) -> dict:
-    """Thema (vorhanden oder neu) + ggf. Projektname fuer eine Gruppe vorschlagen."""
+    """Suggest a topic (existing or new) + project name if any for a group."""
     ids = [t["id"] for t in topics]
     schema = {
         "type": "object",
@@ -346,7 +346,7 @@ def suggest_for_group(group: dict, topics: list[dict]) -> dict:
 
 
 def classify_conversation(conv: dict, topics: list[dict]) -> str | None:
-    """Fuer 'Ohne Projekt' im Modus 'auto': bestes vorhandenes Thema oder None."""
+    """For 'Ohne Projekt' in mode 'auto': the best existing topic or None."""
     ids = [t["id"] for t in topics]
     schema = {"type": "object", "properties": {"topic_id": {"type": "string", "enum": ids + ["KEINES"]}},
               "required": ["topic_id"]}

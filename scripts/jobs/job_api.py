@@ -221,7 +221,7 @@ def _mask_path(path: str) -> str:
 
 
 def _is_admin(client_id: str) -> bool:
-    """Clients ohne "scopes" sind Verwalter (voller Zugriff); mit scopes nur die genannten Bereiche."""
+    """Clients without "scopes" are administrators (full access); with scopes only the areas named."""
     return not _CLIENTS.get(client_id, {}).get("scopes")
 
 
@@ -372,7 +372,7 @@ def _list_topics() -> list[dict]:
 
 
 def _list_topics_full() -> list[dict]:
-    """Wie _list_topics(), aber mit Beschreibung (fuer die KI-Zuordnung), nur aktive."""
+    """Like _list_topics(), but with description (for the AI assignment), active ones only."""
     out = []
     for f in sorted(KNOWLEDGE_TOPICS_DIR.glob("*.json")):
         try:
@@ -389,7 +389,7 @@ PRIVATE_TAG = "privat"  # ADR-0082: topics/sources with this tag belong to the o
 
 
 def _topic_is_private(topic_id: str | None) -> bool:
-    """True, wenn das Thema den Tag 'privat' traegt -- importierte Quellen erben ihn (ADR-0082)."""
+    """True if the topic carries the tag 'privat' -- imported sources inherit it (ADR-0082)."""
     if not topic_id:
         return False
     try:

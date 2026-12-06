@@ -45,7 +45,7 @@ def _aktive_units(muster: list[str]) -> list[str]:
 
 
 def _zeit(text: str) -> float:
-    """Ollama liefert Nanosekunden ("…:01.123456789+01:00") -- auf Mikrosekunden kürzen."""
+    """Ollama returns nanoseconds ("...:01.123456789+01:00") -- cut to microseconds."""
     text = re.sub(r"(\.\d{6})\d+", r"\1", text.replace("Z", "+00:00"))
     try:
         return datetime.fromisoformat(text).timestamp()
@@ -88,7 +88,7 @@ def last_pro_kern() -> float:
 
 
 def blockiert(pausen: dict, eigene_modelle: dict, beim_start: bool) -> str | None:
-    """Erster Grund, der gegen Arbeit spricht -- oder None (= Ruhe)."""
+    """The first reason against working -- or None (= quiet)."""
     if pausen.get("agent_jobs_blockieren", True):
         jobs = _aktive_units(AGENT_MUSTER)
         if jobs:

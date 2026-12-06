@@ -122,7 +122,7 @@ class BackupError(Exception):
 
 # --- Storage -----------------------------------------------------------------
 def _rel(path: Path) -> str:
-    """Pfad relativ zum Repo (fuer Anzeige/Status), sonst absolut."""
+    """Path relative to the repo (for display/status), otherwise absolute."""
     try:
         return str(path.relative_to(REPO_ROOT))
     except ValueError:
@@ -252,7 +252,7 @@ def unique_id(base: str, existing) -> str:
 
 
 def check_local_path(path: str, roots: list[str], what: str) -> str:
-    """Pfad muss (aufgeloest) innerhalb einer der erlaubten Wurzeln liegen."""
+    """The (resolved) path must lie inside one of the allowed roots."""
     if not path or not path.startswith("/"):
         raise BackupError(sprache.t(f"{what}: absoluter Pfad erwartet", f"{what}: absolute path expected"))
     real = os.path.realpath(path)
@@ -510,7 +510,7 @@ def browse_local(path: str, roots: list[str]) -> dict:
 
 
 def _clean_folder_name(name: str) -> str:
-    """Neuer Ordnername (eine Ebene): keine Pfadtrenner, kein '..'."""
+    """New folder name (one level): no path separators, no '..'."""
     n = (name or "").strip()
     if not n or n in (".", "..") or "/" in n or "\\" in n or len(n) > 120 or any(ord(c) < 32 for c in n):
         raise BackupError(sprache.t("Ungültiger Ordnername (keine Schrägstriche, nicht leer, max. 120 Zeichen)", "invalid folder name (no slashes, not empty, max. 120 characters)"))

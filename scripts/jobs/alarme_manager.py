@@ -168,7 +168,7 @@ def _tipp_url_ok(url: str) -> bool:
 
 
 def _zahl(wert, name: str) -> float:
-    """Eine Zahl aus JSON-Eingabe robust lesen (auch "600" oder "599,90")."""
+    """Read a number robustly from JSON input (also "600" or "599,90")."""
     if isinstance(wert, bool):  # bool is an int subclass in Python -> exclude it
         raise AlarmError(t(f"{name}: Zahl erwartet", f"{name}: number expected"))
     if isinstance(wert, (int, float)):
@@ -683,7 +683,7 @@ _cpu_vorher = None  # (total, idle) of the last CPU measurement
 
 
 def _lauf(cmd: list[str], timeout: int = 8) -> tuple[int | None, str]:
-    """Festes Kommando ohne Shell ausfuehren; (None, "") wenn nicht moeglich."""
+    """Run a fixed command without a shell; (None, "") if not possible."""
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
         return r.returncode, (r.stdout or "").strip()
@@ -716,7 +716,7 @@ def _pruefe_dienst_offline(w: dict) -> dict:
 
 
 def _cpu_prozent() -> float | None:
-    """CPU-Auslastung seit der letzten Messung (Dauerdienst) bzw. ueber 0,5 s."""
+    """CPU load since the last measurement (long-running service) or over 0.5 s."""
     global _cpu_vorher
 
     def lese() -> tuple[int, int]:
@@ -763,7 +763,7 @@ def _platte_prozent(pfad: str) -> float | None:
 
 
 def _pruefe_ressource(w: dict) -> dict:
-    """CPU/RAM/GPU/Platte in Prozent gegen die Schwelle (melden wenn darueber)."""
+    """CPU/RAM/GPU/disk in percent against the threshold (alert when above)."""
     p = w["parameter"]
     messwert = p["messwert"]
     wert = {"cpu": _cpu_prozent, "ram": _ram_prozent, "gpu": _gpu_prozent,
@@ -1062,7 +1062,7 @@ def dienst_schleife() -> None:
 
 # --- Status for the user interface -------------------------------------------
 def status() -> dict:
-    """Konfiguration + Laufzeitzustand + Push-/Sprach-Lage fuer die Kachel-Seite."""
+    """Configuration + runtime state + push/voice status for the tile page."""
     konfig = konfig_laden()
     state = _state_laden()
     abos = len(push_notify.load_subscriptions())

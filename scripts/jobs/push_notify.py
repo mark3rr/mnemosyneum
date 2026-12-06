@@ -279,7 +279,7 @@ def _backup_events(seen: dict) -> list[tuple[str, dict]]:
 
 
 def check_once(notify: bool = True) -> list[str]:
-    """Neue Ereignisse ermitteln, melden und merken. notify=False: nur merken (Erstlauf)."""
+    """Find new events, report and remember them. notify=False: only remember (first run)."""
     state = _read_json(STATE_FILE, None)
     first_run = state is None
     seen = (state or {}).get("seen", {})

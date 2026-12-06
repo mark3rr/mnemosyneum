@@ -157,7 +157,7 @@ def konfig() -> dict:
 
 # --- Verify the request is genuine -------------------------------------------------------------
 class Ungueltig(Exception):
-    """Die Anfrage stammt nicht nachweislich von Alexa bzw. vom eigenen Skill."""
+    """The request does not provably come from Alexa or from our own skill."""
 
 
 _gepruefte_zertifikate: dict[str, tuple[x509.Certificate, float]] = {}   # URL -> (certificate, valid until)
@@ -437,7 +437,7 @@ def _sprechen(text: str, sitzung_offen: bool = True, nachfrage: str = "Noch eine
 
 
 def _antwort_abholen(sitzung: str, wartezeit_s: float) -> dict:
-    """Auf die Hintergrund-Antwort warten -- höchstens wartezeit_s, dann "weiter"."""
+    """Wait for the background answer -- at most wartezeit_s, then "weiter"."""
     zukunft, _ = _offene_antworten[sitzung]
     try:
         text = zukunft.result(timeout=wartezeit_s)

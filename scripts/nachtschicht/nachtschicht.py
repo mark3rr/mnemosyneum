@@ -122,7 +122,7 @@ class Kontext:
 # --- Running one task -----------------------------------------------------------------
 def aufgabe_ausfuehren(a: dict, cfg: dict, nacht: str, fenster_bis: float | None,
                        ohne_bedingungen: bool, probelauf: bool) -> str:
-    """Liefert "ok", "abgebrochen" oder "fehler" (und protokolliert den Lauf)."""
+    """Returns "ok", "abgebrochen" or "fehler" (and logs the run)."""
     aid = a["id"]
     vorher = zustand.aufgabe(zustand.lesen(), aid)
     verbraucht = vorher.get("verbraucht_s", 0) if vorher.get("nacht") == nacht else 0

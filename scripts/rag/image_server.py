@@ -83,9 +83,9 @@ LOGO_WORDS = re.compile(r"logo|emblem|signet|icon|wappen|badge|abzeichen", re.IG
 LOGO_HINT = ("This is a LOGO: describe a simple, centred logo design -- one bold symbol or emblem "
              "plus the requested lettering, on a plain white background. Not a photo, not a scene, "
              "no surroundings. ")
-VEKTOR_PYTHON = Path("/opt/mnemo-vektor/bin/python")   # pillow, numpy, vtracer (bilder-einrichten.sh)
+VEKTOR_PYTHON = Path("/opt/mnemo-vektor/bin/python")   # pillow, numpy, scipy, vtracer (bilder-einrichten.sh)
 VEKTOR_SCRIPT = REPO / "scripts" / "rag" / "vektorisieren.py"
-VEKTOR_TIMEOUT = 180       # seconds; ~15 s for 1328x1328 on this host
+VEKTOR_TIMEOUT = 180       # seconds; ~20 s for 1328x1328 on this host
 
 _LOCK = threading.Lock()   # one image at a time: the GPU fits only one image model
 

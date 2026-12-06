@@ -93,7 +93,8 @@ struct HAClient {
 
     // Frage an die Assist-Pipeline (Mnemosyneum: Whisper->Ollama->Piper).
     func fragen(_ text: String) async throws -> String {
-        var obj: [String: Any] = ["text": text, "language": "de"]
+        // ADR-0161: chosen answer language (shared/Antwortsprache.swift) instead of a fixed "de"
+        var obj: [String: Any] = ["text": text, "language": Antwortsprache.code]
         if !Einstellungen.pipeline.isEmpty { obj["agent_id"] = Einstellungen.pipeline }
         let koerper = try JSONSerialization.data(withJSONObject: obj)
         let daten = try await request("/api/conversation/process", methode: "POST", koerper: koerper)
@@ -196,6 +197,7 @@ struct EinstellungenView: View {
     @State private var basis = Einstellungen.basis
     @State private var token = Einstellungen.token
     @State private var pipeline = Einstellungen.pipeline
+    @State private var sprache = Antwortsprache.gewaehlt
     @State private var gespeichert = false
     var body: some View {
         ScrollView {
@@ -207,6 +209,13 @@ struct EinstellungenView: View {
                 TextField("Token", text: $token)
                 Text("Agent-ID (optional)").font(.caption).foregroundStyle(.secondary)
                 TextField("conversation.mnemosyneum", text: $pipeline)
+                // ADR-0161: language of the answers (wheel: fits the small screen)
+                Text("Sprache der Antworten").font(.caption).foregroundStyle(.secondary)
+                Picker("Sprache", selection: $sprache) {
+                    ForEach(Antwortsprache.auswahl, id: \.code) { Text($0.name).tag($0.code) }
+                }
+                .pickerStyle(.wheel).frame(height: 56)
+                .onChange(of: sprache) { neu in Antwortsprache.gewaehlt = neu }
                 Button("Speichern") {
                     Einstellungen.basis = basis.trimmingCharacters(in: .whitespaces)
                     Einstellungen.token = token.trimmingCharacters(in: .whitespaces)

@@ -87,7 +87,8 @@ struct HAClient {
     }
 
     func fragen(_ text: String) async throws -> String {
-        var obj: [String: Any] = ["text": text, "language": "de"]
+        // ADR-0161: chosen answer language (shared/Antwortsprache.swift) instead of a fixed "de"
+        var obj: [String: Any] = ["text": text, "language": Antwortsprache.code]
         if !Einstellungen.agent.isEmpty { obj["agent_id"] = Einstellungen.agent }
         let daten = try await request("/api/conversation/process", methode: "POST",
                                       koerper: try JSONSerialization.data(withJSONObject: obj))
@@ -198,6 +199,7 @@ struct EinstellungenView: View {
     @State private var basis = Einstellungen.basis
     @State private var token = Einstellungen.token
     @State private var agent = Einstellungen.agent
+    @State private var sprache = Antwortsprache.gewaehlt
     @State private var ok = false
     var body: some View {
         NavigationStack {
@@ -206,6 +208,15 @@ struct EinstellungenView: View {
                     TextField("Adresse  http://…:8123", text: $basis).textInputAutocapitalization(.never).autocorrectionDisabled()
                     SecureField("Langzeit-Token", text: $token)
                     TextField("Agent-ID (optional)", text: $agent).textInputAutocapitalization(.never).autocorrectionDisabled()
+                }
+                // ADR-0161: language of the answers -- takes effect immediately, no "Speichern" needed
+                Section {
+                    Picker("Sprache der Antworten", selection: $sprache) {
+                        ForEach(Antwortsprache.auswahl, id: \.code) { Text($0.name).tag($0.code) }
+                    }
+                    .onChange(of: sprache) { neu in Antwortsprache.gewaehlt = neu }
+                } footer: {
+                    Text("Mnemosyneum antwortet in dieser Sprache. Für die Stimme in Home Assistant: Sprachpaket in der Kachel „Sprachen“ installieren.")
                 }
                 Button("Speichern") {
                     Einstellungen.basis = basis.trimmingCharacters(in: .whitespaces)

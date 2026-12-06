@@ -35,6 +35,8 @@ Assistant und im Chat nutzen und wieder entfernen.
      (Français)“. In der HA-App beim Sprachassistenten diese Pipeline wählen
      oder einem Satelliten zuweisen. Wissensfragen, Hausbefehle und feste
      Antworten kommen dann in dieser Sprache.
+   - **iPhone- und Watch-App:** Einstellungen → „Sprache der Antworten“
+     (Standard: Gerätesprache). „Fragen“ antwortet dann in dieser Sprache.
    - **Chat (Open WebUI):** Frag einfach in der Sprache. Mnemosyneum antwortet
      in der Sprache der Frage, und „Vorlesen“ nimmt automatisch die Stimme
      dieser Sprache.

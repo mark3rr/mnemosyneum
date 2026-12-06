@@ -45,7 +45,7 @@ reasoning.
 ## How it fits together
 
 <p align="center">
-  <img src="docs/assets/schaubild.png" alt="Diagram: iPhone, Mac, Apple Watch and voice satellites connect at home directly and on the road through an always-on VPN via the router to the Mnemosyneum server; there an HTTPS proxy leads to AI chat, knowledge, photos and media, smart home, passwords and wiki; data on your own disks, optional encrypted backup to a webspace." width="420">
+  <img src="docs/assets/schaubild-en.png" alt="Diagram: iPhone, Mac, Apple Watch and voice satellites connect at home directly and on the road through an always-on VPN via the router to the Mnemosyneum server; there an HTTPS proxy leads to AI chat, knowledge, photos and media, smart home, passwords and wiki; data on your own disks, optional encrypted backup to a webspace." width="420">
 </p>
 
 At home your devices connect directly over Wi-Fi; on the road an always-on VPN

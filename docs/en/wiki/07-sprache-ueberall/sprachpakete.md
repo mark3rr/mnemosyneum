@@ -36,6 +36,8 @@ in the chat, and remove it again.
      (Français)". Choose it for the voice assistant in the HA app or assign it
      to a satellite. Knowledge questions, house commands and fixed answers then
      come in that language.
+   - **iPhone and Watch app:** Settings → "Sprache der Antworten" (answer
+     language, default: device language). "Fragen" (ask) then answers in it.
    - **Chat (Open WebUI):** simply ask in that language. Mnemosyneum answers in
      the language of the question, and read-aloud automatically uses that
      language's voice.

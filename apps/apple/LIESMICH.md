@@ -13,6 +13,7 @@ sind nur noch Kopien.
 | `ios/MnemoApp/` | iPhone-App: Fragen, Aktionen, Status, **Logo**, Einstellungen |
 | `watch/MnemoWatch Watch App/` | Watch-App: Fragen, Aktionen, **Logo**, Einstellungen |
 | `shared/LogoClient.swift` | Logo-Schnittstelle zur Job API – **in beide Targets aufnehmen** |
+| `shared/Antwortsprache.swift` | Sprache der Antworten (Einstellungen) – **in beide Targets aufnehmen** |
 | `ios/AppIcon-1024.png` | App-Symbol |
 
 ## Bauen
@@ -20,8 +21,8 @@ sind nur noch Kopien.
 1. Xcode → neues Projekt: iOS → App (Name „Mnemo“) bzw. watchOS → App
    („MnemoWatch“), Interface SwiftUI.
 2. Die Swift-Dateien des jeweiligen Ordners ins Target ziehen (die erzeugten
-   `ContentView.swift`/`…App.swift` ersetzen) **und `shared/LogoClient.swift`
-   in beide Targets**.
+   `ContentView.swift`/`…App.swift` ersetzen) **und beide Dateien aus `shared/`
+   (`LogoClient.swift`, `Antwortsprache.swift`) in beide Targets**.
 3. iPhone: In der Info.plist `NSCameraUsageDescription` eintragen (z. B.
    „Skizze fotografieren“). Ohne Eintrag stürzt die App beim Kamera-Knopf ab.
 4. Signing mit der eigenen Apple-ID, auf Gerät ausführen. Mindestens iOS 16 und
@@ -39,6 +40,12 @@ sind nur noch Kopien.
   Entkoppeln: in der App; endgültig sperren lässt sich der Schlüssel auf der
   Job-Seite unter Nutzer (`logo-…`).
 
+## Sprache der Antworten
+
+Einstellungen → „Sprache der Antworten“ (Standard: Gerätesprache).
+Mnemosyneum antwortet beim Fragen in dieser Sprache; die gesprochene Stimme in
+Home Assistant braucht das passende Sprachpaket (Kachel „Sprachen“, ADR-0157).
+
 ## Push-Nachricht
 
 Ist ein Bild fertig, schickt der Server „Logo fertig“ als Web-Push an die
@@ -53,13 +60,17 @@ meldet sie sich zusätzlich selbst (iPhone: Mitteilung, Uhr: Vibration).
 
 Source of the native apps (SwiftUI), built on a Mac with Xcode. Add the files of
 `ios/MnemoApp/` resp. `watch/MnemoWatch Watch App/` to the target and
-**`shared/LogoClient.swift` to both targets**. iPhone: add
+**both files of `shared/` (`LogoClient.swift`, `Antwortsprache.swift`) to both targets**. iPhone: add
 `NSCameraUsageDescription` to Info.plist. Minimum iOS 16 and watchOS 9.
 
 Logo pairing: tile "Logo & SVG" → **Kopplungscode erzeugen** (create pairing
 code). Enter the address and the 6-digit code in the app under Settings → Logo.
 The code is valid for 10 minutes and works once. The app gets its own key that
 may only use logos.
+
+Answer language: Settings → "Sprache der Antworten" (default: device language);
+Mnemosyneum answers in it. The spoken voice in Home Assistant needs the language
+pack (tile "Sprachen").
 
 Push: when a picture is done, the server sends "Logo fertig" as a web push to the
 Mnemosyneum web app, and the watch mirrors it from the iPhone. Native push to

@@ -2,7 +2,8 @@
 """Export the flyer's function diagram ("So hängt alles zusammen") as files.
 
 Usage:  python3 scripts/schaubild-exportieren.py [--ziel DIR]
-        default target: docs/assets/  ->  schaubild.svg (animated) + schaubild.png
+        default target: docs/assets/  ->  schaubild.svg (animated) + schaubild.png (German)
+                                          schaubild-en.svg + schaubild-en.png (English, README.md)
 Used by: the GitHub description (README.md / README.de.md show schaubild.png --
          the GitHub app on the iPhone shows no SVG, see ADR-0135), and
          scripts/dienst/website.py, which builds the project page on the own
@@ -74,6 +75,57 @@ def schaubild_svg(html: str | None = None) -> str:
     return kopf + innen + "\n</svg>\n"
 
 
+# English labels for the English README (the flyer itself is German). Every
+# label of the diagram must be listed -- uebersetzen() refuses to export a
+# half-German English picture when the flyer gets a new label.
+ENGLISCH = {
+    "Always-on VPN · WireGuard / IPSec": "Always-on VPN · WireGuard / IPSec",
+    "Archive · Private · Public": "Archive · Private · Public",
+    "Backup · Webspace / Cloud": "Backup · webspace / cloud",
+    "eigene Platten · optional OpenMediaVault": "your own disks · optional OpenMediaVault",
+    "Fotos &amp; Medien": "Photos &amp; media",
+    "Home Assistant": "Home Assistant",
+    "HTTPS-Proxy · Dashboard &amp; App": "HTTPS proxy · dashboard &amp; app",
+    "Immich · Jellyfin": "Immich · Jellyfin",
+    "iPhone": "iPhone",
+    "KI-Chat": "AI chat",
+    "LOKAL · DOKUMENTIERT · PORTABEL": "LOCAL · DOCUMENTED · PORTABLE",
+    "Mac": "Mac",
+    "MediaWiki": "MediaWiki",
+    "MNEMOSYNEUM · SERVER": "MNEMOSYNEUM · SERVER",
+    "Ollama · WebUI": "Ollama · WebUI",
+    "optional · verschlüsselt (rclone)": "optional · encrypted (rclone)",
+    "Passwörter": "Passwords",
+    "Qdrant · n8n": "Qdrant · n8n",
+    "Router · VPN-Server": "Router · VPN server",
+    "Satellit": "Satellite",
+    "Smart Home": "Smart home",
+    "unterwegs immer verbunden": "always connected on the road",
+    "Vaultwarden": "Vaultwarden",
+    "Watch": "Watch",
+    "Wiki &amp; Doku": "Wiki &amp; docs",
+    "Wissen": "Knowledge",
+    "WLAN": "Wi-Fi",
+}
+
+
+def uebersetzen(svg: str) -> str:
+    """English version: every <text> label replaced via ENGLISCH (exact match)."""
+    fehlend = []
+
+    def ersetzen(m: re.Match) -> str:
+        if m.group(2) not in ENGLISCH:
+            fehlend.append(m.group(2))
+            return m.group(0)
+        return m.group(1) + ENGLISCH[m.group(2)] + m.group(3)
+    englisch = re.sub(r"(<text[^>]*>)([^<]*)(</text>)", ersetzen, svg)
+    if fehlend:
+        sys.exit("schaubild-exportieren: englische Beschriftung fehlt für: " + ", ".join(sorted(set(fehlend)))
+                 + " -- in ENGLISCH ergänzen")
+    return englisch.replace('aria-label="Mnemosyneum: So hängt alles zusammen"',
+                            'aria-label="Mnemosyneum: how it fits together"')
+
+
 def png_aus_svg(svg_datei: Path, png_datei: Path) -> bool:
     chromium = shutil.which("chromium") or shutil.which("chromium-browser")
     if not chromium:
@@ -100,10 +152,12 @@ def main() -> int:
     parser.add_argument("--ziel", type=Path, default=STANDARD_ZIEL)
     args = parser.parse_args()
     args.ziel.mkdir(parents=True, exist_ok=True)
-    svg_datei = args.ziel / "schaubild.svg"
-    svg_datei.write_text(schaubild_svg())
-    ok = png_aus_svg(svg_datei, args.ziel / "schaubild.png")
-    print(f"schaubild-exportieren: {svg_datei}" + (" + schaubild.png" if ok else ""))
+    deutsch = schaubild_svg()
+    for name, inhalt in (("schaubild", deutsch), ("schaubild-en", uebersetzen(deutsch))):
+        svg_datei = args.ziel / f"{name}.svg"
+        svg_datei.write_text(inhalt)
+        ok = png_aus_svg(svg_datei, args.ziel / f"{name}.png")
+        print(f"schaubild-exportieren: {svg_datei}" + (f" + {name}.png" if ok else ""))
     return 0
 
 

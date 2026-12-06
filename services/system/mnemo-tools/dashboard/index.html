@@ -296,7 +296,11 @@ function mnemoMain() {
   var host = window.location.hostname;
   var viaPort = /^mnemosyneum\.fritz\.box$/i.test(host) || /^\d+\.\d+\.\d+\.\d+$/.test(host);
   var viaVpn = !viaPort && /\.fritz\.box$/i.test(host);
-  $("mode-indicator").textContent = viaPort ? mnemoT("· über Portadressen", "· via port addresses") : viaVpn ? mnemoT("· über VPN", "· via VPN") : mnemoT("· im WLAN", "· on WiFi");
+  // Access path only as a tooltip on the "Dienste" heading: as visible text
+  // ("· über Portadressen") it puzzled the owner on the phone (2026-12-06).
+  // The empty span stays -- dashboard-gruppen.js finds the heading through it.
+  $("mode-indicator").parentNode.title = viaPort ? mnemoT("Zugriff über Portadressen", "Access via port addresses")
+    : viaVpn ? mnemoT("Zugriff über VPN", "Access via VPN") : mnemoT("Zugriff im WLAN", "Access on WiFi");
 
 
   // Line icons instead of emojis (uniform, also work without an

@@ -50,6 +50,24 @@ SVG_RULE = ("Wenn ein Logo, eine Illustration oder Grafik als SVG/Vektor gewüns
             "Schriftzug in Anführungszeichen) -- ohne Rückfragen, ohne eigenen SVG-Code, nicht das "
             "Bild-Werkzeug. Nur für einfache Icons, Formen oder Diagramme schreibst du selbst gültiges "
             "SVG (mit xmlns und viewBox, ohne externe Dateien) in genau einem Codeblock ```svg ... ```.")
+# ADR-0167: a photo is attached -- changing it is edit_image's job. Without this
+# hint the model drew a new picture from text (or reached for the SVG tool), and
+# the result did not resemble the photo at all (2026-12-06).
+FOTO_RULE = ("Der Nutzer hat ein Bild angehängt. Soll es verändert oder umgestaltet werden (Stil, Epoche, "
+             "Hintergrund, Filter, etwas hinzufügen oder entfernen), rufe das Werkzeug edit_image mit "
+             "diesem Bild auf -- nicht generate_image und nicht svg_erzeugen, denn die zeichnen ohne das Foto. "
+             "Beschreibe im Prompt nur die gewünschte Änderung und dass Personen und Aufbau erhalten bleiben.")
+
+
+def _nur_text(inhalt) -> str:
+    """Text of a message: the string itself, or the text parts of a multimodal list."""
+    if isinstance(inhalt, str):
+        return inhalt
+    if isinstance(inhalt, list):
+        return " ".join(t.get("text", "") for t in inhalt if isinstance(t, dict) and t.get("type") == "text").strip()
+    return ""
+
+
 # 2026-12-06: with "Generate an image" on by default (ADR-0151) the model answered
 # "Biergarten-Logo als SVG" with the image tool (a pixel picture after a minute,
 # the user cancelled). An explicit SVG/vector wish switches the image tool off for
@@ -174,9 +192,14 @@ class Filter:
 
     async def inlet(self, body: dict, __user__: Optional[dict] = None, __event_emitter__=None) -> dict:
         messages = body.get("messages", [])
-        last_user_msg = next(
-            (m["content"] for m in reversed(messages) if m.get("role") == "user"), None
-        )
+        letzte = next((m.get("content") for m in reversed(messages) if m.get("role") == "user"), None)
+        # With an attached picture the content is a LIST of parts ({"type": "text"},
+        # {"type": "image_url"}), not a string. The pattern checks below then failed
+        # with "expected string or bytes-like object, got 'list'" and the whole chat
+        # turn broke (2026-12-06, photo + "im 80er-Jahre-Stil").
+        mit_bild = isinstance(letzte, list) and any(
+            isinstance(t, dict) and t.get("type") == "image_url" for t in letzte)
+        last_user_msg = _nur_text(letzte)
         if not last_user_msg:
             return body
 
@@ -211,7 +234,8 @@ class Filter:
         hits = [] if answered or SVG_EXPLICIT.search(last_user_msg) else core.search(last_user_msg, top_k=self.valves.top_k, min_score=self.valves.min_score,
                                                include_private=self._may_see_private(__user__))  # ADR-0106
         health = self._health_note(last_user_msg, __user__)
-        live = "\n\n".join(x for x in (live, health, SVG_RULE if SVG_WORDS.search(last_user_msg) else "") if x)
+        live = "\n\n".join(x for x in (live, health, SVG_RULE if SVG_WORDS.search(last_user_msg) else "",
+                                        FOTO_RULE if mit_bild else "") if x)
         if SVG_EXPLICIT.search(last_user_msg) and isinstance(body.get("features"), dict):
             body["features"]["image_generation"] = False
         if not hits and (health or answered):
@@ -278,6 +302,8 @@ class Filter:
         for m in reversed(body.get("messages", [])):
             if m.get("role") == "assistant":
                 content = m.get("content") or ""
+                if not isinstance(content, str):   # multimodal answer: leave it as it is
+                    break
                 # Remove a context list copied by the model ("[3] Titel (docs/...)") --
                 # the sources are in the appended block anyway.
                 import re as _re

@@ -1,0 +1,66 @@
+# Mnemosyneum – iPhone- und Apple-Watch-App
+
+🇩🇪 Deutsch · 🇬🇧 English below
+
+Quellcode der beiden nativen Apps (SwiftUI). Gebaut wird auf dem Mac mit
+Xcode; der Server baut nichts. Bis 2026-12-06 lagen die Dateien nur unter
+`/opt/mnemo-ios-build` und `/opt/mnemo-watch-build`; jetzt sind sie hier im
+Repository und damit im Installationspaket (ADR-0154). Die Ordner unter `/opt`
+sind nur noch Kopien.
+
+| Ordner | Inhalt |
+|---|---|
+| `ios/MnemoApp/` | iPhone-App: Fragen, Aktionen, Status, **Logo**, Einstellungen |
+| `watch/MnemoWatch Watch App/` | Watch-App: Fragen, Aktionen, **Logo**, Einstellungen |
+| `shared/LogoClient.swift` | Logo-Schnittstelle zur Job API – **in beide Targets aufnehmen** |
+| `ios/AppIcon-1024.png` | App-Symbol |
+
+## Bauen
+
+1. Xcode → neues Projekt: iOS → App (Name „Mnemo“) bzw. watchOS → App
+   („MnemoWatch“), Interface SwiftUI.
+2. Die Swift-Dateien des jeweiligen Ordners ins Target ziehen (die erzeugten
+   `ContentView.swift`/`…App.swift` ersetzen) **und `shared/LogoClient.swift`
+   in beide Targets**.
+3. iPhone: In der Info.plist `NSCameraUsageDescription` eintragen (z. B.
+   „Skizze fotografieren“). Ohne Eintrag stürzt die App beim Kamera-Knopf ab.
+4. Signing mit der eigenen Apple-ID, auf Gerät ausführen. Mindestens iOS 16 und
+   watchOS 9.
+
+## Einrichten
+
+- **Home Assistant** (Fragen, Aktionen, Status): Einstellungen → Adresse und
+  Langzeit-Token wie bisher.
+- **Logo:** Im Dashboard die Kachel „Logo & SVG“ öffnen und auf
+  **Kopplungscode erzeugen** tippen. In der App unter Einstellungen → Logo die
+  angezeigte Adresse (z. B. `https://mnemosyneum.fritz.box:1443`) und den
+  6-stelligen Code eintragen, dann **Koppeln**. Der Code gilt 10 Minuten und nur
+  einmal. Die App bekommt einen eigenen Schlüssel, der nur Logos darf.
+  Entkoppeln: in der App; endgültig sperren lässt sich der Schlüssel auf der
+  Job-Seite unter Nutzer (`logo-…`).
+
+## Push-Nachricht
+
+Ist ein Bild fertig, schickt der Server „Logo fertig“ als Web-Push an die
+Mnemosyneum-Web-App (zum Home-Bildschirm hinzugefügt, Benachrichtigungen an).
+Die Uhr zeigt sie über das iPhone mit. Native Push-Nachrichten an diese Apps
+bräuchten das kostenpflichtige Apple-Developer-Programm. Solange die App läuft,
+meldet sie sich zusätzlich selbst (iPhone: Mitteilung, Uhr: Vibration).
+
+---
+
+## English
+
+Source of the native apps (SwiftUI), built on a Mac with Xcode. Add the files of
+`ios/MnemoApp/` resp. `watch/MnemoWatch Watch App/` to the target and
+**`shared/LogoClient.swift` to both targets**. iPhone: add
+`NSCameraUsageDescription` to Info.plist. Minimum iOS 16 and watchOS 9.
+
+Logo pairing: tile "Logo & SVG" → **Kopplungscode erzeugen** (create pairing
+code). Enter the address and the 6-digit code in the app under Settings → Logo.
+The code is valid for 10 minutes and works once. The app gets its own key that
+may only use logos.
+
+Push: when a picture is done, the server sends "Logo fertig" as a web push to the
+Mnemosyneum web app, and the watch mirrors it from the iPhone. Native push to
+these apps would need the paid Apple Developer Program.

@@ -1016,21 +1016,6 @@ phase_ai() {
   fi
   run install -d -o mnemo-ki -g mnemo-ki -m 0700 /srv/mnemo-ki
 
-  # ESP flashing for the local agent (ADR-0144): requests wait in a root-only
-  # queue; scripts/esphome/flash.py flashes after approval (/esphome page or
-  # mnemo esp). Wi-Fi data in a root-only secrets file, never in Git.
-  run install -d -o root -g root -m 0700 /var/lib/mnemo-esphome
-  # (the write is not wrapped in run(): a redirect can't be; skipped on a dry run)
-  if [ ! -f /etc/mnemosyneum/esphome-secrets.yaml ] && [ "$DRY_RUN" != 1 ]; then
-    run install -m 0600 /dev/null /etc/mnemosyneum/esphome-secrets.yaml
-    printf '%s\n' "# ESPHome secrets (ADR-0144) -- root only. Devices use !secret <name>." \
-      'wifi_ssid: "BITTE-EINTRAGEN"' 'wifi_password: "BITTE-EINTRAGEN"' > /etc/mnemosyneum/esphome-secrets.yaml
-    ok "ESPHome-Secrets angelegt -- WLAN eintragen: /etc/mnemosyneum/esphome-secrets.yaml"
-  fi
-  # Pull the pinned image now, so the first approved flash does not wait for 1.2 GB.
-  esp_image="$(python3 -c "import sys; sys.path.insert(0, '$REPO_ROOT/scripts/esphome'); import flash; print(flash.ESPHOME_IMAGE)")"
-  docker image inspect "$esp_image" >/dev/null 2>&1 || run docker pull -q "$esp_image"
-
   # Webflyer agent (ADR-0142): customer flyers are third-party data -> own user,
   # work area outside the repo/backups, processing in a sandbox without network.
   if ! id mnemo-webflyer >/dev/null 2>&1; then

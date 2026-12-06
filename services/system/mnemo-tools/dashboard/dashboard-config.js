@@ -291,19 +291,6 @@ window.DASHBOARD_CONFIG = {
       port: "https://mnemosyneum.fritz.box:9443/alarme",
     },
     {
-      // ADR-0144: flash requests of the local agent -- nothing is flashed
-      // until the owner approves here (actions behind the API key, admins only).
-      name: "ESP flashen",
-      app: "/esphome",
-      description: "Flash-Anfragen freigeben",
-      description_en: "Approve flash requests",
-      name_en: "ESP flashing",
-      icon: "🔌",
-      local: "https://mnemo-jobs.local/esphome",
-      vpn: "https://mnemo-jobs.fritz.box/esphome",
-      port: "https://mnemosyneum.fritz.box:9443/esphome",
-    },
-    {
       // ADR-0153: describe a logo -> picture from the local image model ->
       // SVG with sliders for colours and detail (actions behind the API key, admins only).
       name: "Logo & SVG",

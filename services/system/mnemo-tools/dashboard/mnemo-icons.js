@@ -55,7 +55,7 @@
   // otherwise it would get the photo icon).
   function iconFor(name) {
     var n = (name || "").toLowerCase();
-    var key = /3d aus|3d-modell/.test(n) ? "cube" : /esp flashen|esphome/.test(n) ? "chip" :  // ADR-0144
+    var key = /3d aus|3d-modell/.test(n) ? "cube" : /esphome/.test(n) ? "chip" :
       /logo|svg|vektor/.test(n) ? "pen" :  // ADR-0153
       /^sprachen$|^languages$/.test(n) ? "lang" :  // ADR-0157 (exact: "Sprache" occurs in other names)
       /externes llm|externes modell|\bllm\b/.test(n) ? "chip" :

@@ -23,8 +23,7 @@
 #   netz     additionally the home network -- but NOT this server itself (its
 #            services: Home Assistant, Job/Ask API, ...), not localhost (Qdrant)
 #            and not the Internet. For finding and talking to devices such as an
-#            ESP32. Flashing: the agent only files a request (flash_anfordern);
-#            scripts/esphome/flash.py flashes after the owner approves (ADR-0144).
+#            ESP32 (flashing was removed with the page "ESP flashen", ADR-0169).
 # The autonomy mode does not widen anything.
 # =============================================================================
 set -euo pipefail
@@ -158,12 +157,9 @@ sandbox --working-directory="$WS" bash -c \
 
 # 2./3. Gate and agent
 SOCK="$BASE/ollama-$TS.sock"; start_gate "$SOCK"
-# Flash requests land outside the workspace, so they are not part of the patch.
-FLASH_DIR="$BASE/flash-$TS"
-install -d -o "$AGENT_USER" -g "$AGENT_USER" -m 0700 "$FLASH_DIR"
 echo "lokal.sh: Agent startet in $WS (Basis $HEAD_SHA, Modus $MODE, Stufe $STUFE)"
 set +e
-sandbox -p Environment=MNEMO_AGENT_FLASH_DIR="$FLASH_DIR" --working-directory="$WS" python3 "$BASE/bin/lokal_agent.py" \
+sandbox --working-directory="$WS" python3 "$BASE/bin/lokal_agent.py" \
   --brief "$BASE/auftrag-$TS.md" --workspace "$WS" --socket "$SOCK" | tee "$OUT/lokal-$TS.log"
 RC=${PIPESTATUS[0]}
 set -e
@@ -177,9 +173,4 @@ else
   rm -f "$OUT/lokal-$TS.patch"; echo "lokal.sh: keine Änderungen"
 fi
 
-# 5. Flash requests: queued for the owner's approval, never flashed here
-if compgen -G "$FLASH_DIR/*.json" >/dev/null; then
-  python3 "$REPO/scripts/esphome/flash.py" einreihen "$FLASH_DIR" --quelle "lokaler Agent ($TS)" | tee -a "$OUT/lokal-$TS.log"
-fi
-rm -rf "$FLASH_DIR"
 exit "$RC"

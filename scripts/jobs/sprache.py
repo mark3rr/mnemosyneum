@@ -58,8 +58,6 @@ _GESPEICHERT_EN = {
         "The service restarted during the analysis -- please upload again.",
     # Logo & SVG (logo_manager.py)
     "zeichnet": "drawing",
-    # ESP flashing (esphome/flash.py)
-    "offen": "open", "geflasht": "flashed", "fehlgeschlagen": "failed",
     # 3D from photos: steps written by services/ki/3d-aus-fotos/worker/
     "Fotos hochladen": "uploading photos", "Upload abgebrochen": "upload cancelled",
     "wartet auf den Dienst": "waiting for the service", "Fotos prüfen": "checking the photos",

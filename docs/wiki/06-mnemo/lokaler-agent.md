@@ -61,10 +61,8 @@ Ergebnis prüfen und übernehmen, und du weißt, was er darf und was nicht.
     das Werkzeug `scan_netz` (Geräte mit offenen Ports finden, z. B.
     ESPHome auf Port 6053). Aufruf:
     `MNEMO_AGENT_STUFE=netz MNEMO_AGENT=lokal mnemo task "…"`.
-  - **Flashen** (ESP32/ESP8266 per ESPHome): Der Agent stellt mit
-    `flash_anfordern` nur eine Anfrage. Geflasht wird erst, wenn du sie auf
-    der Seite „ESP flashen“ oder mit `mnemo esp freigeben <id>` freigibst,
-    siehe [ESPHome](../02-dienste/esphome.md).
+  - **Flashen** kann der Agent nicht (die Seite „ESP flashen“ wurde
+    entfernt, ADR-0169).
 - **Grenzen des Modells:** Im Test hat der Agent ein Gerät korrekt
   gefunden, sich dann wiederholt und am Ende falsch zusammengefasst.
   Wiederholungen bremst das Programm jetzt, das Protokoll bleibt die

@@ -25,7 +25,7 @@
     { name: "KI & Wissen", kacheln: ["Open WebUI", "Coding-Assistent", "Wissen hinzufügen", "Wissenskarte", "Chat-Import", "Externes LLM", "Wiki"] },
     { name: "Kreativ", kacheln: ["Logo & SVG", "3D aus Fotos", "Webprojekte"] },
     { name: "Medien", kacheln: ["Immich", "Navidrome", "Music Assistant", "Jellyfin", "iCloud"] },
-    { name: "Zuhause", kacheln: ["Home Assistant", "Kameras", "ESP flashen", "Weckwort aufnehmen", "OctoPrint"] },
+    { name: "Zuhause", kacheln: ["Home Assistant", "Kameras", "Weckwort aufnehmen", "OctoPrint"] },
     { name: "Gesundheit & Alltag", kacheln: ["Gesundheit", "Alarme", "Vaultwarden"] },
     { name: "System", kacheln: ["Container", "Backup", "Nachtschicht", "Sprint/Task starten", "n8n", "Sicherheit", "Sprachen", "OpenMediaVault", "Pi-hole 1", "Pi-hole 2"] },
   ];

@@ -55,8 +55,6 @@ import system_stats  # likewise, ADR-0089 (live values for the dashboard)
 import icloud_manager  # likewise, ADR-0092 (iCloud without a Mac)
 import health_manager  # likewise, ADR-0099 (health data)
 import webflyer_manager  # ADR-0142: flyer -> small website (customer data sandboxed)
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "esphome"))
-import flash as esp_flash  # ADR-0144: ESP flash requests of the local agent, flashed after approval
 import wissen_manager  # likewise, ADR-0102 (audio/video/research)
 import wissenskarte_manager  # likewise, ADR-0122 (semantic knowledge map: refresh/forget)
 import push_notify  # likewise, ADR-0105 (Web Push for the Mnemosyneum app)
@@ -130,7 +128,6 @@ I18N_JS_FILE = Path(__file__).resolve().parents[2] / "services" / "system" / "mn
 ICLOUD_UI_FILE = Path(__file__).resolve().parent / "static" / "icloud_ui.html"
 HEALTH_UI_FILE = Path(__file__).resolve().parent / "static" / "health_ui.html"
 WEBFLYER_UI_FILE = Path(__file__).resolve().parent / "static" / "webflyer_ui.html"  # ADR-0142
-ESPHOME_UI_FILE = Path(__file__).resolve().parent / "static" / "esphome_ui.html"  # ADR-0144
 LOGO_UI_FILE = Path(__file__).resolve().parent / "static" / "logo_ui.html"  # ADR-0153
 SPRACHEN_UI_FILE = Path(__file__).resolve().parent / "static" / "sprachen_ui.html"  # ADR-0157
 _sprach_auftraege: dict = {}   # ADR-0157: running installs {code: "läuft" | "fehler: …" | hint}
@@ -761,8 +758,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self._serve_html(ALARME_UI_FILE)
             if bare == "/webflyer":  # ADR-0142: webflyer agent (page keyless, actions with key)
                 return self._serve_html(WEBFLYER_UI_FILE)
-            if bare == "/esphome":  # ADR-0144: approve ESP flash requests (page keyless, actions with key)
-                return self._serve_html(ESPHOME_UI_FILE)
             if bare == "/logo":  # ADR-0153: logo & SVG (page keyless, actions with key)
                 return self._serve_html(LOGO_UI_FILE)
             if bare == "/sprachen":  # ADR-0157: language packs (page keyless, actions with key)
@@ -868,7 +863,6 @@ class Handler(BaseHTTPRequestHandler):
             or route == "/kameras" or route.startswith("/kameras/")  # ADR-0117: images every few seconds
             or route == "/3d" or route.startswith("/3d/")  # ADR-0119: poll progress
             or route == "/webflyer" or re.fullmatch(r"/webflyer/[0-9a-f]{16}", route) is not None  # ADR-0142
-            or route == "/esphome" or re.fullmatch(r"/esphome/[0-9a-f]{12}", route) is not None  # ADR-0144: flash progress
             or route == "/logo" or re.fullmatch(r"/logo/[0-9a-f]{12}(?:/vorlage|/skizze|/version/\d+)?", route) is not None  # ADR-0153/0158
             or route == "/sprachen")  # ADR-0157: the page polls while a voice downloads
         # ADR-0119: 3D photos arrive as many single uploads in a row
@@ -904,8 +898,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._handle_alarme(route)
         if route == "/webflyer" or route.startswith("/webflyer/"):
             return self._handle_webflyer(route)
-        if route == "/esphome" or route.startswith("/esphome/"):
-            return self._handle_esphome(route)
         if route == "/logo" or route.startswith("/logo/"):
             return self._handle_logo(route)
         if route == "/sprachen" or route.startswith("/sprachen/"):
@@ -1112,47 +1104,6 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:  # noqa: BLE001 -- e.g. BackupError from publishing
             return self._error(400, "webflyer", str(exc))
         return self._error(404, "not_found", t(f"unbekannter Webflyer-Endpunkt {self.command} {route}", f"unknown webflyer endpoint {self.command} {route}"))
-
-    def _handle_esphome(self, route: str):
-        """ADR-0144 -- ESP flash requests (filed by the local agent or by hand):
-        GET  /esphome                 -> requests + USB ports (blocked ones marked)
-        GET  /esphome/<id>            -> request, YAML, flash log
-        POST /esphome/<id>/pruefen    -> ESPHome validation (secrets masked)
-        POST /esphome/<id>/freigeben  -> compile + flash in the background
-        POST /esphome/<id>/ablehnen   -> delete the request
-        Admins only: flashing changes real hardware in the house."""
-        if not _is_admin(self.client_id):
-            return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
-        get, post = self.command == "GET", self.command == "POST"
-        if route == "/esphome" and get:
-            return self._json_response(200, {"anfragen": esp_flash.list_requests(),
-                                             "geraete": esp_flash.usb_ports()}, cache=False)
-        m = re.fullmatch(r"/esphome/([0-9a-f]{12})(?:/([a-z]+))?", route)
-        if not m or not (esp_flash.QUEUE / m.group(1)).is_dir():
-            return self._error(404, "not_found", t("keine solche Flash-Anfrage", "no such flash request"))
-        rid, teil = m.group(1), m.group(2)
-        d = esp_flash.QUEUE / rid
-        try:
-            if teil is None and get:
-                log = d / "flash.log"
-                return self._json_response(200, {**esp_flash._meta(rid), "yaml": (d / "geraet.yaml").read_text(),
-                                                 "protokoll": log.read_text()[-6000:] if log.exists() else ""}, cache=False)
-            if teil == "pruefen" and post:
-                ok, text = esp_flash.validate(rid)
-                return self._json_response(200, {"ok": ok, "ausgabe": text}, cache=False)
-            if teil == "freigeben" and post:
-                if esp_flash._meta(rid)["status"] not in ("offen", "fehlgeschlagen"):
-                    return self._error(409, "conflict", t("Anfrage ist schon erledigt oder läuft", "the request is already done or running"))
-                esp_flash._resolve_target(esp_flash._meta(rid)["ziel"])  # refuse before the thread starts
-                # Compiling takes 1-3 min (first time longer: toolchain download).
-                threading.Thread(target=esp_flash.flash, args=(rid,), daemon=True).start()
-                return self._json_response(202, {"status": "läuft"}, cache=False)
-            if teil == "ablehnen" and post:
-                esp_flash.reject(rid)
-                return self._json_response(200, {"status": "abgelehnt"}, cache=False)
-        except SystemExit as exc:  # flash.py reports refusals (e.g. blocked USB port) this way
-            return self._error(400, "esphome", str(exc))
-        return self._error(404, "not_found", t(f"unbekannter ESPHome-Endpunkt {self.command} {route}", f"unknown ESPHome endpoint {self.command} {route}"))
 
     def _handle_sprachen(self, route: str):
         """ADR-0157 -- language packs (tile "Sprachen", page /sprachen):

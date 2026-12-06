@@ -831,13 +831,6 @@ cmd_voice() {
   start_rag_job "voice" "Sprachdialog: $(basename "$audio_file")" voice "$audio_file"
 }
 
-# ADR-0144: flash requests of the local agent. Flashing touches real hardware,
-# so flash.py itself is root-only and asks before it flashes.
-cmd_esp() {
-  local tool="$REPO_ROOT/scripts/esphome/flash.py"
-  if [ "$(id -u)" = 0 ]; then exec python3 "$tool" "$@"; else exec sudo python3 "$tool" "$@"; fi
-}
-
 cmd_benchmark() {
   echo "== Mnemosyneum Benchmark =="
   exec "$REPO_ROOT/scripts/benchmark.sh" "$@"
@@ -1086,7 +1079,6 @@ Verwendung: mnemo <befehl> [argumente...]
   mnemo rag status      Qdrant-Sammlungen und Punktanzahl anzeigen
   mnemo chat            Interaktiven Wissens-Dialog starten (läuft im Vordergrund)
   mnemo voice <Datei>   Sprachdialog aus einer Audiodatei verarbeiten (Hintergrund-Auftrag)
-  mnemo esp <Befehl>    ESP-Flash-Anfragen: liste | zeigen ID | freigeben ID | ablehnen ID | geraete
   mnemo profile [Frage] Laufzeit von Embedding/Retrieval/LLM für eine Testfrage messen
   mnemo interfaces      Status aller Universal-Interface-Layer-Kanäle (Open WebUI, Ask API, HA, ...)
   mnemo update          git pull --ff-only, mnemo-eigene Hintergrunddienste neu starten, doctor
@@ -1122,7 +1114,6 @@ case "${1:-help}" in
   rag) shift; cmd_rag "$@" ;;
   chat) cmd_chat ;;
   voice) shift; cmd_voice "$@" ;;
-  esp) shift; cmd_esp "${@:-liste}" ;;
   profile) shift; cmd_profile "$@" ;;
   interfaces) cmd_interfaces ;;
   update) cmd_update ;;

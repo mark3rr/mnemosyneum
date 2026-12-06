@@ -58,11 +58,6 @@ Werkzeuge:
 - run(command): Shell-Befehl im Repository ausführen (z. B. Tests, python3 -c ...).
 - scan_netz(ports): (nur Stufe „netz“) Heimnetz nach offenen TCP-Ports
   durchsuchen, ports kommagetrennt, z. B. "6053,80".
-- flash_anfordern(datei, ziel, hinweis): ESP32/ESP8266 mit ESPHome flashen
-  lassen. datei = ESPHome-YAML im Repository, ziel = IP-Adresse (OTA, Gerät hat
-  schon ESPHome) oder "usb:<name>" (erstes Flashen per Kabel). Du flashst NICHT
-  selbst: die Anfrage wartet auf die Freigabe des Besitzers. WLAN-Daten nur als
-  !secret wifi_ssid / !secret wifi_password, nie im Klartext.
 - finish(summary): Auftrag beenden. summary = kurze deutsche Zusammenfassung
   für den Commit und den Bericht (was geändert, was getestet).
 
@@ -177,26 +172,6 @@ class Tools:
             by_host.setdefault(host, []).append(port)
         return "\n".join(f"{h}: offen {', '.join(map(str, ps))}" for h, ps in sorted(
             by_host.items(), key=lambda kv: ipaddress.ip_address(kv[0]))) or "keine offenen Ports gefunden"
-
-    def flash_anfordern(self, datei, ziel, hinweis=""):
-        """Leave a flash request for the owner (ADR-0144) -- never flashes itself.
-
-        The request goes to MNEMO_AGENT_FLASH_DIR, outside the workspace so it
-        is not part of the patch; lokal.sh hands it to scripts/esphome/flash.py,
-        which checks the target, queues it and asks the owner."""
-        out = os.environ.get("MNEMO_AGENT_FLASH_DIR")
-        if not out:
-            return "FEHLER: Flash-Anfragen sind in diesem Lauf nicht vorgesehen"
-        text = self._path(datei).read_text()
-        if "esphome:" not in text:
-            return "FEHLER: keine ESPHome-Konfiguration (Abschnitt esphome: fehlt)"
-        if re.search(r"^\s*(password|ssid):\s*['\"]?(?!!secret)\S", text, re.M):
-            return "FEHLER: WLAN-Daten im Klartext -- bitte !secret wifi_ssid / !secret wifi_password verwenden"
-        n = len(list(Path(out).glob("*.json"))) + 1
-        (Path(out) / f"{n}.yaml").write_text(text)
-        (Path(out) / f"{n}.json").write_text(json.dumps({"datei": f"{n}.yaml", "ziel": str(ziel).strip(),
-                                                          "hinweis": str(hinweis)[:500]}))
-        return f"Flash-Anfrage {n} für {ziel} gestellt. Sie wartet auf die Freigabe des Besitzers; flashen kannst du nicht selbst."
 
     def finish(self, summary=""):
         self.summary = summary.strip() or "Auftrag beendet (ohne Zusammenfassung)"

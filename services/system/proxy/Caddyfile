@@ -108,7 +108,7 @@ http://127.0.0.1:5999 {
 	# Die Job-Seite heisst hier /jobs, weil "/" das Dashboard ist.
 	# /3d + /vendor/*: Seite "3D aus Fotos" und ihre lokal eingebundene
 	# 3D-Vorschau <model-viewer> (ADR-0119).
-	@jobapi path /v1/* /theme.css /jobs /wissen /import /gesundheit /icloud /backup /nachtschicht /kameras /3d /alarme /externes-llm /webflyer /esphome /logo /sprachen /vendor/* /health/strava/callback
+	@jobapi path /v1/* /theme.css /jobs /wissen /import /gesundheit /icloud /backup /nachtschicht /kameras /3d /alarme /externes-llm /webflyer /logo /sprachen /vendor/* /health/strava/callback
 	handle @jobapi {
 		reverse_proxy host.docker.internal:5070
 	}

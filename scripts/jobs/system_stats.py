@@ -12,6 +12,7 @@ in the LAN/VPN.
 """
 from __future__ import annotations
 
+import datetime
 import json
 import os
 import shutil
@@ -374,6 +375,33 @@ def _nachtschicht() -> dict | None:
             "aufgabe": st.get("aufgabe", ""), "naechstes_fenster": st.get("naechstes_fenster")}
 
 
+TOKEN_DATEI = Path(__file__).resolve().parents[2] / "services" / "ki" / "ollama-zaehler" / "tokens.json"
+LIVE_MAX_ALTER = 6     # s; an older "live" entry means the generation has ended
+
+
+def _tokens() -> dict | None:
+    """Token numbers of the counter in front of Ollama (ADR-0164, scripts/rag/ollama_zaehler.py):
+    live rate, last generation, today, this week (Monday on), total. Only numbers
+    and model names -- this endpoint is reachable without an API key."""
+    try:
+        d = json.loads(TOKEN_DATEI.read_text())
+    except (OSError, ValueError):
+        return None
+    felder = ("ein", "aus", "einbettung", "anfragen")
+    summe = lambda tage: {f: sum(d["tage"].get(t, {}).get(f, 0) for t in tage) for f in felder}  # noqa: E731
+    heute = datetime.date.today()
+    woche = [(heute - datetime.timedelta(days=i)).isoformat() for i in range(heute.weekday() + 1)]
+    live = d.get("live") or {}
+    if time.time() - live.get("seit", 0) > LIVE_MAX_ALTER:
+        live = {}
+    tage_seit = sorted(d.get("tage") or {})
+    return {"live": live.get("tok_s"), "live_modell": live.get("modell"),
+            "letzte": d.get("letzte"),
+            "heute": summe([heute.isoformat()]), "woche": summe(woche),
+            "gesamt": {f: d.get("gesamt", {}).get(f, 0) for f in felder},
+            "seit": tage_seit[0] if tage_seit else None}
+
+
 # --- Sampling loop (background thread) ---------------------------------------
 def _loop() -> None:
     prev_cpu = _cpu_times()
@@ -423,6 +451,7 @@ def _loop() -> None:
                     "fans": _fans(),  # mainboard fans with role (cpu/gpu/case/other)
                     "gpu": gpu,      # summary (compat for single-GPU clients)
                     "gpus": gpus,    # one entry per card
+                    "tokens": _tokens(),  # ADR-0164: every round -- the live rate changes per second
                     "net": {"iface": NET_IFACE, "rx": round(rx), "tx": round(tx)},
                     **slow,
                     "history": {k: list(v) for k, v in {**_hist, **_gpu_hist}.items()},

@@ -114,6 +114,8 @@ services/smarthome/mosquitto/data/mosquitto.db
 # models, re-creating collections, or restoring from backups/.
 
 services/ki/ollama/
+# ADR-0164: token counter data (usage numbers of this household)
+services/ki/ollama-zaehler/
 services/ki/qdrant/storage/
 services/ki/n8n/data/
 services/ki/openwebui/data/

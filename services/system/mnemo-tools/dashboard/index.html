@@ -129,6 +129,13 @@
   .meter span::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,.35), transparent); animation: sheen 2.8s infinite; }
   @keyframes sheen { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 
+  /* ADR-0164: token numbers of the local AI (counter in front of Ollama) */
+  .tokens { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 12px; }
+  .tokens .panel { padding: 14px 16px; }
+  .tokens .zahl { font-family: var(--mono); font-size: 1.55rem; font-weight: 600; color: var(--fg); margin-top: 6px; letter-spacing: -.01em; }
+  .tokens .zahl small { font-size: .7rem; color: var(--muted); font-weight: 400; margin-left: 4px; }
+  .tokens .unter { font-family: var(--mono); font-size: .68rem; color: var(--muted); margin-top: 4px; line-height: 1.5; }
+  .tokens .live .zahl { color: var(--cyan); text-shadow: 0 0 12px rgba(72,224,255,.45); }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   .chip { font-family: var(--mono); font-size: .72rem; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line2); background: rgba(8,14,28,.55); display: inline-flex; gap: 8px; align-items: center; }
   .chip b { font-weight: 600; color: var(--fg); }
@@ -177,6 +184,7 @@
 
   @media (max-width: 860px) {
     .telemetry { grid-template-columns: repeat(2, 1fr); }
+    .tokens { grid-template-columns: repeat(2, 1fr); }
     .row2 { grid-template-columns: 1fr; }
   }
   @media (max-width: 420px) {
@@ -242,6 +250,14 @@
       <dl class="kv" id="kv"></dl>
       <div id="disks"></div>
     </div>
+  </div>
+
+  <!-- ADR-0164: tokens of the local AI -- live rate, today, this week, total -->
+  <div class="tokens" id="tokens" hidden>
+    <div class="panel" id="tok-rate"><span class="label" data-en="Tokens / second">Tokens / Sekunde</span><div class="zahl">–</div><div class="unter">&nbsp;</div></div>
+    <div class="panel" id="tok-heute"><span class="label" data-en="Today">Heute</span><div class="zahl">–</div><div class="unter">&nbsp;</div></div>
+    <div class="panel" id="tok-woche"><span class="label" data-en="This week">Diese Woche</span><div class="zahl">–</div><div class="unter">&nbsp;</div></div>
+    <div class="panel" id="tok-gesamt"><span class="label" data-en="Total">Gesamt</span><div class="zahl">–</div><div class="unter">&nbsp;</div></div>
   </div>
 
   <div class="panel" style="margin-top:12px">
@@ -454,6 +470,33 @@ function mnemoMain() {
       return '<div class="disk"><div class="top"><span>' + d.name + "</span><span>" + tb(d.used) + " / " + tb(d.total) + " · " + Math.round(d.pct) + '%</span></div>' +
         '<div class="meter"><span style="width:' + d.pct + "%;" + (col ? "background:" + col : "") + '"></span></div></div>';
     }).join("");
+
+    // ADR-0164: tokens (counter in front of Ollama). Total = in + out; embeddings
+    // (knowledge search) are listed separately -- they are many but cheap.
+    if (s.tokens) {
+      var tk = s.tokens, viel = function (n) {
+        n = n || 0;
+        return n >= 1e9 ? (n / 1e9).toFixed(2) + (mnemoLang === "en" ? " bn" : " Mrd.") : n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 1 : 2) + (mnemoLang === "en" ? " M" : " Mio.")
+          : n >= 1e4 ? (n / 1e3).toFixed(n >= 1e5 ? 0 : 1) + " k" : String(n);
+      };
+      var kurzModell = function (m) { return String(m || "").split(":")[0]; };
+      var feld = function (id, zahl, klein, unter) {
+        var e = $(id);
+        e.querySelector(".zahl").innerHTML = zahl + (klein ? "<small>" + klein + "</small>" : "");
+        e.querySelector(".unter").textContent = unter;
+      };
+      var summen = function (id, w) {
+        feld(id, viel(w.ein + w.aus), "", "↓ " + viel(w.ein) + mnemoT(" rein", " in") + " · ↑ " + viel(w.aus) + mnemoT(" raus", " out") +
+          " · " + w.anfragen + mnemoT(" Anfragen", " requests") + (w.einbettung ? " · " + viel(w.einbettung) + mnemoT(" Suche", " search") : ""));
+      };
+      $("tok-rate").classList.toggle("live", tk.live != null);
+      if (tk.live != null) feld("tok-rate", tk.live.toFixed(0), "tok/s", mnemoT("läuft jetzt · ", "running now · ") + kurzModell(tk.live_modell));
+      else if (tk.letzte) feld("tok-rate", tk.letzte.tok_s.toFixed(0), "tok/s", mnemoT("zuletzt · ", "last · ") + kurzModell(tk.letzte.modell));
+      else feld("tok-rate", "–", "", mnemoT("noch keine Antwort", "no answer yet"));
+      summen("tok-heute", tk.heute); summen("tok-woche", tk.woche); summen("tok-gesamt", tk.gesamt);
+      if (tk.seit) $("tok-gesamt").querySelector(".unter").textContent += mnemoT(" · seit ", " · since ") + tk.seit.split("-").reverse().join(".");
+      $("tokens").hidden = false;
+    }
 
     var c = s.containers || {};
     var chips = ['<span class="chip"><span class="dot ' + (c.total && c.healthy === c.total ? "live" : "off") + '"></span><b>' + (c.healthy || 0) + "/" + (c.total || 0) + '</b><span class="tag">Container</span></span>'];

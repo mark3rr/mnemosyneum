@@ -21,6 +21,23 @@ dashboard, no secrets). `total`/`healthy` refer to the running containers,
 
 ---
 
+## Tokens of the local AI
+
+Below the telemetry the dashboard shows four values of the local AI (ADR-0164):
+
+- **Tokens / second:** while an answer is being written, the current rate
+  (glowing cyan, with the model), otherwise the rate of the last answer.
+- **Today**, **This week** (from Monday) and **Total:** the large number is
+  "in + out"; below it, separately, the text that went in (question, context)
+  and what the AI wrote, plus the number of requests and the embeddings of the
+  knowledge search.
+
+Everything the AI computes is counted: chat, voice assistant and Alexa, image
+bridge, webflyer, night shift. A small counting pass-through sits in front of
+Ollama for this (container `ollama-zaehler`); it passes every answer through
+unchanged and only reads its token numbers. No content is stored, only numbers
+per day and model (`services/ki/ollama-zaehler/tokens.json`, not in Git).
+
 ## Language: German or English
 
 The dashboard, the app tab bar and all app pages (knowledge, health, backup,

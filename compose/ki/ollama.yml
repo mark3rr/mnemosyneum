@@ -52,6 +52,12 @@ services:
       # Loading the 20-GB chat model costs seconds per question after a short
       # pause; a loaded model only costs ~10 W more at idle (clock limit).
       - OLLAMA_KEEP_ALIVE=30m
+      # ADR-0164: Ollama listens on 11435 inside its network namespace only;
+      # port 11434 (published below and "ollama:11434" in the ai-network) belongs
+      # to the token counter "ollama-zaehler", which shares this namespace and
+      # passes every request through. No caller had to change its address.
+      # "ollama ..." commands inside the container use this variable as well.
+      - OLLAMA_HOST=127.0.0.1:11435
     ports:
       # 2026-11-12: only on 127.0.0.1 now -- before, the Ollama API was reachable
       # without a password in the whole home network/VPN. Host tools (RAG,
@@ -71,6 +77,34 @@ services:
             - driver: nvidia
               count: 1
               capabilities: [gpu]
+
+  # ADR-0164: token counter (tokens per second / day / week / total for the
+  # dashboard). Shares the network namespace of "ollama" -- localhost:11434
+  # on the host and ollama:11434 in the ai-network reach this proxy, which
+  # forwards to Ollama on 127.0.0.1:11435 and reads the token numbers of every
+  # answer. Writes services/ki/ollama-zaehler/tokens.json (scripts/jobs/system_stats.py).
+  # If "ollama" is recreated, recreate this one too (compose does it with
+  # "up -d"): a shared namespace dies with its owner.
+  ollama-zaehler:
+    image: python:3.12-alpine@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89
+    container_name: ollama-zaehler
+    restart: unless-stopped
+    network_mode: "service:ollama"
+    depends_on:
+      - ollama
+    command: ["python", "-u", "/app/ollama_zaehler.py"]
+    environment:
+      - ZIEL=127.0.0.1:11435
+      - PORT=11434
+      - DATEN=/daten/tokens.json
+    volumes:
+      - ../../scripts/rag/ollama_zaehler.py:/app/ollama_zaehler.py:ro
+      - ../../services/ki/ollama-zaehler:/daten
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:11434/api/version', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
 
   openwebui:
     # Pinned to the digest of the image actually running as of the

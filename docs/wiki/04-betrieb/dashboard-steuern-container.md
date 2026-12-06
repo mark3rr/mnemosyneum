@@ -20,6 +20,24 @@ alle; jedes Item hat ein `running`-Flag.
 
 ---
 
+## Tokens der lokalen KI
+
+Unter der Telemetrie zeigt das Dashboard vier Werte der lokalen KI (ADR-0164):
+
+- **Tokens / Sekunde:** Während eine Antwort entsteht, die laufende Rate (leuchtet
+  cyan, mit Modell), sonst die Rate der letzten Antwort.
+- **Heute**, **Diese Woche** (ab Montag) und **Gesamt:** Die große Zahl ist
+  „rein + raus“; darunter steht getrennt, was an Text hineinging (Frage, Kontext)
+  und was die KI schrieb, dazu die Zahl der Anfragen und die Einbettungen der
+  Wissenssuche.
+
+Gezählt wird alles, was die KI rechnet: Chat, Sprachassistent und Alexa,
+Bild-Bridge, Webflyer, Nachtschicht. Dafür steht vor Ollama ein kleiner
+Zähl-Durchgang (Container `ollama-zaehler`), der jede Antwort unverändert
+durchreicht und nur ihre Token-Angaben mitliest. Inhalte werden nicht
+gespeichert, nur Zahlen je Tag und Modell (`services/ki/ollama-zaehler/tokens.json`,
+nicht in Git).
+
 ## Sprache: Deutsch oder Englisch
 
 Dashboard, App-Tab-Leiste und alle App-Seiten (Wissen, Gesundheit, Backup,

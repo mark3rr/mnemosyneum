@@ -48,8 +48,8 @@ Ohne bezahltes Apple-Entwicklerprogramm gilt eine aus Xcode installierte App
 nur 7 Tage. Danach meldet iOS beim Start „nicht verfügbar“ (zuletzt am
 2026-12-06). Abhilfe: in Xcode einmal neu bauen und installieren. Dafür muss in
 Xcode → Settings → Accounts die Apple-ID angemeldet sein, sonst scheitert der
-Build mit „No Accounts“. Dauerhaft ändert das nur das Entwicklerprogramm
-(siehe TODO, „Nativer Push“).
+Build mit „No Accounts“. Dauerhaft ändert das nur das bezahlte
+Apple-Entwicklerprogramm (99 €/Jahr, Signatur dann ein Jahr gültig).
 
 ## Einrichten (iPhone, Einstellungen)
 

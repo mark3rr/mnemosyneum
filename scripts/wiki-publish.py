@@ -284,6 +284,18 @@ class MediaWikiClient:
             raise RuntimeError(f"MediaWiki edit failed for '{title}': {data['error']}")
         return data["edit"]["result"]
 
+    def delete(self, title, reason):
+        """Delete a page whose Markdown source is gone (see main())."""
+        if self._csrf_token is None:
+            r = self.session.get(self.api, params={"action": "query", "meta": "tokens", "format": "json"})
+            self._csrf_token = r.json()["query"]["tokens"]["csrftoken"]
+        r = self.session.post(self.api, data={
+            "action": "delete", "title": title, "reason": reason, "token": self._csrf_token, "format": "json",
+        })
+        data = r.json()
+        if "error" in data and data["error"].get("code") != "missingtitle":   # already gone is fine
+            raise RuntimeError(f"MediaWiki delete failed for '{title}': {data['error']}")
+
 
 def main():
     parser = argparse.ArgumentParser()
@@ -297,6 +309,9 @@ def main():
                                    config["readme_target_page"])
 
     state = load_state()
+    # Page title per article, so a page can be deleted once its source is gone
+    # (the title comes from the file's first heading, which is gone with it).
+    titel = state.setdefault("_titel", {})
     client = None
     if not args.dry_run:
         env = load_env(ENV_FILE)
@@ -309,6 +324,7 @@ def main():
         text = f.read_text()
         digest = checksum(text)
         if not args.force and state.get(str(rel)) == digest:
+            titel.setdefault(str(rel), page)
             skipped.append(page)
             continue
         wikitext = convert_markdown(text, title_map, rel.parent)
@@ -320,16 +336,39 @@ def main():
             result = client.edit(page, wikitext, f"mnemo wiki publish: {rel}")
             print(f"published '{page}' <- {rel}: {result}")
             state[str(rel)] = digest
+            titel[str(rel)] = page
             published.append(page)
         except Exception as e:
             print(f"FAILED '{page}' <- {rel}: {e}", file=sys.stderr)
+            failed.append(page)
+
+    # Articles deleted from docs/wiki/ stay in MediaWiki forever otherwise (found
+    # 2026-12-06 with esphome.md). Only when the FILE is gone -- an article
+    # skipped as private (ADR-0106) still exists and is left alone.
+    deleted = []
+    for rel in [r for r in state if not r.startswith("_") and not (source_dir / r).exists()]:
+        page = titel.get(rel)
+        if args.dry_run:
+            print(f"[dry-run] would delete '{page or '?'}' (source {rel} is gone)")
+            continue
+        try:
+            if page:
+                client.delete(page, f"mnemo wiki publish: source {rel} removed")
+                print(f"deleted '{page}' (source {rel} is gone)")
+                deleted.append(page)
+            else:
+                print(f"source {rel} is gone, page title unknown -- delete by hand in MediaWiki", file=sys.stderr)
+            state.pop(rel, None)
+            titel.pop(rel, None)
+        except Exception as e:
+            print(f"FAILED deleting '{page}': {e}", file=sys.stderr)
             failed.append(page)
 
     if not args.dry_run:
         save_state(state)
         LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
         LOG_FILE.write_text(
-            f"published={len(published)} skipped={len(skipped)} failed={len(failed)}\n"
+            f"published={len(published)} skipped={len(skipped)} deleted={len(deleted)} failed={len(failed)}\n"
             f"published pages: {', '.join(published) or '-'}\n"
             f"failed pages: {', '.join(failed) or '-'}\n"
         )

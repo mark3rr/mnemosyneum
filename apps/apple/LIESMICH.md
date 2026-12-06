@@ -14,6 +14,7 @@ sind nur noch Kopien.
 | `watch/MnemoWatch Watch App/` | Watch-App: Fragen, Aktionen, **Logo**, Einstellungen |
 | `shared/LogoClient.swift` | Logo-Schnittstelle zur Job API – **in beide Targets aufnehmen** |
 | `shared/Antwortsprache.swift` | Sprache der Antworten (Einstellungen) – **in beide Targets aufnehmen** |
+| `shared/DashboardGruppen.swift` | Kacheln in aufklappbaren Gruppen für ein natives Dashboard (iPhone) |
 | `ios/AppIcon-1024.png` | App-Symbol |
 
 ## Bauen
@@ -39,6 +40,29 @@ sind nur noch Kopien.
   einmal. Die App bekommt einen eigenen Schlüssel, der nur Logos darf.
   Entkoppeln: in der App; endgültig sperren lässt sich der Schlüssel auf der
   Job-Seite unter Nutzer (`logo-…`).
+
+## Wichtig: Stand der Quellen
+
+Die iPhone-App auf dem Gerät des Eigentümers (Tabs Dashboard, Fragen, Aktionen,
+Sensoren, Einstellungen; natives Kachel-Dashboard) ist auf dem Mac entstanden
+und **nicht** in diesem Ordner. Hier liegt ein älterer Stand mit den Teilen, die
+der Server dazu liefert (Logo, Antwortsprache, Dashboard-Gruppen). Die
+Mac-Quellen gehören nach `apps/apple/` (TODO), damit sie im Paket sind und bei
+jeder Änderung mitgezogen werden können.
+
+**Kachel-Gruppen ins native Dashboard einbauen:** `shared/DashboardGruppen.swift`
+ins Target aufnehmen und die bisherige Kachel-Liste damit umschließen:
+
+```swift
+GruppierteKacheln(adresse: "https://mnemosyneum.fritz.box:1443") { kachel in
+    BisherigeKachel(titel: kachel.anzeigename, text: kachel.untertitel,
+                    ziel: kachel.ziel(adresse: "https://mnemosyneum.fritz.box:1443"))
+}
+```
+
+Die Daten kommen fertig sortiert von `GET /v1/dashboard/kacheln` (ohne
+Schlüssel): dieselben Gruppen, dieselbe Reihenfolge und dieselbe „Weitere“-Regel
+wie im Web-Dashboard.
 
 ## Tab „Start“ (Dashboard)
 
@@ -76,6 +100,13 @@ Logo pairing: tile "Logo & SVG" → **Kopplungscode erzeugen** (create pairing
 code). Enter the address and the 6-digit code in the app under Settings → Logo.
 The code is valid for 10 minutes and works once. The app gets its own key that
 may only use logos.
+
+Note: the iPhone app on the owner's device (native tile dashboard, tabs
+Dashboard/Fragen/Aktionen/Sensoren/Einstellungen) was built on the Mac and is
+not in this folder yet. For the tile groups in a native dashboard, add
+`shared/DashboardGruppen.swift` and wrap the existing tile view in
+`GruppierteKacheln(adresse:) { kachel in … }`; the data comes pre-sorted from
+`GET /v1/dashboard/kacheln` (no key).
 
 Tab "Start": the Mnemosyneum dashboard with all tiles, live values and tile
 groups, always as on the server (address from Settings → Logo). Needs the root

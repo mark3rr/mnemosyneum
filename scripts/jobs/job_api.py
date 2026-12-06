@@ -795,6 +795,9 @@ class Handler(BaseHTTPRequestHandler):
         # group and tile names inside), saving below with an administrator key.
         if route == "/dashboard/gruppen" and self.command == "GET":
             return self._json_response(200, dashboard_gruppen.laden(), cache=False)
+        # ADR-0163: tiles already sorted into the groups -- for the native iPhone app
+        if route == "/dashboard/kacheln" and self.command == "GET":
+            return self._json_response(200, dashboard_gruppen.kacheln(), cache=False)
 
         # ADR-0117: camera image/stream via a short-lived ticket in the URL -- an
         # <img src=…> cannot send a key header. The page fetches the ticket

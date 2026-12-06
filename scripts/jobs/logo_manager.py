@@ -306,10 +306,10 @@ def _melden(pid: str, ok: bool) -> None:
     leaves the house through Apple's/Google's push service (encrypted, but still)."""
     try:
         if ok:
-            push_notify.send_all("Logo fertig", "Dein Bild ist gezeichnet -- jetzt das SVG feinjustieren.",
+            push_notify.send_all("Logo fertig", "Dein Bild ist gezeichnet – antippen, um das SVG mit Farben und Detail feinzujustieren.",
                                  url=f"/logo#{pid}", tag=f"logo-{pid}")
         else:
-            push_notify.send_all("Logo fehlgeschlagen", "Das Bild konnte nicht gezeichnet werden.",
+            push_notify.send_all("Logo fehlgeschlagen", "Das Bild konnte nicht gezeichnet werden (meist ist die Bilderzeugung gerade belegt). Antippen, um es erneut zu versuchen.",
                                  url=f"/logo#{pid}", tag=f"logo-{pid}")
     except Exception:  # noqa: BLE001 -- no push subscription / service down: the page still shows it
         pass

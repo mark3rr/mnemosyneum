@@ -187,8 +187,16 @@ oder bewusst als "nicht zutreffend" begründen:
    `generated/reports/wiki-publish-last-run.log`).
 6. **Systemdoku**: `docs/SYSTEM.md`, bei Bedarf ADR und `docs/TODO.md`.
 7. **Flyer** (`services/system/mnemo-tools/dashboard/flyer.html`), wenn es
-   für Außenstehende interessant ist.
+   für Außenstehende interessant ist -- und die **GitHub-Beschreibung**
+   (`README.md` englisch, `README.de.md` deutsch), die dasselbe Publikum hat.
 8. **Absicherung**: keine neuen offenen Ports/Zugänge ohne Schlüssel.
+9. **Native Apps** (`apps/apple/`, Pflicht seit 2026-12-06): Betrifft die
+   Änderung etwas, das die iPhone- oder Watch-App zeigt oder aufruft (eine
+   Funktion mit App-Tab/-Seite, eine API der Apps, neue Felder), werden die
+   Swift-Quellen im selben Zug angepasst und nach `/opt/mnemo-ios-build` bzw.
+   `/opt/mnemo-watch-build` kopiert. Neue Funktionen, die man unterwegs
+   braucht, bekommen dort einen Tab bzw. eine Seite. Auf dem Server nicht
+   übersetzbar -- in TODO „auf dem Mac bauen“ vermerken.
 
 ---
 

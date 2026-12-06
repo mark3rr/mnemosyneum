@@ -157,6 +157,21 @@ Je Alarm wählbar (auch beides):
   Scheitert die Ansage und war keine Benachrichtigung gewählt, kommt die
   Meldung ersatzweise als Benachrichtigung – sie geht nie still verloren.
 
+**So lesen sich die Meldungen (ADR-0160):** Sie sagen in Alltagssprache, was
+betroffen ist, was das für dich bedeutet und was zu tun ist; der technische
+Name steht nur am Ende in Klammern. Beispiele:
+
+- „**Störung: Zertifikatsprüfung** – Die stündliche Prüfung der HTTPS-Zugänge hat
+  einen Fehler gefunden. Dashboard und App laufen meist trotzdem. Antippen für
+  Details. (mnemosyneum-tls-warmup)“
+- „**Ausgefallen: Bilderzeugung** – Bilder, Logos und SVG lassen sich gerade nicht
+  erzeugen. Der Dienst „mnemo-bild-bridge“ läuft nicht.“
+- „**Backup fehlgeschlagen: Zweitkopie Fotos** – Die Sicherung hat nicht geklappt:
+  <Grund>. Die letzte erfolgreiche bleibt erhalten.“
+
+Die Klartext-Namen stehen in `scripts/jobs/klartext.py`. Ein neuer Dienst
+bekommt dort einen Eintrag, sonst erscheint seine systemd-Beschreibung.
+
 ---
 
 ## Push: Reichweite ehrlich betrachtet

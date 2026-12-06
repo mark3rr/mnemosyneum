@@ -32,12 +32,24 @@ reasoning.
 
 | Area | Services |
 |---|---|
-| AI & knowledge | Ollama (local language models, e.g. qwen3:8b), Open WebUI, Qdrant, n8n knowledge pipeline, your own search (RAG) with multilingual embeddings |
-| Media | Immich (photos/videos), Navidrome (music), Jellyfin (movies) |
-| Security | Vaultwarden (passwords), local TLS certificate authority (Caddy) |
-| Smart home | Home Assistant, Zigbee2MQTT, Mosquitto, Matter, local voice control |
-| Documentation | MediaWiki, published automatically from `docs/wiki/` |
-| Browser tools | Dashboard with live system load (also as a phone app), chat import (ChatGPT/Claude), backup manager, "add knowledge by URL", iCloud sync |
+| AI & knowledge | Ollama (local language models, e.g. qwen3), Open WebUI, Qdrant, n8n knowledge pipeline, your own search (RAG) with multilingual embeddings, local coding assistant, optional external model via API key |
+| Images, logos & SVG | Local image generation (Qwen-Image via ComfyUI): logos from a description or a sketch, changed by text, with a history of every state, turned into clean vector graphics (SVG) with colour and detail sliders |
+| Languages | Understands, writes and speaks more languages: installable language packs with their own voice and voice-assistant pipeline per language |
+| Websites | Webflyer agent: a small website from a flyer (products, map, imprint, privacy policy), protected test mode, publish to a webspace, WYSIWYG editing |
+| Media | Immich (photos/videos), Navidrome (music), Jellyfin (movies), Music Assistant, 3D models from photos |
+| Security | Vaultwarden (passwords), local TLS certificate authority (Caddy), third-party data strictly isolated |
+| Smart home | Home Assistant, Zigbee2MQTT, Mosquitto, Matter, local voice control with its own wake word, ESP devices flashed only after approval |
+| Documentation | MediaWiki, published automatically from `docs/wiki/` (German and English) |
+| Apps & browser tools | Dashboard with live system load and collapsible tile groups (also as a phone app with push), native iPhone and Apple Watch apps, chat import, backup manager, iCloud sync |
+
+## How it fits together
+
+<p align="center">
+  <img src="docs/assets/schaubild.png" alt="Diagram: iPhone, Mac, Apple Watch and voice satellites connect at home directly and on the road through an always-on VPN via the router to the Mnemosyneum server; there an HTTPS proxy leads to AI chat, knowledge, photos and media, smart home, passwords and wiki; data on your own disks, optional encrypted backup to a webspace." width="420">
+</p>
+
+At home your devices connect directly over Wi-Fi; on the road an always-on VPN
+keeps them connected. The server is not reachable from the internet.
 
 ---
 

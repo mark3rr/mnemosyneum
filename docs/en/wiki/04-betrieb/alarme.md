@@ -147,6 +147,23 @@ Selectable per alarm (also both):
   `media_player.…`). If the announcement fails and no notification was chosen, the message
   comes as a notification instead – it's never silently lost.
 
+**How the messages read (ADR-0160):** they say in everyday words what is affected,
+what it means for you and what to do; the technical name only comes at the end in
+brackets. Examples (the messages themselves are German):
+
+- "**Störung: Zertifikatsprüfung** – Die stündliche Prüfung der HTTPS-Zugänge hat
+  einen Fehler gefunden. Dashboard und App laufen meist trotzdem. Antippen für
+  Details. (mnemosyneum-tls-warmup)" (fault: certificate check; dashboard and app
+  usually keep working)
+- "**Ausgefallen: Bilderzeugung** – Bilder, Logos und SVG lassen sich gerade nicht
+  erzeugen." (down: image generation)
+- "**Backup fehlgeschlagen: Zweitkopie Fotos** – Die Sicherung hat nicht geklappt:
+  <reason>. Die letzte erfolgreiche bleibt erhalten." (backup failed, the last good
+  one is kept)
+
+The plain-language names live in `scripts/jobs/klartext.py`. A new service gets
+an entry there; otherwise its systemd description is shown.
+
 ---
 
 ## Push: reach, honestly

@@ -55,6 +55,7 @@ from pathlib import Path
 from urllib.parse import quote_plus, urlparse
 
 # push_notify lives in the same directory (scripts/jobs/) -- sends to all subscriptions.
+import klartext  # ADR-0160: plain-language names in push messages
 import push_notify
 
 from sprache import t  # ADR-0149: messages German/English per request
@@ -694,11 +695,12 @@ def _pruefe_dienst_offline(w: dict) -> dict:
     """Laeuft der benannte Container bzw. systemd-Dienst?"""
     name = w["parameter"]["dienst"]
     rc, out = _lauf(["docker", "inspect", "-f", "{{.State.Running}}", name])
+    klarname, folge = klartext.dienst(name)   # ADR-0160: plain name + what it means
     if rc == 0:
         laeuft = out == "true"
         return {"lesbar": True, "verletzt": not laeuft,
-                "wert": "läuft" if laeuft else "gestoppt",
-                "text": f"Dienst „{name}“ läuft nicht (Container gestoppt)"}
+                "wert": "läuft" if laeuft else "gestoppt", "titel": f"Ausgefallen: {klarname}",
+                "text": " ".join(x for x in (folge, f"Der Container „{name}“ ist gestoppt.") if x)}
     # No container with this name -> check as a systemd service.
     rc, out = _lauf(["systemctl", "show", "-p", "LoadState", "-p", "ActiveState", "--value", name])
     if rc is None or not out:
@@ -709,8 +711,8 @@ def _pruefe_dienst_offline(w: dict) -> dict:
         return {"lesbar": True, "verletzt": True, "wert": "nicht gefunden",
                 "text": f"Dienst „{name}“ nicht gefunden (weder Container noch systemd-Dienst)"}
     ok = aktiv in ("active", "activating", "reloading")
-    return {"lesbar": True, "verletzt": not ok, "wert": aktiv,
-            "text": f"Dienst „{name}“ läuft nicht (Zustand: {aktiv})"}
+    return {"lesbar": True, "verletzt": not ok, "wert": aktiv, "titel": f"Ausgefallen: {klarname}",
+            "text": " ".join(x for x in (folge, f"Der Dienst „{name}“ läuft nicht (Zustand: {aktiv}).") if x)}
 
 
 def _cpu_prozent() -> float | None:
@@ -782,9 +784,11 @@ def _pruefe_systemd_fehler(w: dict) -> dict:
     ignoriere = set(w["parameter"].get("ignoriere") or [])
     units = [z.split()[0] for z in out.splitlines() if z.strip()]
     units = [u for u in units if u not in ignoriere]
-    mehr = f" (+{len(units) - 3} weitere)" if len(units) > 3 else ""
-    return {"lesbar": True, "verletzt": bool(units), "wert": len(units),
-            "text": f"{len(units)} fehlgeschlagene Dienste: {', '.join(units[:3])}{mehr}"}
+    if not units:
+        return {"lesbar": True, "verletzt": False, "wert": 0, "text": ""}
+    # ADR-0160: plain words (what is affected, what it means) instead of unit names
+    titel, text = klartext.ausgefallene_dienste(units)
+    return {"lesbar": True, "verletzt": True, "wert": len(units), "titel": titel, "text": text}
 
 
 def _ki_bestaetigt(w: dict, angebotstitel: str, preis: float) -> bool:
@@ -945,7 +949,7 @@ def _voice_ansage(text: str) -> dict:
         return {"ok": False, "grund": str(exc)[:120]}
 
 
-def _melden(waechter: dict, text: str, tipp_url: str | None) -> dict:
+def _melden(waechter: dict, text: str, tipp_url: str | None, titel: str | None = None) -> dict:
     """Notify via the chosen channels. Fail-safe: if the announcement fails
     and push was not chosen anyway, the message goes out as push
     instead -- a message is never silently lost, nothing crashes.
@@ -953,7 +957,8 @@ def _melden(waechter: dict, text: str, tipp_url: str | None) -> dict:
     ``tipp_url`` (already whitelist-checked) becomes ``url`` in the push: the
     service worker opens foreign links in a new window, otherwise the app page.
     """
-    titel = _MELDE_TITEL.get(waechter["typ"], "Alarm")
+    # A check may bring its own, more precise title (ADR-0160, e.g. "Störung: Zertifikatsprüfung").
+    titel = titel or _MELDE_TITEL.get(waechter["typ"], "Alarm")
     kanaele = waechter.get("kanaele") or ["push"]
     ergebnis: dict = {}
 
@@ -1008,7 +1013,7 @@ def _ein_waechter(waechter: dict, state: dict, jetzt: float, *,
         if waechter["typ"] in _EINMALIG_JE_EREIGNIS:
             cooldown_vorbei = False      # one notification per event, see _EINMALIG_JE_EREIGNIS
         if st["verletzt_folge"] >= waechter.get("entprellung", 1) and (not st.get("ausgeloest") or cooldown_vorbei):
-            st["letzte_meldung"] = _melden(waechter, res["text"], tipp_url)
+            st["letzte_meldung"] = _melden(waechter, res["text"], tipp_url, res.get("titel"))
             st["ausgeloest"] = True
             st["zuletzt_gemeldet"] = _jetzt_iso()
             st["zuletzt_gemeldet_epoch"] = jetzt

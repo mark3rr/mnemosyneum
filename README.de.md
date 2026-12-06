@@ -32,12 +32,25 @@ ist mit Begründung dokumentiert.
 
 | Bereich | Dienste |
 |---|---|
-| KI & Wissen | Ollama (lokale Sprachmodelle, z. B. qwen3:8b), Open WebUI, Qdrant, n8n-Wissenspipeline, eigene Suche (RAG) mit mehrsprachigem Embedding |
-| Medien | Immich (Fotos/Videos), Navidrome (Musik), Jellyfin (Videos) |
-| Sicherheit | Vaultwarden (Passwörter), lokale TLS-Zertifizierungsstelle (Caddy) |
-| Smart Home | Home Assistant, Zigbee2MQTT, Mosquitto |
-| Dokumentation | MediaWiki, automatisch aus `docs/wiki/` veröffentlicht |
-| Werkzeuge im Browser | Dashboard mit Live-Auslastung, Chat-Import (ChatGPT/Claude), Backup-Manager, „Wissen per URL", iCloud-Sync |
+| KI & Wissen | Ollama (lokale Sprachmodelle, z. B. qwen3), Open WebUI, Qdrant, n8n-Wissenspipeline, eigene Suche (RAG) mit mehrsprachigem Embedding, lokaler Coding-Assistent, optional externes Modell per API-Key |
+| Bilder, Logos & SVG | Lokale Bilderzeugung (Qwen-Image über ComfyUI): Logos aus Beschreibung oder Skizze, per Text änderbar, mit Verlauf aller Stände, als saubere Vektorgrafik (SVG) mit Farb- und Detailregler |
+| Sprachen | Versteht, schreibt und spricht weitere Sprachen: nachinstallierbare Sprachpakete mit eigener Stimme und Sprachassistent je Sprache |
+| Websites | Webflyer-Agent: kleine Website aus einem Flyer (Produkte, Karte, Impressum, Datenschutz), geschützter Testmodus, Veröffentlichen auf den Webspace, Pflege im WYSIWYG-Editor |
+| Medien | Immich (Fotos/Videos), Navidrome (Musik), Jellyfin (Videos), Music Assistant, 3D-Modelle aus Fotos |
+| Sicherheit | Vaultwarden (Passwörter), lokale TLS-Zertifizierungsstelle (Caddy), Daten Dritter strikt abgekapselt |
+| Smart Home | Home Assistant, Zigbee2MQTT, Mosquitto, Matter, lokale Sprachsteuerung mit eigenem Weckwort, ESP-Geräte erst nach Freigabe geflasht |
+| Dokumentation | MediaWiki, automatisch aus `docs/wiki/` veröffentlicht (deutsch und englisch) |
+| Apps & Werkzeuge | Dashboard mit Live-Auslastung und aufklappbaren Kachel-Gruppen (auch als Handy-App mit Push), native Apps für iPhone und Apple Watch, Chat-Import, Backup-Manager, iCloud-Sync |
+
+## So hängt alles zusammen
+
+<p align="center">
+  <img src="docs/assets/schaubild.png" alt="Schaubild: iPhone, Mac, Apple Watch und Sprach-Satelliten verbinden sich zu Hause direkt und unterwegs über ein dauerhaft aktives VPN über den Router mit dem Mnemosyneum-Server; dort verteilt ein HTTPS-Proxy auf KI-Chat, Wissen, Fotos und Medien, Smart Home, Passwörter und Wiki; Daten auf eigenen Platten, optional verschlüsseltes Backup auf einen Webspace." width="420">
+</p>
+
+Zu Hause verbinden sich die Geräte direkt über das WLAN, unterwegs hält ein
+dauerhaft aktives VPN die Verbindung. Aus dem Internet ist der Server nicht
+erreichbar.
 
 ---
 

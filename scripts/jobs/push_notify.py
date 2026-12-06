@@ -37,6 +37,8 @@ import threading
 import time
 import urllib.error
 import urllib.request
+
+import klartext  # ADR-0160: plain-language push texts (same folder)
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -286,12 +288,14 @@ def check_once(notify: bool = True) -> list[str]:
         if notify and not first_run:
             if key.startswith("job:"):
                 ok = ev["status"] == "FINISHED"
-                kind = "Sprint" if ev["type"] == "sprint" else "Task" if ev["type"] == "task" else "Job"
-                send_all(f"{kind} {'fertig' if ok else 'fehlgeschlagen'}", ev["title"],
+                kind = "Sprint" if ev["type"] == "sprint" else "Auftrag" if ev["type"] == "task" else "Job"
+                send_all(f"{kind} {'fertig' if ok else 'fehlgeschlagen'}: {ev['title']}"[:80],
+                         "Ergebnis und Bericht auf der Job-Seite." if ok else
+                         "Der Auftrag ist abgebrochen. Antippen für das Protokoll.",
                          url="/jobs", tag=key, urgency="normal" if ok else "high")
             else:
-                send_all("Backup fehlgeschlagen", f"{ev['id']}: {ev['error']}"[:180],
-                         url="/backup", tag=key, urgency="high")
+                titel, text = klartext.backup(ev["id"], ev["error"])   # ADR-0160: job name + plain reason
+                send_all(titel, text, url="/backup", tag=key, urgency="high")
             sent.append(key)
         seen[key] = ev["mark"]
     if first_run or sent or len(seen) != len((state or {}).get("seen", {})):

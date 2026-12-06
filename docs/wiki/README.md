@@ -139,6 +139,8 @@ Wenn du dieses Wiki zum ersten Mal aufschlägst: lies zuerst
 
 ### 07 – Sprache überall
 
+- [Sprachpakete](07-sprache-ueberall/sprachpakete.md) —
+  weitere Sprachen nachinstallieren: verstehen, schreiben, sprechen
 - [Sprache in Open WebUI](07-sprache-ueberall/sprache-open-webui.md) —
   per Mikrofon fragen, Antwort vorlesen lassen
 - [Sprache auf dem iPhone und iPad](07-sprache-ueberall/sprache-iphone.md) —

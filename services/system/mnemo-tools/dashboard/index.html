@@ -259,6 +259,8 @@
 
 <!-- Shared icon source (same SVG design in dashboard, Steuern & flyer) -->
 <script src="mnemo-icons.js"></script>
+<!-- ADR-0156: named, collapsible tile groups (editor included) -->
+<script src="dashboard-gruppen.js"></script>
 <script>
 // Load the configuration fresh on every open (sprint 036): as a web app on
 // the iOS home screen there is no reload, and Safari held on to an old
@@ -290,6 +292,7 @@ function mnemoMain() {
 
   var grid = $("grid");
   var services = cfg.services || [];
+  var kacheln = [];   // ADR-0156: [{name, name_en, el}] for the tile groups
   if (services.length === 0) $("empty").hidden = false;
   services.forEach(function (svc, i) {
     // ADR-0105: our own pages (Job API) run via the same origin as
@@ -313,7 +316,11 @@ function mnemoMain() {
     var d = document.createElement("div"); d.className = "desc"; d.textContent = mnemoT(svc.description || "", svc.description_en);
     txt.appendChild(n); txt.appendChild(d); a.appendChild(icon); a.appendChild(txt);
     grid.appendChild(a);
+    kacheln.push({ name: svc.name, name_en: svc.name_en, el: a });
   });
+  // ADR-0156: sort the cards into the groups chosen on "Gruppen bearbeiten"
+  // (dashboard-gruppen.js; without groups the flat grid stays).
+  if (window.mnemoGruppieren) window.mnemoGruppieren(kacheln, grid);
 
   // eduroam-like pattern (VPN is up, larger pages hang) -- only via VPN.
   if (viaVpn) {

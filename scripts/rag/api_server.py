@@ -265,6 +265,7 @@ class Handler(BaseHTTPRequestHandler):
         top_k = int(payload.get("top_k", 5))
         spoken = bool(payload.get("spoken", False))
         kurz = bool(payload.get("kurz", False))   # ADR-0115: short answer for voice devices
+        sprache = str(payload.get("language") or "")[:10] or None   # ADR-0157: language of the voice pipeline
 
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
@@ -282,7 +283,8 @@ class Handler(BaseHTTPRequestHandler):
                                {"type": "done", "answer": eigene_antwort, "hits": []}])
         else:
             ereignisse = core.answer_stream(question, top_k=top_k, spoken=spoken, kurz=kurz,
-                                            include_private=_client_may_see_private(self.client_id))
+                                            include_private=_client_may_see_private(self.client_id),
+                                            sprache=sprache)
         try:
             for event in ereignisse:
                 if event["type"] == "done":

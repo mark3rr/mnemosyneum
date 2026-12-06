@@ -27,7 +27,7 @@ the image model and vectorizes it (scripts/rag/vektorisieren.py, run with the ve
 /opt/mnemo-vektor). The language model writing SVG code by hand gave poor logos;
 a generated picture traced into ~150 flat shapes looks like the picture.
 Request: {prompt, size, farben 2-32, detail 1-5, art "logo"|"illustration",
-nur_vorlage, skizze_b64 (PNG/JPEG), naehe 1-5}. With a sketch the vision model
+nur_vorlage, skizze_b64 (PNG/JPEG), naehe 1-5, modus "skizze"|"aendern"}. With a sketch the vision model
 (qwen2.5vl) reads it together with the wish and the picture starts from the
 sketch (img2img); "naehe" sets how close it stays (ADR-0154). Used by the Open WebUI tool "SVG-Grafik" (scripts/rag/openwebui_svg_tool.py)
 and, picture only, by the logo page (scripts/jobs/logo_manager.py).
@@ -135,16 +135,28 @@ def translate(prompt: str, hint: str = "") -> str:
         return prompt
 
 
-def sketch_prompt(sketch: bytes, wish: str, hint: str = "") -> str:
-    """Sketch + wish (any language) -> English image prompt, written by the vision
-    model that SEES the sketch. The chat model can't see pictures; a prompt from
-    the wish alone would ignore what the sketch shows."""
-    instruction = (
-        "This picture is a rough sketch for a graphic. The owner says what to keep or change: "
-        f"\"{wish}\"\n" + hint +
-        "Write ONE English prompt (at most 60 words) for an image generator that describes the finished, "
-        "polished design: the composition and elements of the sketch that should be kept, with the "
-        "requested changes applied. Quote any lettering exactly. Output only the prompt.")
+def sketch_prompt(sketch: bytes, wish: str, hint: str = "", mode: str = "skizze") -> str:
+    """Sketch/picture + wish (any language) -> English image prompt, written by the
+    vision model that SEES the picture. The chat model can't see pictures; a prompt
+    from the wish alone would ignore what the picture shows.
+    mode "skizze": a rough sketch becomes a finished design.
+    mode "aendern": an existing picture with changes (ADR-0155) -- everything not
+    mentioned must stay as it is, so the prompt describes the WHOLE picture."""
+    if mode == "aendern":
+        instruction = (
+            "This is an existing picture. The owner wants these changes: "
+            f"\"{wish}\"\n"
+            "Write ONE English prompt (at most 70 words) for an image generator that describes the picture "
+            "AFTER the changes: describe the whole picture in detail -- subject, composition, colours, style, "
+            "every lettering quoted exactly -- keep everything that is not mentioned exactly as it is, and "
+            "apply only the requested changes. Output only the prompt.")
+    else:
+        instruction = (
+            "This picture is a rough sketch for a graphic. The owner says what to keep or change: "
+            f"\"{wish}\"\n" + hint +
+            "Write ONE English prompt (at most 60 words) for an image generator that describes the finished, "
+            "polished design: the composition and elements of the sketch that should be kept, with the "
+            "requested changes applied. Quote any lettering exactly. Output only the prompt.")
     try:
         r = _http(f"{OLLAMA}/api/chat", {"model": VISION_MODEL, "stream": False, "keep_alive": 0,
                                           "options": {"num_predict": 220, "temperature": 0.2},
@@ -249,7 +261,7 @@ def _model(requested) -> str:
 
 
 def generate(prompt: str, size: str, model: str = STANDARD_MODEL, style: str = "", hint: str = "",
-             sketch: bytes = b"", denoise: float = 1.0) -> bytes:
+             sketch: bytes = b"", denoise: float = 1.0, mode: str = "skizze") -> bytes:
     """One picture as PNG bytes; `style` (English) is appended after the translation,
     `hint` goes into the translation instruction. With `sketch` the vision model
     reads the sketch together with the wish and the picture starts from it."""
@@ -257,7 +269,7 @@ def generate(prompt: str, size: str, model: str = STANDARD_MODEL, style: str = "
     prefix = f"bridge-{int(time.time() * 1000)}"
     sketch_file = INPUT_DIR / f"{prefix}-skizze.png" if sketch else None
     with _LOCK:
-        english = (sketch_prompt(sketch, prompt, hint) if sketch else translate(prompt, hint)) + style
+        english = (sketch_prompt(sketch, prompt, hint, mode) if sketch else translate(prompt, hint)) + style
         unload_ollama()
         if sketch_file:
             sketch_file.write_bytes(sketch)
@@ -308,7 +320,7 @@ def vectorize(png: bytes, colours: int = 14, detail: int = 3) -> str:
 
 
 def generate_svg(prompt: str, size: str, colours: int, detail: int, kind: str = "", only_picture: bool = False,
-                 sketch: bytes = b"", closeness: int = 3) -> dict:
+                 sketch: bytes = b"", closeness: int = 3, mode: str = "skizze") -> dict:
     """Flat illustration -> SVG (plus the picture itself, for download).
     kind "logo" (or a logo word in the wish) draws an emblem instead of a scene.
     only_picture: just the PNG -- the logo page (scripts/jobs/logo_manager.py)
@@ -316,8 +328,12 @@ def generate_svg(prompt: str, size: str, colours: int, detail: int, kind: str = 
     hint = LOGO_HINT if kind == "logo" or (kind != "illustration" and LOGO_WORDS.search(prompt)) else ""
     # The hint alone gave grey grounds (2026-12-06); the English suffix after the
     # translation reaches the image model unchanged.
-    style = SVG_STYLE + (", isolated on a pure white background" if hint else "")
-    png = generate(prompt, size, _model(None), style, hint, sketch, SKETCH_DENOISE.get(closeness, 0.8))
+    if mode == "aendern":
+        # Changing a picture: its look stays -- no flat-style or white-ground suffix.
+        hint, style = "", ""
+    else:
+        style = SVG_STYLE + (", isolated on a pure white background" if hint else "")
+    png = generate(prompt, size, _model(None), style, hint, sketch, SKETCH_DENOISE.get(closeness, 0.8), mode)
     result = {"png_b64": base64.b64encode(png).decode()}
     if not only_picture:
         result["svg"] = vectorize(png, colours, detail)
@@ -367,7 +383,8 @@ class Handler(BaseHTTPRequestHandler):
                 closeness = max(1, min(int(payload.get("naehe") or 3), 5))
                 return self._json(200, generate_svg(prompt, payload.get("size", "1024x1024"), colours, detail,
                                                     str(payload.get("art") or ""), bool(payload.get("nur_vorlage")),
-                                                    sketch, closeness))
+                                                    sketch, closeness,
+                                                    "aendern" if payload.get("modus") == "aendern" else "skizze"))
             except Exception as exc:  # noqa: BLE001
                 print(f"[bild-bridge] SVG-Fehler: {exc}", file=sys.stderr)
                 return self._json(500, {"error": {"message": str(exc)}})

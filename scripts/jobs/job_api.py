@@ -38,6 +38,7 @@ import sys
 import threading
 import time
 import unicodedata
+import urllib.request
 import uuid
 from collections import defaultdict, deque
 from datetime import datetime, timezone
@@ -65,6 +66,9 @@ import nachtschicht_manager  # likewise, ADR-0107/0108 (night shift, test servic
 import kamera_manager  # likewise, ADR-0117 (view your own cameras in the dashboard)
 import dreid_manager  # likewise, ADR-0119 (3D from photos, isolated jobs)
 import alarme_manager  # likewise, ADR-0123 (alarm agent: price alarm etc. via push)
+import dashboard_gruppen  # ADR-0156: named, collapsible tile groups of the dashboard
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sprachen"))
+import sprachpakete  # ADR-0157: language packs (voices, HA pipelines) for page /sprachen
 import logo_manager  # ADR-0153: logo & SVG page (picture -> vector with sliders, sandboxed vectorizer)
 
 # --- Configuration: paths, port, files ---------------------------------------
@@ -128,6 +132,8 @@ HEALTH_UI_FILE = Path(__file__).resolve().parent / "static" / "health_ui.html"
 WEBFLYER_UI_FILE = Path(__file__).resolve().parent / "static" / "webflyer_ui.html"  # ADR-0142
 ESPHOME_UI_FILE = Path(__file__).resolve().parent / "static" / "esphome_ui.html"  # ADR-0144
 LOGO_UI_FILE = Path(__file__).resolve().parent / "static" / "logo_ui.html"  # ADR-0153
+SPRACHEN_UI_FILE = Path(__file__).resolve().parent / "static" / "sprachen_ui.html"  # ADR-0157
+_sprach_auftraege: dict = {}   # ADR-0157: running installs {code: "läuft" | "fehler: …" | hint}
 BACKUP_UI_FILE = Path(__file__).resolve().parent / "static" / "backup_ui.html"
 NACHTSCHICHT_UI_FILE = Path(__file__).resolve().parent / "static" / "nachtschicht_ui.html"  # ADR-0107
 KAMERAS_UI_FILE = Path(__file__).resolve().parent / "static" / "kameras_ui.html"  # ADR-0117
@@ -759,6 +765,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._serve_html(ESPHOME_UI_FILE)
             if bare == "/logo":  # ADR-0153: logo & SVG (page keyless, actions with key)
                 return self._serve_html(LOGO_UI_FILE)
+            if bare == "/sprachen":  # ADR-0157: language packs (page keyless, actions with key)
+                return self._serve_html(SPRACHEN_UI_FILE)
             if bare == "/vendor/model-viewer.min.js":  # ADR-0119: 3D preview, embedded locally
                 return self._serve_static(MODEL_VIEWER_FILE, "text/javascript; charset=utf-8")
             if bare == "/vendor/toastui-editor-all.min.js":  # ADR-0145: page editor on /webflyer
@@ -783,6 +791,10 @@ class Handler(BaseHTTPRequestHandler):
         # served from a cached snapshot, so also exempt from the rate limit.
         if route == "/stats" and self.command == "GET":
             return self._json_response(200, system_stats.snapshot(), cache=False)
+        # ADR-0156: tile groups -- read without a key (the dashboard has none; only
+        # group and tile names inside), saving below with an administrator key.
+        if route == "/dashboard/gruppen" and self.command == "GET":
+            return self._json_response(200, dashboard_gruppen.laden(), cache=False)
 
         # ADR-0117: camera image/stream via a short-lived ticket in the URL -- an
         # <img src=…> cannot send a key header. The page fetches the ticket
@@ -865,7 +877,8 @@ class Handler(BaseHTTPRequestHandler):
             or route == "/3d" or route.startswith("/3d/")  # ADR-0119: poll progress
             or route == "/webflyer" or re.fullmatch(r"/webflyer/[0-9a-f]{16}", route) is not None  # ADR-0142
             or route == "/esphome" or re.fullmatch(r"/esphome/[0-9a-f]{12}", route) is not None  # ADR-0144: flash progress
-            or route == "/logo" or re.fullmatch(r"/logo/[0-9a-f]{12}(?:/vorlage|/skizze)?", route) is not None)  # ADR-0153
+            or route == "/logo" or re.fullmatch(r"/logo/[0-9a-f]{12}(?:/vorlage|/skizze)?", route) is not None  # ADR-0153
+            or route == "/sprachen")  # ADR-0157: the page polls while a voice downloads
         # ADR-0119: 3D photos arrive as many single uploads in a row
         is_status_poll = is_status_poll or (self.command == "POST" and re.fullmatch(r"/3d/[0-9a-f]{32}/foto", route) is not None)
         if not (is_import_poll or is_backup_read or is_status_poll) and not _check_rate_limit(self.client_id):
@@ -903,6 +916,15 @@ class Handler(BaseHTTPRequestHandler):
             return self._handle_esphome(route)
         if route == "/logo" or route.startswith("/logo/"):
             return self._handle_logo(route)
+        if route == "/sprachen" or route.startswith("/sprachen/"):
+            return self._handle_sprachen(route)
+        if route == "/dashboard/gruppen" and self.command == "POST":   # ADR-0156
+            if not _is_admin(self.client_id):
+                return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
+            try:
+                return self._json_response(200, dashboard_gruppen.speichern(self._read_json()), cache=False)
+            except dashboard_gruppen.GruppenFehler as exc:
+                return self._error(400, "gruppen", str(exc))
         if self.command == "POST" and route == "/jobs":
             return self._handle_create_job()
         m = re.fullmatch(r"/jobs/([a-z0-9][a-z0-9._-]*)", route)
@@ -1140,6 +1162,50 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(400, "esphome", str(exc))
         return self._error(404, "not_found", t(f"unbekannter ESPHome-Endpunkt {self.command} {route}", f"unknown ESPHome endpoint {self.command} {route}"))
 
+    def _handle_sprachen(self, route: str):
+        """ADR-0157 -- language packs (tile "Sprachen", page /sprachen):
+        GET  /sprachen                      -> all languages Piper speaks, installed ones first
+        POST /sprachen/<code>/installieren  -> {stimme?} voice + HA pipeline, in the background
+        POST /sprachen/<code>/entfernen     -> remove voice and pipeline (German stays)
+        GET  /sprachen/<code>/probe         -> sample sentence as MP3 (installed languages)
+        Admins only: installs change Home Assistant."""
+        if not _is_admin(self.client_id):
+            return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
+        get, post = self.command == "GET", self.command == "POST"
+        try:
+            if route == "/sprachen" and get:
+                return self._json_response(200, {"sprachen": sprachpakete.katalog(),
+                                                 "auftraege": dict(_sprach_auftraege)}, cache=False)
+            m = re.fullmatch(r"/sprachen/([a-z]{2,3})/(installieren|entfernen|probe)", route)
+            if m and m.group(2) == "installieren" and post:
+                code, stimme = m.group(1), str(self._read_json().get("stimme") or "") or None
+                if _sprach_auftraege.get(code) == "läuft":
+                    return self._error(409, "sprachen", t("Wird schon installiert.", "Already installing."))
+                _sprach_auftraege[code] = "läuft"
+
+                def installieren():   # voice files are 60-120 MB: not inside the request
+                    try:
+                        _sprach_auftraege[code] = sprachpakete.installieren(code, stimme).get("hinweis") or "fertig"
+                    except Exception as exc:  # noqa: BLE001
+                        _sprach_auftraege[code] = f"fehler: {exc}"
+                threading.Thread(target=installieren, daemon=True).start()
+                return self._json_response(202, {"code": code, "status": "läuft"}, cache=False)
+            if m and m.group(2) == "entfernen" and post:
+                _sprach_auftraege.pop(m.group(1), None)
+                return self._json_response(200, sprachpakete.entfernen(m.group(1)), cache=False)
+            if m and m.group(2) == "probe" and get:
+                code = m.group(1)
+                stimme = sprachpakete.zustand().get(code)
+                if not stimme:
+                    return self._error(404, "sprachen", t("Sprache nicht installiert.", "Language not installed."))
+                req = urllib.request.Request("http://127.0.0.1:5050/v1/audio/speech", headers={"Content-Type": "application/json"},
+                                             data=json.dumps({"input": sprachpakete.probe_text(code), "voice": stimme}).encode())
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    return self._send_bytes(r.read(), r.headers.get("Content-Type", "audio/mpeg"))
+        except sprachpakete.SprachFehler as exc:
+            return self._error(400, "sprachen", str(exc))
+        return self._error(404, "not_found", t(f"unbekannter Sprachen-Endpunkt {self.command} {route}", f"unknown languages endpoint {self.command} {route}"))
+
     def _handle_logo(self, route: str):
         """ADR-0153 -- logo & SVG (tile "Logo & SVG", page /logo):
         GET  /logo                    -> projects (newest first)
@@ -1151,6 +1217,7 @@ class Handler(BaseHTTPRequestHandler):
         GET  /logo/<id>/skizze        -> the sketch (sketch projects)
         GET  /logo/<id>/svg?farben=&detail=&transparent=  -> SVG (cached, else vectorized: 8-15 s)
         POST /logo/<id>/neu           -> draw another picture {beschreibung?, naehe?}
+        POST /logo/<id>/aendern       -> {anweisung, naehe} change this picture by text -> new project (ADR-0155)
         POST /logo/kopplung           -> 6-digit pairing code for the iPhone/watch app (admins)
         POST /logo/koppeln            -> {code, geraet} -> own key, scope "logo" (no key needed, see above)
         POST /logo/<id>/loeschen      -> delete the project
@@ -1203,6 +1270,11 @@ class Handler(BaseHTTPRequestHandler):
                                             "image/svg+xml")
                 if teil == "skizze" and get:
                     return self._send_bytes(lm.skizze(pid), "image/png")
+                if teil == "aendern" and post:   # ADR-0155: change this picture by text -> new project
+                    body = self._read_json()
+                    naehe = body.get("naehe")
+                    return self._json_response(201, lm.aendern(pid, str(body.get("anweisung") or ""),
+                                                               naehe if isinstance(naehe, int) else 4), cache=False)
                 if teil == "neu" and post:
                     body = self._read_json() if int(self.headers.get("Content-Length", 0) or 0) else {}
                     naehe = body.get("naehe")

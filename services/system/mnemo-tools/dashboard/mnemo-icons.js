@@ -46,6 +46,7 @@
     map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/>',  // ADR-0122: knowledge map (scatter/map picture)
     search: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',  // research/search (knowledge page)
     bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',  // ADR-0123: alarms (bell)
+    lang: '<path d="M4 5h9M8.5 3v2M6 5c.6 3.4 2.6 6 5.5 7.5M11 5c-.8 3.8-3.4 6.8-7 8.3"/><path d="M13 21l4-9 4 9M14.4 18h5.2"/>',  // ADR-0157: languages
     pen: '<path d="M4 20l1.2-4.4L16 4.8a2 2 0 0 1 2.8 0l.4.4a2 2 0 0 1 0 2.8L8.4 18.8z"/><path d="M14 7l3 3"/><circle cx="6.5" cy="17.5" r=".6"/>'  // ADR-0153: logo & SVG (vector pen)
   };
 
@@ -56,6 +57,7 @@
     var n = (name || "").toLowerCase();
     var key = /3d aus|3d-modell/.test(n) ? "cube" : /esp flashen|esphome/.test(n) ? "chip" :  // ADR-0144
       /logo|svg|vektor/.test(n) ? "pen" :  // ADR-0153
+      /^sprachen$|^languages$/.test(n) ? "lang" :  // ADR-0157 (exact: "Sprache" occurs in other names)
       /externes llm|externes modell|\bllm\b/.test(n) ? "chip" :
       /weckwort|mikrofon|aufnehmen/.test(n) ? "mic" : /steuern|fernbedienung/.test(n) ? "sliders" : /container|docker/.test(n) ? "stack" :
       /webui|chat-ober|^chat$/.test(n) ? "chat" : /chat-import|import/.test(n) ? "import" : /wiki/.test(n) ? "wiki" :

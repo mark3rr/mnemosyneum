@@ -1176,6 +1176,32 @@ NO_MATCH_ANSWER = (
     "Ich habe dazu nichts in der Mnemosyneum-Wissensbasis gefunden. "
     "Diese Frage kann ich nicht aus dem eigenen Wissen beantworten."
 )
+# ADR-0157 (language packs): the fixed "nothing found" answer in the language of
+# the voice pipeline; languages not listed get English.
+NO_MATCH_ANSWERS = {
+    "de": NO_MATCH_ANSWER,
+    "en": "I found nothing about this in the Mnemosyneum knowledge base, so I can't answer it from my own knowledge.",
+    "fr": "Je n'ai rien trouvé à ce sujet dans la base de connaissances de Mnemosyneum.",
+    "es": "No he encontrado nada sobre esto en la base de conocimientos de Mnemosyneum.",
+    "it": "Non ho trovato nulla su questo nella base di conoscenza di Mnemosyneum.",
+    "nl": "Ik heb hierover niets gevonden in de kennisbank van Mnemosyneum.",
+    "pl": "Nie znalazłem nic na ten temat w bazie wiedzy Mnemosyneum.",
+    "pt": "Não encontrei nada sobre isso na base de conhecimento do Mnemosyneum.",
+    "tr": "Mnemosyneum bilgi tabanında bununla ilgili bir şey bulamadım.",
+}
+
+
+def no_match_answer(sprache: Optional[str] = None) -> str:
+    code = (sprache or "de").split("-")[0].split("_")[0].lower()
+    return NO_MATCH_ANSWERS.get(code, NO_MATCH_ANSWERS["en"])
+
+
+def _sprachvorgabe(sprache: Optional[str]) -> str:
+    """Extra prompt line when a voice pipeline fixes the language (e.g. "fr")."""
+    code = (sprache or "").split("-")[0].split("_")[0].lower()
+    return "" if code in ("", "de") else (
+        f"\nWICHTIG: Antworte ausschließlich in der Sprache mit dem Sprachcode \"{code}\" -- "
+        "auch wenn Kontext oder Datum auf Deutsch dastehen.")
 
 
 # Sprint 019 (ADR-0055) root cause: the spoken-mode prompt below used to
@@ -1189,10 +1215,10 @@ NO_MATCH_ANSWER = (
 # spoken=True path) as well as every text caller (mnemo ask, the Open
 # WebUI Filter's fallback, the HTTP Ask API's spoken=False path).
 _LANGUAGE_RULE = (
-    "Antworte grundsaetzlich auf Deutsch. Wenn die Frage eindeutig in "
-    "einer anderen Sprache gestellt wurde, antworte stattdessen in "
-    "dieser Sprache. Sprich den Nutzer immer mit „du“ an, nie mit „Sie“."
-)  # Duzen: Wunsch des Nutzers (2026-12-05), gilt für alle Modelle und Wege
+    "Antworte in der Sprache, in der die Frage gestellt ist (auch bei kurzen "
+    "Fragen); nur im Zweifel auf Deutsch. Sprich den Nutzer immer mit „du“ "
+    "an bzw. in der jeweiligen Sprache vertraut, nie förmlich."
+)  # ADR-0157: "eindeutig" made the model answer short French questions in German  # Duzen: Wunsch des Nutzers (2026-12-05), gilt für alle Modelle und Wege
 
 
 # ADR-0115: short answers for voice devices (Alexa bridge, Assist/satellites).
@@ -1308,7 +1334,7 @@ def answer(question: str, top_k: int = 5, spoken: bool = False, sammlung: Option
 
 
 def answer_stream(question: str, top_k: int = 5, spoken: bool = False, sammlung: Optional[str] = None,
-                  include_private: bool = False, kurz: bool = False):
+                  include_private: bool = False, kurz: bool = False, sprache: Optional[str] = None):
     """Generator counterpart to answer() (Sprint 013, ADR-0045,
     Prioritaet 2): retrieval and grounding are identical (same
     search()/expand_context()/_system_prompt() calls) -- the only
@@ -1332,13 +1358,13 @@ def answer_stream(question: str, top_k: int = 5, spoken: bool = False, sammlung:
     hits = [] if answered else search(question, sammlung=sammlung, top_k=top_k, include_private=include_private)  # ADR-0106
     if not hits and not answered:
         yield {"type": "no_match"}
-        yield {"type": "done", "answer": NO_MATCH_ANSWER, "hits": []}
+        yield {"type": "done", "answer": no_match_answer(sprache), "hits": []}
         return
 
     expanded = expand_context(hits) if hits else []
     context = live + ("\n\n" + format_context(fit_context(expanded, max_chars=KURZ["max_context_chars"]) if kurz
                                                  else fit_context(expanded)) if hits else "")  # ADR-0086
-    system_prompt = _system_prompt(context, spoken, kurz)
+    system_prompt = _system_prompt(context, spoken, kurz) + _sprachvorgabe(sprache)   # ADR-0157
     options = {"num_ctx": ANSWER_NUM_CTX, **({"num_predict": KURZ["max_tokens"]} if kurz else {})}
 
     # Optional: stream the external model. The connection is established on

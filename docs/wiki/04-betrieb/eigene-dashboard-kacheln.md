@@ -48,6 +48,26 @@ kennen die Pi-holes nur, wenn die bedingte Weiterleitung eingerichtet ist
 funktioniert die Kachel im WLAN und über VPN.
 
 
+## Kacheln gruppieren (aufklappbar)
+
+Seit ADR-0156 lassen sich alle Kacheln, auch die Kern-Kacheln, frei in
+benannte Gruppen ordnen, die man auf- und zuklappen kann:
+
+1. Im Dashboard neben „Dienste“ auf **Gruppen bearbeiten** tippen.
+2. **+ Gruppe** legt eine Gruppe an; Name, Reihenfolge (↑ ↓) und „offen“
+   (standardmäßig aufgeklappt) einstellen, ✕ löscht sie. **Vorschlag
+   übernehmen** füllt eine Einteilung vor (KI & Wissen, Kreativ, Medien,
+   Zuhause, Gesundheit & Alltag, System), die du frei ändern kannst.
+3. Unten bekommt jede Kachel per Auswahlliste ihre Gruppe. Kacheln ohne Gruppe
+   stehen unter „Weitere“.
+4. **Speichern** (braucht den Verwalter-Schlüssel der Job-Seiten; in der App
+   ist er meist schon gespeichert).
+
+Die Gruppen gelten auf allen Geräten (gespeichert in
+`config/mnemo/dashboard-gruppen.json`, nicht im Paket). Auf- und Zuklappen
+merkt sich jedes Gerät selbst. Ohne Gruppen bleibt das Dashboard ein
+einfaches Raster wie bisher.
+
 ## Erfolgskontrolle
 
 - Die neue Kachel erscheint am Ende der Liste „Dienste“.

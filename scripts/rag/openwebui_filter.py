@@ -197,9 +197,10 @@ class Filter:
         # Duzen: Wunsch des Nutzers (2026-12-05) -- this filter runs for every
         # Open WebUI model (chat, Mnemo-Coder), so one place covers all of them.
         language_rule = (
-            "Antworte grundsaetzlich auf Deutsch. Wenn die Frage eindeutig "
-            "in einer anderen Sprache gestellt wurde, antworte stattdessen "
-            "in dieser Sprache. Sprich den Nutzer immer mit „du“ an, nie mit „Sie“."
+            # ADR-0157: language of the question, also for short questions
+            "Antworte in der Sprache, in der die Frage gestellt ist (auch bei "
+            "kurzen Fragen); nur im Zweifel auf Deutsch. Sprich den Nutzer immer "
+            "mit „du“ an bzw. in der jeweiligen Sprache vertraut, nie förmlich."
         )
         # Date/time and weather come from the shared core (also used by the Ask
         # API for Assist/Alexa); weather/date questions skip the knowledge search,

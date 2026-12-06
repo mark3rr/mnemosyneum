@@ -245,6 +245,10 @@ services/system/mnemo-tools/dashboard/download/
 
 # Versteckter Download-Link auf dem eigenen Webspace (scripts/install/publish-webspace.py)
 config/mnemo/release-webspace.json
+# ADR-0156: dashboard tile groups -- this household's own choice, not part of the package
+config/mnemo/dashboard-gruppen.json
+# ADR-0157: installed language packs of this household
+config/mnemo/sprachen.json
 
 # Geheimnisse des Proxys (MNEMO_OLLAMA_KEY für /ollama/), erzeugt vom Installer
 config/mnemo/proxy.env

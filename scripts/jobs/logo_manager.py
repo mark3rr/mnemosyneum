@@ -20,7 +20,8 @@
 #
 #   /var/lib/mnemo-logo/<id>/
 #       logo.json          description, kind, status, source, timestamps
-#       skizze.png         the sketch (upright, on white; only for sketch projects)
+#       skizze.png         the sketch (upright, on white) -- or, for changes by text
+#                          (ADR-0155), the picture the change starts from
 #       vorlage.png        the picture (generated or uploaded)
 #       svg/<f>-<d>-<t>.svg  cached variants (colours, detail, transparent)
 #
@@ -155,6 +156,22 @@ def aus_skizze(lesen, laenge: int, beschreibung: str, art: str, naehe: int) -> d
     return status(pid)
 
 
+def aendern(pid: str, anweisung: str, naehe: int) -> dict:
+    """Change an existing picture by text (ADR-0155): a NEW project starts from the
+    picture of `pid` (generated or uploaded); the original stays untouched."""
+    anweisung = " ".join(str(anweisung or "").split())[:MAX_BESCHREIBUNG]
+    if len(anweisung) < 3:
+        raise LogoFehler(t("Bitte beschreiben, was am Bild geändert werden soll.", "Please describe what to change."))
+    alt = _meta(pid)
+    bild = vorlage(pid)
+    ausgang = _sandbox(["--skizze"], bild)    # upright PNG, at most 1600 px (uploads may be JPEG)
+    neu = _neu(anweisung, alt.get("art", "logo"), "aenderung")
+    (BASIS / neu / "skizze.png").write_bytes(ausgang)
+    _schreiben(neu, naehe=naehe if naehe in NAEHE_STUFEN else 4, von=pid)
+    threading.Thread(target=_zeichnen, args=(neu,), daemon=True).start()
+    return status(neu)
+
+
 def neu_zeichnen(pid: str, beschreibung: str = "", naehe: int = 0) -> dict:
     """Another picture (the image model varies per seed), optionally with a changed
     description or -- for sketches -- a changed closeness to the sketch."""
@@ -178,7 +195,8 @@ def _zeichnen(pid: str) -> None:
     anfrage = {"prompt": meta["beschreibung"], "art": meta["art"], "size": "1328x1328", "nur_vorlage": True}
     skizze = BASIS / pid / "skizze.png"
     if skizze.exists():
-        anfrage.update(skizze_b64=base64.b64encode(skizze.read_bytes()).decode(), naehe=meta.get("naehe", 3))
+        anfrage.update(skizze_b64=base64.b64encode(skizze.read_bytes()).decode(), naehe=meta.get("naehe", 3),
+                       modus="aendern" if meta["quelle"] == "aenderung" else "skizze")
     body = json.dumps(anfrage).encode()
     req = urllib.request.Request(BRIDGE, data=body, headers={"Content-Type": "application/json"})
     try:

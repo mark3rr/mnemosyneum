@@ -46,6 +46,26 @@ wiki, Immich, …) stay unchanged.
 **Tip:** use IP addresses instead of device names – names only resolve if your DNS
 knows them; with an IP the tile works on Wi-Fi and via VPN.
 
+## Grouping tiles (collapsible)
+
+Since ADR-0156 all tiles, core tiles included, can be put freely into named
+groups that expand and collapse:
+
+1. On the dashboard, tap **Gruppen bearbeiten** (edit groups) next to "Dienste".
+2. **+ Gruppe** creates a group; set name, order (↑ ↓) and "offen" (expanded by
+   default), ✕ deletes it. **Vorschlag übernehmen** (use suggestion) fills in a
+   layout (AI & knowledge, creative, media, home, health & everyday, system)
+   that you can change freely.
+3. Below, every tile gets its group from a drop-down. Tiles without a group
+   appear under "Weitere" (more).
+4. **Speichern** (save; needs the administrator key of the job pages, usually
+   already stored in the app).
+
+The groups apply to all devices (stored in
+`config/mnemo/dashboard-gruppen.json`, not in the package). Each device
+remembers on its own which groups are open. Without groups the dashboard stays
+a plain grid as before.
+
 ## Verification
 
 - The new tile appears at the end of the "Dienste" (services) list.

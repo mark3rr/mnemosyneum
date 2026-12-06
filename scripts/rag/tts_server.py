@@ -41,6 +41,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from rag import voice
+from sprachen import sprachpakete  # ADR-0157: voice matching the answer language
 
 HOST = "0.0.0.0"
 PORT = 5050
@@ -95,7 +96,9 @@ class Handler(BaseHTTPRequestHandler):
         if not text:
             self.send_error(400, "missing 'input'")
             return
-        voice_id = payload.get("voice")
+        # ADR-0157: a French answer is read by the French voice (if that language
+        # pack is installed) instead of the German one chosen in Open WebUI.
+        voice_id = sprachpakete.stimme_fuer_text(text, payload.get("voice"))
 
         with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
             out_path = Path(tmp.name)

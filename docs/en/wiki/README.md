@@ -108,6 +108,7 @@ If you open this wiki for the first time, read
 
 ### 07 – Voice everywhere
 
+- [Language packs](07-sprache-ueberall/sprachpakete.md) – install more languages: understand, write, speak
 - [Voice in Open WebUI](07-sprache-ueberall/sprache-open-webui.md) – ask via microphone, have answers read aloud
 - [Voice on iPhone and iPad](07-sprache-ueberall/sprache-iphone.md) – Safari voice control including certificate setup
 - [Voice on the Apple Watch](07-sprache-ueberall/sprache-apple-watch.md) – a dedicated shortcut for the watch

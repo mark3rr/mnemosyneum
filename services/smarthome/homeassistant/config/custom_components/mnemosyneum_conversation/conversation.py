@@ -53,7 +53,11 @@ async def async_setup_entry(
 
 class MnemosyneumConversationAgent(ConversationEntity):
     _attr_name = "Mnemosyneum"
-    _attr_supported_languages: list[str] | Literal["*"] = ["de", "de-DE"]
+    # ADR-0157: every language -- the knowledge answers come from the language
+    # model (answers in the language of the question), house commands go to
+    # Home Assistant's built-in agent, which has intents for many languages.
+    # Language packs (scripts/sprachen/sprachpakete.py) add one pipeline per language.
+    _attr_supported_languages: list[str] | Literal["*"] = "*"
     _attr_supports_streaming = True
 
     def __init__(self, entry: ConfigEntry) -> None:
@@ -64,7 +68,7 @@ class MnemosyneumConversationAgent(ConversationEntity):
     def supported_languages(self) -> list[str] | Literal["*"]:
         return self._attr_supported_languages
 
-    async def _stream_deltas(self, question: str):
+    async def _stream_deltas(self, question: str, language: str | None = None):
         """Async generator of delta dicts for
         chat_log.async_add_delta_content_stream() -- consumes the Ask
         API's Server-Sent Events (core.answer_stream()'s event shape,
@@ -83,11 +87,13 @@ class MnemosyneumConversationAgent(ConversationEntity):
             return
 
         session = async_get_clientsession(self.hass)
+        geliefert = False   # did any answer text arrive? (see "done" below)
         try:
             async with session.post(
                 ASK_API_STREAM_URL,
                 # kurz: gemeinsame Kurzantwort-Einstellung aller Sprachwege (ADR-0115)
-                json={"question": question, "spoken": True, "kurz": True},
+                # language: the pipeline's language (ADR-0157 language packs) -> answer in it
+                json={"question": question, "spoken": True, "kurz": True, "language": language},
                 headers={"X-Mnemo-Api-Key": api_key},
                 timeout=aiohttp.ClientTimeout(total=60),
             ) as resp:
@@ -100,8 +106,14 @@ class MnemosyneumConversationAgent(ConversationEntity):
                         continue
                     event = json.loads(line[len("data: "):])
                     if event["type"] == "chunk":
+                        geliefert = True
                         yield {"content": event["text"]}
                     elif event["type"] == "done":
+                        # No match: the API sends only "done" with a fixed answer and no
+                        # chunks -- without this, Assist got an empty answer
+                        # ("Unable to get response", found 2026-12-06).
+                        if not geliefert and event.get("answer"):
+                            yield {"content": event["answer"]}
                         return
         except Exception as exc:  # noqa: BLE001 -- any failure must speak an error, not crash Assist
             _LOGGER.warning("Mnemosyneum Ask API nicht erreichbar: %s", exc)
@@ -133,7 +145,7 @@ class MnemosyneumConversationAgent(ConversationEntity):
             return conversation.async_get_result_from_chat_log(user_input, chat_log)
 
         async for _content in chat_log.async_add_delta_content_stream(
-            user_input.agent_id, self._stream_deltas(user_input.text)
+            user_input.agent_id, self._stream_deltas(user_input.text, user_input.language)
         ):
             pass  # each delta is already applied to chat_log as it arrives
 

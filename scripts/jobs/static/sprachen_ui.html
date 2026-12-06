@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-en="Languages · Mnemosyneum">Sprachen · Mnemosyneum</title>
+<!-- Language switch DE/EN (ADR-0136); the fallback keeps the page German if the helper cannot load -->
+<script src="/mnemo-i18n.js"></script>
+<script>window.mnemoT = window.mnemoT || function (de) { return de; }; window.mnemoLang = window.mnemoLang || "de";</script>
+<!--
+  =============================================================================
+  Languages -- install language packs: understand, write, speak (ADR-0157)
+  =============================================================================
+  Served by the Job API (scripts/jobs/job_api.py) under /sprachen; tile
+  "Sprachen". Work: scripts/sprachen/sprachpakete.py.
+
+  Per language: Piper voice (downloaded, checksum verified), an Assist pipeline
+  "Mnemosyneum (<language>)" in Home Assistant, and the chat reads answers in
+  that language with that voice. Understanding (Whisper) and writing (chat
+  model) need no download. German is the base language.
+
+  Data paths (with API key, admins only):
+    GET /v1/sprachen, POST /v1/sprachen/<code>/installieren {stimme?} | entfernen,
+    GET /v1/sprachen/<code>/probe (MP3)
+  =============================================================================
+-->
+<style>
+  :root { --bg:#060912; --fg:#e6ecff; --muted:#8593b8; --card:#101a30; --border:#2a3858; --accent:#48e0ff; --accent-fg:#04121a; --danger:#fb7185; --ok:#4ade80; }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; padding: 16px 16px 72px; max-width: 900px; background: var(--bg); color: var(--fg);
+         font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+  h1 { font-size: 1.3rem; margin: 8px 0 4px; } h2 { font-size: 1.05rem; margin: 0 0 10px; }
+  .sub { color: var(--muted); font-size: .85rem; line-height: 1.45; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  label { display: block; font-size: .8rem; color: var(--muted); margin: 0 0 4px; }
+  input, select { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: #0a1222; color: var(--fg); font: inherit; }
+  button { padding: 8px 12px; border-radius: 8px; border: 0; background: var(--accent); color: var(--accent-fg); font-weight: 600; cursor: pointer; font: inherit; }
+  button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--border); }
+  button.danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
+  button:disabled { opacity: .5; cursor: default; }
+  /* Class names "secondary"/"danger": the shared theme.css styles exactly these (ADR-0090). */
+  .sprache { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); }
+  .sprache:first-child { border-top: 0; }
+  .sprache .name { font-weight: 600; } .sprache .name small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+  .faehig { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+  .faehig span { font-size: .72rem; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+  .faehig span.an { color: var(--ok); border-color: rgba(74,222,128,.45); }
+  .aktionen { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+  .aktionen select { width: auto; max-width: 210px; }
+  .hinweis { grid-column: 1 / -1; font-size: .8rem; color: var(--muted); } .hinweis.fehler { color: var(--danger); }
+</style>
+<link rel="stylesheet" href="/theme.css">
+</head>
+<body>
+  <h1 data-en="Languages">Sprachen</h1>
+  <p class="sub" data-en="Teach Mnemosyneum more languages. Understanding (speech recognition) and writing (chat) work in ~100 languages already; a language pack adds the voice, so Mnemosyneum also speaks the language — in Home Assistant (own Assist pipeline per language) and when reading chat answers aloud.">Bring Mnemosyneum weitere Sprachen bei. Verstehen (Spracherkennung) und Schreiben (Chat) gehen schon in rund 100 Sprachen; ein Sprachpaket ergänzt die Stimme, damit Mnemosyneum die Sprache auch spricht – in Home Assistant (eigene Assist-Pipeline je Sprache) und beim Vorlesen von Chat-Antworten.</p>
+
+  <div class="card">
+    <label for="apiKey" data-en="API key">API-Schlüssel</label>
+    <input type="password" id="apiKey" autocomplete="off">
+  </div>
+
+  <div class="card">
+    <h2 data-en="Installed">Installiert</h2>
+    <div id="installiert"><span class="sub">…</span></div>
+  </div>
+
+  <div class="card">
+    <h2 data-en="Add a language">Sprache hinzufügen</h2>
+    <input id="suche" type="search" data-en-placeholder="Search, e.g. French, Türkçe, es" placeholder="Suchen, z. B. Französisch, Türkçe, es" style="margin-bottom:8px">
+    <div id="verfuegbar"></div>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+  var T = window.mnemoT;
+  function $(id) { return document.getElementById(id); }
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  var key = $("apiKey");
+  key.value = lsGet("mnemoJobApiKey") || "";
+  key.addEventListener("change", function () { lsSet("mnemoJobApiKey", key.value.trim()); laden(); });
+
+  function anfrage(method, path, obj) {
+    return fetch("/v1/" + path, { method: method, headers: { "X-Mnemo-Api-Key": key.value.trim(), "Content-Type": "application/json" },
+                                  body: obj ? JSON.stringify(obj) : undefined })
+      .then(function (r) {
+        if (r.ok) { return r; }
+        return r.json().catch(function () { return {}; }).then(function (d) { throw new Error((d.error && d.error.message) || ("HTTP " + r.status)); });
+      });
+  }
+
+  var daten = { sprachen: [], auftraege: {} }, poll = null, audio = null;
+
+  function laden() {
+    if (!key.value.trim()) { return; }
+    anfrage("GET", "sprachen").then(function (r) { return r.json(); }).then(function (d) {
+      daten = d; zeichnen();
+      clearTimeout(poll);   // poll while a voice downloads
+      var laeuft = Object.keys(d.auftraege).some(function (c) { return d.auftraege[c] === "läuft"; });
+      if (laeuft) { poll = setTimeout(laden, 3000); }
+    }).catch(function (e) { $("installiert").textContent = e.message; });
+  }
+
+  // The three abilities as chips: understand / write / speak.
+  function faehigkeiten(s) {
+    var f = el("div", "faehig");
+    [[T("Verstehen", "Understand"), true], [T("Schreiben", "Write"), true], [T("Sprechen", "Speak"), s.installiert]].forEach(function (x) {
+      f.appendChild(el("span", x[1] ? "an" : "", (x[1] ? "✓ " : "") + x[0]));
+    });
+    return f;
+  }
+
+  function zeile(s) {
+    var z = el("div", "sprache");
+    var links = el("div");
+    var n = el("div", "name", s.name); n.appendChild(el("small", "", s.name_en + " · " + s.code)); links.appendChild(n);
+    links.appendChild(faehigkeiten(s));
+    z.appendChild(links);
+    var akt = el("div", "aktionen");
+    var auftrag = daten.auftraege[s.code];
+    // Voice choice (several voices per language; the preferred one first)
+    var wahl = el("select");
+    s.stimmen.forEach(function (k) { var o = el("option", "", k.replace(/^[a-z]{2,3}_[A-Z]{2}-/, "") + " (" + k.split("-")[0] + ")"); o.value = k; wahl.appendChild(o); });
+    wahl.value = s.stimme || s.standard;
+    if (s.installiert) {
+      var probe = el("button", "secondary", T("Hörprobe", "Listen"));
+      probe.onclick = function () {
+        anfrage("GET", "sprachen/" + s.code + "/probe").then(function (r) { return r.blob(); }).then(function (b) {
+          if (audio) { audio.pause(); URL.revokeObjectURL(audio.src); }
+          audio = new Audio(URL.createObjectURL(b)); audio.play();
+        }).catch(function (e) { alert(e.message); });
+      };
+      akt.appendChild(probe);
+      if (s.stimmen.length > 1) {
+        wahl.onchange = function () { installieren(s.code, wahl.value); };
+        akt.appendChild(wahl);
+      }
+      if (!s.basis) {
+        var weg = el("button", "danger", T("Entfernen", "Remove"));
+        weg.onclick = function () {
+          if (!confirm(T("Sprachpaket " + s.name + " entfernen? Stimme und Home-Assistant-Pipeline werden gelöscht.",
+                         "Remove the " + s.name_en + " language pack? Voice and Home Assistant pipeline are deleted."))) { return; }
+          anfrage("POST", "sprachen/" + s.code + "/entfernen").then(laden).catch(function (e) { alert(e.message); });
+        };
+        akt.appendChild(weg);
+      }
+    } else {
+      if (s.stimmen.length > 1) { akt.appendChild(wahl); }
+      var los = el("button", "", auftrag === "läuft" ? T("Installiere …", "Installing …") : T("Installieren", "Install"));
+      los.disabled = auftrag === "läuft";
+      los.onclick = function () { installieren(s.code, wahl.value); };
+      akt.appendChild(los);
+    }
+    z.appendChild(akt);
+    if (auftrag && auftrag !== "fertig" && auftrag !== "läuft") {
+      z.appendChild(el("div", "hinweis" + (/^fehler/.test(auftrag) ? " fehler" : ""), auftrag));
+    }
+    return z;
+  }
+
+  function installieren(code, stimme) {
+    anfrage("POST", "sprachen/" + code + "/installieren", { stimme: stimme }).then(laden).catch(function (e) { alert(e.message); });
+  }
+
+  function zeichnen() {
+    var inst = $("installiert"), verf = $("verfuegbar"), q = $("suche").value.trim().toLowerCase();
+    inst.innerHTML = ""; verf.innerHTML = "";
+    daten.sprachen.forEach(function (s) {
+      var laeuft = daten.auftraege[s.code] === "läuft";
+      if (s.installiert) { inst.appendChild(zeile(s)); return; }
+      if (q && (s.name + " " + s.name_en + " " + s.code).toLowerCase().indexOf(q) < 0 && !laeuft) { return; }
+      verf.appendChild(zeile(s));
+    });
+    if (!verf.children.length) { verf.appendChild(el("span", "sub", T("Keine passende Sprache.", "No matching language."))); }
+  }
+  $("suche").addEventListener("input", zeichnen);
+
+  laden();
+})();
+</script>
+</body>
+</html>

@@ -316,5 +316,18 @@ window.DASHBOARD_CONFIG = {
       vpn: "https://mnemo-jobs.fritz.box/logo",
       port: "https://mnemosyneum.fritz.box:9443/logo",
     },
+    {
+      // ADR-0157: language packs -- install voices so Mnemosyneum also speaks
+      // other languages (HA pipeline per language, chat read-aloud), admins only.
+      name: "Sprachen",
+      app: "/sprachen",
+      description: "Weitere Sprachen verstehen & sprechen",
+      description_en: "Understand & speak more languages",
+      name_en: "Languages",
+      icon: "🗣️",
+      local: "https://mnemo-jobs.local/sprachen",
+      vpn: "https://mnemo-jobs.fritz.box/sprachen",
+      port: "https://mnemosyneum.fritz.box:9443/sprachen",
+    },
   ],
 };

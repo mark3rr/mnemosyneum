@@ -649,6 +649,12 @@ phase_python() {
   local vdir="$REPO_ROOT/services/voice/piper-voices"
   if ls "$vdir"/de_DE-thorsten-medium.onnx >/dev/null 2>&1; then ok "Piper-Stimme de_DE-thorsten-medium vorhanden"
   else run mkdir -p "$vdir" && run python3 -m piper.download_voices de_DE-thorsten-medium --data-dir "$vdir" && ok "Piper-Stimme geladen"; fi
+  # ADR-0157: voices of the language packs chosen on the page "Sprachen"
+  # (config/mnemo/sprachen.json survives a reinstall, the voice files don't)
+  if [ -f "$REPO_ROOT/config/mnemo/sprachen.json" ]; then
+    run python3 "$REPO_ROOT/scripts/sprachen/sprachpakete.py" nachladen && ok "Stimmen der Sprachpakete vorhanden" \
+      || warn "Sprachpakete: Stimmen nicht geladen (Seite Sprachen erneut installieren)"
+  fi
 
   # Knowledge map projection (ADR-0122): own venv for UMAP/scikit-learn.
   # The system Python can't hold the packages because of PEP 668 -- without

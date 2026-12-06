@@ -65,6 +65,7 @@ import nachtschicht_manager  # likewise, ADR-0107/0108 (night shift, test servic
 import kamera_manager  # likewise, ADR-0117 (view your own cameras in the dashboard)
 import dreid_manager  # likewise, ADR-0119 (3D from photos, isolated jobs)
 import alarme_manager  # likewise, ADR-0123 (alarm agent: price alarm etc. via push)
+import logo_manager  # ADR-0153: logo & SVG page (picture -> vector with sliders, sandboxed vectorizer)
 
 # --- Configuration: paths, port, files ---------------------------------------
 REPO_ROOT = Path("/Mnemosyneum")
@@ -126,6 +127,7 @@ ICLOUD_UI_FILE = Path(__file__).resolve().parent / "static" / "icloud_ui.html"
 HEALTH_UI_FILE = Path(__file__).resolve().parent / "static" / "health_ui.html"
 WEBFLYER_UI_FILE = Path(__file__).resolve().parent / "static" / "webflyer_ui.html"  # ADR-0142
 ESPHOME_UI_FILE = Path(__file__).resolve().parent / "static" / "esphome_ui.html"  # ADR-0144
+LOGO_UI_FILE = Path(__file__).resolve().parent / "static" / "logo_ui.html"  # ADR-0153
 BACKUP_UI_FILE = Path(__file__).resolve().parent / "static" / "backup_ui.html"
 NACHTSCHICHT_UI_FILE = Path(__file__).resolve().parent / "static" / "nachtschicht_ui.html"  # ADR-0107
 KAMERAS_UI_FILE = Path(__file__).resolve().parent / "static" / "kameras_ui.html"  # ADR-0117
@@ -755,6 +757,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._serve_html(WEBFLYER_UI_FILE)
             if bare == "/esphome":  # ADR-0144: approve ESP flash requests (page keyless, actions with key)
                 return self._serve_html(ESPHOME_UI_FILE)
+            if bare == "/logo":  # ADR-0153: logo & SVG (page keyless, actions with key)
+                return self._serve_html(LOGO_UI_FILE)
             if bare == "/vendor/model-viewer.min.js":  # ADR-0119: 3D preview, embedded locally
                 return self._serve_static(MODEL_VIEWER_FILE, "text/javascript; charset=utf-8")
             if bare == "/vendor/toastui-editor-all.min.js":  # ADR-0145: page editor on /webflyer
@@ -849,7 +853,8 @@ class Handler(BaseHTTPRequestHandler):
             or route == "/kameras" or route.startswith("/kameras/")  # ADR-0117: images every few seconds
             or route == "/3d" or route.startswith("/3d/")  # ADR-0119: poll progress
             or route == "/webflyer" or re.fullmatch(r"/webflyer/[0-9a-f]{16}", route) is not None  # ADR-0142
-            or route == "/esphome" or re.fullmatch(r"/esphome/[0-9a-f]{12}", route) is not None)  # ADR-0144: flash progress
+            or route == "/esphome" or re.fullmatch(r"/esphome/[0-9a-f]{12}", route) is not None  # ADR-0144: flash progress
+            or route == "/logo" or re.fullmatch(r"/logo/[0-9a-f]{12}(?:/vorlage)?", route) is not None)  # ADR-0153
         # ADR-0119: 3D photos arrive as many single uploads in a row
         is_status_poll = is_status_poll or (self.command == "POST" and re.fullmatch(r"/3d/[0-9a-f]{32}/foto", route) is not None)
         if not (is_import_poll or is_backup_read or is_status_poll) and not _check_rate_limit(self.client_id):
@@ -885,6 +890,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._handle_webflyer(route)
         if route == "/esphome" or route.startswith("/esphome/"):
             return self._handle_esphome(route)
+        if route == "/logo" or route.startswith("/logo/"):
+            return self._handle_logo(route)
         if self.command == "POST" and route == "/jobs":
             return self._handle_create_job()
         m = re.fullmatch(r"/jobs/([a-z0-9][a-z0-9._-]*)", route)
@@ -1121,6 +1128,60 @@ class Handler(BaseHTTPRequestHandler):
         except SystemExit as exc:  # flash.py reports refusals (e.g. blocked USB port) this way
             return self._error(400, "esphome", str(exc))
         return self._error(404, "not_found", t(f"unbekannter ESPHome-Endpunkt {self.command} {route}", f"unknown ESPHome endpoint {self.command} {route}"))
+
+    def _handle_logo(self, route: str):
+        """ADR-0153 -- logo & SVG (tile "Logo & SVG", page /logo):
+        GET  /logo                    -> projects (newest first)
+        POST /logo                    -> {beschreibung, art: logo|illustration}; picture in the background
+        POST /logo/hochladen          -> own picture as raw body (PNG/JPEG, max. 15 MB)
+        GET  /logo/<id>               -> status
+        GET  /logo/<id>/vorlage       -> the picture
+        GET  /logo/<id>/svg?farben=&detail=&transparent=  -> SVG (cached, else vectorized: 8-15 s)
+        POST /logo/<id>/neu           -> draw another picture for the description
+        POST /logo/<id>/loeschen      -> delete the project
+        Admins, and the chat tool "SVG-Grafik" (client with scope "logo", created by
+        scripts/openwebui_seed_config.py): the GPU is shared with the chat, uploads may
+        be customer data."""
+        if not (_is_admin(self.client_id) or "logo" in (_CLIENTS.get(self.client_id, {}).get("scopes") or [])):
+            return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
+        get, post = self.command == "GET", self.command == "POST"
+        lm = logo_manager
+        try:
+            if route == "/logo" and get:
+                return self._json_response(200, {"projekte": lm.liste()}, cache=False)
+            if route == "/logo" and post:
+                body = self._read_json()
+                return self._json_response(201, lm.anlegen(str(body.get("beschreibung", "")),
+                                                           str(body.get("art", ""))), cache=False)
+            if route == "/logo/hochladen" and post:
+                try:
+                    laenge = int(self.headers.get("Content-Length", 0))
+                except ValueError:
+                    laenge = 0
+                return self._json_response(201, lm.hochladen(self.rfile.read, laenge), cache=False)
+            m = re.fullmatch(r"/logo/([0-9a-f]{12})(?:/([a-z]+))?", route)
+            if m:
+                pid, teil = m.group(1), m.group(2)
+                if teil is None and get:
+                    return self._json_response(200, lm.status(pid), cache=False)
+                if teil == "vorlage" and get:
+                    daten = lm.vorlage(pid)
+                    return self._send_bytes(daten, lm.vorlage_typ(daten))
+                if teil == "svg" and get:
+                    q = parse_qs(urlparse(self.path).query)
+                    zahl = lambda name, std: int((q.get(name) or [std])[0]) if (q.get(name) or [""])[0].isdigit() else std
+                    return self._send_bytes(lm.svg(pid, zahl("farben", 14), zahl("detail", 3),
+                                                   (q.get("transparent") or ["0"])[0] == "1"),
+                                            "image/svg+xml")
+                if teil == "neu" and post:
+                    return self._json_response(202, lm.neu_zeichnen(pid), cache=False)
+                if teil == "loeschen" and post:
+                    return self._json_response(200, lm.loeschen(pid), cache=False)
+        except logo_manager.LogoFehler as exc:
+            return self._error(exc.code, "logo", str(exc))
+        except subprocess.TimeoutExpired:
+            return self._error(504, "logo", t("Vektorisieren dauerte zu lange.", "Vectorizing took too long."))
+        return self._error(404, "not_found", t(f"unbekannter Logo-Endpunkt {self.command} {route}", f"unknown logo endpoint {self.command} {route}"))
 
     def _handle_dreid(self, route: str):
         """GET  /3d                 -> service state + own jobs

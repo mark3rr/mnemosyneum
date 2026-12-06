@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-en="Logo & SVG · Mnemosyneum">Logo &amp; SVG · Mnemosyneum</title>
+<!-- Language switch DE/EN (ADR-0136); the fallback keeps the page German if the helper cannot load -->
+<script src="/mnemo-i18n.js"></script>
+<script>window.mnemoT = window.mnemoT || function (de) { return de; }; window.mnemoLang = window.mnemoLang || "de";</script>
+<!--
+  =============================================================================
+  Logo & SVG -- describe, draw, vectorize with sliders (ADR-0153)
+  =============================================================================
+  Served by the Job API (scripts/jobs/job_api.py) under /logo; tile
+  "Logo & SVG" in the dashboard. Work: scripts/jobs/logo_manager.py.
+
+  1. Describe the logo (or upload an own picture)  -> picture drawn locally
+     by the image model (~1 minute), shown as PNG preview.
+  2. SVG preview next to it, re-vectorized when "Farben", "Detail" or
+     "Hintergrund transparent" change (8-15 s; every variant is cached).
+  3. Download SVG and PNG.
+
+  Pictures and SVGs are fetched with the API key (fetch + blob URL) and shown
+  as <img> -- an SVG inside <img> cannot run scripts.
+
+  Data paths (with API key, admins only):
+    GET/POST /v1/logo, POST /v1/logo/hochladen, GET /v1/logo/<id>[/vorlage|/svg?...],
+    POST /v1/logo/<id>/neu | loeschen
+  =============================================================================
+-->
+<style>
+  :root { --bg:#060912; --fg:#e6ecff; --muted:#8593b8; --card:#101a30; --border:#2a3858; --accent:#48e0ff; --accent-fg:#04121a; --danger:#fb7185; --ok:#4ade80; }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; padding: 16px 16px 72px; max-width: 1100px; background: var(--bg); color: var(--fg);
+         font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+  h1 { font-size: 1.3rem; margin: 8px 0 4px; } h2 { font-size: 1.05rem; margin: 0 0 10px; }
+  .sub { color: var(--muted); font-size: .85rem; line-height: 1.45; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  label { display: block; font-size: .8rem; color: var(--muted); margin: 0 0 4px; }
+  input[type=password], textarea { width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--border);
+         background: #0a1222; color: var(--fg); font: inherit; }
+  textarea { min-height: 76px; resize: vertical; }
+  button, .knopf { display: inline-block; padding: 9px 14px; border-radius: 8px; border: 0; background: var(--accent); color: var(--accent-fg);
+           font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; }
+  button.secondary, .knopf.sek { background: transparent; color: var(--fg); border: 1px solid var(--border); }
+  button.danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
+  button:disabled { opacity: .5; cursor: default; }
+  /* Class names "secondary"/"danger": the shared theme.css styles exactly these (ADR-0090). */
+  .knoepfe { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+  .wahl { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 10px; font-size: .9rem; }
+  .wahl label { display: inline-flex; gap: 6px; align-items: center; color: var(--fg); font-size: .9rem; margin: 0; }
+  #status { margin-top: 8px; min-height: 1.2em; } .ok { color: var(--ok); } .fehler { color: var(--danger); }
+
+  /* Two previews side by side, stacked on phones */
+  .vorschauen { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 760px) { .vorschauen { grid-template-columns: 1fr; } }
+  .bildrahmen { position: relative; aspect-ratio: 1; border-radius: 10px; border: 1px solid var(--border);
+                background: #fff; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+  .bildrahmen img { max-width: 100%; max-height: 100%; display: block; }
+  /* Checkerboard behind a transparent SVG, so the cut-out is visible */
+  .bildrahmen.kariert { background: repeating-conic-gradient(#d9dde6 0 25%, #fff 0 50%) 0 0 / 20px 20px; }
+  .bildrahmen .leer { color: #667; font-size: .9rem; padding: 16px; text-align: center; }
+  .warten { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+            background: rgba(6, 9, 18, .55); color: #fff; font-size: .9rem; text-align: center; padding: 16px; }
+  .warten.an { display: flex; }
+  .regler { margin-top: 12px; }
+  .regler .kopf { display: flex; justify-content: space-between; font-size: .85rem; }
+  .regler input[type=range] { width: 100%; accent-color: var(--accent); }
+  .regler small { color: var(--muted); }
+
+  /* Project list */
+  .projekte { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+  .projekt { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; cursor: pointer; background: #0a1222; }
+  .projekt.aktiv { border-color: var(--accent); }
+  .projekt .mini { aspect-ratio: 1; background: #fff; display: flex; align-items: center; justify-content: center; }
+  .projekt .mini img { max-width: 100%; max-height: 100%; }
+  .projekt div.text { padding: 6px 8px; font-size: .75rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+</style>
+<link rel="stylesheet" href="/theme.css">
+</head>
+<body>
+  <h1 data-en="Logo & SVG">Logo &amp; SVG</h1>
+  <p class="sub" data-en="Describe a logo or graphic: it is drawn locally by the image model and turned into a clean vector graphic. Set colours and detail with the sliders.">Beschreibe ein Logo oder eine Grafik: Das Bildmodell zeichnet sie lokal, danach wird daraus eine saubere Vektorgrafik. Farben und Detailgrad stellst du mit den Reglern ein.</p>
+
+  <div class="card">
+    <label for="apiKey" data-en="API key">API-Schlüssel</label>
+    <input type="password" id="apiKey" autocomplete="off">
+  </div>
+
+  <!-- 1. Describe or upload -->
+  <div class="card">
+    <h2 data-en="New logo">Neues Logo</h2>
+    <label for="beschreibung" data-en="What should it show? Motif, colours, style, lettering in quotes">Was soll zu sehen sein? Motiv, Farben, Stil, Schriftzug in Anführungszeichen</label>
+    <textarea id="beschreibung" maxlength="600" data-en-placeholder='e.g. ice cream parlour on the beach, turquoise and coral, lettering "Gelato Mare"' placeholder='z. B. Eisdiele am Strand, türkis und koralle, Schriftzug "Gelato Mare"'></textarea>
+    <div class="wahl">
+      <label><input type="radio" name="art" value="logo" checked> <span data-en="Logo (emblem on white)">Logo (Emblem auf Weiß)</span></label>
+      <label><input type="radio" name="art" value="illustration"> <span data-en="Illustration (scene)">Illustration (Szene)</span></label>
+    </div>
+    <div class="knoepfe">
+      <button id="zeichnen" type="button" data-en="Draw picture">Bild zeichnen</button>
+      <label class="knopf sek" for="datei" style="margin:0" data-en="Upload own picture …">Eigenes Bild hochladen …</label>
+      <input id="datei" type="file" accept="image/png,image/jpeg" hidden>
+    </div>
+    <div class="sub" style="margin-top:8px" data-en="Uploaded pictures are deleted automatically after 30 days and never go into backups or the knowledge base.">Hochgeladene Bilder werden nach 30 Tagen automatisch gelöscht und landen nie in Backups oder der Wissensbasis.</div>
+  </div>
+
+  <!-- 2. Previews and sliders -->
+  <div class="card" id="arbeit" hidden>
+    <h2 id="titel"></h2>
+    <div class="vorschauen">
+      <div>
+        <label data-en="Picture (PNG)">Bild (PNG)</label>
+        <div class="bildrahmen" id="pngRahmen"><span class="leer" data-en="No picture yet.">Noch kein Bild.</span>
+          <div class="warten" id="pngWarten"></div></div>
+        <div class="knoepfe">
+          <button id="neuZeichnen" class="secondary" type="button" data-en="Draw another picture">Anderes Bild zeichnen</button>
+          <a id="pngLaden" class="knopf sek" hidden data-en="Download PNG">PNG herunterladen</a>
+        </div>
+      </div>
+      <div>
+        <label data-en="Vector graphic (SVG)">Vektorgrafik (SVG)</label>
+        <div class="bildrahmen" id="svgRahmen"><span class="leer" data-en="Appears once the picture is ready.">Erscheint, sobald das Bild fertig ist.</span>
+          <div class="warten" id="svgWarten"></div></div>
+        <div class="regler">
+          <div class="kopf"><span data-en="Colours">Farben</span><b id="farbenWert">14</b></div>
+          <input type="range" id="farben" min="2" max="24" step="1" value="14">
+          <small data-en="Fewer colours = simpler, more = closer to the picture">Weniger Farben = schlichter, mehr = näher am Bild</small>
+        </div>
+        <div class="regler">
+          <div class="kopf"><span>Detail</span><b id="detailWert">3</b></div>
+          <input type="range" id="detail" min="1" max="5" step="1" value="3">
+          <small data-en="1 = few, smooth shapes · 5 = every small detail">1 = wenige, glatte Formen · 5 = jedes kleine Detail</small>
+        </div>
+        <div class="wahl"><label><input type="checkbox" id="transparent"> <span data-en="Transparent background">Hintergrund transparent</span></label></div>
+        <div class="knoepfe">
+          <a id="svgLaden" class="knopf" hidden data-en="Download SVG">SVG herunterladen</a>
+          <span class="sub" id="svgInfo"></span>
+        </div>
+      </div>
+    </div>
+    <div id="status"></div>
+    <div class="knoepfe"><button id="loeschen" class="danger" type="button" data-en="Delete project">Projekt löschen</button></div>
+  </div>
+
+  <!-- 3. Earlier projects -->
+  <div class="card">
+    <h2 data-en="My logos">Meine Logos</h2>
+    <div id="projekte" class="projekte"><span class="sub" data-en="None yet.">Noch keine.</span></div>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+  // --- Helpers --------------------------------------------------------------
+  var T = window.mnemoT;
+  function $(id) { return document.getElementById(id); }
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  var key = $("apiKey");
+  key.value = lsGet("mnemoJobApiKey") || "";
+  key.addEventListener("change", function () { lsSet("mnemoJobApiKey", key.value.trim()); liste(); });
+
+  function anfrage(method, path, body, typ) {
+    var headers = { "X-Mnemo-Api-Key": key.value.trim() };
+    if (typ) { headers["Content-Type"] = typ; }
+    return fetch("/v1/" + path, { method: method, headers: headers, body: body }).then(function (r) {
+      if (r.ok) { return r; }
+      return r.json().catch(function () { return {}; }).then(function (d) {
+        throw new Error((d.error && d.error.message) || ("HTTP " + r.status)); });
+    });
+  }
+  function api(method, path, obj) {
+    return anfrage(method, path, obj ? JSON.stringify(obj) : undefined, obj ? "application/json" : null)
+      .then(function (r) { return r.json(); });
+  }
+  function blob(path) { return anfrage("GET", path).then(function (r) { return r.blob(); }); }
+  function status(text, cls) { $("status").textContent = text || ""; $("status").className = cls || ""; }
+  function warten(id, text) { $(id).textContent = text || ""; $(id).classList.toggle("an", !!text); }
+  // Short ASCII file name from the description ("Eisdiele am Strand" -> eisdiele-am-strand)
+  function dateiname(text) {
+    return (text || "logo").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
+      .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "logo";
+  }
+  // Put a blob into a frame (replacing an older picture) and free the old URL.
+  function zeigeBild(rahmenId, b) {
+    var r = $(rahmenId), alt = r.querySelector("img"), leer = r.querySelector(".leer");
+    if (alt) { URL.revokeObjectURL(alt.src); alt.remove(); }
+    if (leer) { leer.hidden = true; }
+    var img = document.createElement("img"); img.alt = ""; img.src = URL.createObjectURL(b);
+    r.insertBefore(img, r.firstChild);
+    return img.src;
+  }
+  function download(id, url, name) { var a = $(id); a.href = url; a.download = name; a.hidden = false; }
+
+  var aktuell = null, poll = null, svgZaehler = 0;
+
+  // --- Project list ---------------------------------------------------------
+  function liste() {
+    if (!key.value.trim()) { return; }
+    api("GET", "logo").then(function (d) {
+      var l = $("projekte"); l.innerHTML = "";
+      if (!d.projekte.length) { l.innerHTML = '<span class="sub">' + T("Noch keine.", "None yet.") + "</span>"; }
+      d.projekte.forEach(function (p) {
+        var k = document.createElement("div"); k.className = "projekt" + (aktuell && aktuell.id === p.id ? " aktiv" : "");
+        k.innerHTML = '<div class="mini"></div><div class="text"></div>';
+        k.lastChild.textContent = p.beschreibung + (p.status !== T("fertig", "done") ? " · " + p.status : "");
+        if (p.bild_stand) {
+          blob("logo/" + p.id + "/vorlage").then(function (b) {
+            var i = document.createElement("img"); i.alt = ""; i.src = URL.createObjectURL(b); k.firstChild.appendChild(i);
+          }).catch(function () {});
+        }
+        k.addEventListener("click", function () { oeffnen(p.id); });
+        l.appendChild(k);
+      });
+    }).catch(function (e) { $("projekte").textContent = e.message; });
+  }
+
+  // --- One project ----------------------------------------------------------
+  function oeffnen(id) {
+    clearTimeout(poll);
+    api("GET", "logo/" + id).then(function (p) {
+      var neu = !aktuell || aktuell.id !== p.id || aktuell.bild_stand !== p.bild_stand;
+      aktuell = p; $("arbeit").hidden = false;
+      history.replaceState(null, "", "#" + p.id);   // reload / share keeps the project
+      $("titel").textContent = p.beschreibung;
+      $("neuZeichnen").hidden = p.quelle !== "beschreibung";
+      if (p.zuletzt && neu) {        // last slider positions of this project
+        $("farben").value = p.zuletzt.farben; $("detail").value = p.zuletzt.detail;
+        $("transparent").checked = !!p.zuletzt.transparent; regleranzeige();
+      }
+      if (p.status === "zeichnet" || p.status === "wartet" || p.status === T("zeichnet", "drawing") || p.status === T("wartet", "waiting")) {
+        warten("pngWarten", T("Bild wird gezeichnet (etwa 1 Minute) …", "Drawing the picture (about 1 minute) …"));
+        status("");
+        poll = setTimeout(function () { oeffnen(id); }, 4000);
+        return;
+      }
+      warten("pngWarten", "");
+      if (p.fehler) { status(p.fehler, "fehler"); return; }
+      if (neu) {
+        blob("logo/" + id + "/vorlage").then(function (b) {
+          download("pngLaden", zeigeBild("pngRahmen", b), dateiname(p.beschreibung) + ".png");
+        });
+        vektorisieren();
+      }
+      liste();
+    }).catch(function (e) { status(e.message, "fehler"); });
+  }
+
+  function regleranzeige() {
+    $("farbenWert").textContent = $("farben").value; $("detailWert").textContent = $("detail").value;
+    $("svgRahmen").classList.toggle("kariert", $("transparent").checked);
+  }
+
+  // SVG for the current slider positions. A counter drops answers that were
+  // overtaken by a newer slider position (each takes 8-15 s).
+  function vektorisieren() {
+    if (!aktuell) { return; }
+    var nr = ++svgZaehler, f = $("farben").value, d = $("detail").value, tr = $("transparent").checked ? 1 : 0;
+    warten("svgWarten", T("Vektorisiere (8–15 s) …", "Vectorizing (8–15 s) …"));
+    blob("logo/" + aktuell.id + "/svg?farben=" + f + "&detail=" + d + "&transparent=" + tr).then(function (b) {
+      if (nr !== svgZaehler) { return; }
+      warten("svgWarten", "");
+      var url = zeigeBild("svgRahmen", b);
+      download("svgLaden", url, dateiname(aktuell.beschreibung) + "-" + f + "f-d" + d + ".svg");
+      return b.text().then(function (text) {
+        var flaechen = (text.match(/<path/g) || []).length;
+        $("svgInfo").textContent = flaechen + T(" Flächen · ", " shapes · ") + Math.round(b.size / 1024) + " KB";
+      });
+    }).catch(function (e) { if (nr === svgZaehler) { warten("svgWarten", ""); status(e.message, "fehler"); } });
+  }
+
+  // --- Actions --------------------------------------------------------------
+  $("zeichnen").addEventListener("click", function () {
+    var art = document.querySelector('input[name="art"]:checked').value;
+    $("zeichnen").disabled = true;
+    api("POST", "logo", { beschreibung: $("beschreibung").value, art: art }).then(function (p) {
+      aktuell = null; oeffnen(p.id); liste();
+    }).catch(function (e) { status(e.message, "fehler"); $("arbeit").hidden = false; })
+      .then(function () { $("zeichnen").disabled = false; });
+  });
+  $("datei").addEventListener("change", function () {
+    var f = $("datei").files[0]; if (!f) { return; }
+    status(T("Lade hoch …", "Uploading …"));
+    anfrage("POST", "logo/hochladen", f, f.type || "application/octet-stream").then(function (r) { return r.json(); })
+      .then(function (p) { aktuell = null; status(""); oeffnen(p.id); })
+      .catch(function (e) { status(e.message, "fehler"); $("arbeit").hidden = false; })
+      .then(function () { $("datei").value = ""; });
+  });
+  $("neuZeichnen").addEventListener("click", function () {
+    api("POST", "logo/" + aktuell.id + "/neu").then(function () { oeffnen(aktuell.id); })
+      .catch(function (e) { status(e.message, "fehler"); });
+  });
+  $("loeschen").addEventListener("click", function () {
+    if (!confirm(T("Projekt mit Bild und allen SVG-Varianten löschen?", "Delete the project with its picture and all SVG variants?"))) { return; }
+    api("POST", "logo/" + aktuell.id + "/loeschen").then(function () { aktuell = null; $("arbeit").hidden = true; liste(); })
+      .catch(function (e) { status(e.message, "fehler"); });
+  });
+  // Sliders: the numbers follow while dragging, vectorizing starts on release.
+  ["farben", "detail"].forEach(function (id) {
+    $(id).addEventListener("input", regleranzeige);
+    $(id).addEventListener("change", vektorisieren);
+  });
+  $("transparent").addEventListener("change", function () { regleranzeige(); vektorisieren(); });
+
+  regleranzeige();
+  liste();
+  // /logo#<id> opens that project directly (links from the chat tool "SVG-Grafik").
+  if (/^#[0-9a-f]{12}$/.test(location.hash) && key.value.trim()) { oeffnen(location.hash.slice(1)); }
+})();
+</script>
+</body>
+</html>

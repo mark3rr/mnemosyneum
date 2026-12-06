@@ -48,7 +48,8 @@ If you open this wiki for the first time, read
 - [Zigbee2MQTT](02-dienste/zigbee2mqtt.md) – Zigbee radio bridge
 - [Matter](02-dienste/matter.md) – Matter devices (e.g. bulbs) in Home Assistant without cloud
 - [Smart bulbs](02-dienste/smarte-leuchtmittel.md) – which bulbs work locally in HA and which don't
-- [ESPHome](02-dienste/esphome.md) – planned, not implemented yet
+- [ESPHome](02-dienste/esphome.md) – flash ESP devices, only after your approval
+- [Logo & SVG](02-dienste/logo-svg.md) – describe a logo, draw it locally, SVG with colour and detail sliders
 - [Open WebUI](02-dienste/open-webui.md) – chat interface for the AI
 - [Ollama](02-dienste/ollama.md) – the AI models themselves
 - [External LLM](02-dienste/externes-llm.md) – optionally an external OpenAI-compatible model via API key (local stays the default)

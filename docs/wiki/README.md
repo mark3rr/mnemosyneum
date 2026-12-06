@@ -56,7 +56,8 @@ Wenn du dieses Wiki zum ersten Mal aufschlägst: lies zuerst
 - [Zigbee2MQTT](02-dienste/zigbee2mqtt.md) — Zigbee-Funkbrücke
 - [Matter](02-dienste/matter.md) — Matter-Geräte (z. B. Glühbirnen) ohne Cloud in Home Assistant
 - [Smarte Leuchtmittel](02-dienste/smarte-leuchtmittel.md) — welche Glühbirnen lokal in HA gehen (Tapo/Zigbee/Matter) und welche nicht (Amazon Basics)
-- [ESPHome](02-dienste/esphome.md) — geplant, noch nicht umgesetzt
+- [ESPHome](02-dienste/esphome.md) — ESP-Geräte flashen, nur nach deiner Freigabe
+- [Logo & SVG](02-dienste/logo-svg.md) — Logo beschreiben, lokal zeichnen, als SVG mit Farb- und Detailregler
 - [Open WebUI](02-dienste/open-webui.md) — Chat-Oberfläche für die KI
 - [Ollama](02-dienste/ollama.md) — die KI-Modelle selbst
 - [Externes LLM](02-dienste/externes-llm.md) — optional ein externes, OpenAI-kompatibles Modell per API-Key (lokal bleibt Standard)

@@ -56,6 +56,8 @@ _GESPEICHERT_EN = {
     # Chat import (job_api.py, written by the background analysis)
     "Dienst wurde während der Analyse neu gestartet -- bitte erneut hochladen.":
         "The service restarted during the analysis -- please upload again.",
+    # Logo & SVG (logo_manager.py)
+    "zeichnet": "drawing",
     # ESP flashing (esphome/flash.py)
     "offen": "open", "geflasht": "flashed", "fehlgeschlagen": "failed",
     # 3D from photos: steps written by services/ki/3d-aus-fotos/worker/

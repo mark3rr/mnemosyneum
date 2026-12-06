@@ -26,7 +26,9 @@ SVG graphics (ADR-0152): POST /v1/svg/generations draws a flat illustration with
 the image model and vectorizes it (scripts/rag/vektorisieren.py, run with the venv
 /opt/mnemo-vektor). The language model writing SVG code by hand gave poor logos;
 a generated picture traced into ~150 flat shapes looks like the picture.
-Used by the Open WebUI tool "SVG-Grafik" (scripts/rag/openwebui_svg_tool.py).
+Request: {prompt, size, farben 2-32, detail 1-5, art "logo"|"illustration",
+nur_vorlage}. Used by the Open WebUI tool "SVG-Grafik" (scripts/rag/openwebui_svg_tool.py)
+and, picture only, by the logo page (scripts/jobs/logo_manager.py).
 
 Endpoints: POST /v1/images/generations, POST /v1/svg/generations, GET /v1/models, GET /health
 """
@@ -81,7 +83,7 @@ SVG_STYLE = (", flat vector illustration, clean bold shapes, limited colour pale
 # logos it must describe an emblem instead.
 LOGO_WORDS = re.compile(r"logo|emblem|signet|icon|wappen|badge|abzeichen", re.IGNORECASE)
 LOGO_HINT = ("This is a LOGO: describe a simple, centred logo design -- one bold symbol or emblem "
-             "plus the requested lettering, on a plain white background. Not a photo, not a scene, "
+             "plus the requested lettering, on a pure white (#ffffff) background. Not a photo, not a scene, "
              "no surroundings. ")
 VEKTOR_PYTHON = Path("/opt/mnemo-vektor/bin/python")   # pillow, numpy, scipy, vtracer (bilder-einrichten.sh)
 VEKTOR_SCRIPT = REPO / "scripts" / "rag" / "vektorisieren.py"
@@ -231,22 +233,32 @@ def generate(prompt: str, size: str, model: str = STANDARD_MODEL, style: str = "
                 pass
 
 
-def vectorize(png: bytes, colours: int = 14) -> str:
+def vectorize(png: bytes, colours: int = 14, detail: int = 3) -> str:
     """PNG bytes -> SVG text via vektorisieren.py (separate venv, keeps this file stdlib-only)."""
     if not VEKTOR_PYTHON.exists():
         raise RuntimeError("Vektorisierer fehlt -- sudo scripts/bilder-einrichten.sh ausführen")
-    r = subprocess.run([str(VEKTOR_PYTHON), "-I", str(VEKTOR_SCRIPT), "--farben", str(colours)],
+    r = subprocess.run([str(VEKTOR_PYTHON), "-I", str(VEKTOR_SCRIPT), "--farben", str(colours),
+                        "--detail", str(detail)],
                        input=png, capture_output=True, timeout=VEKTOR_TIMEOUT)
     if r.returncode != 0:
         raise RuntimeError("Vektorisieren fehlgeschlagen: " + r.stderr.decode(errors="replace")[-300:])
     return r.stdout.decode()
 
 
-def generate_svg(prompt: str, size: str, colours: int) -> dict:
-    """Flat illustration -> SVG (plus the picture itself, for download)."""
-    hint = LOGO_HINT if LOGO_WORDS.search(prompt) else ""
-    png = generate(prompt, size, _model(None), SVG_STYLE, hint)
-    return {"svg": vectorize(png, colours), "png_b64": base64.b64encode(png).decode()}
+def generate_svg(prompt: str, size: str, colours: int, detail: int, kind: str = "", only_picture: bool = False) -> dict:
+    """Flat illustration -> SVG (plus the picture itself, for download).
+    kind "logo" (or a logo word in the wish) draws an emblem instead of a scene.
+    only_picture: just the PNG -- the logo page (scripts/jobs/logo_manager.py)
+    vectorizes it itself, again and again while the sliders move."""
+    hint = LOGO_HINT if kind == "logo" or (kind != "illustration" and LOGO_WORDS.search(prompt)) else ""
+    # The hint alone gave grey grounds (2026-12-06); the English suffix after the
+    # translation reaches the image model unchanged.
+    style = SVG_STYLE + (", isolated on a pure white background" if hint else "")
+    png = generate(prompt, size, _model(None), style, hint)
+    result = {"png_b64": base64.b64encode(png).decode()}
+    if not only_picture:
+        result["svg"] = vectorize(png, colours, detail)
+    return result
 
 
 # --- HTTP --------------------------------------------------------------------
@@ -284,8 +296,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(400, {"error": "missing 'prompt'"})
         if path == "/v1/svg/generations":
             try:
-                colours = max(4, min(int(payload.get("farben") or 14), 32))
-                return self._json(200, generate_svg(prompt, payload.get("size", "1024x1024"), colours))
+                colours = max(2, min(int(payload.get("farben") or 14), 32))
+                detail = max(1, min(int(payload.get("detail") or 3), 5))
+                return self._json(200, generate_svg(prompt, payload.get("size", "1024x1024"), colours, detail,
+                                                    str(payload.get("art") or ""), bool(payload.get("nur_vorlage"))))
             except Exception as exc:  # noqa: BLE001
                 print(f"[bild-bridge] SVG-Fehler: {exc}", file=sys.stderr)
                 return self._json(500, {"error": {"message": str(exc)}})

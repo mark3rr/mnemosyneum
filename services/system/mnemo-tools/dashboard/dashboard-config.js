@@ -303,5 +303,18 @@ window.DASHBOARD_CONFIG = {
       vpn: "https://mnemo-jobs.fritz.box/esphome",
       port: "https://mnemosyneum.fritz.box:9443/esphome",
     },
+    {
+      // ADR-0153: describe a logo -> picture from the local image model ->
+      // SVG with sliders for colours and detail (actions behind the API key, admins only).
+      name: "Logo & SVG",
+      app: "/logo",
+      description: "Logo beschreiben · SVG mit Detailregler",
+      description_en: "Describe a logo · SVG with detail slider",
+      name_en: "Logo & SVG",
+      icon: "✏️",
+      local: "https://mnemo-jobs.local/logo",
+      vpn: "https://mnemo-jobs.fritz.box/logo",
+      port: "https://mnemosyneum.fritz.box:9443/logo",
+    },
   ],
 };

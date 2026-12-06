@@ -98,15 +98,17 @@ Qwen-Image nur bei Grafikkarten ab 22 GB, sonst FLUX; Container `comfyui`,
 Brücke `mnemo-bild-bridge.service`, ADR-0143, ADR-0150).
 
 **SVG (Logos, Illustrationen):** einfach im Chat danach fragen, z. B.
-„Erstelle ein Logo als SVG für einen Fahrradladen, Schriftzug \"Velo\"“.
+„Erstelle ein Logo als SVG für einen Fahrradladen, Schriftzug 'Velo'“.
 Das Werkzeug **SVG-Grafik** lässt das Bildmodell eine flache Grafik zeichnen
 und wandelt sie in saubere Vektorflächen um (meist 10–200 Flächen, etwa
 1–2 Minuten). Die Grafik erscheint direkt unter der Antwort, mit den Links
-**SVG herunterladen** und **Vorlage (PNG)**. Weniger Details: „mit 6 Farben“;
-mehr Details: „mit 24 Farben“. Das Werkzeug ist beim Chat-Modell und beim
+**SVG herunterladen** und **In der Kachel feinjustieren**: Dort stellst du
+Farben und Detail mit Reglern ein und lädst auch das PNG herunter
+([Logo & SVG](logo-svg.md)). Weniger Details: „mit 6 Farben“, mehr Details:
+„mit 24 Farben“. Das Werkzeug ist beim Chat-Modell und beim
 Mnemo-Coder schon ausgewählt (Eingabezeile → Werkzeuge). Einfache Icons,
 Formen und Diagramme schreibt das Modell weiter selbst als SVG-Code
-(ADR-0152).
+(ADR-0152, ADR-0153).
 
 ---
 

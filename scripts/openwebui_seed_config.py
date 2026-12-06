@@ -486,8 +486,15 @@ def seed_filter(cur: sqlite3.Cursor, dry_run: bool) -> list[str]:
 TOOL_ID = "webflyer"
 _TOOL_SOURCE_PATH = REPO_ROOT / "scripts" / "rag" / "openwebui_webflyer_tool.py"
 TOOL_CLIENT = "openwebui-webflyer"   # Job API client that may ONLY use /v1/webflyer/...
-# Tool "SVG-Grafik" (scripts/rag/openwebui_svg_tool.py, ADR-0152)
+_WEBFLYER_CLIENT = {"name": "Open WebUI (Werkzeug Webflyer)", "scopes": ["webflyer"],
+                    # The owner's own chat edits the owner's projects (created on /webflyer
+                    # with the owner's key) -- without this it would see none.
+                    "webflyer_alle_projekte": True}
+# Tool "SVG-Grafik" (scripts/rag/openwebui_svg_tool.py, ADR-0152/0153): creates
+# projects on the logo page through its own key that may ONLY use /v1/logo/...
 SVG_TOOL_ID = "svg_grafik"
+SVG_TOOL_CLIENT = "openwebui-logo"
+_SVG_CLIENT = {"name": "Open WebUI (Werkzeug SVG-Grafik)", "scopes": ["logo"]}
 _SVG_TOOL_SOURCE_PATH = REPO_ROOT / "scripts" / "rag" / "openwebui_svg_tool.py"
 # Open WebUI generates a tool's function specs when it is saved in the editor;
 # a row written here needs them too. They come from Open WebUI's own code
@@ -511,24 +518,21 @@ def _tool_specs(source: str) -> list | None:
     return json.loads(line[6:]) if line else None
 
 
-def _tool_client_key(dry_run: bool) -> str:
-    """Key of the webflyer-only Job API client; created once (job-api-clients.json,
-    gitignored, 0600). The Job API reloads the file by itself."""
+def _tool_client_key(dry_run: bool, client: str = TOOL_CLIENT, entry: dict | None = None) -> str:
+    """Key of a Job API client that only one Open WebUI tool uses; created once
+    (job-api-clients.json, gitignored, 0600). The Job API reloads the file by itself."""
     try:
         clients = json.loads(_JOB_CLIENTS_FILE.read_text())
     except (OSError, json.JSONDecodeError):
         return ""
-    if TOOL_CLIENT not in clients and not dry_run:
-        clients[TOOL_CLIENT] = {"key": secrets.token_urlsafe(32), "enabled": True, "rate_limit_per_minute": 30,
-                                "name": "Open WebUI (Werkzeug Webflyer)", "scopes": ["webflyer"],
-                                # The owner's own chat edits the owner's projects (created on /webflyer
-                                # with the owner's key) -- without this it would see none.
-                                "webflyer_alle_projekte": True}
+    if client not in clients and not dry_run:
+        clients[client] = {"key": secrets.token_urlsafe(32), "enabled": True, "rate_limit_per_minute": 30,
+                           **(entry or _WEBFLYER_CLIENT)}
         tmp = _JOB_CLIENTS_FILE.with_suffix(".tmp")
         tmp.write_text(json.dumps(clients, indent=2, ensure_ascii=False) + "\n")
         os.chmod(tmp, 0o600)
         tmp.replace(_JOB_CLIENTS_FILE)
-    return clients.get(TOOL_CLIENT, {}).get("key", "")
+    return clients.get(client, {}).get("key", "")
 
 
 def _seed_tool_row(cur: sqlite3.Cursor, dry_run: bool, tool_id: str, path: Path, name: str,
@@ -562,12 +566,13 @@ def _seed_tool_row(cur: sqlite3.Cursor, dry_run: bool, tool_id: str, path: Path,
 
 
 def seed_tool(cur: sqlite3.Cursor, dry_run: bool) -> list[str]:
-    """Webflyer (with its own Job API key) and SVG-Grafik (talks to the image bridge, no key)."""
+    """Webflyer and SVG-Grafik, each with its own Job API key limited to its routes."""
     return (_seed_tool_row(cur, dry_run, TOOL_ID, _TOOL_SOURCE_PATH, "Webflyer",
                            "Websites aus Flyern (Webflyer-Agent) im Chat bearbeiten",
                            {"api_key": _tool_client_key(dry_run)})
             + _seed_tool_row(cur, dry_run, SVG_TOOL_ID, _SVG_TOOL_SOURCE_PATH, "SVG-Grafik",
-                             "Logos und Illustrationen als SVG (Bildmodell + Vektorisierer)", {}))
+                             "Logos und Illustrationen als SVG (Bildmodell + Vektorisierer)",
+                             {"api_key": _tool_client_key(dry_run, SVG_TOOL_CLIENT, _SVG_CLIENT)}))
 
 
 # --- Start -------------------------------------------------------------------

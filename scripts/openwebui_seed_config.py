@@ -102,6 +102,15 @@ CONFIG_SEEDS: dict[str, object] = {
     "image_generation.openai.api_key": "lokal",  # the bridge needs none; Open WebUI wants a value
     "image_generation.model": "qwen-image",   # ADR-0150; "flux-schnell" = faster alternative
     "image_generation.size": "1328x1328",     # Qwen-Image's native size (the bridge adapts it for FLUX)
+    # ADR-0167: editing an uploaded photo ("im Stil der 90er") through the bridge's
+    # /v1/images/edits (Qwen-Image-Edit). Enabling it gives the chat model Open
+    # WebUI's built-in tool "edit_image"; without it the model reached for the SVG
+    # tool and drew an unrelated logo (2026-12-06).
+    "images.edit.enable": True,
+    "images.edit.engine": "openai",
+    "images.edit.openai.api_base_url": "http://host.docker.internal:5051/v1",
+    "images.edit.openai.api_key": "lokal",
+    "images.edit.model": "qwen-image-edit",
     "ui.prompt_suggestions": [
         {
             "title": ["Erklaere mir kurz", "wie Mnemosyneum funktioniert"],
@@ -277,6 +286,9 @@ _STOCK_VALUES = {
     # Qwen-Image (ADR-0150). Choosing FLUX by hand in the admin settings is undone
     # by the next seed run; to keep FLUX, change the seed value above.
     "image_generation.model": ("flux-schnell",),
+    # Open WebUI's defaults for photo editing: off, and pointed at OpenAI.
+    "images.edit.enable": (False,),
+    "images.edit.openai.api_base_url": ("https://api.openai.com/v1",),
 }
 
 

@@ -33,7 +33,7 @@ reasoning.
 | Area | Services |
 |---|---|
 | AI & knowledge | Ollama (local language models, e.g. qwen3), Open WebUI, Qdrant, n8n knowledge pipeline, your own search (RAG) with multilingual embeddings, local coding assistant, optional external model via API key |
-| Images, logos & SVG | Local image generation (Qwen-Image via ComfyUI): logos from a description or a sketch, changed by text, with a history of every state, turned into clean vector graphics (SVG) with colour and detail sliders |
+| Images, logos & SVG | Local image generation (Qwen-Image via ComfyUI): photos edited by text in the chat ("make it 90s style"), logos from a description or a sketch, changed by text, with a history of every state, turned into clean vector graphics (SVG) with colour and detail sliders |
 | Languages | Understands, writes and speaks more languages: installable language packs with their own voice and voice-assistant pipeline per language |
 | Websites | Webflyer agent: a small website from a flyer (products, map, imprint, privacy policy), protected test mode, publish to a webspace, WYSIWYG editing |
 | Media | Immich (photos/videos), Navidrome (music), Jellyfin (movies), Music Assistant, 3D models from photos |

@@ -1,12 +1,17 @@
 """
 title: SVG-Grafik
 author: Mnemosyneum
-description: Logos, Illustrationen und Grafiken als saubere SVG-Vektorgrafik erzeugen (lokal: Bildmodell + Vektorisierer), Feinschliff in der Kachel „Logo & SVG“.
+description: Neue Logos und Grafiken als saubere SVG-Vektorgrafik erzeugen (lokal: Bildmodell + Vektorisierer), Feinschliff in der Kachel „Logo & SVG“. Nicht für Fotos.
 version: 2.0.0
 """
 # =============================================================================
 # Open WebUI tool "SVG-Grafik" (ADR-0152, ADR-0153)
 # -----------------------------------------------------------------------------
+# 2026-12-06: with an uploaded photo and "mach daraus ein 90er-Jahre-Bild" the
+# model picked THIS tool (it was the only picture tool it knew) and drew an
+# unrelated logo. The docstring now rules out photos and points to the built-in
+# edit_image (ADR-0167).
+#
 # The chat asks for a logo or illustration "als SVG". The language model writing
 # SVG code itself gave poor results (2026-12-06: a hand-written Biergarten badge
 # the owner called "schrecklich" next to the generated picture). So this tool
@@ -84,8 +89,10 @@ class Tools:
     async def svg_erzeugen(self, beschreibung: str, art: str = "logo", farben: int = 14, detail: int = 3,
                            __event_emitter__=None):
         """
-        Erzeuge ein Logo, eine Illustration oder Grafik als SVG-Vektorgrafik und zeige sie im Chat an.
-        Nutze dieses Werkzeug immer, wenn der Nutzer ein Logo oder eine Grafik als SVG/Vektor möchte.
+        Erzeuge ein NEUES Logo oder eine Grafik als SVG-Vektorgrafik und zeige sie im Chat an.
+        Nur verwenden, wenn der Nutzer ausdrücklich ein Logo, eine SVG- oder Vektorgrafik möchte.
+        NICHT verwenden für Fotos oder normale Bilder und NIE, um ein hochgeladenes Foto zu verändern
+        (Stil, Filter, "im Stil der 90er" usw.) -- dafür gibt es das Werkzeug edit_image.
         Schreibe danach KEINEN eigenen SVG-Code -- die Grafik ist schon sichtbar; antworte nur kurz.
         :param beschreibung: Was zu sehen sein soll, möglichst konkret (Motiv, Farben, Stil, ggf. Schriftzug in Anführungszeichen).
         :param art: "logo" (Emblem auf weißem Grund) oder "illustration" (Szene).

@@ -33,7 +33,7 @@ ist mit Begründung dokumentiert.
 | Bereich | Dienste |
 |---|---|
 | KI & Wissen | Ollama (lokale Sprachmodelle, z. B. qwen3), Open WebUI, Qdrant, n8n-Wissenspipeline, eigene Suche (RAG) mit mehrsprachigem Embedding, lokaler Coding-Assistent, optional externes Modell per API-Key |
-| Bilder, Logos & SVG | Lokale Bilderzeugung (Qwen-Image über ComfyUI): Logos aus Beschreibung oder Skizze, per Text änderbar, mit Verlauf aller Stände, als saubere Vektorgrafik (SVG) mit Farb- und Detailregler |
+| Bilder, Logos & SVG | Lokale Bilderzeugung (Qwen-Image über ComfyUI): Fotos im Chat per Text bearbeiten („im Stil der 90er“), Logos aus Beschreibung oder Skizze, per Text änderbar, mit Verlauf aller Stände, als saubere Vektorgrafik (SVG) mit Farb- und Detailregler |
 | Sprachen | Versteht, schreibt und spricht weitere Sprachen: nachinstallierbare Sprachpakete mit eigener Stimme und Sprachassistent je Sprache |
 | Websites | Webflyer-Agent: kleine Website aus einem Flyer (Produkte, Karte, Impressum, Datenschutz), geschützter Testmodus, Veröffentlichen auf den Webspace, Pflege im WYSIWYG-Editor |
 | Medien | Immich (Fotos/Videos), Navidrome (Musik), Jellyfin (Videos), Music Assistant, 3D-Modelle aus Fotos |

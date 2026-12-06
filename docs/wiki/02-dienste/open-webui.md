@@ -97,6 +97,15 @@ neu geladen. Eingerichtet wird alles mit `sudo scripts/bilder-einrichten.sh`
 Qwen-Image nur bei Grafikkarten ab 22 GB, sonst FLUX; Container `comfyui`,
 Brücke `mnemo-bild-bridge.service`, ADR-0143, ADR-0150).
 
+**Fotos bearbeiten:** ein Foto in den Chat laden (Büroklammer bzw. „+“) und
+sagen, was daraus werden soll, z. B. „Mach daraus ein Bild im Stil der 90er
+Jahre“ oder „Setz uns an einen Strand“. Das Modell nutzt dafür das Werkzeug
+**Bild bearbeiten**. Das lokale Modell **Qwen-Image-Edit** behält Personen,
+Aufbau und alles, was du nicht erwähnst, und ändert nur den gewünschten Teil
+(gut eine Minute). Das hochgeladene Foto liegt dafür nur während der
+Bearbeitung im Eingangsordner der Bilderzeugung und wird danach gelöscht; im
+Chat selbst bleibt es wie jede Unterhaltung gespeichert (ADR-0167).
+
 **SVG (Logos, Illustrationen):** einfach im Chat danach fragen, z. B.
 „Erstelle ein Logo als SVG für einen Fahrradladen, Schriftzug 'Velo'“.
 Das Werkzeug **SVG-Grafik** lässt das Bildmodell eine flache Grafik zeichnen

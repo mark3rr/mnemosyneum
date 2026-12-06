@@ -87,6 +87,15 @@ disk under `/var/lib/mnemo-comfyui/models`; Qwen-Image only on GPUs from 22 GB,
 otherwise FLUX; container `comfyui`, bridge `mnemo-bild-bridge.service`,
 ADR-0143, ADR-0150).
 
+**Editing photos:** add a photo to the chat (paper clip or "+") and say what
+it should become, e.g. "Make it a 90s-style picture" or "Put us on a beach".
+The model uses the tool **edit image** for this. The local model
+**Qwen-Image-Edit** keeps people, layout and everything you don't mention and
+changes only the part asked for (a bit over a minute). The uploaded photo is in
+the image generator's input folder only during the edit and is deleted
+afterwards; in the chat itself it stays stored like any conversation
+(ADR-0167).
+
 **SVG (logos, illustrations):** just ask in the chat, e.g. "Create a logo
 as SVG for a bike shop, lettering 'Velo'". The tool **SVG-Grafik** lets the
 image model draw a flat graphic and traces it into clean vector shapes

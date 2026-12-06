@@ -36,11 +36,23 @@ sets how close it stays (ADR-0154). Used by the Open WebUI tool "SVG-Grafik"
 (scripts/rag/openwebui_svg_tool.py) and, picture only, by the logo page
 (scripts/jobs/logo_manager.py).
 
-Endpoints: POST /v1/images/generations, POST /v1/svg/generations, GET /v1/models, GET /health
+Photo editing in the chat (ADR-0167): POST /v1/images/edits is the OpenAI edit
+API that Open WebUI calls for its built-in tool "edit_image" ("mach daraus ein
+Bild im 90er-Stil" with an uploaded photo). Multipart form: prompt, image or
+image[] (the first one is used), size, n. It runs the same path as "change by
+text" on the logo page -- Qwen-Image-Edit keeps the picture and changes only
+what is asked. Before, the chat had no way to edit a photo and fell back to the
+SVG tool, which drew an unrelated logo (2026-12-06). The uploaded photo is
+written to ComfyUI's input folder only for the run and deleted right after.
+
+Endpoints: POST /v1/images/generations, POST /v1/images/edits, POST /v1/svg/generations,
+GET /v1/models, GET /health
 """
 from __future__ import annotations
 
 import base64
+import email.parser
+import email.policy
 import json
 import random
 import re
@@ -413,6 +425,27 @@ def generate_svg(prompt: str, size: str, colours: int, detail: int, kind: str = 
 
 
 # --- HTTP --------------------------------------------------------------------
+MAX_EDIT_BODY = 25 * 1024 ** 2   # multipart body of /v1/images/edits: one phone photo plus a few fields
+PICTURE_MAGIC = (b"\x89PNG", b"\xff\xd8\xff", b"RIFF")   # PNG, JPEG, WebP (RIFF....WEBP)
+
+
+def parse_multipart(content_type: str, body: bytes) -> tuple[dict[str, str], list[bytes]]:
+    """Multipart form -> (text fields, file contents in order). The email parser
+    of the standard library reads multipart/form-data well enough for the
+    simple forms Open WebUI sends (aiohttp.FormData)."""
+    nachricht = email.parser.BytesParser(policy=email.policy.HTTP).parsebytes(
+        b"Content-Type: " + content_type.encode() + b"\r\n\r\n" + body)
+    felder, dateien = {}, []
+    for teil in nachricht.iter_parts():
+        name = teil.get_param("name", header="content-disposition") or ""
+        inhalt = teil.get_payload(decode=True) or b""
+        if teil.get_filename():
+            dateien.append(inhalt)
+        else:
+            felder[name] = inhalt.decode(errors="replace")
+    return felder, dateien
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         sys.stderr.write(f"[bild-bridge] {self.address_string()} {fmt % args}\n")
@@ -425,17 +458,44 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _edit(self) -> None:
+        """POST /v1/images/edits: change an uploaded picture by instruction (ADR-0167)."""
+        laenge = int(self.headers.get("Content-Length") or 0)
+        if not 0 < laenge <= MAX_EDIT_BODY:
+            return self._json(413, {"error": {"message": "Bild fehlt oder ist größer als 25 MB"}})
+        try:
+            felder, dateien = parse_multipart(self.headers.get("Content-Type", ""), self.rfile.read(laenge))
+        except Exception:  # noqa: BLE001 -- broken form: the client gets a plain 400
+            return self._json(400, {"error": {"message": "ungültiges Formular"}})
+        prompt = (felder.get("prompt") or "").strip()
+        bild = dateien[0] if dateien else b""
+        if not prompt or not bild.startswith(PICTURE_MAGIC):
+            return self._json(400, {"error": {"message": "prompt und ein Bild (PNG/JPEG/WebP) nötig"}})
+        try:
+            # mode "aendern": Qwen-Image-Edit when installed, else img2img with the
+            # vision model describing the changed picture (same as the logo page).
+            images = [generate(prompt, felder.get("size") or "1024x1024", sketch=bild, mode="aendern")
+                      for _ in range(max(1, min(int(felder.get("n") or 1), 2)))]
+        except Exception as exc:  # noqa: BLE001
+            print(f"[bild-bridge] Bearbeiten fehlgeschlagen: {exc}", file=sys.stderr)
+            return self._json(500, {"error": {"message": str(exc)}})
+        self._json(200, {"created": int(time.time()),
+                         "data": [{"b64_json": base64.b64encode(i).decode()} for i in images]})
+
     def do_GET(self):
         path = self.path.rstrip("/")
         if path in ("", "/health"):
             return self._json(200, {"status": "ok"})
         if path in ("/models", "/v1/models"):
             return self._json(200, {"object": "list", "data": [{"id": "qwen-image", "object": "model"},
-                                                               {"id": "flux-schnell", "object": "model"}]})
+                                                               {"id": "flux-schnell", "object": "model"},
+                                                               {"id": "qwen-image-edit", "object": "model"}]})
         self._json(404, {"error": "not found"})
 
     def do_POST(self):
         path = self.path.rstrip("/")
+        if path in ("/images/edits", "/v1/images/edits"):
+            return self._edit()
         if path not in ("/images/generations", "/v1/images/generations", "/v1/svg/generations"):
             return self._json(404, {"error": "not found"})
         try:

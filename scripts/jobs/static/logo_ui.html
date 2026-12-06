@@ -195,16 +195,6 @@
     <div class="knoepfe"><button id="loeschen" class="danger" type="button" data-en="Delete project">Projekt löschen</button></div>
   </div>
 
-  <!-- 4. Pairing the iPhone / Apple Watch app (ADR-0154): a 6-digit code instead of typing the key -->
-  <div class="card">
-    <h2 data-en="Pair iPhone / Apple Watch app">iPhone- / Apple-Watch-App koppeln</h2>
-    <p class="sub" data-en="In the app under Settings → Logo enter this address and the code. The app gets its own key that may only create logos.">In der App unter Einstellungen → Logo diese Adresse und den Code eintragen. Die App bekommt einen eigenen Schlüssel, der nur Logos anlegen darf.</p>
-    <div class="knoepfe">
-      <button id="koppeln" class="secondary" type="button" data-en="Create pairing code">Kopplungscode erzeugen</button>
-      <span id="koppelCode" class="sub"></span>
-    </div>
-  </div>
-
   <!-- 3. Earlier projects -->
   <div class="card">
     <h2 data-en="My logos">Meine Logos</h2>
@@ -439,15 +429,6 @@
     $(id).addEventListener("change", vektorisieren);
   });
   $("transparent").addEventListener("change", function () { regleranzeige(); vektorisieren(); });
-
-  $("koppeln").addEventListener("click", function () {
-    api("POST", "logo/kopplung").then(function (d) {
-      $("koppelCode").innerHTML = "";
-      var b = document.createElement("b"); b.style.fontSize = "1.4rem"; b.style.letterSpacing = ".15em"; b.textContent = d.code;
-      $("koppelCode").append(T("Adresse: ", "Address: ") + location.origin + " · Code: ", b,
-        T(" (gilt " + d.gueltig_minuten + " Minuten, einmal)", " (valid " + d.gueltig_minuten + " minutes, once)"));
-    }).catch(function (e) { $("koppelCode").textContent = e.message; });
-  });
 
   regleranzeige();
   liste();

@@ -831,17 +831,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self._error(exc.code, "webflyer", str(exc))
             return self._send_bytes(data, ctype)
 
-        # ADR-0154: the iPhone/watch app exchanges a 6-digit pairing code (shown on
-        # /logo to an admin) for its own key limited to /v1/logo -- before it has
-        # any key. Codes: single use, 10 min, dead after 5 wrong guesses (logo_manager).
-        if route == "/logo/koppeln" and self.command == "POST":
-            try:
-                body = self._read_json()
-                return self._json_response(201, logo_manager.koppeln(str(body.get("code", "")),
-                                                                     str(body.get("geraet", "")), _add_user), cache=False)
-            except logo_manager.LogoFehler as exc:
-                return self._error(exc.code, "logo", str(exc))
-
         if not self._authenticate():
             self._error(401, "unauthorized", "missing or invalid X-Mnemo-Api-Key")
             return
@@ -1223,8 +1212,6 @@ class Handler(BaseHTTPRequestHandler):
         POST /logo/<id>/aendern       -> {anweisung} change the current picture by text -> new version (ADR-0155/0158)
         GET  /logo/<id>/version/<nr>  -> picture of one version (history, ADR-0158)
         POST /logo/<id>/version       -> {nr} make that version the current one
-        POST /logo/kopplung           -> 6-digit pairing code for the iPhone/watch app (admins)
-        POST /logo/koppeln            -> {code, geraet} -> own key, scope "logo" (no key needed, see above)
         POST /logo/<id>/loeschen      -> delete the project
         Admins, and the chat tool "SVG-Grafik" (client with scope "logo", created by
         scripts/openwebui_seed_config.py): the GPU is shared with the chat, uploads may
@@ -1240,10 +1227,6 @@ class Handler(BaseHTTPRequestHandler):
                 body = self._read_json()
                 return self._json_response(201, lm.anlegen(str(body.get("beschreibung", "")),
                                                            str(body.get("art", ""))), cache=False)
-            if route == "/logo/kopplung" and post:
-                if not _is_admin(self.client_id):   # a paired app must not pair further devices
-                    return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
-                return self._json_response(201, lm.kopplung_neu(), cache=False)
             if route == "/logo/hochladen" and post:
                 try:
                     laenge = int(self.headers.get("Content-Length", 0))

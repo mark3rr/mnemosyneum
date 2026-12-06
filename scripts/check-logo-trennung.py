@@ -78,7 +78,8 @@ clients = json.loads((REPO / "config" / "mnemo" / "job-api-clients.json").read_t
 eintrag = clients.get("openwebui-logo")
 check(eintrag is None or eintrag.get("scopes") == ["logo"], "Schlüssel des Chat-Werkzeugs darf nur /v1/logo")
 apps = {k: v for k, v in clients.items() if k.startswith("logo-")}
-check(all(v.get("scopes") == ["logo"] for v in apps.values()), f"{len(apps)} gekoppelte App-Schlüssel dürfen nur /v1/logo")
+# App pairing was removed (ADR-0168): no "logo-..." app keys may be left behind.
+check(not apps, f"keine App-Schlüssel aus der früheren Kopplung ({len(apps)} gefunden)")
 
 # --- 5. Sketches in ComfyUI's input folder ------------------------------------------
 sys.path.insert(0, str(REPO / "scripts" / "rag"))

@@ -77,13 +77,9 @@ oder JPEG direkt zum SVG (höchstens 15 MB), z. B. ein Logo aus einem Flyer.
 und Uhr (Mnemosyneum-Web-App mit eingeschalteten Benachrichtigungen, siehe
 App & Push). Antippen öffnet das Projekt.
 
-**iPhone- und Apple-Watch-App:** Tab bzw. Seite **Logo**. Einmal koppeln: In
-der Kachel auf **Kopplungscode erzeugen** tippen, in der App unter
-Einstellungen → Logo Adresse und den 6-stelligen Code eintragen (gilt
-10 Minuten, nur einmal). Am iPhone gibt es alles wie hier, mit Kamera für
-Skizzen und „Teilen/Sichern“ für SVG und PNG. Auf der Uhr diktierst du die
-Idee; sie vibriert, wenn das Bild fertig ist, und zeigt es an.
-Bauanleitung: `apps/apple/LIESMICH.md`.
+**Auf dem iPhone:** die Seite im Browser bzw. in der Mnemosyneum-Web-App öffnen
+(Mehr → Logo & SVG) oder im Chat danach fragen. Die native iPhone-/Uhr-App hat
+keinen eigenen Logo-Tab mehr (ADR-0168).
 
 **Aus dem Chat:** Schreibst du in Open WebUI „Logo als SVG für …“, legt das
 Werkzeug **SVG-Grafik** ein Projekt hier an. Im Chat erscheint das SVG mit dem
@@ -111,8 +107,6 @@ Qualitätsverlust beliebig vergrößern.
   niedriger stellen (3 oder 4).
 - **Ergebnis hat mit der Skizze wenig zu tun:** Nähe höher stellen und im Text
   ausdrücklich sagen, was bleiben soll.
-- **App: „Kein gültiger Kopplungscode“:** Code ist abgelaufen, schon benutzt
-  oder fünfmal falsch eingegeben. Einen neuen erzeugen.
 - **Keine Push-Nachricht:** In der Web-App unter Mehr → Benachrichtigungen
   Push einschalten.
 - **„Vektorisierer fehlt“:** `sudo scripts/bilder-einrichten.sh` ausführen.
@@ -157,10 +151,6 @@ vektorisiert wird, sieht wie das Bild aus.
   Englische und lässt Qwen-Image-Edit-2511 (8 Schritte) das Bild bearbeiten.
   Ohne Edit-Modell wird ersatzweise Bild-zu-Bild genutzt (ungenauer).
 - **Push:** `push_notify.send_all` mit allgemeinem Text (ohne Beschreibung).
-- **Apps:** `apps/apple/` (iOS, watchOS, gemeinsam `shared/LogoClient.swift`).
-  Kopplung: `POST /v1/logo/kopplung` (Verwalter) → Code;
-  `POST /v1/logo/koppeln` (ohne Schlüssel) → eigener Schlüssel `logo-…` mit
-  Bereich `logo`.
 
 ### Steckbrief
 
@@ -170,7 +160,7 @@ vektorisiert wird, sieht wie das Bild aus.
 | Löschfrist | 30 Tage, höchstens 40 Projekte |
 | Vektorisierer | je Aufruf eine Wegwerf-Sandbox (`systemd-run`, eigener Benutzer, kein Netz, System schreibgeschützt, 4 GB, 240 s) |
 | Dauer | Bild ~1 min, SVG 8–15 s |
-| Seite | `/logo` (Verwalter, Chat-Werkzeug und gekoppelte Apps) |
+| Seite | `/logo` (Verwalter und Chat-Werkzeug) |
 | Menü der Web-App | Mehr → Logo & SVG |
 
 ### Backup und Wiederherstellung

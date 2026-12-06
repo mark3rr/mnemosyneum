@@ -391,45 +391,6 @@ def vorlage_typ(daten: bytes) -> str:
     return "image/png" if daten.startswith(_KENNUNGEN[0]) else "image/jpeg"
 
 
-# --- Pairing of the iPhone / Apple Watch app --------------------------------------
-# Typing a 43-character API key on a watch is not realistic. The logo page
-# shows a 6-digit code (admins only); the app exchanges it once for its own
-# key that may ONLY use /v1/logo (scope "logo"). Codes live in memory only,
-# expire after KOPPEL_MINUTEN and die after KOPPEL_VERSUCHE wrong guesses --
-# 6 digits are guessable otherwise.
-KOPPEL_MINUTEN = 10
-KOPPEL_VERSUCHE = 5
-_kopplung: dict = {}              # {"code", "bis", "fehl"} -- at most one open code
-_kopplung_lock = threading.Lock()
-
-
-def kopplung_neu() -> dict:
-    with _kopplung_lock:
-        _kopplung.clear()
-        _kopplung.update(code=f"{secrets.randbelow(10 ** 6):06d}", bis=time.time() + KOPPEL_MINUTEN * 60, fehl=0)
-        return {"code": _kopplung["code"], "gueltig_minuten": KOPPEL_MINUTEN}
-
-
-def koppeln(code: str, geraet: str, anlegen) -> dict:
-    """Code -> new scoped key. `anlegen(uid, name, scopes)` is job_api._add_user."""
-    with _kopplung_lock:
-        offen = bool(_kopplung) and time.time() < _kopplung["bis"]
-        if not offen:
-            _kopplung.clear()
-            raise LogoFehler(t("Kein gültiger Kopplungscode -- auf der Logo-Seite einen neuen erzeugen.",
-                               "No valid pairing code -- create a new one on the logo page."), 403)
-        if not secrets.compare_digest(str(code or "").strip(), _kopplung["code"]):
-            _kopplung["fehl"] += 1
-            if _kopplung["fehl"] >= KOPPEL_VERSUCHE:
-                _kopplung.clear()
-            raise LogoFehler(t("Falscher Code.", "Wrong code."), 403)
-        _kopplung.clear()                          # single use
-    name = re.sub(r"[^A-Za-z0-9 äöüÄÖÜß-]", "", str(geraet or ""))[:40] or "App"
-    uid = f"logo-{secrets.token_hex(3)}"
-    eintrag = anlegen(uid, f"Logo-App: {name}", ["logo"])
-    return {"schluessel": eintrag["key"], "id": uid}
-
-
 # --- Overview ----------------------------------------------------------------
 def status(pid: str) -> dict:
     return gespeichert_felder(_versionen(pid), "status")

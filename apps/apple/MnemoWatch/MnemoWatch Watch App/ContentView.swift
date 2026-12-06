@@ -11,11 +11,10 @@
 //   3. Netzwerk: TLS-Vertrauen fuer die lokale Caddy-CA, HA-Client, Stats-Client
 //   4. Datenmodell der Ansicht
 //   5. Bausteine (Hintergrund, Panel, Label, Ring)
-//   6. Seiten: Status, Dienste, Fragen, Aktionen, Logo, Einstellungen
+//   6. Seiten: Status, Dienste, Fragen, Aktionen, Einstellungen
 // =============================================================================
 import SwiftUI
 import Security
-import WatchKit   // Logo page: haptic feedback when the picture is done
 
 // --- 5. Bausteine ------------------------------------------------------------
 struct Hintergrund: View {
@@ -106,7 +105,6 @@ struct ContentView: View {
             DiensteView()
             FragenView(modell: modell)
             AktionenView(modell: modell)
-            LogoUhrView()          // ADR-0153: dictate a logo idea (section below)
             EinstellungenView()
         }
         .tabViewStyle(.verticalPage)
@@ -453,71 +451,5 @@ struct EinstellungenView: View {
         }
     }
 }
-
-// --- Logo (ADR-0153/0154) -------------------------------------------------------
-// Dictate a logo idea; the Mnemosyneum draws it (~1 min), the watch taps when it
-// is done and shows the picture. Colours/detail/SVG: iPhone tab "Logo" or the
-// tile "Logo & SVG". Pairing happens on the iPhone and is synced (MnemoSync).
-struct LogoUhrView: View {
-    @State private var text = ""
-    @State private var laeuft = false
-    @State private var bild: UIImage?
-    @State private var meldung: String?
-    private let client = LogoClient()
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Logo").font(.headline)
-                if !logoEingerichtet {
-                    Text("Erst am iPhone koppeln: Einstellungen → „Logo & SVG“. Die Uhr übernimmt es automatisch.").font(.footnote).foregroundStyle(.secondary)
-                } else {
-                    TextField("Idee diktieren …", text: $text)
-                    Button {
-                        Task { await zeichnen() }
-                    } label: { Label("Zeichnen", systemImage: "paintbrush.pointed.fill").frame(maxWidth: .infinity) }
-                    .disabled(text.trimmingCharacters(in: .whitespaces).count < 3 || laeuft)
-                    if laeuft {
-                        ProgressView()
-                        Text("Wird gezeichnet (etwa 1 Minute) …").font(.footnote).foregroundStyle(.secondary)
-                    }
-                    if let bild {
-                        Image(uiImage: bild).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 8))
-                        Text("Farben und SVG: am iPhone oder in der Kachel „Logo & SVG“.").font(.caption2).foregroundStyle(.secondary)
-                    }
-                }
-                if let meldung { Text(meldung).font(.footnote).foregroundStyle(.red) }
-            }.padding(.horizontal, 4)
-        }
-        .task { await letztesZeigen() }
-    }
-
-    private func zeichnen() async {
-        laeuft = true; meldung = nil; bild = nil
-        defer { laeuft = false }
-        do {
-            let p = try await client.warten(try await client.anlegen(beschreibung: text, art: "logo").id)
-            if p.fertig {
-                bild = UIImage(data: try await client.vorlage(p.id))
-                WKInterfaceDevice.current().play(.success)
-                text = ""
-            } else {
-                meldung = p.fehler ?? "Zeichnen fehlgeschlagen."
-                WKInterfaceDevice.current().play(.failure)
-            }
-        } catch {
-            meldung = error.localizedDescription
-            WKInterfaceDevice.current().play(.failure)
-        }
-    }
-
-    /// The newest finished project, so the page is not empty after a restart.
-    private func letztesZeigen() async {
-        guard logoEingerichtet, bild == nil,
-              let p = try? await client.projekte().first(where: { $0.fertig }) else { return }
-        if let d = try? await client.vorlage(p.id) { bild = UIImage(data: d) }
-    }
-}
-
 
 #Preview { ContentView() }

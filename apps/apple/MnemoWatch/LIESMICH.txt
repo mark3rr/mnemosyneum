@@ -10,6 +10,6 @@ Kurz:
   Uhr-App ein), Gerät wählen, ausführen. Neue Swift-Dateien: vorher
   „xcodegen generate“ (project.yml).
 - Einrichten nur auf dem iPhone (Einstellungen): Home Assistant, Telemetrie,
-  Sprache der Antworten, Logo-Kopplung. Die Uhr übernimmt alles automatisch.
+  Sprache der Antworten. Die Uhr übernimmt alles automatisch.
 - Icons: python3 tools/icons-abgleichen.py <mnemo-icons.js>
 - Shared/mnemo-root.cer = Root-Zertifikat dieser Installation (nicht im Paket).

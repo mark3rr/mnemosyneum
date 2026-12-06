@@ -36,10 +36,10 @@ final class MnemoSync: NSObject, WCSessionDelegate, ObservableObject {
     // Nur fuer die Anzeige im iPhone (Einstellungen): Zustand der Uhr.
     @Published var uhrStatus = "–"
 
-    // + answer language and the logo pairing (ADR-0161/0154): set once on the
-    // iPhone, the watch takes them over -- no typing a key on the watch.
+    // + answer language (ADR-0161): set once on the iPhone, the watch takes it over.
+    // (The logo pairing keys were removed with the app's logo tab, ADR-0168.)
     private static let schluessel = ["ha_basis", "ha_token", "ha_pipeline", "stats_url",
-                                     "antwort_sprache", "logo_basis", "logo_schluessel"]
+                                     "antwort_sprache"]
     /// Handoff-Aktivitaet "Dienst oeffnen" (iPhone: NSUserActivityTypes in project.yml).
     static let handoffTyp = "de.mnemosyneum.Mnemo.dienst"
 

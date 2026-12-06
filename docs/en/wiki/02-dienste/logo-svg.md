@@ -76,12 +76,9 @@ JPEG directly into an SVG (max. 15 MB), e.g. a logo from a flyer.
 and watch (Mnemosyneum web app with notifications on, see App & Push). Tapping
 it opens the project.
 
-**iPhone and Apple Watch app:** tab or page **Logo**. Pair once: in the tile
-tap **Kopplungscode erzeugen** (create pairing code), then enter the address
-and the 6-digit code in the app under Settings → Logo (valid 10 minutes, once).
-The iPhone has everything shown here, with the camera for sketches and
-share/save for SVG and PNG. On the watch you dictate the idea; it vibrates
-when the picture is done and shows it. Build guide: `apps/apple/LIESMICH.md`.
+**On the iPhone:** open the page in the browser or the Mnemosyneum web app
+(More → Logo & SVG) or ask in the chat. The native iPhone/watch app no longer
+has a logo tab of its own (ADR-0168).
 
 **From the chat:** if you write "logo as SVG for …" in Open WebUI, the tool
 **SVG-Grafik** creates a project here. The chat shows the SVG with the link
@@ -108,8 +105,6 @@ graphics programs (Inkscape, Illustrator, Affinity) and scales without loss.
   closeness (3 or 4).
 - **The result has little to do with the sketch:** raise the closeness and
   say explicitly in the text what should stay.
-- **App: "Kein gültiger Kopplungscode" (no valid pairing code):** the code
-  expired, was used already or was entered wrongly five times. Create a new one.
 - **No push message:** in the web app, More → Notifications, switch on push.
 - **"Vektorisierer fehlt" (vectorizer missing):** run `sudo scripts/bilder-einrichten.sh`.
 - **Image bridge unreachable:** `systemctl status mnemo-bild-bridge`.
@@ -153,9 +148,6 @@ afterwards looks like the picture.
   instruction into English and has Qwen-Image-Edit-2511 (8 steps) edit the
   picture. Without the edit model, img2img is used instead (less precise).
 - **Push:** `push_notify.send_all` with a generic text (no description).
-- **Apps:** `apps/apple/` (iOS, watchOS, shared `shared/LogoClient.swift`).
-  Pairing: `POST /v1/logo/kopplung` (admins) → code; `POST /v1/logo/koppeln`
-  (no key) → own key `logo-…` with scope `logo`.
 
 ### Fact sheet
 
@@ -165,7 +157,7 @@ afterwards looks like the picture.
 | Deletion | after 30 days, at most 40 projects |
 | Vectorizer | a throwaway sandbox per call (`systemd-run`, own user, no network, read-only system, 4 GB, 240 s) |
 | Duration | picture ~1 min, SVG 8-15 s |
-| Page | `/logo` (administrators, chat tool and paired apps) |
+| Page | `/logo` (administrators and chat tool) |
 | Web app menu | More → Logo & SVG |
 
 ### Backup and restore

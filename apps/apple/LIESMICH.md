@@ -18,12 +18,12 @@ bleiben am Xcode-Standardort (DerivedData), nicht auf der Freigabe.
 
 | Pfad | Inhalt |
 |---|---|
-| `Mnemo iOS App/` | iPhone: Dashboard (Telemetrie, Tokens, Laufzeit, Dienste in Gruppen), Fragen, Aktionen, Sensoren, Logo, Einstellungen; Wissenskarte |
-| `MnemoWatch Watch App/` | Uhr: Status (mit Tokens), Dienste (in Gruppen), Fragen, Aktionen, Logo, Einstellungen |
+| `Mnemo iOS App/` | iPhone: Dashboard (Telemetrie, Tokens, Laufzeit, Dienste in Gruppen), Fragen, Aktionen, Sensoren, Einstellungen; Wissenskarte |
+| `MnemoWatch Watch App/` | Uhr: Status (mit Tokens), Dienste (in Gruppen), Fragen, Aktionen, Einstellungen |
 | `Mnemo/` | Widget-Erweiterung |
-| `Shared/MnemoKern.swift` | Farben, Einstellungen, Zertifikatsprüfung (`MnemoTrust`), HA-Client, Telemetrie, Logo-Client |
+| `Shared/MnemoKern.swift` | Farben, Einstellungen, Zertifikatsprüfung (`MnemoTrust`), HA-Client, Telemetrie |
 | `Shared/MnemoDienste.swift` | Dienste aus `dashboard-config.js`, Kachel-Gruppen, Icon-Regeln |
-| `Shared/MnemoSync.swift` | Abgleich iPhone → Uhr (Einstellungen, Logo-Kopplung, Antwortsprache) |
+| `Shared/MnemoSync.swift` | Abgleich iPhone → Uhr (Einstellungen, Antwortsprache) |
 | `Shared/mnemo-root.cer` | Root-Zertifikat **dieser** Installation (nicht im Paket) |
 | `tools/icons-abgleichen.py` | übernimmt die Linien-Icons aus `mnemo-icons.js` |
 | `project.yml` | XcodeGen-Beschreibung des Projekts |
@@ -57,9 +57,6 @@ Apple-Entwicklerprogramm (99 €/Jahr, Signatur dann ein Jahr gültig).
   automatisch.
 - **Dashboard:** Telemetrie-Adresse (`https://…:1443/api/stats`).
 - **Sprache der Antworten:** Standard ist die Gerätesprache (ADR-0161).
-- **Logo & SVG:** In der Kachel „Logo & SVG“ auf „Kopplungscode erzeugen“
-  tippen und den 6-stelligen Code hier eintragen (ADR-0154). Der Schlüssel darf
-  nur Logos, die Uhr übernimmt ihn.
 
 ## Regel
 
@@ -77,6 +74,6 @@ extension. Source since 2026-12-06: `apps/apple/MnemoWatch/` in this repository
 directly. New Swift files need `xcodegen generate` first, because the project lists
 its files. For another installation, put your own root certificate at
 `Shared/mnemo-root.cer` and your Apple team in `project.yml`. Settings on the
-iPhone (Home Assistant, telemetry, answer language, logo pairing) are synced to the
+iPhone (Home Assistant, telemetry, answer language) are synced to the
 watch. Without the paid Apple developer program an app installed from Xcode runs
 for 7 days only; then iOS says "not available" and it has to be rebuilt.

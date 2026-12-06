@@ -66,8 +66,6 @@ targets:
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Mnemo spricht mit deinem Mnemosyneum-Server und Home Assistant im Heimnetz."
-        # Tab "Logo": sketch from the camera (ADR-0154)
-        INFOPLIST_KEY_NSCameraUsageDescription: "Mnemo fotografiert eine Skizze, aus der Mnemosyneum ein Logo zeichnet."
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: AGXJNP46KQ

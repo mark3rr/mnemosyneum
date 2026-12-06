@@ -269,7 +269,6 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Mnemo iOS App/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Mnemo;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Mnemo fotografiert eine Skizze, aus der Mnemosyneum ein Logo zeichnet.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Mnemo spricht mit deinem Mnemosyneum-Server und Home Assistant im Heimnetz.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
@@ -401,7 +400,6 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Mnemo iOS App/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Mnemo;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Mnemo fotografiert eine Skizze, aus der Mnemosyneum ein Logo zeichnet.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Mnemo spricht mit deinem Mnemosyneum-Server und Home Assistant im Heimnetz.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;

@@ -55,6 +55,13 @@ picture may develop: 1 = only the idea, 5 = close to your lines. Then **Aus
 Skizze zeichnen** (draw from sketch). Not happy: in the project change text and
 closeness under **Beschreibung ändern** and tap **Neu zeichnen** (draw again).
 
+**Change a picture by text:** below every finished picture, an uploaded one
+too, there is **Dieses Bild per Text ändern** (change this picture by text).
+Write what should be different, e.g. `strawberry pink ice cream, dark blue
+lettering`, and tap **Bild ändern** (change picture). The edit model
+(Qwen-Image-Edit) changes only what you name and leaves the rest as it is. The
+result becomes a new project; the original stays.
+
 **Finished picture:** **Fertiges Bild umwandeln …** turns an existing PNG or
 JPEG directly into an SVG (max. 15 MB), e.g. a logo from a flyer.
 
@@ -134,6 +141,10 @@ afterwards looks like the picture.
   model `qwen2.5vl:7b` turn the sketch and the wish into an image description.
   Qwen-Image then draws starting from the sketch (img2img). Closeness 1-5 means
   a denoise of 0.95 to 0.72.
+- **Change by text:** `POST /v1/logo/<id>/aendern` creates a new project that
+  starts from the old one's picture. The image bridge translates the
+  instruction into English and has Qwen-Image-Edit-2511 (8 steps) edit the
+  picture. Without the edit model, img2img is used instead (less precise).
 - **Push:** `push_notify.send_all` with a generic text (no description).
 - **Apps:** `apps/apple/` (iOS, watchOS, shared `shared/LogoClient.swift`).
   Pairing: `POST /v1/logo/kopplung` (admins) → code; `POST /v1/logo/koppeln`

@@ -42,7 +42,8 @@ if [ ! -f "$MODEL_FILE" ] || [ "$(stat -c %s "$MODEL_FILE")" -lt "$MODEL_MIN_BYT
 fi
 say "Modell vorhanden ($(du -h "$MODEL_FILE" | cut -f1))"
 
-# Qwen-Image (ADR-0150): model, text encoder, VAE and the 8-step Lightning LoRA.
+# Qwen-Image (ADR-0150): model, text encoder, VAE and the 8-step Lightning LoRA;
+# plus Qwen-Image-Edit-2511 with its LoRA (ADR-0155, "Bild per Text ändern", ~21 GB).
 # Same file names the bridge expects (scripts/rag/image_server.py, QWEN_FILES).
 VRAM_MB=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | head -1)
 QWEN_HF="https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files"
@@ -58,6 +59,8 @@ diffusion_models/qwen_image_fp8_e4m3fn.safetensors $QWEN_HF/diffusion_models/qwe
 text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors $QWEN_HF/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors 9000000000
 vae/qwen_image_vae.safetensors $QWEN_HF/vae/qwen_image_vae.safetensors 250000000
 loras/Qwen-Image-Lightning-8steps-V1.0.safetensors https://huggingface.co/lightx2v/Qwen-Image-Lightning/resolve/main/Qwen-Image-Lightning-8steps-V1.0.safetensors 1600000000
+diffusion_models/qwen_image_edit_2511_fp8mixed.safetensors https://huggingface.co/Comfy-Org/Qwen-Image-Edit_ComfyUI/resolve/main/split_files/diffusion_models/qwen_image_edit_2511_fp8mixed.safetensors 20000000000
+loras/Qwen-Image-Edit-2511-Lightning-8steps-V1.0-bf16.safetensors https://huggingface.co/lightx2v/Qwen-Image-Edit-2511-Lightning/resolve/main/Qwen-Image-Edit-2511-Lightning-8steps-V1.0-bf16.safetensors 800000000
 EOF_QWEN
   say "Qwen-Image vorhanden (Standardmodell)"
 else

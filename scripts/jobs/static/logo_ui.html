@@ -28,6 +28,7 @@
   Data paths (with API key, admins only):
     GET/POST /v1/logo, POST /v1/logo/hochladen, GET /v1/logo/<id>[/vorlage|/svg?...],
     POST /v1/logo/skizze?beschreibung=&art=&naehe=, GET /v1/logo/<id>/skizze,
+    POST /v1/logo/<id>/aendern {anweisung} (ADR-0155),
     POST /v1/logo/<id>/neu {beschreibung?, naehe?} | loeschen
   =============================================================================
 -->
@@ -130,7 +131,7 @@
     <div class="vorschauen">
       <div>
         <div class="skizze-vorschau" id="projektSkizze" hidden style="margin:0 0 10px">
-          <img alt=""><span class="sub" data-en="Your sketch">Deine Skizze</span></div>
+          <img alt=""><span class="sub" id="projektSkizzeText" data-en="Your sketch">Deine Skizze</span></div>
         <label data-en="Picture (PNG)">Bild (PNG)</label>
         <div class="bildrahmen" id="pngRahmen"><span class="leer" data-en="No picture yet.">Noch kein Bild.</span>
           <div class="warten" id="pngWarten"></div></div>
@@ -168,6 +169,12 @@
           <span class="sub" id="svgInfo"></span>
         </div>
       </div>
+    </div>
+    <!-- ADR-0155: change this picture by text -> a new project, the original stays -->
+    <div id="aendernBox" hidden style="margin-top:16px">
+      <label for="aendernText" data-en="Change this picture by text (the original stays)">Dieses Bild per Text ändern (das Original bleibt)</label>
+      <textarea id="aendernText" maxlength="600" data-en-placeholder='e.g. make the ice cream strawberry pink and the lettering dark blue' placeholder='z. B. Eis erdbeerrosa, Schriftzug dunkelblau, Hintergrund weiß'></textarea>
+      <div class="knoepfe"><button id="aendern" type="button" data-en="Change picture">Bild ändern</button></div>
     </div>
     <div id="status"></div>
     <div class="knoepfe"><button id="loeschen" class="danger" type="button" data-en="Delete project">Projekt löschen</button></div>
@@ -268,10 +275,12 @@
       $("neuZeichnen").hidden = !zeichenbar; $("nachbessern").hidden = !zeichenbar;
       if (neu) {
         $("neuText").value = p.beschreibung;
-        $("neuNaeheBox").hidden = p.quelle !== "skizze";
+        $("neuNaeheBox").hidden = p.quelle !== "skizze";   // changes by text (ADR-0155) need no closeness
         $("neuNaehe").value = p.naehe || 3; $("neuNaeheWert").textContent = p.naehe || 3;
-        $("projektSkizze").hidden = p.quelle !== "skizze";
-        if (p.quelle === "skizze") {
+        var mitVorlage = p.quelle === "skizze" || p.quelle === "aenderung";
+        $("projektSkizze").hidden = !mitVorlage;
+        $("projektSkizzeText").textContent = p.quelle === "aenderung" ? T("Ausgangsbild", "Original picture") : T("Deine Skizze", "Your sketch");
+        if (mitVorlage) {
           blob("logo/" + p.id + "/skizze").then(function (b) { $("projektSkizze").querySelector("img").src = URL.createObjectURL(b); });
         }
       }
@@ -286,6 +295,7 @@
         return;
       }
       warten("pngWarten", "");
+      $("aendernBox").hidden = p.status !== "fertig" && p.status !== T("fertig", "done");
       if (p.fehler) { status(p.fehler, "fehler"); return; }
       if (neu) {
         blob("logo/" + id + "/vorlage").then(function (b) {
@@ -361,6 +371,12 @@
     if (aktuell.quelle === "skizze") { body.naehe = parseInt($("neuNaehe").value, 10); }
     api("POST", "logo/" + aktuell.id + "/neu", body).then(function () { oeffnen(aktuell.id); })
       .catch(function (e) { status(e.message, "fehler"); });
+  });
+  $("aendern").addEventListener("click", function () {
+    $("aendern").disabled = true;
+    api("POST", "logo/" + aktuell.id + "/aendern", { anweisung: $("aendernText").value }).then(function (p) {
+      $("aendernText").value = ""; aktuell = null; oeffnen(p.id); liste();
+    }).catch(function (e) { status(e.message, "fehler"); }).then(function () { $("aendern").disabled = false; });
   });
   $("neuNaehe").addEventListener("input", function () { $("neuNaeheWert").textContent = $("neuNaehe").value; });
   $("loeschen").addEventListener("click", function () {

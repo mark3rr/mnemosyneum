@@ -32,7 +32,7 @@ struct LogoProjekt: Decodable, Identifiable, Hashable {
     let id: String
     let beschreibung: String
     let art: String
-    let quelle: String          // "beschreibung" | "skizze" | "upload"
+    let quelle: String          // "beschreibung" | "skizze" | "upload" | "aenderung" (changed by text, ADR-0155)
     let status: String          // "wartet" | "zeichnet" | "fertig" | "fehler" (German: no language header sent)
     let fehler: String?
     let bild_stand: Int?        // changes whenever a new picture is drawn
@@ -41,6 +41,8 @@ struct LogoProjekt: Decodable, Identifiable, Hashable {
     var fertig: Bool { status == "fertig" }
     var laeuft: Bool { status == "zeichnet" || status == "wartet" }
     var hatSkizze: Bool { quelle == "skizze" }
+    /// Sketch or original picture to show above the result.
+    var hatVorlage: Bool { quelle == "skizze" || quelle == "aenderung" }
 }
 
 private struct ProjektListe: Decodable { let projekte: [LogoProjekt] }
@@ -138,6 +140,13 @@ struct LogoClient {
         var objekt: [String: Any] = ["beschreibung": beschreibung]
         if let naehe { objekt["naehe"] = naehe }
         _ = try await senden(try adresse("/logo/\(id)/neu"), methode: "POST", koerper: try json(objekt), typ: "application/json")
+    }
+
+    /// Change a finished picture by text (ADR-0155): returns the NEW project; the original stays.
+    func aendern(_ id: String, anweisung: String) async throws -> LogoProjekt {
+        let daten = try await senden(try adresse("/logo/\(id)/aendern"), methode: "POST",
+                                     koerper: try json(["anweisung": anweisung]), typ: "application/json")
+        return try JSONDecoder().decode(LogoProjekt.self, from: daten)
     }
 
     func loeschen(_ id: String) async throws {

@@ -61,6 +61,13 @@ FLUX_STEPS = 4             # FLUX schnell is distilled for 1-4 steps
 QWEN_FILES = {"unet": "qwen_image_fp8_e4m3fn.safetensors", "clip": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
               "vae": "qwen_image_vae.safetensors", "lora": "Qwen-Image-Lightning-8steps-V1.0.safetensors"}
 MODELS_DIR = Path("/var/lib/mnemo-comfyui/models")   # same as compose/ki/bilder.yml
+# ADR-0155: Qwen-Image-Edit-2511 changes an existing picture by instruction
+# ("make the ice cream pink") and keeps everything else. img2img (picture as
+# start + new prompt) could not do that: colours stayed, unwanted objects came.
+# Same text encoder and VAE as Qwen-Image (QWEN_FILES).
+EDIT_FILES = {"unet": "qwen_image_edit_2511_fp8mixed.safetensors",
+              "lora": "Qwen-Image-Edit-2511-Lightning-8steps-V1.0-bf16.safetensors"}
+EDIT_PIXELS = 1024 * 1024  # the edit model works at ~1 MP (its native reference size)
 QWEN_STEPS = 8             # Lightning LoRA: 8 instead of ~50 steps, same look
 QWEN_PIXELS = 1328 * 1328  # Qwen-Image's native size; other aspect ratios keep this area
 MAX_SIDE = 1440            # FLUX: larger sizes cost memory and time for little gain
@@ -248,6 +255,63 @@ def _workflow_flux(prompt: str, width: int, height: int, prefix: str) -> dict:
     }
 
 
+def _edit_installed() -> bool:
+    return (MODELS_DIR / "diffusion_models" / EDIT_FILES["unet"]).exists() and \
+        (MODELS_DIR / "loras" / EDIT_FILES["lora"]).exists() and _qwen_installed()
+
+
+def _workflow_edit(instruction: str, picture: str, prefix: str) -> dict:
+    """ComfyUI workflow for Qwen-Image-Edit-2511 (8-step Lightning LoRA): the
+    picture goes into the text encoder as reference AND is the starting latent,
+    so the result keeps its size and everything the instruction doesn't touch."""
+    return {
+        "1": {"class_type": "UNETLoader", "inputs": {"unet_name": EDIT_FILES["unet"], "weight_dtype": "default"}},
+        "2": {"class_type": "LoraLoaderModelOnly", "inputs": {"model": ["1", 0], "lora_name": EDIT_FILES["lora"],
+                                                              "strength_model": 1.0}},
+        "3": {"class_type": "ModelSamplingAuraFlow", "inputs": {"model": ["2", 0], "shift": 3.1}},
+        "4": {"class_type": "CLIPLoader", "inputs": {"clip_name": QWEN_FILES["clip"], "type": "qwen_image"}},
+        "5": {"class_type": "VAELoader", "inputs": {"vae_name": QWEN_FILES["vae"]}},
+        "6": {"class_type": "LoadImage", "inputs": {"image": picture}},
+        "7": {"class_type": "ImageScaleToTotalPixels", "inputs": {"image": ["6", 0], "upscale_method": "lanczos",
+                                                                  "megapixels": round(EDIT_PIXELS / 1e6, 2),
+                                                                  "resolution_steps": 16}},
+        "8": {"class_type": "TextEncodeQwenImageEditPlus", "inputs": {"clip": ["4", 0], "prompt": instruction,
+                                                                      "vae": ["5", 0], "image1": ["7", 0]}},
+        "9": {"class_type": "TextEncodeQwenImageEditPlus", "inputs": {"clip": ["4", 0], "prompt": "",
+                                                                      "vae": ["5", 0], "image1": ["7", 0]}},
+        # 2511: reference latents enter at timestep zero (ComfyUI's template for this model)
+        "10": {"class_type": "FluxKontextMultiReferenceLatentMethod",
+               "inputs": {"conditioning": ["8", 0], "reference_latents_method": "index_timestep_zero"}},
+        "11": {"class_type": "FluxKontextMultiReferenceLatentMethod",
+               "inputs": {"conditioning": ["9", 0], "reference_latents_method": "index_timestep_zero"}},
+        "12": {"class_type": "VAEEncode", "inputs": {"pixels": ["7", 0], "vae": ["5", 0]}},
+        "13": {"class_type": "KSampler", "inputs": {"model": ["3", 0], "positive": ["10", 0], "negative": ["11", 0],
+                                                    "latent_image": ["12", 0], "seed": random.randint(0, 2**31),
+                                                    "steps": QWEN_STEPS, "cfg": 1.0, "sampler_name": "euler",
+                                                    "scheduler": "simple", "denoise": 1.0}},
+        "14": {"class_type": "VAEDecode", "inputs": {"samples": ["13", 0], "vae": ["5", 0]}},
+        "15": {"class_type": "SaveImage", "inputs": {"images": ["14", 0], "filename_prefix": prefix}},
+    }
+
+
+EDIT_TRANSLATE_PROMPT = (
+    "Turn the following change request for an existing picture into ONE short English instruction for an "
+    "image editing model (imperative, at most 30 words, e.g. 'Change the ice cream colour to strawberry pink'). "
+    "Only the requested change; quote any lettering exactly. Output only the instruction.\n\nRequest: ")
+
+
+def translate_edit(wish: str) -> str:
+    """German (or any) change request -> short English edit instruction."""
+    try:
+        r = _http(f"{OLLAMA}/api/generate", {"model": _chat_model(), "prompt": EDIT_TRANSLATE_PROMPT + wish,
+                                              "stream": False, "think": False, "keep_alive": 0,
+                                              "options": {"num_predict": 120, "temperature": 0.2}}, timeout=120)
+        return (r.get("response") or "").strip().strip('"') or wish
+    except Exception as exc:  # noqa: BLE001 -- the edit model understands other languages, just less well
+        print(f"[bild-bridge] Übersetzung (Änderung) fehlgeschlagen: {exc}", file=sys.stderr)
+        return wish
+
+
 def _qwen_installed() -> bool:
     return all((MODELS_DIR / sub / QWEN_FILES[key]).exists() for key, sub in
                (("unet", "diffusion_models"), ("clip", "text_encoders"), ("vae", "vae"), ("lora", "loras")))
@@ -268,15 +332,19 @@ def generate(prompt: str, size: str, model: str = STANDARD_MODEL, style: str = "
     width, height = _size(size, model)
     prefix = f"bridge-{int(time.time() * 1000)}"
     sketch_file = INPUT_DIR / f"{prefix}-skizze.png" if sketch else None
+    edit = bool(sketch) and mode == "aendern" and _edit_installed()
     with _LOCK:
-        english = (sketch_prompt(sketch, prompt, hint, mode) if sketch else translate(prompt, hint)) + style
+        if edit:
+            english = translate_edit(prompt)
+        else:
+            english = (sketch_prompt(sketch, prompt, hint, mode) if sketch else translate(prompt, hint)) + style
         unload_ollama()
         if sketch_file:
             sketch_file.write_bytes(sketch)
         try:
-            pid = _http(f"{COMFY}/prompt", {"prompt": workflow(model, english, width, height, prefix,
-                                                               sketch_file.name if sketch_file else "",
-                                                               denoise)})["prompt_id"]
+            wf = _workflow_edit(english, sketch_file.name, prefix) if edit else \
+                workflow(model, english, width, height, prefix, sketch_file.name if sketch_file else "", denoise)
+            pid = _http(f"{COMFY}/prompt", {"prompt": wf})["prompt_id"]
         except Exception:
             if sketch_file:
                 sketch_file.unlink(missing_ok=True)
@@ -292,7 +360,7 @@ def generate(prompt: str, size: str, model: str = STANDARD_MODEL, style: str = "
                     with urllib.request.urlopen(f"{COMFY}/view?{q}", timeout=60) as r:
                         data = r.read()
                     (OUTPUT_DIR / img.get("subfolder", "") / img["filename"]).unlink(missing_ok=True)
-                    print(f"[bild-bridge] {model} {width}x{height} fertig: {english[:80]!r}", file=sys.stderr)
+                    print(f"[bild-bridge] {'qwen-image-edit' if edit else model} fertig: {english[:80]!r}", file=sys.stderr)
                     return data
                 if hist and hist.get("status", {}).get("status_str") == "error":
                     raise RuntimeError(f"ComfyUI: {json.dumps(hist['status'])[:300]}")

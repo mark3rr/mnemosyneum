@@ -206,6 +206,7 @@ struct LogoDetailView: View {
     @State private var neuNaehe = 3.0
     @State private var fehler: String?
     @State private var loeschenFragen = false
+    @State private var aenderung = ""
     @Environment(\.dismiss) private var schliessen
     private let client = LogoClient()
 
@@ -217,7 +218,9 @@ struct LogoDetailView: View {
     var body: some View {
         Form {
             if let skizzeBild {
-                Section("Deine Skizze") { Image(uiImage: skizzeBild).resizable().scaledToFit().frame(maxHeight: 120) }
+                Section(projekt.quelle == "aenderung" ? "Ausgangsbild" : "Deine Skizze") {
+                    Image(uiImage: skizzeBild).resizable().scaledToFit().frame(maxHeight: 120)
+                }
             }
             Section("Bild (PNG)") {
                 if projekt.laeuft {
@@ -259,6 +262,14 @@ struct LogoDetailView: View {
                     Button { Task { await neuZeichnen() } } label: { Label("Neu zeichnen", systemImage: "arrow.clockwise") }
                 }
             }
+            if projekt.fertig {
+                // ADR-0155: change this picture by text -> new project, original stays
+                Section("Bild per Text ändern") {
+                    TextField("z. B. Eis erdbeerrosa, Schriftzug dunkelblau", text: $aenderung, axis: .vertical).lineLimit(2...4)
+                    Button { Task { await aendern() } } label: { Label("Bild ändern", systemImage: "wand.and.stars") }
+                        .disabled(aenderung.trimmingCharacters(in: .whitespaces).count < 3)
+                }
+            }
             if let fehler { Section { Text(fehler).foregroundStyle(.red).font(.footnote) } }
             Section {
                 Button("Projekt löschen", role: .destructive) { loeschenFragen = true }
@@ -275,7 +286,7 @@ struct LogoDetailView: View {
     private func laden() async {
         neuText = projekt.beschreibung
         neuNaehe = Double(projekt.naehe ?? 3)
-        if projekt.hatSkizze, let d = try? await client.skizze(projekt.id) { skizzeBild = UIImage(data: d) }
+        if projekt.hatVorlage, let d = try? await client.skizze(projekt.id) { skizzeBild = UIImage(data: d) }
         do {
             if projekt.laeuft {
                 projekt = try await client.warten(projekt.id)
@@ -293,6 +304,16 @@ struct LogoDetailView: View {
         vektorisiert = true; defer { vektorisiert = false }
         do { svg = try await client.svg(projekt.id, farben: Int(farben), detail: Int(detail), transparent: transparent) }
         catch { fehler = error.localizedDescription }
+    }
+
+    /// The change becomes a new project; this view switches to it and waits for the picture.
+    private func aendern() async {
+        fehler = nil
+        do {
+            projekt = try await client.aendern(projekt.id, anweisung: aenderung)
+            aenderung = ""; png = nil; svg = nil; skizzeBild = nil
+            await laden()
+        } catch { fehler = error.localizedDescription }
     }
 
     private func neuZeichnen() async {

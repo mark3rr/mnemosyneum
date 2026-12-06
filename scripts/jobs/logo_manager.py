@@ -19,11 +19,14 @@
 # moving a slider back costs nothing.
 #
 #   /var/lib/mnemo-logo/<id>/
-#       logo.json          description, kind, status, source, timestamps
+#       logo.json          description, kind, status, source, timestamps,
+#                          "versionen" [{nr, text, art, zeit}] and "aktuell" (ADR-0158)
+#       versionen/<nr>.png every state of the picture: drawn, redrawn, changed by
+#                          text, uploaded -- the owner can go back to any of them
 #       skizze.png         the sketch (upright, on white) -- or, for changes by text
 #                          (ADR-0155), the picture the change starts from
-#       vorlage.png        the picture (generated or uploaded)
-#       svg/<f>-<d>-<t>.svg  cached variants (colours, detail, transparent)
+#       vorlage.png        copy of the CURRENT version (what the SVG is made from)
+#       svg/v<nr>-<f>-<d>-<t>.svg  cached variants per version (colours, detail, transparent)
 #
 # Third-party data rule (AGENTS.md): an uploaded picture can be a customer's
 # logo. So: own folder outside the repo and all backup jobs (0700, root only),
@@ -70,6 +73,7 @@ MAX_UPLOAD_BYTES = 15 * 1024 ** 2
 MAX_BESCHREIBUNG = 600
 ARTEN = ("logo", "illustration")
 NAEHE_STUFEN = range(1, 6)                # "Nähe zur Skizze": 1 = only the idea ... 5 = close to the lines
+MAX_VERSIONEN = 20                        # per project; beyond that the oldest go (version 1 stays)
 _KENNUNGEN = (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")   # PNG, JPEG ("magic bytes")
 _ID = re.compile(r"^[0-9a-f]{12}$")
 
@@ -129,6 +133,74 @@ def _neu(beschreibung: str, art: str, quelle: str) -> str:
     return pid
 
 
+# --- Versions (ADR-0158) --------------------------------------------------------
+# Every finished picture becomes a version; redrawing or changing by text never
+# overwrites. "aktuell" is the version shown, vectorized and changed further.
+def _versionen(pid: str) -> dict:
+    """Meta with version list; projects from before ADR-0158 get their picture as version 1."""
+    meta = _meta(pid)
+    if "versionen" not in meta:
+        d = BASIS / pid
+        (d / "versionen").mkdir(mode=0o700, exist_ok=True)
+        liste = []
+        if (d / "vorlage.png").exists():
+            shutil.copyfile(d / "vorlage.png", d / "versionen" / "1.png")
+            liste = [{"nr": 1, "text": meta.get("beschreibung", ""), "art": _ART_ZU_QUELLE.get(meta.get("quelle"), "gezeichnet"),
+                      "zeit": meta.get("angelegt", _jetzt())}]
+        for alt in (d / "svg").glob("*.svg"):    # old cache names had no version prefix
+            if not alt.name.startswith("v"):
+                alt.unlink()
+        meta = _schreiben(pid, versionen=liste, aktuell=1 if liste else 0)
+    return meta
+
+
+_ART_ZU_QUELLE = {"beschreibung": "gezeichnet", "skizze": "skizze", "upload": "hochgeladen", "aenderung": "geaendert"}
+
+
+def _version_anlegen(pid: str, bild: bytes, text: str, art: str) -> int:
+    """Store a new version and make it the current one; returns its number."""
+    meta = _versionen(pid)
+    d = BASIS / pid
+    (d / "versionen").mkdir(mode=0o700, exist_ok=True)
+    liste = meta["versionen"]
+    nr = max((v["nr"] for v in liste), default=0) + 1
+    (d / "versionen" / f"{nr}.png").write_bytes(bild)
+    (d / "vorlage.png").write_bytes(bild)
+    liste.append({"nr": nr, "text": text, "art": art, "zeit": _jetzt()})
+    while len(liste) > MAX_VERSIONEN:          # drop the oldest, but keep the very first state
+        weg = liste.pop(1)
+        (d / "versionen" / f"{weg['nr']}.png").unlink(missing_ok=True)
+        for f in (d / "svg").glob(f"v{weg['nr']}-*.svg"):
+            f.unlink()
+    _schreiben(pid, versionen=liste, aktuell=nr, bild_stand=int(time.time()))
+    return nr
+
+
+def version_setzen(pid: str, nr: int) -> dict:
+    """Go back (or forward) to version `nr`: it becomes the current picture.
+    Nothing is deleted -- later versions stay in the list."""
+    meta = _versionen(pid)
+    if meta.get("status") in ("zeichnet", "wartet"):
+        raise LogoFehler(t("Das Bild wird gerade gezeichnet.", "The picture is being drawn."), 409)
+    version = next((v for v in meta["versionen"] if v["nr"] == nr), None)
+    if not version:
+        raise LogoFehler(t("Diese Version gibt es nicht.", "No such version."), 404)
+    d = BASIS / pid
+    shutil.copyfile(d / "versionen" / f"{nr}.png", d / "vorlage.png")
+    felder = {"aktuell": nr, "bild_stand": int(time.time()), "status": "fertig", "fehler": ""}
+    if version["art"] in ("gezeichnet", "skizze"):
+        felder["beschreibung"] = version["text"]   # "Neu zeichnen" continues from this description
+    _schreiben(pid, **felder)
+    return status(pid)
+
+
+def version_bild(pid: str, nr: int) -> bytes:
+    datei = _ordner(pid) / "versionen" / f"{int(nr)}.png"
+    if not datei.exists():
+        raise LogoFehler(t("Diese Version gibt es nicht.", "No such version."), 404)
+    return datei.read_bytes()
+
+
 # --- Picture -----------------------------------------------------------------
 def anlegen(beschreibung: str, art: str) -> dict:
     """New project from a description; the picture is drawn in the background."""
@@ -137,7 +209,7 @@ def anlegen(beschreibung: str, art: str) -> dict:
         raise LogoFehler(t("Bitte beschreiben, was zu sehen sein soll.", "Please describe what should be shown."))
     art = art if art in ARTEN else "logo"
     pid = _neu(beschreibung, art, "beschreibung")
-    threading.Thread(target=_zeichnen, args=(pid,), daemon=True).start()
+    _starten(pid, {"modus": "beschreibung", "text": beschreibung})
     return status(pid)
 
 
@@ -151,25 +223,25 @@ def aus_skizze(lesen, laenge: int, beschreibung: str, art: str, naehe: int) -> d
     skizze = _sandbox(["--skizze"], daten)   # upright, on white, max. 1600 px (parsing only in the sandbox)
     pid = _neu(beschreibung, art if art in ARTEN else "logo", "skizze")
     (BASIS / pid / "skizze.png").write_bytes(skizze)
-    _schreiben(pid, naehe=naehe if naehe in NAEHE_STUFEN else 3)
-    threading.Thread(target=_zeichnen, args=(pid,), daemon=True).start()
+    naehe = naehe if naehe in NAEHE_STUFEN else 3
+    _schreiben(pid, naehe=naehe)
+    _starten(pid, {"modus": "skizze", "text": beschreibung, "naehe": naehe, "eingabe": skizze})
     return status(pid)
 
 
-def aendern(pid: str, anweisung: str, naehe: int) -> dict:
-    """Change an existing picture by text (ADR-0155): a NEW project starts from the
-    picture of `pid` (generated or uploaded); the original stays untouched."""
+def aendern(pid: str, anweisung: str, naehe: int = 4) -> dict:
+    """Change the CURRENT picture by text (ADR-0155): the result becomes a new
+    version of the same project (ADR-0158) -- earlier states stay in the history."""
     anweisung = " ".join(str(anweisung or "").split())[:MAX_BESCHREIBUNG]
     if len(anweisung) < 3:
         raise LogoFehler(t("Bitte beschreiben, was am Bild geändert werden soll.", "Please describe what to change."))
-    alt = _meta(pid)
-    bild = vorlage(pid)
-    ausgang = _sandbox(["--skizze"], bild)    # upright PNG, at most 1600 px (uploads may be JPEG)
-    neu = _neu(anweisung, alt.get("art", "logo"), "aenderung")
-    (BASIS / neu / "skizze.png").write_bytes(ausgang)
-    _schreiben(neu, naehe=naehe if naehe in NAEHE_STUFEN else 4, von=pid)
-    threading.Thread(target=_zeichnen, args=(neu,), daemon=True).start()
-    return status(neu)
+    meta = _versionen(pid)
+    if meta["status"] in ("zeichnet", "wartet"):
+        raise LogoFehler(t("Das Bild wird gerade gezeichnet.", "The picture is being drawn."), 409)
+    ausgang = _sandbox(["--skizze"], vorlage(pid))   # upright PNG, at most 1600 px (uploads may be JPEG)
+    _starten(pid, {"modus": "aendern", "text": anweisung, "naehe": naehe if naehe in NAEHE_STUFEN else 4,
+                   "eingabe": ausgang})
+    return status(pid)
 
 
 def neu_zeichnen(pid: str, beschreibung: str = "", naehe: int = 0) -> dict:
@@ -182,34 +254,49 @@ def neu_zeichnen(pid: str, beschreibung: str = "", naehe: int = 0) -> dict:
         raise LogoFehler(t("Das Bild wird gerade gezeichnet.", "The picture is being drawn."), 409)
     beschreibung = " ".join(str(beschreibung or "").split())[:MAX_BESCHREIBUNG]
     if len(beschreibung) >= 3:
-        _schreiben(pid, beschreibung=beschreibung)
+        meta = _schreiben(pid, beschreibung=beschreibung)
     if naehe in NAEHE_STUFEN:
-        _schreiben(pid, naehe=naehe)
-    _schreiben(pid, status="wartet")
-    threading.Thread(target=_zeichnen, args=(pid,), daemon=True).start()
+        meta = _schreiben(pid, naehe=naehe)
+    skizze = BASIS / pid / "skizze.png"
+    if meta["quelle"] == "aenderung" and skizze.exists():      # projects from before ADR-0158
+        auftrag = {"modus": "aendern", "text": meta["beschreibung"], "eingabe": skizze.read_bytes()}
+    elif skizze.exists():
+        auftrag = {"modus": "skizze", "text": meta["beschreibung"], "naehe": meta.get("naehe", 3),
+                   "eingabe": skizze.read_bytes()}
+    else:
+        auftrag = {"modus": "beschreibung", "text": meta["beschreibung"]}
+    _starten(pid, auftrag)
     return status(pid)
 
 
-def _zeichnen(pid: str) -> None:
+_ART_DER_VERSION = {"beschreibung": "gezeichnet", "skizze": "skizze", "aendern": "geaendert"}
+
+
+def _starten(pid: str, auftrag: dict) -> None:
+    _schreiben(pid, status="wartet", fehler="")
+    threading.Thread(target=_zeichnen, args=(pid, auftrag), daemon=True).start()
+
+
+def _zeichnen(pid: str, auftrag: dict) -> None:
+    """One job for the image bridge. auftrag: {modus: beschreibung|skizze|aendern,
+    text, naehe?, eingabe? (PNG bytes: sketch or the picture to change)}."""
     meta = _schreiben(pid, status="zeichnet", fehler="")
-    anfrage = {"prompt": meta["beschreibung"], "art": meta["art"], "size": "1328x1328", "nur_vorlage": True}
-    skizze = BASIS / pid / "skizze.png"
-    if skizze.exists():
-        anfrage.update(skizze_b64=base64.b64encode(skizze.read_bytes()).decode(), naehe=meta.get("naehe", 3),
-                       modus="aendern" if meta["quelle"] == "aenderung" else "skizze")
+    anfrage = {"prompt": auftrag["text"], "art": meta["art"], "size": "1328x1328", "nur_vorlage": True}
+    if auftrag.get("eingabe"):
+        anfrage.update(skizze_b64=base64.b64encode(auftrag["eingabe"]).decode(), naehe=auftrag.get("naehe", 3),
+                       modus="aendern" if auftrag["modus"] == "aendern" else "skizze")
     body = json.dumps(anfrage).encode()
     req = urllib.request.Request(BRIDGE, data=body, headers={"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=BRIDGE_TIMEOUT) as r:
             png = base64.b64decode(json.loads(r.read())["png_b64"])
-        d = BASIS / pid
-        (d / "vorlage.png").write_bytes(png)
-        for alt in (d / "svg").glob("*.svg"):      # variants of the old picture
-            alt.unlink()
-        _schreiben(pid, status="fertig", bild_stand=int(time.time()))
+        _version_anlegen(pid, png, auftrag["text"], _ART_DER_VERSION[auftrag["modus"]])
+        _schreiben(pid, status="fertig")
         _melden(pid, True)
     except (urllib.error.URLError, TimeoutError, KeyError, ValueError, OSError) as exc:
-        _schreiben(pid, status="fehler", fehler=t(f"Bild-Bridge: {exc}", f"image bridge: {exc}"))
+        # The current version stays as it was; only the error is shown.
+        _schreiben(pid, status="fehler" if not _meta(pid).get("versionen") else "fertig",
+                   fehler=t(f"Bild-Bridge: {exc}", f"image bridge: {exc}"))
         _melden(pid, False)
 
 
@@ -242,9 +329,9 @@ def hochladen(lesen, laenge: int) -> dict:
     """New project from an own picture (PNG/JPEG as raw request body)."""
     daten = _bild_lesen(lesen, laenge)
     pid = _neu(t("Eigenes Bild", "Own picture"), "illustration", "upload")
-    # Stored under the same name; the vectorizer reads JPEG as well.
-    (BASIS / pid / "vorlage.png").write_bytes(daten)
-    _schreiben(pid, status="fertig", bild_stand=int(time.time()))
+    # Stored as version 1 (the vectorizer and the edit step read JPEG as well).
+    _version_anlegen(pid, daten, t("Eigenes Bild", "Own picture"), "hochgeladen")
+    _schreiben(pid, status="fertig")
     return status(pid)
 
 
@@ -255,7 +342,8 @@ def svg(pid: str, farben: int, detail: int, transparent: bool) -> bytes:
     if not (d / "vorlage.png").exists():
         raise LogoFehler(t("Noch kein Bild vorhanden.", "No picture yet."), 409)
     farben, detail = max(2, min(int(farben), 32)), max(1, min(int(detail), 5))
-    ziel = d / "svg" / f"{farben}-{detail}-{int(bool(transparent))}.svg"
+    version = _versionen(pid).get("aktuell", 0)
+    ziel = d / "svg" / f"v{version}-{farben}-{detail}-{int(bool(transparent))}.svg"
     if ziel.exists():
         return ziel.read_bytes()
     args = ["--farben", str(farben), "--detail", str(detail)] + (["--transparent"] if transparent else [])
@@ -264,7 +352,7 @@ def svg(pid: str, farben: int, detail: int, transparent: bool) -> bytes:
         raise LogoFehler(t("Vektorisieren lieferte kein SVG.", "Vectorizing returned no SVG."), 500)
     ziel.write_bytes(ergebnis)
     _schreiben(pid, zuletzt={"farben": farben, "detail": detail, "transparent": bool(transparent)})
-    return r.stdout
+    return ergebnis
 
 
 def _sandbox(args: list[str], eingabe: bytes) -> bytes:
@@ -338,7 +426,7 @@ def koppeln(code: str, geraet: str, anlegen) -> dict:
 
 # --- Overview ----------------------------------------------------------------
 def status(pid: str) -> dict:
-    return gespeichert_felder(_meta(pid), "status")
+    return gespeichert_felder(_versionen(pid), "status")
 
 
 def liste() -> list[dict]:

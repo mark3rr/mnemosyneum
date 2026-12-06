@@ -28,6 +28,14 @@ enum LogoEinstellungen {
 }
 
 // --- 2. Data model (fields as logo_manager.py writes them) --------------------
+/// One state of the picture (ADR-0158): drawn, from a sketch, changed by text or uploaded.
+struct LogoVersion: Decodable, Identifiable, Hashable {
+    let nr: Int
+    let text: String
+    let art: String             // "gezeichnet" | "skizze" | "geaendert" | "hochgeladen"
+    var id: Int { nr }
+}
+
 struct LogoProjekt: Decodable, Identifiable, Hashable {
     let id: String
     let beschreibung: String
@@ -37,6 +45,8 @@ struct LogoProjekt: Decodable, Identifiable, Hashable {
     let fehler: String?
     let bild_stand: Int?        // changes whenever a new picture is drawn
     let naehe: Int?             // closeness to the sketch, 1-5
+    let versionen: [LogoVersion]?   // history (ADR-0158); nil from servers before it
+    let aktuell: Int?               // number of the version shown
 
     var fertig: Bool { status == "fertig" }
     var laeuft: Bool { status == "zeichnet" || status == "wartet" }
@@ -142,7 +152,19 @@ struct LogoClient {
         _ = try await senden(try adresse("/logo/\(id)/neu"), methode: "POST", koerper: try json(objekt), typ: "application/json")
     }
 
-    /// Change a finished picture by text (ADR-0155): returns the NEW project; the original stays.
+    func versionBild(_ id: String, nr: Int) async throws -> Data {
+        try await senden(try adresse("/logo/\(id)/version/\(nr)"))
+    }
+
+    /// Go back (or forward) to an earlier version; returns the project with it as current picture.
+    func versionSetzen(_ id: String, nr: Int) async throws -> LogoProjekt {
+        let daten = try await senden(try adresse("/logo/\(id)/version"), methode: "POST",
+                                     koerper: try json(["nr": nr]), typ: "application/json")
+        return try JSONDecoder().decode(LogoProjekt.self, from: daten)
+    }
+
+    /// Change the current picture by text (ADR-0155): becomes a new version of the
+    /// same project (ADR-0158); earlier states stay in the history.
     func aendern(_ id: String, anweisung: String) async throws -> LogoProjekt {
         let daten = try await senden(try adresse("/logo/\(id)/aendern"), methode: "POST",
                                      koerper: try json(["anweisung": anweisung]), typ: "application/json")

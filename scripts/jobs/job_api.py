@@ -877,7 +877,7 @@ class Handler(BaseHTTPRequestHandler):
             or route == "/3d" or route.startswith("/3d/")  # ADR-0119: poll progress
             or route == "/webflyer" or re.fullmatch(r"/webflyer/[0-9a-f]{16}", route) is not None  # ADR-0142
             or route == "/esphome" or re.fullmatch(r"/esphome/[0-9a-f]{12}", route) is not None  # ADR-0144: flash progress
-            or route == "/logo" or re.fullmatch(r"/logo/[0-9a-f]{12}(?:/vorlage|/skizze)?", route) is not None  # ADR-0153
+            or route == "/logo" or re.fullmatch(r"/logo/[0-9a-f]{12}(?:/vorlage|/skizze|/version/\d+)?", route) is not None  # ADR-0153/0158
             or route == "/sprachen")  # ADR-0157: the page polls while a voice downloads
         # ADR-0119: 3D photos arrive as many single uploads in a row
         is_status_poll = is_status_poll or (self.command == "POST" and re.fullmatch(r"/3d/[0-9a-f]{32}/foto", route) is not None)
@@ -1217,7 +1217,9 @@ class Handler(BaseHTTPRequestHandler):
         GET  /logo/<id>/skizze        -> the sketch (sketch projects)
         GET  /logo/<id>/svg?farben=&detail=&transparent=  -> SVG (cached, else vectorized: 8-15 s)
         POST /logo/<id>/neu           -> draw another picture {beschreibung?, naehe?}
-        POST /logo/<id>/aendern       -> {anweisung, naehe} change this picture by text -> new project (ADR-0155)
+        POST /logo/<id>/aendern       -> {anweisung} change the current picture by text -> new version (ADR-0155/0158)
+        GET  /logo/<id>/version/<nr>  -> picture of one version (history, ADR-0158)
+        POST /logo/<id>/version       -> {nr} make that version the current one
         POST /logo/kopplung           -> 6-digit pairing code for the iPhone/watch app (admins)
         POST /logo/koppeln            -> {code, geraet} -> own key, scope "logo" (no key needed, see above)
         POST /logo/<id>/loeschen      -> delete the project
@@ -1254,6 +1256,15 @@ class Handler(BaseHTTPRequestHandler):
                     laenge, naehe = 0, 3
                 return self._json_response(201, lm.aus_skizze(self.rfile.read, laenge, (q.get("beschreibung") or [""])[0],
                                                               (q.get("art") or [""])[0], naehe), cache=False)
+            # ADR-0158: history -- GET a version's picture, POST to make it the current one
+            m_ver = re.fullmatch(r"/logo/([0-9a-f]{12})/version(?:/(\d{1,4}))?", route)
+            if m_ver and get and m_ver.group(2):
+                return self._send_bytes(lm.version_bild(m_ver.group(1), int(m_ver.group(2))), "image/png")
+            if m_ver and post:
+                nr = self._read_json().get("nr")
+                if not isinstance(nr, int):
+                    return self._error(400, "logo", t("Versionsnummer fehlt.", "Version number missing."))
+                return self._json_response(200, lm.version_setzen(m_ver.group(1), nr), cache=False)
             m = re.fullmatch(r"/logo/([0-9a-f]{12})(?:/([a-z]+))?", route)
             if m:
                 pid, teil = m.group(1), m.group(2)
@@ -1273,7 +1284,7 @@ class Handler(BaseHTTPRequestHandler):
                 if teil == "aendern" and post:   # ADR-0155: change this picture by text -> new project
                     body = self._read_json()
                     naehe = body.get("naehe")
-                    return self._json_response(201, lm.aendern(pid, str(body.get("anweisung") or ""),
+                    return self._json_response(202, lm.aendern(pid, str(body.get("anweisung") or ""),
                                                                naehe if isinstance(naehe, int) else 4), cache=False)
                 if teil == "neu" and post:
                     body = self._read_json() if int(self.headers.get("Content-Length", 0) or 0) else {}

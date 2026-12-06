@@ -207,6 +207,7 @@ struct LogoDetailView: View {
     @State private var fehler: String?
     @State private var loeschenFragen = false
     @State private var aenderung = ""
+    @State private var vorschau: [Int: UIImage] = [:]   // history thumbnails by version number
     @Environment(\.dismiss) private var schliessen
     private let client = LogoClient()
 
@@ -232,6 +233,32 @@ struct LogoDetailView: View {
                     }
                 } else if let f = projekt.fehler, !f.isEmpty {
                     Text(f).foregroundStyle(.red).font(.footnote)
+                }
+            }
+            if let liste = projekt.versionen, liste.count > 1, !projekt.laeuft {
+                // ADR-0158: history -- tap a state to go back to it
+                Section("Verlauf – antippen, um zurückzugehen") {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(liste) { v in
+                                Button { Task { await versionSetzen(v.nr) } } label: {
+                                    VStack(spacing: 3) {
+                                        Group {
+                                            if let b = vorschau[v.nr] { Image(uiImage: b).resizable().scaledToFit() }
+                                            else { Color.gray.opacity(0.2) }
+                                        }
+                                        .frame(width: 64, height: 64).background(Color.white)
+                                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                                        .overlay(RoundedRectangle(cornerRadius: 8)
+                                            .stroke(v.nr == projekt.aktuell ? Color.accentColor : .clear, lineWidth: 2))
+                                        Text("V\(v.nr)").font(.caption2)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                                .task { await vorschauLaden(v.nr) }
+                            }
+                        }
+                    }
                 }
             }
             if projekt.fertig {
@@ -264,7 +291,7 @@ struct LogoDetailView: View {
             }
             if projekt.fertig {
                 // ADR-0155: change this picture by text -> new project, original stays
-                Section("Bild per Text ändern") {
+                Section("Bild per Text ändern (frühere Stände bleiben im Verlauf)") {
                     TextField("z. B. Eis erdbeerrosa, Schriftzug dunkelblau", text: $aenderung, axis: .vertical).lineLimit(2...4)
                     Button { Task { await aendern() } } label: { Label("Bild ändern", systemImage: "wand.and.stars") }
                         .disabled(aenderung.trimmingCharacters(in: .whitespaces).count < 3)
@@ -306,14 +333,29 @@ struct LogoDetailView: View {
         catch { fehler = error.localizedDescription }
     }
 
-    /// The change becomes a new project; this view switches to it and waits for the picture.
+    /// The change becomes a new version of this project (ADR-0158); wait for it.
     private func aendern() async {
         fehler = nil
         do {
             projekt = try await client.aendern(projekt.id, anweisung: aenderung)
-            aenderung = ""; png = nil; svg = nil; skizzeBild = nil
+            aenderung = ""; png = nil; svg = nil
             await laden()
         } catch { fehler = error.localizedDescription }
+    }
+
+    private func versionSetzen(_ nr: Int) async {
+        guard nr != projekt.aktuell else { return }
+        fehler = nil
+        do {
+            projekt = try await client.versionSetzen(projekt.id, nr: nr)
+            png = try await client.vorlage(projekt.id)
+            await svgLaden()
+        } catch { fehler = error.localizedDescription }
+    }
+
+    private func vorschauLaden(_ nr: Int) async {
+        guard vorschau[nr] == nil, let d = try? await client.versionBild(projekt.id, nr: nr) else { return }
+        vorschau[nr] = UIImage(data: d)
     }
 
     private func neuZeichnen() async {

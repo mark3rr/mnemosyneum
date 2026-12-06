@@ -60,7 +60,14 @@ too, there is **Dieses Bild per Text ändern** (change this picture by text).
 Write what should be different, e.g. `strawberry pink ice cream, dark blue
 lettering`, and tap **Bild ändern** (change picture). The edit model
 (Qwen-Image-Edit) changes only what you name and leaves the rest as it is. The
-result becomes a new project; the original stays.
+result becomes a new version in the same project.
+
+**History – back to an earlier state:** every drawing, redrawing and change by
+text becomes a version (V1, V2, …); an uploaded picture is V1. Below the
+picture is the **Verlauf** (history): tapping a state makes it the current one
+again. Picture, SVG and further changes then start from there, and later
+versions still stay in the list. Up to 20 versions per project; beyond that the
+oldest go, V1 stays.
 
 **Finished picture:** **Fertiges Bild umwandeln …** turns an existing PNG or
 JPEG directly into an SVG (max. 15 MB), e.g. a logo from a flyer.
@@ -141,8 +148,8 @@ afterwards looks like the picture.
   model `qwen2.5vl:7b` turn the sketch and the wish into an image description.
   Qwen-Image then draws starting from the sketch (img2img). Closeness 1-5 means
   a denoise of 0.95 to 0.72.
-- **Change by text:** `POST /v1/logo/<id>/aendern` creates a new project that
-  starts from the old one's picture. The image bridge translates the
+- **Change by text:** `POST /v1/logo/<id>/aendern` creates a new version,
+  starting from the current one. The image bridge translates the
   instruction into English and has Qwen-Image-Edit-2511 (8 steps) edit the
   picture. Without the edit model, img2img is used instead (less precise).
 - **Push:** `push_notify.send_all` with a generic text (no description).
@@ -154,7 +161,7 @@ afterwards looks like the picture.
 
 | | |
 |---|---|
-| Data | `/var/lib/mnemo-logo/<id>/` (root, 0700): `logo.json`, `skizze.png`, `vorlage.png`, `svg/<colours>-<detail>-<transparent>.svg` |
+| Data | `/var/lib/mnemo-logo/<id>/` (root, 0700): `logo.json` (with history), `versionen/<nr>.png`, `skizze.png`, `vorlage.png` (current version), `svg/v<nr>-<colours>-<detail>-<transparent>.svg` |
 | Deletion | after 30 days, at most 40 projects |
 | Vectorizer | a throwaway sandbox per call (`systemd-run`, own user, no network, read-only system, 4 GB, 240 s) |
 | Duration | picture ~1 min, SVG 8-15 s |

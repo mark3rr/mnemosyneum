@@ -60,8 +60,15 @@ anpassen und **Neu zeichnen**.
 hochgeladenen, steht **Dieses Bild per Text ändern**. Schreib, was anders
 werden soll, z. B. `Eis erdbeerrosa, Schriftzug dunkelblau`, und tippe auf
 **Bild ändern**. Das Edit-Modell (Qwen-Image-Edit) ändert nur das Genannte und
-lässt den Rest, wie er ist. Das Ergebnis wird ein neues Projekt, das Original
-bleibt erhalten.
+lässt den Rest, wie er ist. Das Ergebnis wird eine neue Version im selben
+Projekt.
+
+**Verlauf – zurück zu einem früheren Stand:** Jedes Zeichnen, Neuzeichnen und
+jede Änderung per Text wird eine Version (V1, V2, …); ein hochgeladenes Bild
+ist V1. Unter dem Bild steht der **Verlauf**: Antippen macht diesen Stand
+wieder zum aktuellen. Bild, SVG und weitere Änderungen gehen dann von dort
+aus, und spätere Versionen bleiben trotzdem in der Liste. Bis zu 20 Versionen
+pro Projekt; darüber fallen die ältesten weg, V1 bleibt.
 
 **Fertiges Bild:** Mit **Fertiges Bild umwandeln …** wird ein vorhandenes PNG
 oder JPEG direkt zum SVG (höchstens 15 MB), z. B. ein Logo aus einem Flyer.
@@ -145,8 +152,8 @@ vektorisiert wird, sieht wie das Bild aus.
   Bildmodell `qwen2.5vl:7b` die Skizze mit dem Wunsch zu einer Bildbeschreibung
   verarbeiten. Qwen-Image zeichnet dann von der Skizze aus (Bild-zu-Bild). Die
   Nähe 1–5 entspricht einer Rauschstärke von 0,95 bis 0,72.
-- **Ändern per Text:** `POST /v1/logo/<id>/aendern` legt ein neues Projekt an,
-  das vom Bild des alten ausgeht. Die Bild-Bridge übersetzt die Anweisung ins
+- **Ändern per Text:** `POST /v1/logo/<id>/aendern` legt eine neue Version an,
+  ausgehend von der aktuellen. Die Bild-Bridge übersetzt die Anweisung ins
   Englische und lässt Qwen-Image-Edit-2511 (8 Schritte) das Bild bearbeiten.
   Ohne Edit-Modell wird ersatzweise Bild-zu-Bild genutzt (ungenauer).
 - **Push:** `push_notify.send_all` mit allgemeinem Text (ohne Beschreibung).
@@ -159,7 +166,7 @@ vektorisiert wird, sieht wie das Bild aus.
 
 | | |
 |---|---|
-| Daten | `/var/lib/mnemo-logo/<id>/` (root, 0700): `logo.json`, `skizze.png`, `vorlage.png`, `svg/<farben>-<detail>-<transparent>.svg` |
+| Daten | `/var/lib/mnemo-logo/<id>/` (root, 0700): `logo.json` (mit Verlauf), `versionen/<nr>.png`, `skizze.png`, `vorlage.png` (aktuelle Version), `svg/v<nr>-<farben>-<detail>-<transparent>.svg` |
 | Löschfrist | 30 Tage, höchstens 40 Projekte |
 | Vektorisierer | je Aufruf eine Wegwerf-Sandbox (`systemd-run`, eigener Benutzer, kein Netz, System schreibgeschützt, 4 GB, 240 s) |
 | Dauer | Bild ~1 min, SVG 8–15 s |

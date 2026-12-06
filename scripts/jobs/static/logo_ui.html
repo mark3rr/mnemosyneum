@@ -29,12 +29,14 @@
     GET/POST /v1/logo, POST /v1/logo/hochladen, GET /v1/logo/<id>[/vorlage|/svg?...],
     POST /v1/logo/skizze?beschreibung=&art=&naehe=, GET /v1/logo/<id>/skizze,
     POST /v1/logo/<id>/aendern {anweisung} (ADR-0155),
+    GET /v1/logo/<id>/version/<nr>, POST /v1/logo/<id>/version {nr} (history, ADR-0158),
     POST /v1/logo/<id>/neu {beschreibung?, naehe?} | loeschen
   =============================================================================
 -->
 <style>
   :root { --bg:#060912; --fg:#e6ecff; --muted:#8593b8; --card:#101a30; --border:#2a3858; --accent:#48e0ff; --accent-fg:#04121a; --danger:#fb7185; --ok:#4ade80; }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }   /* .skizze-vorschau etc. set display: flex, which beats the attribute */
   body { margin: 0 auto; padding: 16px 16px 72px; max-width: 1100px; background: var(--bg); color: var(--fg);
          font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
   h1 { font-size: 1.3rem; margin: 8px 0 4px; } h2 { font-size: 1.05rem; margin: 0 0 10px; }
@@ -78,6 +80,14 @@
   .projekt.aktiv { border-color: var(--accent); }
   .projekt .mini { aspect-ratio: 1; background: #fff; display: flex; align-items: center; justify-content: center; }
   .projekt .mini img { max-width: 100%; max-height: 100%; }
+  /* History (ADR-0158): one thumbnail per version, the current one framed */
+  .verlauf { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 8px; margin-top: 10px; }
+  /* <div role="button">, not <button>: theme.css restyles every button with !important */
+  .verlauf .v { flex: none; width: 64px; cursor: pointer; text-align: center; font-size: .68rem; line-height: 1.25; color: var(--muted); }
+  .verlauf img { width: 64px; height: 64px; object-fit: contain; background: #fff; border-radius: 8px; border: 2px solid transparent; display: block; margin-bottom: 3px; }
+  .verlauf .v.an img { border-color: var(--accent); }
+  .verlauf .v.an { color: var(--accent); }
+  .verlauf .v:focus-visible img { outline: 2px solid var(--accent); }
   .skizze-vorschau { display: flex; gap: 12px; align-items: center; margin-top: 10px; }
   .skizze-vorschau img { width: 84px; height: 84px; object-fit: contain; background: #fff; border-radius: 8px; }
   .projekt div.text { padding: 6px 8px; font-size: .75rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -135,6 +145,11 @@
         <label data-en="Picture (PNG)">Bild (PNG)</label>
         <div class="bildrahmen" id="pngRahmen"><span class="leer" data-en="No picture yet.">Noch kein Bild.</span>
           <div class="warten" id="pngWarten"></div></div>
+        <!-- History (ADR-0158): every drawn/changed/uploaded state; tap = back to it -->
+        <div id="verlaufBox" hidden>
+          <label style="margin-top:10px" data-en="History – tap to go back">Verlauf – antippen, um zurückzugehen</label>
+          <div class="verlauf" id="verlauf"></div>
+        </div>
         <!-- Change the wish (and the closeness to the sketch) and draw again -->
         <div id="nachbessern">
           <label for="neuText" style="margin-top:12px" data-en="Change the description">Beschreibung ändern</label>
@@ -172,7 +187,7 @@
     </div>
     <!-- ADR-0155: change this picture by text -> a new project, the original stays -->
     <div id="aendernBox" hidden style="margin-top:16px">
-      <label for="aendernText" data-en="Change this picture by text (the original stays)">Dieses Bild per Text ändern (das Original bleibt)</label>
+      <label for="aendernText" data-en="Change this picture by text (earlier states stay in the history)">Dieses Bild per Text ändern (frühere Stände bleiben im Verlauf)</label>
       <textarea id="aendernText" maxlength="600" data-en-placeholder='e.g. make the ice cream strawberry pink and the lettering dark blue' placeholder='z. B. Eis erdbeerrosa, Schriftzug dunkelblau, Hintergrund weiß'></textarea>
       <div class="knoepfe"><button id="aendern" type="button" data-en="Change picture">Bild ändern</button></div>
     </div>
@@ -296,7 +311,8 @@
       }
       warten("pngWarten", "");
       $("aendernBox").hidden = p.status !== "fertig" && p.status !== T("fertig", "done");
-      if (p.fehler) { status(p.fehler, "fehler"); return; }
+      if (p.fehler) { status(p.fehler, "fehler"); if (!(p.versionen || []).length) { return; } } else { status(""); }
+      verlaufZeigen(p);
       if (neu) {
         blob("logo/" + id + "/vorlage").then(function (b) {
           download("pngLaden", zeigeBild("pngRahmen", b), dateiname(p.beschreibung) + ".png");
@@ -305,6 +321,35 @@
       }
       liste();
     }).catch(function (e) { status(e.message, "fehler"); });
+  }
+
+  // History strip: thumbnails are loaded once per project and version number.
+  var vorschauCache = {};
+  function verlaufZeigen(p) {
+    var liste = p.versionen || [];
+    $("verlaufBox").hidden = liste.length < 2;
+    var box = $("verlauf"); box.innerHTML = "";
+    var ART = { gezeichnet: T("gezeichnet", "drawn"), skizze: T("aus Skizze", "from sketch"),
+                geaendert: T("geändert", "changed"), hochgeladen: T("hochgeladen", "uploaded") };
+    liste.forEach(function (v) {
+      var b = document.createElement("div"); b.setAttribute("role", "button"); b.tabIndex = 0;
+      b.className = "v" + (v.nr === p.aktuell ? " an" : "");
+      b.title = (ART[v.art] || v.art) + ": " + v.text;
+      var img = document.createElement("img"); img.alt = "";
+      var schluessel = p.id + "/" + v.nr;
+      if (vorschauCache[schluessel]) { img.src = vorschauCache[schluessel]; }
+      else { blob("logo/" + p.id + "/version/" + v.nr).then(function (bl) { img.src = vorschauCache[schluessel] = URL.createObjectURL(bl); }); }
+      b.appendChild(img);
+      b.appendChild(document.createTextNode("V" + v.nr + " · " + (ART[v.art] || v.art)));
+      b.onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); b.onclick(); } };
+      b.onclick = function () {
+        if (v.nr === p.aktuell) { return; }
+        api("POST", "logo/" + p.id + "/version", { nr: v.nr }).then(function () { oeffnen(p.id); })
+          .catch(function (e) { status(e.message, "fehler"); });
+      };
+      box.appendChild(b);
+    });
+    var an = box.querySelector(".an"); if (an) { an.scrollIntoView({ inline: "nearest", block: "nearest" }); }
   }
 
   function regleranzeige() {
@@ -374,8 +419,9 @@
   });
   $("aendern").addEventListener("click", function () {
     $("aendern").disabled = true;
+    // ADR-0158: the change becomes a new version of THIS project
     api("POST", "logo/" + aktuell.id + "/aendern", { anweisung: $("aendernText").value }).then(function (p) {
-      $("aendernText").value = ""; aktuell = null; oeffnen(p.id); liste();
+      $("aendernText").value = ""; oeffnen(p.id);
     }).catch(function (e) { status(e.message, "fehler"); }).then(function () { $("aendern").disabled = false; });
   });
   $("neuNaehe").addEventListener("input", function () { $("neuNaeheWert").textContent = $("neuNaehe").value; });

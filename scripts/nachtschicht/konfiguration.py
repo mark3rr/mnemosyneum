@@ -92,7 +92,7 @@ def pruefen(cfg: dict) -> list[str]:
 
 
 def speichern(neu: dict) -> dict:
-    """Von der Seite /nachtschicht: prüfen, mit Standard zusammenführen, atomar schreiben."""
+    """From the page /nachtschicht: check, merge with the defaults, write atomically."""
     basis = laden()
     basis["aktiv"] = bool(neu.get("aktiv", basis["aktiv"]))
     basis["fenster"].update({k: str(v) for k, v in (neu.get("fenster") or {}).items() if k in ("start", "ende")})

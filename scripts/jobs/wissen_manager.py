@@ -67,7 +67,7 @@ _DRM_HOSTS = ("spotify.com", "music.apple.com", "podcasts.apple.com")
 
 
 def _og(url: str) -> tuple[str | None, str | None]:
-    """og:title und og:description einer Seite lesen (für Titel und Showname)."""
+    """Read a page's og:title and og:description (for title and show name)."""
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Mnemosyneum-Wissen)"})
         with urllib.request.urlopen(req, timeout=15) as r:
@@ -97,7 +97,7 @@ def _such_titel(url: str) -> list[str]:
 
 
 def _feed_suchen(titel: str) -> dict | None:
-    """Öffentlichen RSS-Feed zu einem Podcast-Titel finden (fyyd, ohne Schlüssel)."""
+    """Find the public RSS feed for a podcast title (fyyd, no key)."""
     try:
         req = urllib.request.Request("https://api.fyyd.de/0.2/search/podcast?count=3&title=" + urllib.parse.quote(titel),
                                      headers={"User-Agent": "Mnemosyneum-Wissen/1.0"})

@@ -166,7 +166,7 @@ _zertifikat_sperre = threading.Lock()
 
 
 def _url_pruefen(url: str) -> None:
-    """Prüfung 1: Nur Amazons eigene Zertifikats-Adressen sind erlaubt."""
+    """Check 1: only Amazon's own certificate URLs are allowed."""
     teile = urlsplit(url)
     # resolve ".." in the path, otherwise "/echo.api/../fremd.pem" would pass
     pfad = os.path.normpath(teile.path) if teile.path else ""
@@ -191,7 +191,7 @@ def _als_utc(zeitpunkt: datetime) -> datetime:
 
 
 def _kette_pruefen(kette: list[x509.Certificate]) -> None:
-    """Prüfung 2: gültig, für echo-api.amazon.com, Kette bis zu einer Wurzel."""
+    """Check 2: valid, for echo-api.amazon.com, chain up to a root."""
     blatt = kette[0]
     jetzt = datetime.now(timezone.utc)
     if not _als_utc(blatt.not_valid_before) <= jetzt <= _als_utc(blatt.not_valid_after):
@@ -242,7 +242,7 @@ def _zertifikat(url: str) -> x509.Certificate:
 
 
 def _skill_id_der_anfrage(daten: dict) -> str | None:
-    """Die Skill-ID steht im Kontext, bei älteren Anfragen nur in der Sitzung."""
+    """The skill ID is in the context; older requests carry it only in the session."""
     aus_kontext = daten.get("context", {}).get("System", {}).get("application", {}).get("applicationId")
     aus_sitzung = daten.get("session", {}).get("application", {}).get("applicationId")
     return aus_kontext or aus_sitzung
@@ -297,7 +297,7 @@ FUELLWOERTER_ANFANG = re.compile(r"^(?:(?:frage|frag|sag mir|ich möchte wissen|
 
 
 def fuer_assist(frage: str) -> str:
-    """Satz für Home Assistant aufbereiten: Füllwörter vorn weg."""
+    """Prepare the sentence for Home Assistant: leading filler words removed."""
     return FUELLWOERTER_ANFANG.sub("", frage.strip()) or frage
 
 
@@ -346,7 +346,7 @@ def _bereiche(ha: dict) -> list[str]:
 
 
 def ist_hausfrage(frage: str, fragewort: str, bereiche: list[str]) -> bool:
-    """Geht es ums Zuhause? Befehlswort, Raumname oder Gerätewort in der Frage."""
+    """Is it about the home? Command word, room name or device word in the question."""
     if fragewort in BEFEHLSWOERTER:
         return True
     text = frage.lower()
@@ -377,7 +377,7 @@ def _eigene_befehle() -> list[dict]:
 
 
 def _passender_befehl(frage: str) -> dict | None:
-    """Erster eigener Befehl, dessen Stichwörter alle in der Frage vorkommen."""
+    """First custom command whose keywords all appear in the question."""
     text = frage.lower()
     for b in _eigene_befehle():
         woerter = [w.lower() for w in b.get("stichwoerter", [])]
@@ -428,7 +428,7 @@ def _frage_beantworten(frage: str, privat: bool) -> str:
 
 
 def _sprechen(text: str, sitzung_offen: bool = True, nachfrage: str = "Noch eine Frage?") -> dict:
-    """Antwort im Alexa-Format. Bei offener Sitzung hört Alexa danach weiter zu."""
+    """Answer in Alexa's format. With an open session Alexa keeps listening afterwards."""
     antwort = {"outputSpeech": {"type": "PlainText", "text": text[:7000]},
                "shouldEndSession": not sitzung_offen}
     if sitzung_offen:
@@ -457,7 +457,7 @@ def _alte_sitzungen_vergessen() -> None:
 
 
 def verarbeiten(daten: dict, cfg: dict) -> dict:
-    """Eine geprüfte Alexa-Anfrage beantworten (Start, Frage, weiter, Hilfe, Stopp)."""
+    """Answer one verified Alexa request (launch, question, continue, help, stop)."""
     anfrage = daten.get("request", {})
     art = anfrage.get("type")
     sitzung = daten.get("session", {}).get("sessionId", "")

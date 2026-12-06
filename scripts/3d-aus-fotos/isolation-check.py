@@ -126,9 +126,14 @@ def schreibbar(p):
 print(json.dumps({
   "uid": os.getuid(),
   "netz": sorted(os.listdir("/sys/class/net")),
-  # /srv and /home exist in the base image as empty folders -- only content
-  # there (data disks, home folders) would mean something is visible
-  "repo_sichtbar": os.path.exists("/Mnemosyneum") or any(os.path.isdir(p) and os.listdir(p) for p in ("/srv", "/home", "/mnt", "/media")),
+  # Host data can only appear through a mount, so look at the mount table, not
+  # at folder contents: the Ubuntu 24.04 base image ships /home/ubuntu with the
+  # /etc/skel dotfiles, which the old "folder not empty" test took for a leak
+  # (2026-12-06). Field 5 of mountinfo is the mount point.
+  "repo_sichtbar": os.path.exists("/Mnemosyneum") or any(
+      ziel == wurzel or ziel.startswith(wurzel + "/")
+      for ziel in (zeile.split()[4] for zeile in open("/proc/self/mountinfo"))
+      for wurzel in ("/srv", "/home", "/mnt", "/media", "/Mnemosyneum")),
   "docker_socket": os.path.exists("/var/run/docker.sock"),
   "schreibbar": {p: schreibbar(p) for p in ("/", "/app", "/arbeit", "/etc", "/opt", "/modelle") if os.path.isdir(p)},
 }))

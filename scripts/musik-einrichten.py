@@ -82,7 +82,7 @@ def _anzeige(pfad: Path) -> str:
 
 
 def zugang_speichern(pfad: Path, daten: dict) -> None:
-    """Nur für root lesbar anlegen -- auch nicht kurz mit offenen Rechten."""
+    """Create readable for root only -- not even briefly with open permissions."""
     pfad.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(pfad, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as datei:
@@ -136,7 +136,7 @@ def anmelden(ma_url: str, zugang_pfad: Path, probelauf: bool) -> str | None:
 
 # --- Websocket session ------------------------------------------------------------------------
 class MusicAssistant:
-    """Befehle an die Websocket-API (dieselbe, die die Weboberfläche nutzt)."""
+    """Commands to the websocket API (the same one the web interface uses)."""
 
     def __init__(self, ws):
         self.ws, self.nummer = ws, 0

@@ -99,7 +99,7 @@ class ZertifikatsAdresse(unittest.TestCase):
 
 
 class ZertifikatsAbruf(unittest.TestCase):
-    """Gefälschte Anfragen dürfen den Server keine beliebigen Dateien laden lassen."""
+    """Forged requests must not make the server load arbitrary files."""
 
     def test_nur_pem_dateinamen(self):
         self.assertTrue(A.ZERT_PFAD_MUSTER.match("/echo.api/echo-api-cert-12.pem"))

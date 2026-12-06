@@ -162,7 +162,7 @@ def _safe(fn, *args):
 
 
 def _with_home_button(data: bytes) -> bytes:
-    """Start-Knopf zurück zum Dashboard vor </body> einfügen (Sprint 036)."""
+    """Insert the start button back to the dashboard before </body> (sprint 036)."""
     try:
         snippet = HOME_BUTTON_FILE.read_bytes()
     except OSError:
@@ -201,7 +201,7 @@ _clients_lock = threading.Lock()
 
 
 def _reload_clients_if_changed() -> None:
-    """Neue Nutzer (ADR-0100) ohne Neustart übernehmen."""
+    """Pick up new users (ADR-0100) without a restart."""
     global _CLIENTS, _KEY_TO_CLIENT_ID, _CLIENTS_MTIME
     try:
         m = CLIENTS_FILE.stat().st_mtime
@@ -215,7 +215,7 @@ def _reload_clients_if_changed() -> None:
 
 
 def _mask_path(path: str) -> str:
-    """Schlüssel in der URL (?key=…, für Apps ohne eigene Header) nie ins Protokoll schreiben."""
+    """Never write a key from the URL (?key=..., for apps without custom headers) into the log."""
     path = re.sub(r"(/health/apple/auto/)[A-Za-z0-9_-]{20,}", r"\1***", path)
     return re.sub(r"([?&]key=)[^&]*", r"\1***", path)
 
@@ -399,7 +399,7 @@ def _topic_is_private(topic_id: str | None) -> bool:
 
 
 def _create_topic(name: str, description: str, category: str = "Domain") -> tuple[str, bool]:
-    """Thema anlegen; (topic_id, neu_angelegt). Existiert die id schon, wird sie wiederverwendet."""
+    """Create a topic; returns (topic_id, newly_created). An existing id is reused."""
     topic_id = _slugify(name, "thema")
     topic_file = KNOWLEDGE_TOPICS_DIR / f"{topic_id}.json"
     if topic_file.exists():
@@ -1005,7 +1005,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def _send_bytes(self, data: bytes, content_type: str):
-        """Binärantwort (z. B. ein Kamera-Standbild); nie zwischenspeichern."""
+        """Binary response (e.g. a camera still); never cached."""
         self.send_response(200)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
@@ -1350,7 +1350,7 @@ class Handler(BaseHTTPRequestHandler):
         return self._error(404, "not_found", t(f"unbekannter 3D-Endpunkt {self.command} {route}", f"unknown 3D endpoint {self.command} {route}"))
 
     def _dreid_datei(self, auftrag_id: str, name: str, client_id: str, admin: bool):
-        """Ergebnisdatei gestreamt ausliefern (GLB kann einige MB groß sein)."""
+        """Stream a result file (a GLB can be several MB)."""
         try:
             pfad, ctype = dreid_manager.datei(auftrag_id, name, client_id, admin)
         except dreid_manager.DreiDFehler as exc:
@@ -1498,13 +1498,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._handle_health_api_user(route)
 
     def _bg(self, fn, *args):
-        """Hintergrund-Thread mit dem Nutzer-Kontext der Anfrage (ADR-0100)."""
+        """Background thread with the user context of the request (ADR-0100)."""
         import contextvars
         ctx = contextvars.copy_context()
         threading.Thread(target=ctx.run, args=(_safe, fn, *args), daemon=True).start()
 
     def _handle_users(self, route: str):
-        """Nutzerverwaltung (ADR-0100) -- nur für Verwalter."""
+        """User management (ADR-0100) -- administrators only."""
         if not _is_admin(self.client_id):
             return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
         try:
@@ -2021,7 +2021,7 @@ class Handler(BaseHTTPRequestHandler):
 
     # --- Web Push (ADR-0105) and HTTP methods -------------------------------
     def _handle_push(self, route: str):
-        """Web Push (ADR-0105): Geräte-Abos der Mnemosyneum-App verwalten -- nur Verwalter."""
+        """Web Push (ADR-0105): manage device subscriptions of the Mnemosyneum app -- administrators only."""
         if not _is_admin(self.client_id):
             return self._error(403, "forbidden", t("Benachrichtigungen sind nur für Verwalter-Zugänge", "notifications are for administrator access only"))
         try:

@@ -568,7 +568,7 @@ def _geizhals_produktpreise(html: str) -> list[float]:
 
 
 def _bot_blockade(html: str) -> bool:
-    """Heuristik: 200er-Seite, die in Wahrheit ein Captcha/Block ist."""
+    """Heuristic: a 200 page that is really a captcha/block page."""
     t = html.lower()
     return any(s in t for s in ("captcha", "automated access", "zur bestätigung",
                                 "roboter", "api-services-support", "enter the characters"))
@@ -1115,7 +1115,7 @@ _LLM_SYSTEM = (
 
 
 def _externes_llm_aktiv_fuer_ask() -> dict | None:
-    """Externe LLM-Konfig lesen, falls aktiv und fuer die Ask-API freigegeben."""
+    """Read the external LLM config if active and enabled for the Ask API."""
     k = _lies_json(EXTLLM_KONFIG, {})
     nf = (k.get("nutzen_fuer") or {})
     if k.get("aktiv") and nf.get("ask_api", True) and k.get("base_url") and k.get("api_key") and k.get("modell"):

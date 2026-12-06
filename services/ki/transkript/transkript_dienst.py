@@ -99,7 +99,7 @@ def _audio_laden(url: str, arbeit: str) -> str:
 
 
 def _modell(name: str):
-    """Laedt das faster-whisper-Modell (CPU, int8) einmalig und merkt es sich."""
+    """Loads the faster-whisper model (CPU, int8) once and keeps it."""
     if name not in _MODELL_CACHE:
         from faster_whisper import WhisperModel          # import only here
         kerne = max(2, (os.cpu_count() or 4) // 2)

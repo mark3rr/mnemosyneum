@@ -134,7 +134,7 @@ def private_topic_ids() -> set[str]:
 
 
 def is_private(obj: dict, private_topics: Optional[set] = None) -> bool:
-    """Die eine Regel, ob ein Wissensobjekt (oder eine Quelle) privat ist."""
+    """The one rule whether a knowledge object (or a source) is private."""
     tags = obj.get("tags") or []
     if PRIVATE_TAG in tags:
         return True
@@ -591,7 +591,7 @@ def _author_index() -> dict[str, set[str]]:
 
 
 def source_author(source_uri: str) -> Optional[str]:
-    """Autor/Kanal einer gespeicherten Quelle (für die Zuordnung im Kontext)."""
+    """Author/channel of a stored source (for attribution in the context)."""
     path = resolve_uri(source_uri) if source_uri else None
     if not path:
         return None

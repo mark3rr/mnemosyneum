@@ -97,7 +97,7 @@ def _pub_bytes(pub) -> bytes:
 
 
 def generate_keys(force: bool = False) -> dict:
-    """VAPID-Schlüsselpaar lokal erzeugen (nur wenn noch keins existiert)."""
+    """Create the VAPID key pair locally (only if none exists yet)."""
     with _lock:
         existing = _read_json(VAPID_FILE, None)
         if existing and not force:
@@ -161,7 +161,7 @@ def remove_subscription(endpoint: str) -> bool:
 
 
 def public_subscriptions() -> list[dict]:
-    """Ohne Geräteschlüssel, Endpunkt gekürzt -- für die Oberfläche."""
+    """Without device keys, endpoint shortened -- for the interface."""
     return [{"host": urlparse(s["endpoint"]).netloc, "endpoint_tail": s["endpoint"][-12:],
              "label": s.get("label", ""), "created": s.get("created")} for s in load_subscriptions()]
 
@@ -174,7 +174,7 @@ def _hkdf(salt: bytes, ikm: bytes, info: bytes, length: int) -> bytes:
 
 
 def encrypt(payload: bytes, p256dh: str, auth: str, *, _as_priv=None, _salt: bytes | None = None) -> bytes:
-    """Nachricht für ein Gerät verschlüsseln (Content-Encoding: aes128gcm, ein Datensatz)."""
+    """Encrypt a message for one device (Content-Encoding: aes128gcm, one record)."""
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     ec = _ec()
     ua_pub_raw = _b64u_dec(p256dh)
@@ -211,7 +211,7 @@ def vapid_header(endpoint: str, exp_s: int = 12 * 3600) -> str:
 
 # --- Sending -----------------------------------------------------------------
 def send_one(sub: dict, message: dict, ttl: int = 86400, urgency: str = "normal") -> int:
-    """Eine Nachricht an ein Abo schicken; Rückgabe: HTTP-Status des Push-Dienstes."""
+    """Send one message to one subscription; returns the push service's HTTP status."""
     body = encrypt(json.dumps(message, ensure_ascii=False).encode("utf-8"),
                    sub["keys"]["p256dh"], sub["keys"]["auth"])
     req = urllib.request.Request(sub["endpoint"], data=body, method="POST", headers={
@@ -304,7 +304,7 @@ def check_once(notify: bool = True) -> list[str]:
 
 
 def watch_loop(interval: int = WATCH_INTERVAL_S) -> None:
-    """Endlosschleife für den Hintergrund-Thread der Job API."""
+    """Endless loop for the Job API's background thread."""
     while True:
         try:
             check_once(notify=bool(load_subscriptions()))

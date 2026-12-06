@@ -53,7 +53,7 @@ def aufgabe(z: dict, aid: str) -> dict:
 
 
 def lauf_eintragen(aid: str, start: float, ergebnis: str, meldung: str, nacht: str, fertig: bool) -> None:
-    """Einen Lauf protokollieren und den Nacht-Zähler (Budget) fortschreiben."""
+    """Log one run and update the night's counter (budget)."""
     z = lesen()
     a = aufgabe(z, aid)
     dauer = round(time.time() - start, 1)

@@ -518,7 +518,7 @@ def _clean_folder_name(name: str) -> str:
 
 
 def mkdir_remote(conn_id: str, path: str, name: str) -> dict:
-    """Ordner auf der Verbindung anlegen (Ordnerwahl im Browser)."""
+    """Create a folder on the connection (folder picker in the browser)."""
     parent = _clean_remote_path(path)
     new = (parent + "/" if parent else "") + _clean_folder_name(name)
     env = rclone_env_for_connection(conn_id)
@@ -558,6 +558,14 @@ SCHEDULE_TYPES = ("manual", "hourly", "daily", "weekly", "monthly")
 
 
 def save_job(data: dict) -> dict:
+    """Validate and store a job from the backup page (new or changed).
+
+    pull = fetch from a connection into a local folder (optionally with a MySQL
+    dump over SSH); push = send local folders / the Git bundle to a connection
+    (optionally encrypted with rclone crypt). Secrets (crypt and DB passwords)
+    go to the job's secret file, never into jobs.json. Encryption cannot be
+    switched on or off for a job that already wrote data: the target would
+    end up half readable."""
     jobs = load_jobs()
     conns = load_connections()
     settings = load_settings()
@@ -881,6 +889,11 @@ def _prune_versions(list_root: str, env: dict, keep_days: int, log: _Log, dry_ru
 
 
 def run_job(job_id: str, dry_run: bool = False, trigger: str = "manuell") -> bool:
+    """Run one job now; returns True on success. Runs in its own process (CLI,
+    scheduler or systemd-run from the backup page). Writes a log per run and
+    the status into the state file; a per-job lock file keeps a job from
+    running twice at the same time. Every error ends up in the status --
+    nothing is raised except "unknown job" and "already running"."""
     jobs = load_jobs()
     job = jobs.get(job_id)
     if not job:
@@ -890,7 +903,8 @@ def run_job(job_id: str, dry_run: bool = False, trigger: str = "manuell") -> boo
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
-        raise BackupError(sprache.t("Job läuft bereits", "job is already running"))
+        lock.close()
+        raise BackupError(sprache.t("Job läuft bereits", "job is already running")) from None
     ts = datetime.now().strftime("%Y%m%d-%H%M%S")
     log_path = LOG_DIR / f"{job_id}-{ts}{'-probelauf' if dry_run else ''}.log"
     log = _Log(log_path)
@@ -960,6 +974,9 @@ def run_job(job_id: str, dry_run: bool = False, trigger: str = "manuell") -> boo
         fields["last_scheduled_run"] = _now()
     update_job_state(job_id, **fields)
     log.f.close()
+    # Release the lock explicitly: the scheduler runs several jobs in one
+    # process, and the lock should not outlive the run.
+    lock.close()
     return ok
 
 

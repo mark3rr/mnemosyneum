@@ -55,7 +55,7 @@ def ist_wetterfrage(text: str) -> bool:
 
 
 def ist_hausfrage(text: str, bereiche: list[str]) -> bool:
-    """Geht es ums Zuhause? Befehlswort, Raumname oder Gerätewort im Satz."""
+    """Is it about the home? Command word, room name or device word in the sentence."""
     satz = fuer_assist(text).lower()
     woerter = re.findall(r"\w+", satz)
     if woerter and woerter[0] in BEFEHLSWOERTER:
@@ -66,5 +66,5 @@ def ist_hausfrage(text: str, bereiche: list[str]) -> bool:
 
 
 def fuer_assist(text: str) -> str:
-    """Satz für den eingebauten Assist-Agenten aufbereiten: Füllwörter vorn weg."""
+    """Prepare the sentence for the built-in Assist agent: leading filler words removed."""
     return _FUELLWOERTER.sub("", text.strip()) or text

@@ -73,7 +73,7 @@ def log(text: str) -> None:
 
 
 class Auftrag:
-    """Ein Auftragsordner mit Status-Datei und Fortschrittsmeldungen."""
+    """One job folder with status file and progress messages."""
 
     def __init__(self, ordner: Path):
         self.ordner = ordner
@@ -99,7 +99,7 @@ class Auftrag:
             raise Abgebrochen()
 
     def fotos_loeschen(self) -> None:
-        """Rohdaten (Fotos + Zwischenstände) sofort entfernen."""
+        """Remove the raw data (photos + intermediate results) at once."""
         for unter in ("fotos", "arbeit"):
             shutil.rmtree(self.ordner / unter, ignore_errors=True)
 
@@ -137,7 +137,7 @@ def verwaiste_auftraege() -> None:
 
 
 def naechster_auftrag() -> Auftrag | None:
-    """Ältesten wartenden Auftrag dieses Verfahrens wählen."""
+    """Pick the oldest waiting job of this method."""
     kandidaten = []
     for ordner in ARBEIT.iterdir() if ARBEIT.is_dir() else []:
         if not ordner.is_dir() or not set(ordner.name) <= ID_ZEICHEN:

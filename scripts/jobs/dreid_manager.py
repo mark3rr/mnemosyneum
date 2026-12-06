@@ -64,7 +64,7 @@ _lock = threading.Lock()
 
 
 class DreiDFehler(Exception):
-    """Fehler mit Nutzertext; code = HTTP-Status für die Job-API."""
+    """Error with a user-facing text; code = HTTP status for the Job API."""
 
     def __init__(self, text: str, code: int = 400):
         super().__init__(text)
@@ -90,7 +90,7 @@ def _schreiben(pfad: Path, daten: dict) -> None:
 
 
 def _dem_dienst_geben(pfad: Path, modus: int) -> None:
-    """Besitz an den Container-Benutzer übergeben (die Job-API läuft als root)."""
+    """Hand ownership to the container user (the Job API runs as root)."""
     os.chown(pfad, DIENST_UID, DIENST_GID)
     os.chmod(pfad, modus)
 

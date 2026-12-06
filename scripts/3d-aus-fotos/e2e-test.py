@@ -54,7 +54,7 @@ def aufruf(pfad: str, methode="GET", daten: bytes | None = None, schluessel: str
 
 
 def png_mit_marke(roh: bytes, marke: str) -> bytes:
-    """tEXt-Feld mit der Testmarke hinter den IHDR-Block eines PNG setzen."""
+    """Put a tEXt chunk with the test marker after the IHDR chunk of a PNG."""
     inhalt = b"Comment\x00" + marke.encode()
     block = struct.pack(">I", len(inhalt)) + b"tEXt" + inhalt + struct.pack(">I", zlib.crc32(b"tEXt" + inhalt))
     ende_ihdr = 8 + 4 + 4 + 13 + 4

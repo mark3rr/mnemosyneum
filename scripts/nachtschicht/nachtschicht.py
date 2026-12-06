@@ -46,7 +46,7 @@ PRUEF_ABSTAND_S = 20            # expensive checks (systemctl, Ollama, SQLite) a
 
 
 class Abbruch(Exception):
-    """Aufgabe muss jetzt aufhören (Nutzer aktiv, Budget/Fenster zu Ende, Stopp)."""
+    """The task must stop now (user active, budget/window over, stop)."""
 
 
 # --- Time window -------------------------------------------------------------------
@@ -98,7 +98,7 @@ class Kontext:
         return self.deadline - time.time()
 
     def pruefen(self) -> None:
-        """Von Aufgaben regelmäßig aufzurufen; wirft Abbruch, wenn aufgehört werden muss."""
+        """Called regularly by tasks; raises Abbruch when they must stop."""
         if zustand.STOP.exists():
             raise Abbruch("angehalten (Stopp-Knopf)")
         if time.time() >= self.deadline:

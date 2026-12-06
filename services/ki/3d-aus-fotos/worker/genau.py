@@ -54,7 +54,7 @@ def _fortschritt(auftrag, von: float, bis: float, muster: str, text: str):
 
 
 def _bestes_modell(sparse: Path) -> tuple[Path, int]:
-    """COLMAP kann mehrere Teilmodelle bauen -- das mit den meisten Fotos wählen."""
+    """COLMAP may build several partial models -- pick the one with the most photos."""
     import struct
     beste, anzahl = None, 0
     for teil in sorted(sparse.iterdir()):

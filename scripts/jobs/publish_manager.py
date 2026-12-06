@@ -139,7 +139,7 @@ def _latest_upload(site_id: str) -> Path | None:
 
 
 def _safe_rel(name: str) -> Path:
-    """Relativer Pfad aus Dateiname/ZIP-Eintrag -- ohne absolute Pfade und '..' (Zip-Slip)."""
+    """Relative path from a file name/ZIP entry -- no absolute paths and no '..' (zip slip)."""
     parts = [p for p in name.replace("\\", "/").split("/") if p not in ("", ".")]
     if not parts or any(p == ".." for p in parts):
         raise BackupError(sprache.t(f"Ungültiger Dateiname: {name}", f"invalid file name: {name}"))
@@ -257,7 +257,7 @@ def _excl_flags(site: dict) -> list[str]:
 
 
 def preview(site_id: str) -> dict:
-    """Was wuerde eine Veroeffentlichung aendern? (rclone check, nichts wird geschrieben)"""
+    """What would publishing change? (rclone check, nothing is written)"""
     site = _site(site_id)
     src = _source_dir(site_id, site)
     env = bm.rclone_env_for_connection(site["connection"])

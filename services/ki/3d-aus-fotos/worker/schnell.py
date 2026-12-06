@@ -80,7 +80,7 @@ def melde(prozent: float, text: str) -> None:
 
 
 def geraet_waehlen(torch) -> tuple[str, str]:
-    """GPU nur mit genug freiem Speicher und mit Deckel, sonst Prozessor."""
+    """GPU only with enough free memory and a cap, otherwise the CPU."""
     if os.environ.get("DREID_GPU", "auto") == "aus" or not torch.cuda.is_available():
         return "cpu", "Prozessor (keine Grafikkarte freigegeben)"
     frei, gesamt = torch.cuda.mem_get_info(0)

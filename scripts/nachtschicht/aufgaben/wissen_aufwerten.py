@@ -79,7 +79,7 @@ def kandidaten(min_absaetze: int) -> list[tuple[int, Path]]:
 
 
 def abschnitte(chunks: list[str], je: int) -> list[tuple[int, int]]:
-    """Abschnitte als (erster, letzter+1) Chunk-Index: höchstens je Absätze bzw. MAX_ZEICHEN."""
+    """Sections as (first, last+1) chunk index: at most so many paragraphs or MAX_ZEICHEN each."""
     grenzen, start, laenge = [], 0, 0
     for i, c in enumerate(chunks):
         if i > start and (i - start >= je or laenge + len(c) > MAX_ZEICHEN):
@@ -109,7 +109,7 @@ def anzahl_punkte(sammlung: str, obj_id: str) -> int:
 
 
 def privat_angleichen(private_themen: set) -> int:
-    """Privat-Merker aller aufgewerteten Objekte nach der aktuellen Regel setzen."""
+    """Set the private flag of all enriched objects according to the current rule."""
     n = 0
     for f in FORTSCHRITT.glob("*.json"):
         st = json.loads(f.read_text())

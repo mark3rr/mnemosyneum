@@ -76,7 +76,7 @@ _antwortstimme()
 
 
 class HomeAssistant:
-    """Kleine Hilfe für die REST- und Websocket-Schnittstelle von Home Assistant."""
+    """Small helper for Home Assistant's REST and websocket interface."""
 
     def __init__(self, url: str, token: str, probelauf: bool):
         self.url, self.token, self.probelauf = url.rstrip("/"), token, probelauf
@@ -92,7 +92,7 @@ class HomeAssistant:
         return [e for e in self.rest("GET", "/api/config/config_entries/entry") if e["domain"] == domain]
 
     def integration_anlegen(self, domain: str, eingaben: dict, titel: str) -> None:
-        """Konfigurationsablauf einer Integration starten und mit den Eingaben abschließen."""
+        """Start an integration's config flow and finish it with the inputs."""
         if self.probelauf:
             print(f"  [probelauf] würde anlegen: {titel}")
             return

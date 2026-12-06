@@ -346,7 +346,7 @@ def _pipeline_progress() -> str | None:
 
 
 def _icloud() -> dict | None:
-    """Kurzstatus der iCloud-Synchronisierung (ADR-0092) fürs Dashboard."""
+    """Short status of the iCloud sync (ADR-0092) for the dashboard."""
     try:
         import icloud_manager
         st = icloud_manager.status()

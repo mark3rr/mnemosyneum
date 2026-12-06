@@ -108,7 +108,7 @@ def users() -> list:
 
 
 def migrate_legacy(uid: str) -> bool:
-    """Einmalig: Daten aus der Ein-Nutzer-Ablage (vor ADR-0100) dem Nutzer uid zuordnen."""
+    """One-off: assign data from the single-user store (before ADR-0100) to user uid."""
     moved = False
     with as_user(uid):
         for old, new in ((DATA_DIR / "health.db", _db_file()), (DATA_DIR / "import-state.json", _state_file()),
@@ -375,7 +375,7 @@ def _apple_workout(el) -> tuple:
 
 
 def _hist_from_series(times, bpms) -> dict:
-    """Sekunden je Pulswert (1-bpm-Klassen); Lücken > 60 s zählen nur 60 s."""
+    """Seconds per heart rate (1-bpm bins); gaps > 60 s count as 60 s only."""
     hist = defaultdict(float)
     for i in range(len(times) - 1):
         dt = times[i + 1] - times[i]
@@ -385,7 +385,7 @@ def _hist_from_series(times, bpms) -> dict:
 
 
 def _attach_hr_hist(workouts: list, samples: array) -> list:
-    """Pulsverlauf aus den Apple-Herzfrequenz-Einträgen den Trainings zuordnen."""
+    """Assign heart-rate curves from Apple's heart-rate entries to the workouts."""
     if not samples:
         return [w + (None,) for w in workouts]
     keys = array("q", sorted(samples))
@@ -443,7 +443,7 @@ def _hae_dist_m(v):
 
 
 def keep_last_push(raw: bytes, meta: dict) -> None:
-    """Letzte Lieferung je Automation aufheben (zur Fehlersuche bei Formatänderungen der App)."""
+    """Keep the last delivery per automation (for debugging when the app changes its format)."""
     d = _user_dir()
     d.mkdir(parents=True, exist_ok=True)
     name = re.sub(r"[^A-Za-z0-9_-]+", "_", meta.get("Automation-Name") or "push")[:40]
@@ -454,6 +454,15 @@ def keep_last_push(raw: bytes, meta: dict) -> None:
 
 
 def ingest_auto_export(payload: dict) -> dict:
+    """Store one delivery of the iPhone app "Health Auto Export" (JSON push).
+
+    Metrics are condensed to one value per day and kind -- sums (steps,
+    energy), averages (resting pulse), last value (weight) -- and converted to
+    the units of the daily table (km, l, kcal, kg, %). Heart rate becomes
+    min/avg/max per day, sleep counts on the day of waking up. Workouts are
+    stored with their heart-rate histogram; the same workout from an earlier
+    export (start within 2 minutes) is replaced, because the app may change
+    its sport name between exports. Returns counts for the page."""
     data = payload.get("data", payload) if isinstance(payload, dict) else {}
     # Condense per day within one delivery -- whether the app sends daily or single values.
     sums, avgs, lasts = defaultdict(float), defaultdict(list), {}
@@ -524,11 +533,12 @@ def ingest_auto_export(payload: dict) -> dict:
                 dur = (t1 - t0).total_seconds()
         except ValueError:
             t0 = t1 = None
-        hr = w.get("heartRateData") or w.get("heartRate") or []
+        # Own name: "hr" above is the per-day heart-rate collection.
+        puls_reihe = w.get("heartRateData") or w.get("heartRate") or []
         hist, avg_hr, max_hr = None, _hae_qty(w.get("avgHeartRate")), _hae_qty(w.get("maxHeartRate"))
-        if isinstance(hr, list) and len(hr) > 5:
+        if isinstance(puls_reihe, list) and len(puls_reihe) > 5:
             pts = []
-            for q in hr:
+            for q in puls_reihe:
                 try:
                     pts.append((int(_parse_ts(str(q.get("date"))).timestamp()), _num(q.get("Avg") or q.get("qty"))))
                 except (ValueError, TypeError):
@@ -695,7 +705,7 @@ def _post_form(url: str, data: dict) -> dict:
 
 
 def user_for_state(state: str) -> str | None:
-    """Strava-Rückleitung kommt ohne API-Schlüssel -- Nutzer über den einmaligen state-Wert finden."""
+    """Strava's redirect comes without an API key -- find the user by the one-time state value."""
     if not state:
         return None
     for uid in users():
@@ -737,7 +747,7 @@ class _RateLimited(Exception):
 
 
 def _strava_get(path: str, token: str, params: dict | None = None):
-    """GET gegen die Strava-API; bricht vor dem Ratenlimit ab (100/15 min, 1000/Tag für Lesezugriffe)."""
+    """GET against the Strava API; stops before the rate limit (100/15 min, 1000/day for reads)."""
     url = f"{STRAVA_API}{path}" + ("?" + urllib.parse.urlencode(params) if params else "")
     req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
     try:
@@ -814,7 +824,7 @@ def strava_sync(full: bool = False) -> dict:
 
 
 def _strava_zones(token: str) -> list | None:
-    """Pulszonen des Athleten (Strava-Einstellungen), einmal täglich aktualisiert."""
+    """The athlete's heart-rate zones (Strava settings), refreshed once a day."""
     cfg = _strava_cfg()
     if cfg.get("hr_zones") and time.time() - cfg.get("hr_zones_at", 0) < 86400:
         return cfg["hr_zones"]
@@ -957,7 +967,7 @@ def summary(days: int = 90, end: str | None = None) -> dict:
 
 
 def _nutrition(daily: dict, latest: dict) -> dict:
-    """Energiebilanz und Makros je Tag (Aufnahme aus Yazio & Co. über Apple Health)."""
+    """Energy balance and macros per day (intake from Yazio & co. via Apple Health)."""
     def m(name):
         return {d: v for d, v in daily.get(name, [])}
     intake, active, basal = m("intake_kcal"), m("active_kcal"), m("basal_kcal")

@@ -33,7 +33,7 @@ PRIVAT_LISTE = REPO / "scripts" / "install" / "release-private.txt"
 
 
 def privat(relpfad: str) -> bool:
-    """Steht der Artikel auf der Liste privater Projekte (nicht im Paket)?"""
+    """Is the article on the list of private projects (not in the package)?"""
     import re
     if not PRIVAT_LISTE.exists():
         return False
@@ -42,7 +42,7 @@ def privat(relpfad: str) -> bool:
 
 
 def letzte_aenderung(pfad: Path) -> int:
-    """Zeitpunkt des letzten Commits, der die Datei berührt (0 = unversioniert)."""
+    """Time of the last commit touching the file (0 = not versioned)."""
     r = subprocess.run(["git", "-C", str(REPO), "log", "-1", "--format=%ct", "--", str(pfad)],
                        capture_output=True, text=True)
     return int(r.stdout.strip() or 0)

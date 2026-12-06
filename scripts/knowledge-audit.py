@@ -42,6 +42,9 @@ NON_OBJECT_DIRS = {"sources", "topics", "curators"}  # ADR-0106: objects no long
 EXCLUDED = {"VORLAGE.md"}
 
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
+# Code blocks and `inline code` show Markdown syntax ("`[Link](adresse)`" in
+# website-cms.md) -- examples, not links. They are blanked out before searching.
+CODE_RE = re.compile(r"```.*?```|`[^`\n]*`", re.S)
 
 
 def slugify(rel_path: Path) -> str:
@@ -64,7 +67,7 @@ def check_internal_links(md_path: Path, rel: Path) -> list[str]:
         text = md_path.read_text()
     except OSError:
         return [f"Datei konnte nicht gelesen werden: {md_path}"]
-    for target in LINK_RE.findall(text):
+    for target in LINK_RE.findall(CODE_RE.sub("", text)):
         target = target.split("#", 1)[0].strip()  # drop #anchor
         if not target or target.startswith(("http://", "https://", "mailto:")):
             continue

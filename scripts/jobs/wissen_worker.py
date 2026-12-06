@@ -428,7 +428,7 @@ def _links(html: str, base: str, terms: list) -> list:
 
 
 def _vtt_to_text(vtt: str) -> str:
-    """WebVTT -> Fließtext mit Zeitmarken; entfernt die Wiederholungen automatischer YouTube-Untertitel."""
+    """WebVTT -> running text with time marks; removes the repetitions of automatic YouTube captions."""
     segs, cur_t, last = [], 0.0, ""
     for block in re.split(r"\n\s*\n", vtt):
         m = re.search(r"(\d+):(\d\d):(\d\d)[.,]\d+\s+-->", block) or re.search(r"(\d\d):(\d\d)[.,]\d+\s+-->", block)
@@ -445,7 +445,7 @@ def _vtt_to_text(vtt: str) -> str:
 
 
 def _paragraphs(segs: list, every: int = 120) -> str:
-    """Segmente zu Absätzen mit Zeitmarke alle ~2 Minuten."""
+    """Segments to paragraphs with a time mark every ~2 minutes."""
     paras, buf, mark = [], [], None
     for t, s in segs:
         if mark is None:

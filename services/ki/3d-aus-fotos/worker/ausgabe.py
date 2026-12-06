@@ -17,7 +17,7 @@ import trimesh
 
 
 def glb_schreiben(netz, ziel: Path) -> dict:
-    """Netz/Szene als ergebnis/modell.glb; liefert Kennzahlen für die Seite."""
+    """Mesh/scene as ergebnis/modell.glb; returns figures for the page."""
     daten = netz.export(file_type="glb")
     (ziel / "modell.glb").write_bytes(daten)
     geo = netz.geometry.values() if isinstance(netz, trimesh.Scene) else [netz]

@@ -89,7 +89,7 @@ def _rclone(args: list[str], timeout: int = 120) -> subprocess.CompletedProcess:
 
 
 def _rclone_question(r: subprocess.CompletedProcess) -> dict | None:
-    """rclone --non-interactive gibt die nächste Rückfrage als JSON aus."""
+    """rclone --non-interactive prints its next question as JSON."""
     out = (r.stdout or "").strip()
     start = out.find("{")
     if start < 0:

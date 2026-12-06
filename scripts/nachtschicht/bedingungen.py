@@ -71,7 +71,7 @@ def fremde_modelle(eigene: dict) -> list[str]:
 
 
 def webui_aktiv_vor_minuten() -> float | None:
-    """Minuten seit der letzten Aktivität eines Open-WebUI-Kontos (None = unbekannt)."""
+    """Minutes since an Open WebUI account's last activity (None = unknown)."""
     if not WEBUI_DB.exists():
         return None
     try:

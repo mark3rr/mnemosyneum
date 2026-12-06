@@ -21,7 +21,7 @@ ENV_CPU = {**os.environ, "CUDA_VISIBLE_DEVICES": ""}
 
 
 def _nvidia_libs() -> str:
-    """LD_LIBRARY_PATH fuer die CUDA-Libs der nvidia-pip-Pakete im venv (per glob)."""
+    """LD_LIBRARY_PATH for the CUDA libs of the nvidia pip packages in the venv (by glob)."""
     import glob
     dirs = glob.glob(str(BASE / "venv/lib/python*/site-packages/nvidia/*/lib"))
     return ":".join(dirs + [os.environ.get("LD_LIBRARY_PATH", "")])

@@ -44,11 +44,11 @@ _lock = threading.Lock()
 
 
 class KameraFehler(Exception):
-    """Kamera-/Home-Assistant-Zugriff fehlgeschlagen (vom Aufrufer in HTTP-Codes übersetzt)."""
+    """Camera/Home Assistant access failed (the caller maps it to HTTP codes)."""
 
 
 def _token() -> str:
-    """Token aus der Datei lesen und zwischenspeichern; bei Änderung neu laden."""
+    """Read the token from its file and cache it; reload when the file changes."""
     try:
         mtime = TOKEN_FILE.stat().st_mtime
     except OSError as exc:
@@ -62,7 +62,7 @@ def _token() -> str:
 
 
 def _ha(pfad: str, *, binaer: bool = False, timeout: int = 20):
-    """GET gegen die Home-Assistant-API mit dem Kamera-Token."""
+    """GET against the Home Assistant API with the camera token."""
     anfrage = urllib.request.Request(HA_URL + pfad, headers={"Authorization": f"Bearer {_token()}"})
     try:
         with urllib.request.urlopen(anfrage, timeout=timeout) as antwort:

@@ -42,7 +42,7 @@ ZUSTAND_DE = {
 
 
 def _zustand(code: str | None) -> str:
-    """HA-Zustandscode -> deutsches Wort (unbekanntes gibt den Code zurück)."""
+    """HA state code -> German word (an unknown code is returned as it is)."""
     if not code:
         return "unbekannt"
     return ZUSTAND_DE.get(code, code)
@@ -59,7 +59,7 @@ def _grad(wert) -> str:
 
 
 def _wetter_entitaet(hass: HomeAssistant) -> str | None:
-    """Erste verfügbare Wetter-Entität (generisch, nicht fest verdrahtet)."""
+    """First available weather entity (generic, not hard-wired)."""
     bevorzugt = hass.states.get("weather.forecast_home")
     if bevorzugt is not None:
         return "weather.forecast_home"

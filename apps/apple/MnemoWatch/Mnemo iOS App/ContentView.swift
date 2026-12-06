@@ -687,9 +687,6 @@ struct DashboardView: View {
                     if auf { kacheln(g.dienste) }
                 }
             }
-            // Wissenskarte (nur mit Job-API-Schluessel): eigene Ansicht, die den
-            // Schluessel mitgibt -- siehe Wissenskarte.swift.
-            .fullScreenCover(isPresented: $karteOffen) { WissenskarteView() }
         }
         .onReceive(MnemoSync.shared.$oeffnen.compactMap { $0 }) { url in
             if offen == nil { offen = url }
@@ -704,6 +701,9 @@ struct DashboardView: View {
             DispatchQueue.main.async { MnemoSync.shared.oeffnen = nil }
         }
         .onAppear { karteErlaubt = !Wissenskarte.schluessel.isEmpty }
+        // Wissenskarte (nur mit Job-API-Schluessel): eigene Ansicht, die den
+        // Schluessel mitgibt -- siehe Wissenskarte.swift.
+        .fullScreenCover(isPresented: $karteOffen) { WissenskarteView() }
         .fullScreenCover(item: $offen) { url in
             // .id: neue Adresse -> neuer Browser (SFSafariViewController kann
             // die URL nachtraeglich nicht wechseln, sonst bliebe der alte Dienst)

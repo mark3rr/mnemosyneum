@@ -4,7 +4,12 @@
 # Installation: cp to /etc/systemd/system/, systemctl enable --now.
 [Unit]
 Description=Mnemosyneum: CPU-Energieprofil balance_power
-After=multi-user.target
+# Early and before the post-reboot check: that check expects balance_power
+# (scripts/post-reboot-check.sh). With After=multi-user.target both ran at
+# the same time and the check reported "performance" (fixed on the host
+# 2026-11-11, now also in the template).
+After=sysinit.target
+Before=mnemosyneum-post-reboot-check.service
 
 [Service]
 Type=oneshot

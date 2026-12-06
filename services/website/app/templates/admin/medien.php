@@ -1,7 +1,7 @@
 <?php
 /*
- * Bilder verwalten (ADR-0109): Hochladen (JPEG/PNG/WebP/GIF bis 5 MB) und
- * Markdown-Schnipsel zum Kopieren. Variablen: $bilder, $csrf
+ * Manage images (ADR-0109): upload (JPEG/PNG/WebP/GIF up to 5 MB) and
+ * Markdown snippets to copy. Variables: $bilder, $csrf
  */
 defined('MNEMO_CMS') || exit;
 ?>

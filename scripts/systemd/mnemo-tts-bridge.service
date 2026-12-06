@@ -1,3 +1,7 @@
+# Mnemosyneum TTS bridge (ADR-0042, ADR-0053): OpenAI-compatible speech API
+# over Piper for "Vorlesen" in Open WebUI; picks the voice matching the answer
+# language (language packs, ADR-0157).
+# Installation: by the installer (systemd loop over scripts/systemd/).
 [Unit]
 Description=Mnemosyneum TTS Bridge (Piper, OpenAI-compatible shim, ADR-0042)
 After=network.target

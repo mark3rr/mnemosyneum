@@ -1,3 +1,8 @@
+# Mnemosyneum Job API (ADR-0075): HTTP backend of the app pages (logo, backup,
+# alarms, knowledge, languages, ...) on port 5070; Caddy routes /v1/* to it
+# (services/system/proxy/Caddyfile, matcher @jobapi).
+# Installation: by the installer (systemd loop over scripts/systemd/).
+# After code changes in scripts/jobs/: systemctl restart mnemo-job-api.
 [Unit]
 Description=Mnemosyneum Job API (HTTP wrapper for mnemo sprint/task, ADR-0075)
 After=network.target

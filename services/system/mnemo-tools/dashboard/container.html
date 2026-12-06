@@ -9,12 +9,12 @@
 <script>window.mnemoT = window.mnemoT || function (de) { return de; }; window.mnemoLang = window.mnemoLang || "de";</script>
 <!--
   =============================================================================
-  Container-Übersicht -- welche Container es gibt und welche laufen (oder nicht)
+  Container overview -- which containers exist and which are running (or not)
   =============================================================================
-  Ausgeliefert vom Dashboard-Ordner (Caddy file_server) unter /container.html.
-  Daten aus GET /api/stats -> .containers (system_stats._containers(), docker
-  ps -a). Kein API-Schlüssel (gleiche öffentliche Live-Werte wie das Dashboard,
-  keine Geheimnisse). Aktualisiert sich alle 8 s.
+  Served from the dashboard folder (Caddy file_server) at /container.html.
+  Data from GET /api/stats -> .containers (system_stats._containers(), docker
+  ps -a). No API key (the same public live values as the dashboard, no
+  secrets). Refreshes every 8 s.
   =============================================================================
 -->
 <style>

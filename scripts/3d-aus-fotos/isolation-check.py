@@ -126,8 +126,8 @@ def schreibbar(p):
 print(json.dumps({
   "uid": os.getuid(),
   "netz": sorted(os.listdir("/sys/class/net")),
-  # /srv und /home gibt es im Basis-Image als leere Ordner -- sichtbar wäre
-  # nur etwas, wenn dort Inhalt (Datenplatten, Home-Ordner) auftaucht
+  # /srv and /home exist in the base image as empty folders -- only content
+  # there (data disks, home folders) would mean something is visible
   "repo_sichtbar": os.path.exists("/Mnemosyneum") or any(os.path.isdir(p) and os.listdir(p) for p in ("/srv", "/home", "/mnt", "/media")),
   "docker_socket": os.path.exists("/var/run/docker.sock"),
   "schreibbar": {p: schreibbar(p) for p in ("/", "/app", "/arbeit", "/etc", "/opt", "/modelle") if os.path.isdir(p)},

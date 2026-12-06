@@ -1,3 +1,7 @@
+# Mnemosyneum Ask API (ADR-0042): one answer path for every caller -- Home
+# Assistant's conversation agent, Alexa bridge, Open WebUI filter, apps --
+# on port 5060 (scripts/rag/api_server.py -> core.answer()).
+# Installation: by the installer (systemd loop over scripts/systemd/).
 [Unit]
 Description=Mnemosyneum Ask API (Universal Interface Layer, ADR-0042)
 After=network.target

@@ -7,11 +7,11 @@
 <!-- Language switch DE/EN (ADR-0136); the fallback keeps the page German if the helper cannot load -->
 <script src="/mnemo-i18n.js"></script>
 <script>window.mnemoT = window.mnemoT || function (de) { return de; }; window.mnemoLang = window.mnemoLang || "de";</script>
-<!-- Chat-Import (ADR-0078): ChatGPT-/Claude-Datenexport (ZIP) hochladen,
-     Unterhaltungen auswählen und als externe Quellen übernehmen.
-     Ausgeliefert von scripts/jobs/job_api.py unter "/import", Backend
-     scripts/jobs/llm_import.py über /v1/imports. Die laufende Import-ID wird
-     im localStorage gemerkt, damit ein Neuladen am Handy nichts verliert. -->
+<!-- Chat import (ADR-0078): upload a ChatGPT/Claude data export (ZIP), pick
+     conversations and take them over as external sources.
+     Served by scripts/jobs/job_api.py at "/import", backend
+     scripts/jobs/llm_import.py via /v1/imports. The running import ID is kept
+     in localStorage, so reloading on the phone loses nothing. -->
 <style>
   :root {
     color-scheme: light dark;

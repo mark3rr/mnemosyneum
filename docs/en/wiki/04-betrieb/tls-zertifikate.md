@@ -123,6 +123,14 @@ minutes every time, and the push message "Dienstfehler … tls-warmup" arrived.
 Access by name (dashboard, app) was never affected. In addition, the check retries
 an unreachable address three times before raising an alarm.
 
+**4. Our own names only (ADR-0166).** The proxy issues on-demand certificates
+only for `localhost`, IP addresses from the home or VPN network and names
+starting with `mnemo`. Before, every name a device asked for got one. That
+included tracking hosts that the Pi-hole points at the server: a single
+Datadog address alone was renewed 95 times a week, each time in the middle of a
+connection. Foreign names now get a TLS error, and the storage no longer fills
+up with foreign certificates.
+
 ### How an administrator checks this
 
 For anyone with direct access to the server (SSH/console):

@@ -3,7 +3,7 @@
 # noise (FMA, AudioSet) and the precomputed negative datasets.
 # Source: microWakeWord basic_training_notebook (cells 4 and 8).
 # Run with the venv Python: ./venv/bin/python download_shared.py
-import os, subprocess, sys
+import os, subprocess
 from pathlib import Path
 import numpy as np, scipy.io.wavfile, datasets
 from tqdm import tqdm

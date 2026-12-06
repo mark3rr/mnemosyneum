@@ -1,5 +1,5 @@
 <?php
-/* Baustein [[angebote]] (ADR-0108): die zwei Angebote als Karten (Startseite). */
+/* Building block [[angebote]] (ADR-0108): the two offers as cards (home page). */
 defined('MNEMO_CMS') || exit;
 ?>
 <div class="grid">

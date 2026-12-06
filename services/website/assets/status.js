@@ -1,9 +1,9 @@
 /* =============================================================================
-   Mnemosyneum-Website -- Statusseite eines Auftrags (ADR-0108)
+   Mnemosyneum website -- status page of an order (ADR-0108)
    =============================================================================
-   Solange ein Auftrag bezahlt ist bzw. bearbeitet wird, lädt sich die Seite alle
-   30 Sekunden neu -- so sieht der Kunde das Ergebnis, ohne auf die Mail zu
-   warten. In anderen Zuständen passiert nichts.
+   While an order is paid or being processed, the page reloads every 30
+   seconds -- so the customer sees the result without waiting for the mail.
+   In any other state nothing happens.
    ============================================================================= */
 (function () {
   "use strict";

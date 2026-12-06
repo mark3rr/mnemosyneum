@@ -1218,7 +1218,11 @@ _LANGUAGE_RULE = (
     "Antworte in der Sprache, in der die Frage gestellt ist (auch bei kurzen "
     "Fragen); nur im Zweifel auf Deutsch. Sprich den Nutzer immer mit „du“ "
     "an bzw. in der jeweiligen Sprache vertraut, nie förmlich."
-)  # ADR-0157: "eindeutig" made the model answer short French questions in German  # Duzen: Wunsch des Nutzers (2026-12-05), gilt für alle Modelle und Wege
+)
+# Why this wording:
+#  - "auch bei kurzen Fragen": an earlier "eindeutig" made the model answer
+#    short French questions in German (ADR-0157).
+#  - informal "du": the owner's wish (2026-12-05), for every model and path.
 
 
 # ADR-0115: short answers for voice devices (Alexa bridge, Assist/satellites).

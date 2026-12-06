@@ -144,6 +144,14 @@ Push-Meldung „Dienstfehler … tls-warmup“. Aufrufe über Namen (Dashboard, 
 waren davon nie betroffen. Die Prüfung wiederholt eine nicht erreichbare
 Adresse außerdem dreimal, bevor sie Alarm schlägt.
 
+**4. Nur eigene Namen (ADR-0166).** Zertifikate auf Abruf stellt der Proxy nur
+noch für `localhost`, IP-Adressen aus dem Heim- oder VPN-Netz und Namen aus,
+die mit `mnemo` beginnen. Vorher bekam jeder Name eines, den ein Gerät
+anfragte. Dazu gehörten auch Tracking-Adressen, die der Pi-hole auf den Server
+umleitet: Allein eine Datadog-Adresse wurde 95-mal pro Woche erneuert, jedes
+Mal mitten in einer Verbindung. Fremde Namen bekommen jetzt einen TLS-Fehler,
+und der Speicher füllt sich nicht mehr mit fremden Zertifikaten.
+
 ### Wie ein Administrator das überprüft
 
 Für alle, die auf den Server direkt zugreifen können (SSH/Konsole):

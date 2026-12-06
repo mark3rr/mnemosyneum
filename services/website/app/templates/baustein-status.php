@@ -1,5 +1,5 @@
 <?php
-/* Baustein [[status]] (ADR-0108): wo der Kunde seinen Auftrag wiederfindet. */
+/* Building block [[status]] (ADR-0108): where customers find their order again. */
 defined('MNEMO_CMS') || exit;
 ?>
 <div class="karte">

@@ -2,7 +2,7 @@
 # =============================================================================
 # Mnemosyneum -- wake word recording page (record your own wake words)
 # -----------------------------------------------------------------------------
-# File   : generated/wakeword/recorder.py
+# File   : services/ki/wakeword/recorder.py (rolled out to generated/wakeword/ by the installer)
 # Purpose: a small web page for the home network where anyone records a wake word via
 #         phone/browser. Each clip is stored as 16 kHz mono WAV
 #         under samples_real/<wort>/<person>/, so the wake word model becomes more
@@ -19,7 +19,7 @@
 # Note   : home network/VPN only. No password protection (deliberate). Only audio
 #         lands in the training folder, nothing sensitive.
 # =============================================================================
-import json, os, re, subprocess, time
+import json, re, subprocess, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse

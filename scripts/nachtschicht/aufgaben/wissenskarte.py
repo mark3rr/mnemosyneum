@@ -27,7 +27,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-import hilfen  # extends sys.path by scripts/ (-> from rag import ...)
+import hilfen  # noqa: F401 -- imported for its side effect: puts scripts/ on sys.path (-> from rag import ...)
 
 from rag import wissenskarte_projektion  # noqa: E402
 

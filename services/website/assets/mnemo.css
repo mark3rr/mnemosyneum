@@ -13,12 +13,12 @@
 
 /* --- Colors & fonts (identical to dashboard/flyer) ------------------------- */
 :root {
-  --bg: #060912;                       /* Seitenhintergrund */
-  --panel: rgba(16, 24, 44, .62);      /* halbtransparente Kartenfläche */
-  --line: rgba(120, 160, 255, .14);    /* feine Linien, Gitter */
-  --line2: rgba(120, 160, 255, .28);   /* kräftigere Ränder */
-  --fg: #e6ecff; --muted: #8d9abd;     /* Text hell / gedämpft (Kontrast >= 4.5:1 auf --bg) */
-  --cyan: #48e0ff; --violet: #9b7bff;  /* Markenfarben */
+  --bg: #060912;                       /* page background */
+  --panel: rgba(16, 24, 44, .62);      /* semi-transparent card surface */
+  --line: rgba(120, 160, 255, .14);    /* fine lines, grid */
+  --line2: rgba(120, 160, 255, .28);   /* stronger borders */
+  --fg: #e6ecff; --muted: #8d9abd;     /* text bright / muted (contrast >= 4.5:1 on --bg) */
+  --cyan: #48e0ff; --violet: #9b7bff;  /* brand colours */
   --ok: #4ade80; --warn: #fbbf24; --err: #fb7185;
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;

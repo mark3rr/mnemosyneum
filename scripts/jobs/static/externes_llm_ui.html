@@ -9,26 +9,25 @@
 <script>window.mnemoT = window.mnemoT || function (de) { return de; }; window.mnemoLang = window.mnemoLang || "de";</script>
 <!--
   =============================================================================
-  Externes LLM -- einen externen, OpenAI-kompatiblen Anbieter per API-Key
-  anbinden (optional; lokal/Ollama bleibt Standard).
+  External LLM -- connect an external, OpenAI-compatible provider by API key
+  (optional; local Ollama stays the default).
   =============================================================================
-  Ausgeliefert von der Job API (scripts/jobs/job_api.py) unter /externes-llm,
-  auch auf dem App-Ursprung. Aufbau wie die anderen Seiten (3D, Kameras):
-  seiteneigenes <style>, danach /theme.css; API-Schluessel wie ueberall aus
-  localStorage ("mnemoJobApiKey").
+  Served by the Job API (scripts/jobs/job_api.py) at /externes-llm, also on the
+  app origin. Built like the other pages (3D, cameras): its own <style>, then
+  /theme.css; the API key comes from localStorage ("mnemoJobApiKey") as
+  everywhere.
 
-  Datenwege:
-    GET  /v1/externes-llm        -> aktuelle Einstellung (Key NUR maskiert)
-    POST /v1/externes-llm        -> speichern (Key nur senden, wenn neu)
-    POST /v1/externes-llm/test   -> Verbindung pruefen (ok/Fehler)
+  Data paths:
+    GET  /v1/externes-llm        -> current setting (key ONLY masked)
+    POST /v1/externes-llm        -> save (send the key only when it is new)
+    POST /v1/externes-llm/test   -> check the connection (ok/error)
 
-  Sicherheit: Der Klartext-Key wird nie vom Server zurueckgegeben; ein gesetzter
-  Key erscheint als Platzhalter "**** vorhanden". Wer das Feld leer laesst,
-  behaelt den gespeicherten Key.
+  Security: the server never returns the plain key; a stored key shows as the
+  placeholder "**** vorhanden". Leaving the field empty keeps the stored key.
 
-  Wirkung: Ask-API (Wissens-Chat + Nemo) uebernimmt die Umstellung sofort
-  (sie liest die Konfig je Anfrage). Open WebUI wird nach dem Speichern per
-  Anwenden-Skript neu gestartet.
+  Effect: the Ask API (knowledge chat + Nemo) follows at once (it reads the
+  config per request). Open WebUI is restarted by the apply script after
+  saving.
   =============================================================================
 -->
 <style>

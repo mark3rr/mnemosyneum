@@ -14,10 +14,10 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<!-- App & Benachrichtigungen (ADR-0105): Installationshinweis und Web-Push-
-     Anmeldung dieses Geräts. API über denselben Ursprung (/v1/push/* ->
-     Job API, Caddy-Snippet "(dashboard)"). Der API-Schlüssel ist derselbe
-     wie auf den anderen App-Seiten (localStorage "mnemoJobApiKey"). -->
+<!-- App & notifications (ADR-0105): install hint and Web Push sign-up of
+     this device. API on the same origin (/v1/push/* -> Job API, Caddy snippet
+     "(dashboard)"). The API key is the same as on the other app pages
+     (localStorage "mnemoJobApiKey"). -->
 <style>
   :root { --bg: #060912; --fg: #e6ecff; --muted: #8593b8; --card: rgba(16,24,44,.66); --border: rgba(120,160,255,.2); --accent: #48e0ff; --accent-fg: #04121a; --danger: #fb7185; }
   * { box-sizing: border-box; }

@@ -1,1 +1,1 @@
-"""Mnemosyneum RAG-Paket: Suche, Ask-API, Sprachausgabe (siehe scripts/rag/core.py)."""
+"""Mnemosyneum RAG package: search, Ask API, speech output (see scripts/rag/core.py)."""

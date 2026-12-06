@@ -22,7 +22,6 @@ import statistics
 import subprocess
 import time
 from datetime import date, timedelta
-from pathlib import Path
 
 import hilfen
 import zustand

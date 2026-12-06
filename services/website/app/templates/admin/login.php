@@ -1,5 +1,5 @@
 <?php
-/* Admin-Anmeldung (ADR-0109). Variablen: $gesperrt, optional $fehler */
+/* Admin sign-in (ADR-0109). Variables: $gesperrt, optionally $fehler */
 defined('MNEMO_CMS') || exit;
 ?>
 <form class="karte schmal" method="post" action="<?= e(url('admin/login')) ?>">

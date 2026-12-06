@@ -28,6 +28,26 @@
 # "localhost" -- so bleibt die Konfiguration immer gueltig.
 {
 	default_sni {$MNEMO_HOST_IP:localhost}
+	# On-demand certificates only for our own names (ADR-0166). Without "ask"
+	# Caddy minted one for ANY name a device sent -- e.g. tracking hosts that the
+	# Pi-hole points at this server (datadoghq.com, renewed 95 times a week, each
+	# time inside a handshake: the slow path of ADR-0159).
+	on_demand_tls {
+		ask http://127.0.0.1:5999/tls-erlaubt
+	}
+}
+
+# Answer for "ask" above: 200 = may get a certificate. Allowed: localhost,
+# names starting with "mnemo" (mnemosyneum.local, mnemo-chat.fritz.box, ...),
+# private/VPN IPv4 (10/8, 127/8, 172.16/12, 192.168/16, 100.64/10) and IPv6.
+# "mnemo.<anything>" passes too: installations use different home-network
+# suffixes, and such a name only reaches us if the LAN points it here.
+# Only reachable inside the proxy container.
+http://127.0.0.1:5999 {
+	bind 127.0.0.1
+	@erlaubt expression `{query.domain}.matches("^(localhost|mnemo[a-z0-9-]*(\\.[a-z0-9-]+)*|(10|127)(\\.[0-9]{1,3}){3}|192\\.168(\\.[0-9]{1,3}){2}|172\\.(1[6-9]|2[0-9]|3[01])(\\.[0-9]{1,3}){2}|100\\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])(\\.[0-9]{1,3}){2}|[0-9a-f:]*:[0-9a-f:]*)$")`
+	respond @erlaubt 200
+	respond 403
 }
 
 # --- Snippets (per "import" in mehrere Site-Blöcke eingebunden) --------------

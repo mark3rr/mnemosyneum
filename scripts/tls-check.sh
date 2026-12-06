@@ -99,13 +99,35 @@ check_local_cert() {
   fi
 }
 
+# Retries for an endpoint that doesn't answer (2026-12-06). Right after Caddy
+# renews the certificate of the bare IP address (on-demand, every ~8 h with the
+# 12 h internal certificates), handshakes WITHOUT a server name hung for 1-2
+# minutes and then recovered by themselves -- every 1-2 days, only on the
+# IP:port addresses, never on the named ones the dashboard/app use. A single
+# 10 s attempt turned that into a "Dienstfehler" push each time. Now: a few
+# retries; recovered = warning (logged, no failed unit), still down = failure.
+RETRY_COUNT=3
+RETRY_WAIT_SECONDS=30
+
+http_status() {   # host port sni -> HTTP status, "000"/"" when unreachable
+  curl -sk -o /dev/null --max-time 10 --resolve "${3}:${2}:${1}" -w '%{http_code}' "https://${3}:${2}/" 2>/dev/null
+}
+
 check_endpoint() {
   local label="$1" host="$2" port="$3" sni="$4"
-  local http_code
-  http_code=$(curl -sk -o /dev/null --max-time 10 --resolve "${sni}:${port}:${host}" -w '%{http_code}' "https://${sni}:${port}/" 2>/dev/null)
+  local http_code attempt=0
+  http_code=$(http_status "$host" "$port" "$sni")
+  while { [ -z "$http_code" ] || [ "$http_code" = "000" ]; } && [ "$attempt" -lt "$RETRY_COUNT" ]; do
+    attempt=$((attempt + 1))
+    sleep "$RETRY_WAIT_SECONDS"
+    http_code=$(http_status "$host" "$port" "$sni")
+  done
   if [ -z "$http_code" ] || [ "$http_code" = "000" ]; then
-    fail "$label ($sni:$port): nicht erreichbar"
+    fail "$label ($sni:$port): nicht erreichbar (auch nach $RETRY_COUNT Wiederholungen)"
     return
+  fi
+  if [ "$attempt" -gt 0 ]; then
+    warn "$label ($sni:$port): erst nach $((attempt * RETRY_WAIT_SECONDS)) s erreichbar (kurzer Hänger, z. B. direkt nach einer Zertifikatserneuerung)"
   fi
 
   local end_date end_epoch now remaining

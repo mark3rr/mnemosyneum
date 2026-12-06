@@ -136,6 +136,10 @@ def _neu(beschreibung: str, art: str, quelle: str) -> str:
 # --- Versions (ADR-0158) --------------------------------------------------------
 # Every finished picture becomes a version; redrawing or changing by text never
 # overwrites. "aktuell" is the version shown, vectorized and changed further.
+# Project source (logo.json "quelle") -> version kind, for projects migrated from before ADR-0158.
+_ART_ZU_QUELLE = {"beschreibung": "gezeichnet", "skizze": "skizze", "upload": "hochgeladen", "aenderung": "geaendert"}
+
+
 def _versionen(pid: str) -> dict:
     """Meta with version list; projects from before ADR-0158 get their picture as version 1."""
     meta = _meta(pid)
@@ -152,9 +156,6 @@ def _versionen(pid: str) -> dict:
                 alt.unlink()
         meta = _schreiben(pid, versionen=liste, aktuell=1 if liste else 0)
     return meta
-
-
-_ART_ZU_QUELLE = {"beschreibung": "gezeichnet", "skizze": "skizze", "upload": "hochgeladen", "aenderung": "geaendert"}
 
 
 def _version_anlegen(pid: str, bild: bytes, text: str, art: str) -> int:
@@ -306,10 +307,14 @@ def _melden(pid: str, ok: bool) -> None:
     leaves the house through Apple's/Google's push service (encrypted, but still)."""
     try:
         if ok:
-            push_notify.send_all("Logo fertig", "Dein Bild ist gezeichnet – antippen, um das SVG mit Farben und Detail feinzujustieren.",
+            push_notify.send_all(t("Logo fertig", "Logo ready"),
+                                 t("Dein Bild ist gezeichnet – antippen, um das SVG mit Farben und Detail feinzujustieren.",
+                                   "Your picture is ready – tap to fine-tune the SVG (colours, detail)."),
                                  url=f"/logo#{pid}", tag=f"logo-{pid}")
         else:
-            push_notify.send_all("Logo fehlgeschlagen", "Das Bild konnte nicht gezeichnet werden (meist ist die Bilderzeugung gerade belegt). Antippen, um es erneut zu versuchen.",
+            push_notify.send_all(t("Logo fehlgeschlagen", "Logo failed"),
+                                 t("Das Bild konnte nicht gezeichnet werden (meist ist die Bilderzeugung gerade belegt). Antippen, um es erneut zu versuchen.",
+                                   "The picture could not be drawn (usually the image generator is busy). Tap to try again."),
                                  url=f"/logo#{pid}", tag=f"logo-{pid}")
     except Exception:  # noqa: BLE001 -- no push subscription / service down: the page still shows it
         pass
@@ -318,7 +323,8 @@ def _melden(pid: str, ok: bool) -> None:
 def _bild_lesen(lesen, laenge: int) -> bytes:
     """Raw request body: size and format checked before anything parses it."""
     if not 0 < laenge <= MAX_UPLOAD_BYTES:
-        raise LogoFehler(t("Bild fehlt oder ist größer als 15 MB.", "Picture missing or larger than 15 MB."), 413)
+        raise LogoFehler(t(f"Bild fehlt oder ist größer als {MAX_UPLOAD_BYTES // 1024 ** 2} MB.",
+                             f"Picture missing or larger than {MAX_UPLOAD_BYTES // 1024 ** 2} MB."), 413)
     daten = lesen(laenge)
     if not daten.startswith(_KENNUNGEN):
         raise LogoFehler(t("Nur PNG- oder JPEG-Bilder.", "PNG or JPEG pictures only."), 415)

@@ -35,7 +35,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from array import array
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from sprache import t  # ADR-0149: texts German/English per request

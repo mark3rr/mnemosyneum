@@ -9,13 +9,18 @@ what it was. A push must say, in words a non-admin understands, WHAT is
 affected, whether anything in daily use is broken, and what to do -- the unit
 name is only useful for the admin, at the end.
 
+Pushes are sent from background jobs, so the texts are German (sprache.t()
+only switches inside an English request).
+
 Unknown units fall back to their systemd description (cleaned of sprint/ADR
 references) -- never to a bare unit name if anything better exists.
 """
 from __future__ import annotations
 
+import json
 import re
 import subprocess
+from pathlib import Path
 
 # unit (without .service) -> (plain name, what it means for daily use)
 DIENSTE = {
@@ -51,6 +56,8 @@ DIENSTE = {
     "mnemosyneum-leds-off": ("LEDs aus", "Die Gehäuse-LEDs sind evtl. an."),
 }
 _NACH = "Antippen für Details."
+BACKUP_JOBS = Path(__file__).resolve().parents[2] / "config" / "mnemo" / "backup" / "jobs.json"
+MAX_GRUND = 110          # characters of the error reason that still fit on a lock screen
 
 
 def _beschreibung(unit: str) -> str:
@@ -77,16 +84,14 @@ def dienst(unit: str) -> tuple[str, str]:
 
 def backup(job_id: str, fehler: str) -> tuple[str, str]:
     """(title, text) for a failed backup job: its name from the job list, a short reason."""
-    import json
-    from pathlib import Path
     name = job_id
     try:
-        jobs = json.loads((Path(__file__).resolve().parents[2] / "config" / "mnemo" / "backup" / "jobs.json").read_text())
+        jobs = json.loads(BACKUP_JOBS.read_text())
         name = (jobs.get(job_id) or {}).get("name") or job_id
     except (OSError, ValueError, AttributeError):
         pass
     grund = " ".join(str(fehler or "").split())
-    grund = (grund[:110] + "…") if len(grund) > 110 else grund
+    grund = (grund[:MAX_GRUND] + "…") if len(grund) > MAX_GRUND else grund
     return (f"Backup fehlgeschlagen: {name}",
             f"Die Sicherung hat nicht geklappt{': ' + grund if grund else ''}. Die letzte erfolgreiche bleibt erhalten. "
             f"{_NACH}")

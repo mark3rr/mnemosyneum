@@ -73,7 +73,7 @@ def host_ip() -> str:
 
 
 # --- Check -------------------------------------------------------------------
-def grund_fuer_neues(crt: Path, ip: str, root: x509.Certificate) -> str:
+def grund_fuer_neues(crt: Path, root: x509.Certificate) -> str:
     """Reason for a new certificate, or "" if the stored one is ours and fresh."""
     if not crt.exists():
         return "noch keins"
@@ -134,7 +134,7 @@ def main() -> int:
     ip = host_ip()
     root = x509.load_pem_x509_certificate((CA_DIR / "root.crt").read_bytes())
     ordner = SPEICHER / ip
-    grund = grund_fuer_neues(ordner / f"{ip}.crt", ip, root)
+    grund = grund_fuer_neues(ordner / f"{ip}.crt", root)   # the folder is per IP: a new IP gets a new one
     if not grund:
         print(f"proxy-ip-zertifikat: {ip} gültig, nichts zu tun")
         return 0

@@ -62,6 +62,9 @@ for b in n.address_exclude(h): print('-p IPAddressAllow='+str(b))" "$cidr" "$ip"
 # Everything the agent (and every command it runs) may see. TemporaryFileSystem
 # hides all of /srv (data disks) and BindPaths puts back only its own folder.
 sandbox() {
+  # $(net_props) stays unquoted on purpose: it yields several "-p Key=Value"
+  # arguments (or none) that must arrive as separate words.
+  # shellcheck disable=SC2046
   systemd-run --quiet --collect --wait --pipe \
     -p User="$AGENT_USER" -p Group="$AGENT_USER" \
     $(net_props) -p PrivateTmp=yes -p PrivateDevices=yes \

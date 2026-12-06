@@ -35,6 +35,7 @@ import json
 import re
 import sys
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -149,7 +150,7 @@ def _stimme_laden(key: str) -> None:
         if ziel.exists() and hashlib.md5(ziel.read_bytes()).hexdigest() == info["md5_digest"]:
             continue
         tmp = ziel.with_suffix(ziel.suffix + ".laden")
-        with urllib.request.urlopen(DATEI_URL + urllib.request.quote(pfad), timeout=120) as r, tmp.open("wb") as f:
+        with urllib.request.urlopen(DATEI_URL + urllib.parse.quote(pfad), timeout=120) as r, tmp.open("wb") as f:
             while chunk := r.read(1 << 20):
                 f.write(chunk)
         if hashlib.md5(tmp.read_bytes()).hexdigest() != info["md5_digest"]:
@@ -289,6 +290,8 @@ _WOERTER = {
     "pl": "i w nie się na jest to że z do jak tak ale",
     "tr": "ve bir bu için ile değil da de çok ne mi ben sen",
     "sv": "och är att det som en på jag inte med för har",
+    # Danish and Norwegian share their frequent words; a tie goes to the language
+    # listed first. Harmless: both voices understand each other's spelling.
     "da": "og er at det som en på jeg ikke med for har",
     "no": "og er at det som en på jeg ikke med for har",
     "cs": "a je to že se na v ne jsem jak ale",

@@ -261,7 +261,10 @@
   function liste() {
     if (!key.value.trim()) { return; }
     api("GET", "logo").then(function (d) {
-      var l = $("projekte"); l.innerHTML = "";
+      var l = $("projekte");
+      // The list is rebuilt after every finished picture: free the old thumbnails.
+      Array.prototype.forEach.call(l.querySelectorAll("img"), function (i) { URL.revokeObjectURL(i.src); });
+      l.innerHTML = "";
       if (!d.projekte.length) { l.innerHTML = '<span class="sub">' + T("Noch keine.", "None yet.") + "</span>"; }
       d.projekte.forEach(function (p) {
         var k = document.createElement("div"); k.className = "projekt" + (aktuell && aktuell.id === p.id ? " aktiv" : "");

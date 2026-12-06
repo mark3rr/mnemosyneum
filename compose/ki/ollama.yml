@@ -100,6 +100,10 @@ services:
     volumes:
       - ../../scripts/rag/ollama_zaehler.py:/app/ollama_zaehler.py:ro
       - ../../services/ki/ollama-zaehler:/daten
+      # Local time for the day/week buckets: system_stats.py (host) reads them with
+      # the host's date; in UTC the hour after midnight landed on the wrong day.
+      # Alpine has no tzdata, but musl reads /etc/localtime directly.
+      - /etc/localtime:/etc/localtime:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:11434/api/version', timeout=5)"]
       interval: 30s

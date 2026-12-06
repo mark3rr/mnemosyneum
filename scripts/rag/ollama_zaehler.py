@@ -21,7 +21,8 @@ Writes (at most every 2 s, atomically) DATEN, default /daten/tokens.json:
 Read by scripts/jobs/system_stats.py for the dashboard.
 
 Standard library only (python:3.12-alpine). Environment: ZIEL (127.0.0.1:11435),
-PORT (11434), DATEN (/daten/tokens.json).
+PORT (11434), DATEN (/daten/tokens.json). Day buckets use local time
+(/etc/localtime is mounted into the container).
 """
 from __future__ import annotations
 
@@ -135,6 +136,13 @@ def _auswerten(pfad: str, obj: dict, modell_anfrage: str) -> None:
                        int(obj.get("eval_duration") or 0))
 
 
+def _hat_text(obj: dict) -> bool:
+    """A streamed chunk that carries generated text. "thinking" counts too:
+    reasoning models stream it first, and eval_count includes it."""
+    nachricht = obj.get("message") or {}
+    return bool(nachricht.get("content") or nachricht.get("thinking") or obj.get("response") or obj.get("thinking"))
+
+
 # --- Proxy -------------------------------------------------------------------
 class Durchgang(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"     # keep-alive for Open WebUI and the host tools
@@ -215,7 +223,7 @@ class Durchgang(BaseHTTPRequestHandler):
             return
         if obj.get("done") or pfad in ("/api/embed", "/api/embeddings"):
             _auswerten(pfad, obj, modell)
-        elif obj.get("message", {}).get("content") or obj.get("response"):
+        elif _hat_text(obj):
             ZAEHLER.token(obj.get("model") or modell)
 
     do_GET = do_POST = do_PUT = do_DELETE = do_HEAD = do_PATCH = _weiter

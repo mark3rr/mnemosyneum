@@ -400,15 +400,18 @@ struct LogoProjekt: Decodable, Identifiable, Hashable {
     let beschreibung: String
     let art: String
     let quelle: String          // "beschreibung" | "skizze" | "upload" | "aenderung" (changed by text, ADR-0155)
-    let status: String          // "wartet" | "zeichnet" | "fertig" | "fehler" (German: no language header sent)
+    // "wartet" | "zeichnet" | "fertig" | "fehler" -- or "waiting" | "drawing" | "done" |
+    // "error": the server words it in the request's language, and URLSession sends
+    // the device's Accept-Language on its own. So both spellings are checked below.
+    let status: String
     let fehler: String?
     let bild_stand: Int?        // changes whenever a new picture is drawn
     let naehe: Int?             // closeness to the sketch, 1-5
     let versionen: [LogoVersion]?   // history (ADR-0158); nil from servers before it
     let aktuell: Int?               // number of the version shown
 
-    var fertig: Bool { status == "fertig" }
-    var laeuft: Bool { status == "zeichnet" || status == "wartet" }
+    var fertig: Bool { status == "fertig" || status == "done" }
+    var laeuft: Bool { ["zeichnet", "wartet", "drawing", "waiting"].contains(status) }
     var hatSkizze: Bool { quelle == "skizze" }
     /// Sketch or original picture to show above the result.
     var hatVorlage: Bool { quelle == "skizze" || quelle == "aenderung" }

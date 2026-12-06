@@ -99,7 +99,11 @@ def _kachel_liste() -> list[dict]:
     stand = tuple(f.stat().st_mtime if f.exists() else 0 for f in _KONFIG)
     if _cache.get("stand") != stand:
         r = subprocess.run(["node", "-e", _NODE, *map(str, _KONFIG)], capture_output=True, text=True, timeout=10)
-        roh = json.loads(r.stdout or "[]") if r.returncode == 0 else []
+        if r.returncode != 0:
+            # Not cached: a syntax error in dashboard-custom.js would otherwise leave
+            # the apps without tiles until the file changes again.
+            return _cache.get("liste", [])
+        roh = json.loads(r.stdout or "[]")
         _cache.update(stand=stand, liste=[{k: s[k] for k in _FELDER if s.get(k)} for s in roh if s.get("name")])
     return _cache["liste"]
 

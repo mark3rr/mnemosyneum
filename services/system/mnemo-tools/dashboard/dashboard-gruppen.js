@@ -1,8 +1,8 @@
 // Mnemosyneum -- dashboard: named, collapsible tile groups (ADR-0156).
 //
 // Loaded by index.html after the tiles are built; index.html calls
-// mnemoGruppieren(kacheln, grid) with kacheln = [{ name, el }] (German tile
-// name = stable key, el = the <a class="card">).
+// mnemoGruppieren(kacheln, grid) with kacheln = [{ name, name_en, el }] (German
+// tile name = stable key, name_en = label in English, el = the <a class="card">).
 //
 // Groups come from the Job API (GET /v1/dashboard/gruppen, no key; stored
 // centrally in config/mnemo/dashboard-gruppen.json by
@@ -176,10 +176,21 @@
     }
 
     function sichern(daten, meldung) {
+      // Tiles are assigned by group name, so two groups with one name would mix.
+      var namen = daten.map(function (g) { return g.name.trim(); });
+      if (namen.some(function (n, i) { return namen.indexOf(n) !== i; })) {
+        meldung.textContent = T("Zwei Gruppen haben denselben Namen.", "Two groups have the same name.");
+        return;
+      }
       var key = lsGet("mnemoJobApiKey") || prompt(T("API-Schlüssel (Verwalter) zum Speichern:", "API key (administrator) to save:")) || "";
       fetch(API, { method: "POST", headers: { "Content-Type": "application/json", "X-Mnemo-Api-Key": key.trim() },
                    body: JSON.stringify({ gruppen: daten }) })
-        .then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error((d.error && d.error.message) || ("HTTP " + r.status)); } return d; }); })
+        .then(function (r) {
+          // A stored key that is wrong or not an administrator's is forgotten,
+          // so the next "Speichern" asks again instead of failing forever.
+          if (r.status === 401 || r.status === 403) { try { localStorage.removeItem("mnemoJobApiKey"); } catch (e) { /* private mode */ } }
+          return r.json().then(function (d) { if (!r.ok) { throw new Error((d.error && d.error.message) || ("HTTP " + r.status)); } return d; });
+        })
         .then(function (d) { lsSet("mnemoJobApiKey", key.trim()); gruppen = d.gruppen; zeichnen(); huelle.remove(); })
         .catch(function (e) { meldung.textContent = e.message; });
     }

@@ -20,6 +20,8 @@ Models ("model" in the request, Open WebUI: Admin settings -> Images -> model):
   qwen-image    default since 2026-12-06: clearly better scenes and lettering,
                 ~45 s, 1328x1328 (8-step Lightning LoRA), Apache 2.0
   flux-schnell  faster (~15-30 s), more detail errors, can't spell
+  Qwen-Image-Edit-2511 is not chosen by name: it is used for "modus aendern"
+                (change an existing picture by text, ADR-0155) when installed.
 Model files: /var/lib/mnemo-comfyui/models (scripts/bilder-einrichten.sh).
 
 SVG graphics (ADR-0152): POST /v1/svg/generations draws a flat illustration with
@@ -27,10 +29,12 @@ the image model and vectorizes it (scripts/rag/vektorisieren.py, run with the ve
 /opt/mnemo-vektor). The language model writing SVG code by hand gave poor logos;
 a generated picture traced into ~150 flat shapes looks like the picture.
 Request: {prompt, size, farben 2-32, detail 1-5, art "logo"|"illustration",
-nur_vorlage, skizze_b64 (PNG/JPEG), naehe 1-5, modus "skizze"|"aendern"}. With a sketch the vision model
-(qwen2.5vl) reads it together with the wish and the picture starts from the
-sketch (img2img); "naehe" sets how close it stays (ADR-0154). Used by the Open WebUI tool "SVG-Grafik" (scripts/rag/openwebui_svg_tool.py)
-and, picture only, by the logo page (scripts/jobs/logo_manager.py).
+nur_vorlage (picture only, no SVG), skizze_b64 (PNG/JPEG), naehe 1-5,
+modus "skizze"|"aendern"}. With a sketch the vision model (qwen2.5vl) reads it
+together with the wish and the picture starts from the sketch (img2img); "naehe"
+sets how close it stays (ADR-0154). Used by the Open WebUI tool "SVG-Grafik"
+(scripts/rag/openwebui_svg_tool.py) and, picture only, by the logo page
+(scripts/jobs/logo_manager.py).
 
 Endpoints: POST /v1/images/generations, POST /v1/svg/generations, GET /v1/models, GET /health
 """

@@ -83,7 +83,13 @@ MODELS_DIR = Path("/var/lib/mnemo-comfyui/models")   # same as compose/ki/bilder
 # Same text encoder and VAE as Qwen-Image (QWEN_FILES).
 EDIT_FILES = {"unet": "qwen_image_edit_2511_fp8mixed.safetensors",
               "lora": "Qwen-Image-Edit-2511-Lightning-8steps-V1.0-bf16.safetensors"}
-EDIT_PIXELS = 1024 * 1024  # the edit model works at ~1 MP (its native reference size)
+EDIT_PIXELS = 1328 * 1328  # same area as Qwen-Image (1.76 MP); 1 MP looked soft on a phone (2026-12-06)
+# Sharpening after an edit: Real-ESRGAN x2 (BSD-3, scripts/bilder-einrichten.sh)
+# doubles the picture with real detail, then it is scaled to UPSCALE_PIXELS --
+# sharp on a phone, still a handy size in the chat. Without the file the step is
+# left out. Owner's feedback 2026-12-06: the 80s photo looked blurry.
+UPSCALE_MODEL = "RealESRGAN_x2plus.pth"
+UPSCALE_PIXELS = 4_000_000
 QWEN_STEPS = 8             # Lightning LoRA: 8 instead of ~50 steps, same look
 QWEN_PIXELS = 1328 * 1328  # Qwen-Image's native size; other aspect ratios keep this area
 MAX_SIDE = 1440            # FLUX: larger sizes cost memory and time for little gain
@@ -280,7 +286,7 @@ def _workflow_edit(instruction: str, picture: str, prefix: str) -> dict:
     """ComfyUI workflow for Qwen-Image-Edit-2511 (8-step Lightning LoRA): the
     picture goes into the text encoder as reference AND is the starting latent,
     so the result keeps its size and everything the instruction doesn't touch."""
-    return {
+    wf = {
         "1": {"class_type": "UNETLoader", "inputs": {"unet_name": EDIT_FILES["unet"], "weight_dtype": "default"}},
         "2": {"class_type": "LoraLoaderModelOnly", "inputs": {"model": ["1", 0], "lora_name": EDIT_FILES["lora"],
                                                               "strength_model": 1.0}},
@@ -308,6 +314,13 @@ def _workflow_edit(instruction: str, picture: str, prefix: str) -> dict:
         "14": {"class_type": "VAEDecode", "inputs": {"samples": ["13", 0], "vae": ["5", 0]}},
         "15": {"class_type": "SaveImage", "inputs": {"images": ["14", 0], "filename_prefix": prefix}},
     }
+    if (MODELS_DIR / "upscale_models" / UPSCALE_MODEL).exists():
+        wf["16"] = {"class_type": "UpscaleModelLoader", "inputs": {"model_name": UPSCALE_MODEL}}
+        wf["17"] = {"class_type": "ImageUpscaleWithModel", "inputs": {"upscale_model": ["16", 0], "image": ["14", 0]}}
+        wf["18"] = {"class_type": "ImageScaleToTotalPixels", "inputs": {
+            "image": ["17", 0], "upscale_method": "lanczos", "megapixels": UPSCALE_PIXELS / 1e6, "resolution_steps": 8}}
+        wf["15"]["inputs"]["images"] = ["18", 0]
+    return wf
 
 
 EDIT_TRANSLATE_PROMPT = (

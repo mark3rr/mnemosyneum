@@ -67,6 +67,22 @@ else
   say "Grafikkarte mit ${VRAM_MB:-?} MB -- Qwen-Image übersprungen, Bilder mit FLUX"
 fi
 
+# Sharpening after a photo edit (ADR-0167): Real-ESRGAN x2 (BSD-3, 64 MB). A
+# PyTorch file -- checked by SHA-256 because .pth is a pickle format; ComfyUI
+# loads it as weights only. The bridge leaves the step out while it is missing.
+UPSCALER="$MODELS/upscale_models/RealESRGAN_x2plus.pth"
+UPSCALER_SHA256="49fafd45f8fd7aa8d31ab2a22d14d91b536c34494a5cfe31eb5d89c2fa266abb"
+if [ ! -f "$UPSCALER" ]; then
+  mkdir -p "$MODELS/upscale_models"
+  say "lade Hochskalierer Real-ESRGAN x2 ..."
+  curl -fL -o "$UPSCALER.part" https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.1/RealESRGAN_x2plus.pth
+  if echo "$UPSCALER_SHA256  $UPSCALER.part" | sha256sum -c --quiet; then
+    mv "$UPSCALER.part" "$UPSCALER"
+  else
+    rm -f "$UPSCALER.part"; say "Prüfsumme des Hochskalierers stimmt nicht -- übersprungen"
+  fi
+fi
+
 # --- 3. Container ------------------------------------------------------------
 MNEMO_COMFYUI_DIR="$DIR" MNEMO_COMFYUI_MODELS="$MODELS" docker compose -p ki -f "$REPO/compose/ki/bilder.yml" up -d --build
 

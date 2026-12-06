@@ -91,7 +91,8 @@ ADR-0143, ADR-0150).
 it should become, e.g. "Make it a 90s-style picture" or "Put us on a beach".
 The model uses the tool **edit image** for this. The local model
 **Qwen-Image-Edit** keeps people, layout and everything you don't mention and
-changes only the part asked for (a bit over a minute). The uploaded photo is in
+changes only the part asked for (a bit over a minute). An upscaler
+(Real-ESRGAN) then sharpens the result to about 2000 pixels per side. The uploaded photo is in
 the image generator's input folder only during the edit and is deleted
 afterwards; in the chat itself it stays stored like any conversation
 (ADR-0167).

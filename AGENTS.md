@@ -190,13 +190,16 @@ oder bewusst als "nicht zutreffend" begründen:
    für Außenstehende interessant ist -- und die **GitHub-Beschreibung**
    (`README.md` englisch, `README.de.md` deutsch), die dasselbe Publikum hat.
 8. **Absicherung**: keine neuen offenen Ports/Zugänge ohne Schlüssel.
-9. **Native Apps** (`apps/apple/`, Pflicht seit 2026-12-06): Betrifft die
-   Änderung etwas, das die iPhone- oder Watch-App zeigt oder aufruft (eine
-   Funktion mit App-Tab/-Seite, eine API der Apps, neue Felder), werden die
-   Swift-Quellen im selben Zug angepasst und nach `/opt/mnemo-ios-build` bzw.
-   `/opt/mnemo-watch-build` kopiert. Neue Funktionen, die man unterwegs
-   braucht, bekommen dort einen Tab bzw. eine Seite. Auf dem Server nicht
-   übersetzbar -- in TODO „auf dem Mac bauen“ vermerken.
+9. **Native Apps** (`apps/apple/MnemoWatch/`, Pflicht seit 2026-12-06): Betrifft
+   die Änderung etwas, das die iPhone- oder Watch-App zeigt oder aufruft (eine
+   Funktion mit App-Tab/-Seite, eine API der Apps, neue Felder in `/api/stats`,
+   neue Kacheln/Icons), werden die Swift-Quellen im selben Zug angepasst. Der
+   Ordner ist per Bind-Mount auch `Archive/uebergabe/MnemoWatch` -- Xcode auf
+   dem Mac arbeitet direkt darin, es gibt keine Kopie. Neue Swift-Dateien
+   brauchen `xcodegen generate` auf dem Mac; daher neuen Code bevorzugt in
+   vorhandene Dateien (markierter Abschnitt). Neue Icons:
+   `tools/icons-abgleichen.py` (läuft auch auf dem Server). Auf dem Server nicht
+   übersetzbar -- nach Änderungen in TODO „auf dem Mac bauen“ vermerken.
 
 ---
 

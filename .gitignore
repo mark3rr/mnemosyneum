@@ -321,3 +321,9 @@ config/mnemo/matterbridge.env
 config/mnemo/veroeffentlichung.json
 config/mnemo/zugaenge/github-deploy*
 config/mnemo/ki-modelle.json
+# ADR-0165: iPhone/Watch app (Xcode) -- per-user state and build output stay out of Git
+apps/apple/MnemoWatch/**/xcuserdata/
+apps/apple/MnemoWatch/**/.DS_Store
+apps/apple/MnemoWatch/.DS_Store
+apps/apple/MnemoWatch/build/
+apps/apple/MnemoWatch/DerivedData/

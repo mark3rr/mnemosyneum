@@ -2,120 +2,71 @@
 
 🇩🇪 Deutsch · 🇬🇧 English below
 
-Quellcode der beiden nativen Apps (SwiftUI). Gebaut wird auf dem Mac mit
-Xcode; der Server baut nichts. Bis 2026-12-06 lagen die Dateien nur unter
-`/opt/mnemo-ios-build` und `/opt/mnemo-watch-build`; jetzt sind sie hier im
-Repository und damit im Installationspaket (ADR-0154). Die Ordner unter `/opt`
-sind nur noch Kopien.
+Native App „Mnemo“ (SwiftUI) für iPhone und Apple Watch, plus eine kleine
+Widget-Erweiterung. Quelle seit 2026-12-06: **`apps/apple/MnemoWatch/`** in
+diesem Repository (ADR-0165). Gebaut wird auf dem Mac mit Xcode.
 
-| Ordner | Inhalt |
+## Ein Ordner, kein Abgleich
+
+Derselbe Ordner erscheint auf der SMB-Freigabe als
+`Archive/uebergabe/MnemoWatch` (Bind-Mount, Eintrag in `/etc/fstab`).
+Xcode auf dem Mac öffnet `MnemoWatch.xcodeproj` dort und schreibt damit direkt
+ins Repository. Es gibt keine zweite Kopie, die veralten könnte. Build-Ausgaben
+bleiben am Xcode-Standardort (DerivedData), nicht auf der Freigabe.
+
+## Aufbau
+
+| Pfad | Inhalt |
 |---|---|
-| `ios/MnemoApp/` | iPhone-App: **Start** (Dashboard mit Kachel-Gruppen), Fragen, Aktionen, Status, **Logo**, Einstellungen |
-| `watch/MnemoWatch Watch App/` | Watch-App: Fragen, Aktionen, **Logo**, Einstellungen |
-| `shared/LogoClient.swift` | Logo-Schnittstelle zur Job API – **in beide Targets aufnehmen** |
-| `shared/Antwortsprache.swift` | Sprache der Antworten (Einstellungen) – **in beide Targets aufnehmen** |
-| `shared/DashboardGruppen.swift` | Kacheln in aufklappbaren Gruppen für ein natives Dashboard (iPhone) |
-| `ios/AppIcon-1024.png` | App-Symbol |
+| `Mnemo iOS App/` | iPhone: Dashboard (Telemetrie, Tokens, Laufzeit, Dienste in Gruppen), Fragen, Aktionen, Sensoren, Logo, Einstellungen; Wissenskarte |
+| `MnemoWatch Watch App/` | Uhr: Status (mit Tokens), Dienste (in Gruppen), Fragen, Aktionen, Logo, Einstellungen |
+| `Mnemo/` | Widget-Erweiterung |
+| `Shared/MnemoKern.swift` | Farben, Einstellungen, Zertifikatsprüfung (`MnemoTrust`), HA-Client, Telemetrie, Logo-Client |
+| `Shared/MnemoDienste.swift` | Dienste aus `dashboard-config.js`, Kachel-Gruppen, Icon-Regeln |
+| `Shared/MnemoSync.swift` | Abgleich iPhone → Uhr (Einstellungen, Logo-Kopplung, Antwortsprache) |
+| `Shared/mnemo-root.cer` | Root-Zertifikat **dieser** Installation (nicht im Paket) |
+| `tools/icons-abgleichen.py` | übernimmt die Linien-Icons aus `mnemo-icons.js` |
+| `project.yml` | XcodeGen-Beschreibung des Projekts |
 
 ## Bauen
 
-1. Xcode → neues Projekt: iOS → App (Name „Mnemo“) bzw. watchOS → App
-   („MnemoWatch“), Interface SwiftUI.
-2. Die Swift-Dateien des jeweiligen Ordners ins Target ziehen (die erzeugten
-   `ContentView.swift`/`…App.swift` ersetzen) **und beide Dateien aus `shared/`
-   (`LogoClient.swift`, `Antwortsprache.swift`) in beide Targets**.
-3. iPhone: In der Info.plist `NSCameraUsageDescription` eintragen (z. B.
-   „Skizze fotografieren“). Ohne Eintrag stürzt die App beim Kamera-Knopf ab.
-4. Signing mit der eigenen Apple-ID, auf Gerät ausführen. Mindestens iOS 16 und
-   watchOS 9.
+1. `MnemoWatch.xcodeproj` aus dem Übergabe-Ordner öffnen, Schema „Mnemo iOS
+   App“ (bettet die Uhr-App ein), Gerät wählen, ausführen.
+2. Neue Swift-Dateien brauchen vorher `xcodegen generate`, denn das Projekt
+   führt seine Dateien einzeln auf. Deshalb steht neuer Code bisher in den
+   vorhandenen Dateien, als markierte Abschnitte.
+3. Neue Icons auf dem Server: `python3 tools/icons-abgleichen.py
+   ../../services/system/mnemo-tools/dashboard/mnemo-icons.js` (geht auch auf
+   dem Server), dann neu bauen.
+4. Andere Installation: eigenes Root-Zertifikat als `Shared/mnemo-root.cer`
+   ablegen (Dashboard → Zertifikat herunterladen), `DEVELOPMENT_TEAM` in
+   `project.yml` auf das eigene Apple-Team setzen.
 
-## Einrichten
+## Einrichten (iPhone, Einstellungen)
 
-- **Home Assistant** (Fragen, Aktionen, Status): Einstellungen → Adresse und
-  Langzeit-Token wie bisher.
-- **Logo:** Im Dashboard die Kachel „Logo & SVG“ öffnen und auf
-  **Kopplungscode erzeugen** tippen. In der App unter Einstellungen → Logo die
-  angezeigte Adresse (z. B. `https://mnemosyneum.fritz.box:1443`) und den
-  6-stelligen Code eintragen, dann **Koppeln**. Der Code gilt 10 Minuten und nur
-  einmal. Die App bekommt einen eigenen Schlüssel, der nur Logos darf.
-  Entkoppeln: in der App; endgültig sperren lässt sich der Schlüssel auf der
-  Job-Seite unter Nutzer (`logo-…`).
+- **Home Assistant:** Adresse und Langzeit-Token. Die Uhr übernimmt alles
+  automatisch.
+- **Dashboard:** Telemetrie-Adresse (`https://…:1443/api/stats`).
+- **Sprache der Antworten:** Standard ist die Gerätesprache (ADR-0161).
+- **Logo & SVG:** In der Kachel „Logo & SVG“ auf „Kopplungscode erzeugen“
+  tippen und den 6-stelligen Code hier eintragen (ADR-0154). Der Schlüssel darf
+  nur Logos, die Uhr übernimmt ihn.
 
-## Wichtig: Stand der Quellen
+## Regel
 
-Die iPhone-App auf dem Gerät des Eigentümers (Tabs Dashboard, Fragen, Aktionen,
-Sensoren, Einstellungen; natives Kachel-Dashboard) ist auf dem Mac entstanden
-und **nicht** in diesem Ordner. Hier liegt ein älterer Stand mit den Teilen, die
-der Server dazu liefert (Logo, Antwortsprache, Dashboard-Gruppen). Die
-Mac-Quellen gehören nach `apps/apple/` (TODO), damit sie im Paket sind und bei
-jeder Änderung mitgezogen werden können.
-
-**Kachel-Gruppen ins native Dashboard einbauen:** `shared/DashboardGruppen.swift`
-ins Target aufnehmen und die bisherige Kachel-Liste damit umschließen:
-
-```swift
-GruppierteKacheln(adresse: "https://mnemosyneum.fritz.box:1443") { kachel in
-    BisherigeKachel(titel: kachel.anzeigename, text: kachel.untertitel,
-                    ziel: kachel.ziel(adresse: "https://mnemosyneum.fritz.box:1443"))
-}
-```
-
-Die Daten kommen fertig sortiert von `GET /v1/dashboard/kacheln` (ohne
-Schlüssel): dieselben Gruppen, dieselbe Reihenfolge und dieselbe „Weitere“-Regel
-wie im Web-Dashboard.
-
-## Tab „Start“ (Dashboard)
-
-Zeigt das Mnemosyneum-Dashboard mit allen Kacheln, Live-Werten und den
-Kachel-Gruppen, immer auf dem Stand des Servers. Adresse: die unter
-Einstellungen → Logo eingetragene (sonst `https://mnemosyneum.fritz.box:1443`).
-Eigene Seiten bleiben in der App, Chat, Fotos und Home Assistant öffnen extern.
-Voraussetzung wie bei der Web-App: das Mnemosyneum-Root-Zertifikat ist auf dem
-iPhone installiert und vertraut.
-
-## Sprache der Antworten
-
-Einstellungen → „Sprache der Antworten“ (Standard: Gerätesprache).
-Mnemosyneum antwortet beim Fragen in dieser Sprache; die gesprochene Stimme in
-Home Assistant braucht das passende Sprachpaket (Kachel „Sprachen“, ADR-0157).
-
-## Push-Nachricht
-
-Ist ein Bild fertig, schickt der Server „Logo fertig“ als Web-Push an die
-Mnemosyneum-Web-App (zum Home-Bildschirm hinzugefügt, Benachrichtigungen an).
-Die Uhr zeigt sie über das iPhone mit. Native Push-Nachrichten an diese Apps
-bräuchten das kostenpflichtige Apple-Developer-Programm. Solange die App läuft,
-meldet sie sich zusätzlich selbst (iPhone: Mitteilung, Uhr: Vibration).
+Ändert sich auf dem Server etwas, das die App zeigt oder aufruft, wird die App
+im selben Zug angepasst (AGENTS.md, „Immer überall einbinden“, Punkt 9).
 
 ---
 
 ## English
 
-Source of the native apps (SwiftUI), built on a Mac with Xcode. Add the files of
-`ios/MnemoApp/` resp. `watch/MnemoWatch Watch App/` to the target and
-**both files of `shared/` (`LogoClient.swift`, `Antwortsprache.swift`) to both targets**. iPhone: add
-`NSCameraUsageDescription` to Info.plist. Minimum iOS 16 and watchOS 9.
-
-Logo pairing: tile "Logo & SVG" → **Kopplungscode erzeugen** (create pairing
-code). Enter the address and the 6-digit code in the app under Settings → Logo.
-The code is valid for 10 minutes and works once. The app gets its own key that
-may only use logos.
-
-Note: the iPhone app on the owner's device (native tile dashboard, tabs
-Dashboard/Fragen/Aktionen/Sensoren/Einstellungen) was built on the Mac and is
-not in this folder yet. For the tile groups in a native dashboard, add
-`shared/DashboardGruppen.swift` and wrap the existing tile view in
-`GruppierteKacheln(adresse:) { kachel in … }`; the data comes pre-sorted from
-`GET /v1/dashboard/kacheln` (no key).
-
-Tab "Start": the Mnemosyneum dashboard with all tiles, live values and tile
-groups, always as on the server (address from Settings → Logo). Needs the root
-certificate trusted on the iPhone, like the web app.
-
-Answer language: Settings → "Sprache der Antworten" (default: device language);
-Mnemosyneum answers in it. The spoken voice in Home Assistant needs the language
-pack (tile "Sprachen").
-
-Push: when a picture is done, the server sends "Logo fertig" as a web push to the
-Mnemosyneum web app, and the watch mirrors it from the iPhone. Native push to
-these apps would need the paid Apple Developer Program.
+Native app "Mnemo" (SwiftUI) for iPhone and Apple Watch plus a small widget
+extension. Source since 2026-12-06: `apps/apple/MnemoWatch/` in this repository
+(ADR-0165), built on a Mac with Xcode. The same folder appears on the SMB share as
+`Archive/uebergabe/MnemoWatch` (bind mount), so Xcode edits the repository
+directly. New Swift files need `xcodegen generate` first, because the project lists
+its files. For another installation, put your own root certificate at
+`Shared/mnemo-root.cer` and your Apple team in `project.yml`. Settings on the
+iPhone (Home Assistant, telemetry, answer language, logo pairing) are synced to the
+watch.

@@ -1,0 +1,75 @@
+name: MnemoWatch
+options:
+  bundleIdPrefix: de.mnemosyneum
+  deploymentTarget:
+    watchOS: "10.0"
+    iOS: "17.0"
+
+# ATS: HA nur per HTTP (192.168.178.10); fritz.box-Dienste mit privater
+# Caddy-CA -> eigene Pruefung in MnemoTrust (Shared/MnemoKern.swift),
+# die ATS-Standardpruefung kennt die private CA nicht.
+ats: &ats
+  NSAppTransportSecurity:
+    NSAllowsLocalNetworking: true
+    NSExceptionDomains:
+      192.168.178.10:
+        NSExceptionAllowsInsecureHTTPLoads: true
+        NSIncludesSubdomains: false
+      fritz.box:
+        NSExceptionAllowsInsecureHTTPLoads: true
+        NSIncludesSubdomains: true
+
+targets:
+  MnemoWatch Watch App:
+    type: application
+    platform: watchOS
+    sources: ["MnemoWatch Watch App", "Shared"]
+    info:
+      path: "MnemoWatch Watch App/Info.plist"
+      properties: *ats
+    settings:
+      base:
+        # Begleit-App der iPhone-App (noetig fuer WatchConnectivity /
+        # Einstellungs-Abgleich), laeuft aber auch ohne iPhone.
+        PRODUCT_BUNDLE_IDENTIFIER: de.mnemosyneum.Mnemo.watchkitapp
+        PRODUCT_NAME: MnemoWatch
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Mnemo
+        INFOPLIST_KEY_WKApplication: YES
+        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: de.mnemosyneum.Mnemo
+        INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: AGXJNP46KQ
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "4"
+
+  Mnemo iOS App:
+    type: application
+    platform: iOS
+    sources: ["Mnemo iOS App", "Shared"]
+    dependencies:
+      - target: MnemoWatch Watch App   # Watch-App wird in die iPhone-App eingebettet
+    info:
+      path: "Mnemo iOS App/Info.plist"
+      properties:
+        <<: *ats
+        # Handoff "Dienst oeffnen" von der Uhr (MnemoSync.handoffTyp)
+        NSUserActivityTypes: ["de.mnemosyneum.Mnemo.dienst"]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.mnemosyneum.Mnemo
+        PRODUCT_NAME: Mnemo
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Mnemo
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Mnemo spricht mit deinem Mnemosyneum-Server und Home Assistant im Heimnetz."
+        # Tab "Logo": sketch from the camera (ADR-0154)
+        INFOPLIST_KEY_NSCameraUsageDescription: "Mnemo fotografiert eine Skizze, aus der Mnemosyneum ein Logo zeichnet."
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: AGXJNP46KQ
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"

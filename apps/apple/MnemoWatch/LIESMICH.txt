@@ -1,0 +1,15 @@
+Mnemosyneum – App „Mnemo“ für iPhone und Apple Watch (SwiftUI)
+===============================================================
+
+Ausführliche Anleitung: ../LIESMICH.md (im Repository apps/apple/LIESMICH.md).
+
+Kurz:
+- Dieser Ordner ist apps/apple/MnemoWatch im Mnemosyneum-Repository und erscheint
+  auf der Freigabe als Archive/uebergabe/MnemoWatch. Xcode arbeitet direkt hier.
+- Bauen: MnemoWatch.xcodeproj öffnen, Schema „Mnemo iOS App“ (bettet die
+  Uhr-App ein), Gerät wählen, ausführen. Neue Swift-Dateien: vorher
+  „xcodegen generate“ (project.yml).
+- Einrichten nur auf dem iPhone (Einstellungen): Home Assistant, Telemetrie,
+  Sprache der Antworten, Logo-Kopplung. Die Uhr übernimmt alles automatisch.
+- Icons: python3 tools/icons-abgleichen.py <mnemo-icons.js>
+- Shared/mnemo-root.cer = Root-Zertifikat dieser Installation (nicht im Paket).

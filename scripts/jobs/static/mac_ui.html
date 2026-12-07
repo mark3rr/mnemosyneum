@@ -79,6 +79,19 @@
     <div class="knoepfe"><button type="button" id="sshFrei" data-en="Approve the Mac's key" hidden>Schlüssel des Macs freigeben</button></div>
   </div>
 
+  <!-- Photos library -> Immich (choosable per installation; the Immich key stays on the Mac) -->
+  <div class="card">
+    <h2 data-en="Photos to Immich">Fotos nach Immich</h2>
+    <p class="sub" data-en="The Mac transfers the unmodified originals of the Photos library into Immich. Immich skips pictures it already has (e.g. from the iPhone app); nothing is deleted. Each person enters their own Immich API key in the Mac app, so the pictures land in their own Immich account.">Der Mac überträgt die unveränderten Originale der Fotos-Mediathek nach Immich. Bilder, die Immich schon hat (z. B. von der iPhone-App), überspringt es; gelöscht wird nichts. Jede Person trägt in der Mac-App ihren eigenen Immich-API-Schlüssel ein – die Bilder landen dann in ihrem eigenen Immich-Konto.</p>
+    <label class="haken" style="display:flex;gap:8px;align-items:center;color:var(--fg)"><input type="checkbox" id="fotosAktiv" style="width:auto"> <span data-en="Switched on">Eingeschaltet</span></label>
+    <label for="immichUrl" style="margin-top:8px" data-en="Immich address (empty = this server, port 2443)">Immich-Adresse (leer = dieser Server, Port 2443)</label>
+    <input id="immichUrl" type="url" placeholder="https://mnemosyneum.fritz.box:2443">
+    <label for="fotoAlbum" style="margin-top:8px" data-en="Album in Immich (optional)">Album in Immich (optional)</label>
+    <input id="fotoAlbum" type="text">
+    <div class="knoepfe"><button type="button" id="fotosSpeichern" class="secondary" data-en="Save">Speichern</button></div>
+    <p class="sub" id="fotoPlatz"></p>
+  </div>
+
   <div class="card">
     <h2 data-en="Recent jobs">Letzte Aufträge</h2>
     <div id="auftraege"><span class="sub">…</span></div>
@@ -135,7 +148,7 @@
         b.onclick = function () { api("POST", "mac/auftrag", { werkzeug: w }).then(laden).catch(function (e) { alert(e.message); }); };
         box.appendChild(b);
       });
-      zielZeigen(d);
+      zielZeigen(d); fotosZeigen(d);
       var liste = $("auftraege"); liste.innerHTML = "";
       if (!d.auftraege.length) { liste.appendChild(el("span", "sub", T("Noch keine.", "None yet."))); }
       else {
@@ -175,6 +188,27 @@
       : T("Die App hat einen Schlüssel gemeldet (…", "The app reported a key (…") + ssh.fingerabdruck + T(") – bitte freigeben, wenn er von deinem Mac stammt.", ") – approve it if it is from your Mac.");
     $("sshFrei").hidden = !ssh.gemeldet || !!ssh.freigegeben;
   }
+  function fotosZeigen(d) {
+    var f = d.fotos || {}, z = (d.mac || {}).zustand || {};
+    if (!fotosGeladen) {   // fill the form once, so the 10-s poll doesn't overwrite typing
+      fotosGeladen = true;
+      $("fotosAktiv").checked = !!f.aktiv; $("immichUrl").value = f.immich_url || ""; $("fotoAlbum").value = f.album || "";
+    }
+    // Space check: Mac reports the library size (fotos_gb), the server knows Immich's free space.
+    var teile = [];
+    if (f.platz_gb != null) { teile.push(T("Immich hat ", "Immich has ") + f.platz_gb + T(" GB frei", " GB free")); }
+    if (z.fotos_gb) {
+      teile.push(T("Mediathek auf dem Mac: ", "Library on the Mac: ") + z.fotos_gb + " GB");
+      if (f.platz_gb != null && Number(z.fotos_gb) > f.platz_gb * 0.9) { teile.push(T("– zu wenig Platz!", "– not enough space!")); }
+    }
+    $("fotoPlatz").textContent = teile.join(" · ");
+  }
+  var fotosGeladen = false;
+  $("fotosSpeichern").onclick = function () {
+    api("POST", "mac/fotos", { aktiv: $("fotosAktiv").checked, immich_url: $("immichUrl").value, album: $("fotoAlbum").value })
+      .then(function () { fotosGeladen = false; laden(); }).catch(function (e) { alert(e.message); });
+  };
+
   $("zielSpeichern").onclick = function () {
     api("POST", "mac/ziel", { bereich: $("bereich").value, unterordner: $("unterordner").value })
       .then(function () { optionenStand = ""; laden(); }).catch(function (e) { alert(e.message); });

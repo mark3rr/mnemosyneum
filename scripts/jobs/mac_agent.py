@@ -50,7 +50,12 @@ MAX_AUSGABE = 20_000               # characters of a tool's output that are stor
 WERKZEUGE = {
     "icloud_sync": {"titel": "iCloud Drive abgleichen", "titel_en": "Sync iCloud Drive", "aendert": False},
     "status": {"titel": "Zustand melden", "titel_en": "Report state", "aendert": False},
+    # Photos library -> Immich (owner's wish 2026-12-07). Adds pictures, deletes
+    # nothing; only when switched on for this installation (fotos_setzen).
+    "fotos_sync": {"titel": "Fotos nach Immich übertragen", "titel_en": "Transfer photos to Immich", "aendert": False},
 }
+IMMICH_CONTAINER = "immich-server"   # its /data mount = where uploads land (free space shown on /mac)
+_URL = re.compile(r"^https?://[A-Za-z0-9.-]+(:\d{1,5})?(/[\w./-]*)?$")
 
 # File transfer (iCloud Drive -> server): rsync over SSH to this account, forced
 # to rrsync on the chosen target folder -- no shell, no other folder.
@@ -121,7 +126,9 @@ def melden(bericht: dict) -> dict:
             # What the app needs for the transfer. The target path itself stays on the
             # server: rrsync roots every path there, the app writes relative to ".".
             "uebertragung": {"bereit": bool(ssh.get("freigegeben") and daten.get("ziel")),
-                             "benutzer": SSH_KONTO, "ssh_gemeldet": bool(ssh.get("schluessel"))}}
+                             "benutzer": SSH_KONTO, "ssh_gemeldet": bool(ssh.get("schluessel"))},
+            # Photos: "" address = this server on port 2443 (Immich behind the proxy)
+            "fotos": _fotos(daten)}
 
 
 def ergebnis(auftrag_id: str, ok: bool, ausgabe: str) -> dict:
@@ -224,10 +231,48 @@ def _ssh_einrichten(schluessel: str, ziel: str) -> None:
     subprocess.run(["usermod", "-s", "/bin/sh", "-aG", SSH_GRUPPE, SSH_KONTO], check=True, capture_output=True)
 
 
+# --- Photos -> Immich (choosable per installation) -----------------------------------
+# The Mac exports unmodified originals (same bytes the Immich iPhone app uploads,
+# so Immich's own checksum check skips what is already there) and uploads them
+# through the Immich API. The Immich API key belongs to the person and stays in
+# the Mac's keychain -- the server only says WHERE (address, album) and whether
+# it is allowed at all. Nothing is deleted in Immich or on the Mac.
+def _fotos(daten: dict) -> dict:
+    return {"aktiv": False, "immich_url": "", "album": "", **(daten.get("fotos") or {})}
+
+
+def fotos_setzen(aktiv: bool, immich_url: str, album: str) -> dict:
+    immich_url = (immich_url or "").strip().rstrip("/")
+    if immich_url and not _URL.match(immich_url):
+        raise MacFehler(t("Immich-Adresse: https://host[:port]", "Immich address: https://host[:port]"))
+    album = " ".join(str(album or "").split())[:80]
+    with _lock:
+        daten = _laden()
+        daten["fotos"] = {"aktiv": bool(aktiv), "immich_url": immich_url, "album": album}
+        _speichern(daten)
+    return _fotos(daten)
+
+
+def immich_platz_gb() -> int | None:
+    """Free space where Immich stores uploads (its /data mount), or None."""
+    r = subprocess.run(["docker", "inspect", IMMICH_CONTAINER, "--format",
+                        '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Source}}{{end}}{{end}}'],
+                       capture_output=True, text=True, timeout=10)
+    quelle = r.stdout.strip()
+    if r.returncode != 0 or not quelle:
+        return None
+    try:
+        return round(shutil.disk_usage(quelle).free / 1e9)
+    except OSError:
+        return None
+
+
 # --- For administrators (page /mac, later Nemo) ------------------------------------
 def auftrag(werkzeug: str, parameter: dict | None = None, von: str = "") -> dict:
     if werkzeug not in WERKZEUGE:
         raise MacFehler(t(f"Unbekanntes Werkzeug: {werkzeug}", f"unknown tool: {werkzeug}"))
+    if werkzeug == "fotos_sync" and not _fotos(_laden())["aktiv"]:
+        raise MacFehler(t("Fotos nach Immich ist auf dieser Installation nicht eingeschaltet", "photos to Immich is not switched on for this installation"))
     eintrag = {"id": secrets.token_hex(6), "werkzeug": werkzeug,
                "parameter": parameter if isinstance(parameter, dict) else {},
                "status": "wartet", "angelegt": time.time(), "von": str(von)[:40]}
@@ -248,7 +293,8 @@ def uebersicht() -> dict:
             "werkzeuge": WERKZEUGE, "auftraege": list(reversed(daten["auftraege"][-30:])),
             "ziel": daten.get("ziel", ""), "ziel_optionen": ziel_optionen(), "ziel_standard": ZIEL_STANDARD,
             "ssh": {"gemeldet": bool(ssh.get("schluessel")), "freigegeben": bool(ssh.get("freigegeben")),
-                    "fingerabdruck": ssh.get("schluessel", "")[-24:]}}
+                    "fingerabdruck": ssh.get("schluessel", "")[-24:]},
+            "fotos": {**_fotos(daten), "platz_gb": immich_platz_gb()}}
 
 
 def schluessel_neu(anlegen, entfernen) -> dict:

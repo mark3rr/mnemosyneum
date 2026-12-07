@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mac-Agent Laufanzeige</title>
+<!--
+  =============================================================================
+  Draft of the Mac app's run window (ADR-0172) -- for the owner to judge the look
+  and as the template for the SwiftUI version (apps/apple/MnemoMac).
+  =============================================================================
+  Opened as a file in any browser; no network. Colours = the dashboard's tokens
+  (services/system/mnemo-tools/dashboard/index.html): background #060912, cyan
+  #48e0ff, violet #9b7bff. Logo = Design/logo-ascii.txt (tools/logo-ascii.py,
+  same geometry as the favicon). Animation: each character coloured along the
+  cyan -> violet diagonal; a brightness wave runs across; the three nodes ("@")
+  pulse on their own. The numbers below are a simulation for the draft.
+  prefers-reduced-motion: no wave, no pulse (still image).
+  =============================================================================
+-->
+<style>
+  :root { --bg:#060912; --bg2:#0b1120; --panel:rgba(16,24,44,.72); --line:rgba(120,160,255,.18);
+          --fg:#e6ecff; --muted:#8593b8; --cyan:#48e0ff; --violet:#9b7bff; --ok:#4ade80;
+          --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: radial-gradient(1200px 700px at 30% 0%, #0d1730 0%, var(--bg) 60%); color: var(--fg);
+               font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { display: grid; place-items: center; padding: 24px 16px; }
+  /* The window: macOS-like title bar, HUD panel below */
+  .fenster { width: min(720px, 100%); border-radius: 14px; overflow: hidden; border: 1px solid var(--line);
+             background: var(--panel); backdrop-filter: blur(18px); box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 0 1px rgba(72,224,255,.06), 0 0 60px rgba(72,224,255,.08); }
+  .titel { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: rgba(6,9,18,.6); }
+  .ampel span { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; }
+  .titel b { flex: 1; text-align: center; font: 600 .78rem/1 var(--mono); letter-spacing: .18em; text-transform: uppercase; color: var(--muted); margin-right: 54px; }
+  .inhalt { display: grid; grid-template-columns: auto 1fr; gap: 22px; padding: 22px; align-items: center; }
+  @media (max-width: 620px) { .inhalt { grid-template-columns: 1fr; justify-items: center; } }
+  pre.logo { margin: 0; font: 700 11px/1.05 var(--mono); letter-spacing: .02em; user-select: none; }
+  pre.logo span { transition: none; }
+  .text h1 { margin: 0 0 4px; font-size: 1.15rem; background: linear-gradient(90deg, var(--fg), var(--cyan) 45%, var(--violet));
+             -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .text .sub { color: var(--muted); font-size: .84rem; margin-bottom: 14px; }
+  .balken { height: 8px; border-radius: 99px; background: rgba(120,160,255,.12); overflow: hidden; }
+  .balken i { display: block; height: 100%; width: 0; border-radius: 99px; background: linear-gradient(90deg, var(--cyan), var(--violet));
+              box-shadow: 0 0 14px rgba(72,224,255,.55); transition: width .4s ease; }
+  .zahlen { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+  .zahlen div { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: rgba(6,9,18,.35); }
+  .zahlen small { display: block; font: 500 .62rem/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-bottom: 5px; }
+  .zahlen b { font: 600 .9rem var(--mono); white-space: nowrap; }   /* "1.234 / 5.678" stays on one line */
+  .datei { margin-top: 12px; font: .78rem var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .datei::before { content: "› "; color: var(--cyan); }
+  .fuss { display: flex; justify-content: space-between; gap: 10px; padding: 9px 14px; border-top: 1px solid var(--line);
+          font: .7rem var(--mono); color: var(--muted); background: rgba(6,9,18,.5); }
+  .fuss .an::before { content: "●"; color: var(--ok); margin-right: 6px; text-shadow: 0 0 8px var(--ok); }
+</style>
+</head>
+<body>
+  <div class="fenster" role="dialog" aria-label="Mnemosyneum Mac-Agent">
+    <div class="titel"><span class="ampel"><span style="background:#ff5f57"></span><span style="background:#febc2e"></span><span style="background:#28c840"></span></span><b>Mnemosyneum · Mac-Agent</b></div>
+    <div class="inhalt">
+      <pre class="logo" id="logo" aria-hidden="true"></pre>
+      <div class="text">
+        <h1 id="aufgabe">iCloud Drive wird abgeglichen</h1>
+        <div class="sub">Ziel: Privat / iCloud-Drive</div>
+        <div class="balken"><i id="balken"></i></div>
+        <div class="zahlen">
+          <div><small>Dateien</small><b id="dateien">0</b></div>
+          <div><small>Übertragen</small><b id="menge">0 MB</b></div>
+          <div><small>Rest</small><b id="rest">–</b></div>
+        </div>
+        <div class="datei" id="datei">Suche Änderungen …</div>
+      </div>
+    </div>
+    <div class="fuss"><span class="an">verbunden mit mnemosyneum.fritz.box</span><span>Werkzeug icloud_sync · v1.0</span></div>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+  // --- Logo: one span per character, coloured along the diagonal ------------------
+  var LOGO = ["", "                      @@@@", "                    .@@@@@@.", "                 :*%%@@@@@@%%*-", "              =#%%%%*:    :+%%%%%=.", "          :*%%%%%=            =#%%%%*-", "       -#%%%%*:                  :*%%%%%=", "      *%%%=.   :.              .:   .=%%%#", "      *%%.    %%%%:          :%%%%     %%%", "      *%%.    %%%%%%.      .#%%%%%.    %%%", "      *%%.    %%%%%%%#.   *%%%%%%%.    %%%", "      *%%.    %%%#+%%%%*+%%%%**%%%.    %%%", "      *%%.    %%%#  *%%%%%%#. +%%%.    %%%", "      *%%.    %%%#   .#%%%:   +%%%.    %%%", "      *%%.    %%%#            +%%%.    %%%", "      @@@@    %%%+            =%%%.   @@@@.", "     @@@@@@                          @@@@@@", "     @@@@@%%%+:                  .+%%%@@@@@", "          -*%%%%#-            -*%%%%#-", "             .+%%%%%+.    .=%%%%%+:", "                 -#%%%%#*%%%%#-", "                    .+%%%%+:"];
+  var pre = document.getElementById("logo"), zellen = [];
+  var breite = Math.max.apply(null, LOGO.map(function (z) { return z.length; })), hoehe = LOGO.length;
+  LOGO.forEach(function (zeile, y) {
+    for (var x = 0; x < zeile.length; x++) {
+      var c = zeile[x];
+      if (c === " ") { pre.appendChild(document.createTextNode(" ")); continue; }
+      var s = document.createElement("span"); s.textContent = c; pre.appendChild(s);
+      // t: 0 at the top left (cyan) .. 1 at the bottom right (violet), like the logo's gradient
+      zellen.push({ el: s, t: (x / breite + y / hoehe) / 2, knoten: c === "@" });
+    }
+    pre.appendChild(document.createTextNode("\n"));
+  });
+  var CYAN = [72, 224, 255], MITTE = [122, 166, 255], VIOLETT = [155, 123, 255];
+  function mischen(a, b, f) { return a.map(function (v, i) { return Math.round(v + (b[i] - v) * f); }); }
+  function farbe(t) { return t < .5 ? mischen(CYAN, MITTE, t * 2) : mischen(MITTE, VIOLETT, (t - .5) * 2); }
+
+  var ruhig = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function zeichnen(zeit) {
+    var welle = (zeit / 2600) % 1.6 - .3;               // position of the light wave (diagonal)
+    var puls = .55 + .45 * Math.sin(zeit / 420);        // node pulse
+    zellen.forEach(function (z) {
+      var hell = ruhig ? .85 : .55 + .45 * Math.exp(-Math.pow((z.t - welle) * 7, 2));
+      if (z.knoten) { hell = ruhig ? 1 : .6 + .4 * puls; }
+      var rgb = farbe(z.t).map(function (v) { return Math.min(255, Math.round(v * (.55 + hell * .6))); });
+      z.el.style.color = "rgb(" + rgb.join(",") + ")";
+      z.el.style.textShadow = "0 0 " + (z.knoten ? 4 + 10 * hell : 6 * hell).toFixed(1) + "px rgba(" + rgb.join(",") + "," + (hell * .8).toFixed(2) + ")";
+    });
+    if (!ruhig) { requestAnimationFrame(zeichnen); }
+  }
+  requestAnimationFrame(zeichnen);
+
+  // --- Simulated run for the draft --------------------------------------------------
+  var DATEIEN = ["Documents/Steuer/2025/Belege-Q3.pdf", "Documents/Haus/Grundriss_EG.pdf", "Desktop/Rezepte/Lasagne.pages",
+                 "Documents/Versicherungen/KFZ-2026.pdf", "Documents/Rechnungen/Waschmaschine.pdf", "Downloads/Anleitung-Heizung.pdf"];
+  var gesamt = 1284, mbGesamt = 3870, n = 0;
+  setInterval(function () {
+    n = Math.min(gesamt, n + Math.ceil(Math.random() * 23));
+    var f = n / gesamt;
+    document.getElementById("balken").style.width = (f * 100).toFixed(1) + "%";
+    document.getElementById("dateien").textContent = n.toLocaleString("de-DE") + " / " + gesamt.toLocaleString("de-DE");
+    document.getElementById("menge").textContent = (mbGesamt * f / 1000).toFixed(1).replace(".", ",") + " GB";
+    document.getElementById("rest").textContent = n < gesamt ? Math.ceil((1 - f) * 90) + " s" : "fertig";
+    document.getElementById("datei").textContent = n < gesamt ? DATEIEN[n % DATEIEN.length] : "Abgleich abgeschlossen · nichts gelöscht";
+    if (n >= gesamt) { setTimeout(function () { n = 0; }, 2500); }
+  }, 400);
+})();
+</script>
+</body>
+</html>

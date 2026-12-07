@@ -41,7 +41,8 @@ $asset = static fn (string $datei): string => url('assets/' . $datei) . '?v=' . 
 <?= Seo::kopf(Seo::seitenTitel($titel, $seoTitel ?? '', $site), $metaBeschreibung, $aktiv, $istAdmin) ?>
 <!-- All relative links in the content refer to the website folder -->
 <base href="<?= e(url()) ?>">
-<link rel="icon" href="<?= e(is_file(SITE_ROOT . '/assets/logo.svg') || !$flyer ? url('assets/logo.svg') : url('logo.svg')) ?>" type="image/svg+xml">
+<?php $eigenesLogo = Design::eigenesLogo(); $logoTyp = ['svg' => 'image/svg+xml', 'png' => 'image/png', 'jpg' => 'image/jpeg', 'webp' => 'image/webp']; ?>
+<link rel="icon" href="<?= e($eigenesLogo !== '' || !$flyer ? url($eigenesLogo ?: 'assets/logo.svg') : url('logo.svg')) ?>" type="<?= e($logoTyp[pathinfo($eigenesLogo ?: 'x.svg', PATHINFO_EXTENSION)]) ?>">
 <?php if (is_file(SITE_ROOT . '/assets/apple-touch-icon.png')): ?>
 <link rel="apple-touch-icon" href="<?= e(url('assets/apple-touch-icon.png')) ?>">
 <?php endif; ?>
@@ -81,8 +82,12 @@ $asset = static fn (string $datei): string => url('assets/' . $datei) . '?v=' . 
 
 <header class="kopf">
   <a class="marke" href="<?= e(url()) ?>">
-    <?php if (is_file(SITE_ROOT . '/assets/logo.svg')): ?>
-    <img class="logo" src="<?= e(url('assets/logo.svg')) ?>" alt="" width="40" height="40">
+    <?php if ($eigenesLogo !== ''): ?>
+    <?php if ($flyer): /* customer logo: fixed height, its own width -- a wide lettering logo must not be squeezed */ ?>
+    <img class="logo logo-eigen" src="<?= e(url($eigenesLogo)) ?>" alt="" height="40">
+    <?php else: /* own website: square logo with glow, as before */ ?>
+    <img class="logo" src="<?= e(url($eigenesLogo)) ?>" alt="" width="40" height="40">
+    <?php endif; ?>
     <?php elseif ($flyer): ?>
     <img class="logo" src="<?= e(url('logo.svg') . '?v=' . Design::version()) ?>" alt="" width="40" height="40">
     <?php endif; ?>

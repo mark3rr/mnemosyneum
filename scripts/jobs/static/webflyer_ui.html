@@ -84,6 +84,11 @@
   iframe { width: 100%; height: 78vh; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
   .farben input[type=color] { width: 100%; height: 38px; border: 1px solid var(--border); border-radius: 8px; background: none; }
   .zeile-info { font-size: .85rem; } .zeile-info code { user-select: all; }
+  /* ADR-0170: uploaded pictures as small tiles */
+  .bilder { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+  .bild { display: flex; flex-direction: column; gap: 6px; width: 110px; }
+  .bild img { width: 110px; height: 80px; object-fit: contain; background: #fff; border-radius: 8px; }
+  .bild button { padding: 4px 8px; font-size: .8rem; }
   #seitenWahl button { padding: 5px 10px; font-size: .82rem; }
   /* WYSIWYG editor: keep its own light look and toolbar (page buttons are styled globally) */
   #seiteEditor { background: #fff; border-radius: 8px; }
@@ -172,6 +177,13 @@
                     <button type="button" id="seiteWeg" class="secondary" data-en="Delete page">Seite löschen</button>
                   </div>
                 </div>
+                <!-- Pictures for the pages (ADR-0170): uploaded to the project, inserted as media/<name> -->
+                <div class="card">
+                  <h3 style="margin-top:0" data-en="Pictures">Bilder</h3>
+                  <p class="hinweis" data-en="PNG, JPG, WebP or SVG up to 5 MB, e.g. partner logos. Tap “Insert” to put a picture at the cursor; the picture button in the editor uploads and inserts in one go.">PNG, JPG, WebP oder SVG bis 5 MB, z. B. Partnerlogos. „Einfügen“ setzt ein Bild an die Cursorstelle; der Bild-Knopf im Editor lädt hoch und fügt in einem Schritt ein.</p>
+                  <input type="file" id="bildDatei" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg">
+                  <div class="bilder" id="bilderListe"></div>
+                </div>
                 <div class="card">
                   <h3 style="margin-top:0" data-en="Ask the assistant">Assistent fragen</h3>
                   <textarea id="wunsch" placeholder="z. B. Farben wärmer, auf der Startseite einen Satz zur Lieferung ergänzen" data-en-placeholder="e.g. warmer colours, add a sentence about delivery on the home page"></textarea>
@@ -191,6 +203,17 @@
 
               <!-- ---------- Sub-tab: design & contact -->
               <div data-subpanel="gestaltung" hidden>
+                <!-- Own logo (ADR-0170): replaces the generated monogram in the header and as favicon -->
+                <div class="card">
+                  <h3 style="margin-top:0" data-en="Logo">Logo</h3>
+                  <div class="spalten" style="align-items:center">
+                    <div style="flex:0 0 auto"><img id="logoBild" alt="" style="height:56px;max-width:200px;object-fit:contain;background:#fff;border-radius:8px;padding:4px" hidden><span class="sub" id="logoLeer" data-en="No own logo -- the site shows a monogram.">Kein eigenes Logo – die Website zeigt ein Monogramm.</span></div>
+                  </div>
+                  <label for="logoDatei" data-en="Upload logo (PNG, JPG, WebP or SVG, up to 5 MB)">Logo hochladen (PNG, JPG, WebP oder SVG, bis 5 MB)</label>
+                  <input type="file" id="logoDatei" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg">
+                  <div class="knoepfe"><button type="button" id="logoWeg" class="secondary" data-en="Remove logo" hidden>Logo entfernen</button></div>
+                  <p class="hinweis" data-en="SVG files are cleaned on upload: only drawing elements stay, scripts and external links are removed.">SVG-Dateien werden beim Hochladen bereinigt: Nur Zeichenelemente bleiben, Skripte und externe Verweise werden entfernt.</p>
+                </div>
                 <div class="card">
                   <h3 style="margin-top:0" data-en="Layout">Aufbau</h3>
                   <label class="haken"><input type="radio" name="aufbau" value="einseitig"> <span data-en="Everything on one page (webflyer) – menu / services opened right on the start page">Alles auf einer Seite (Webflyer) – Speisekarte bzw. Leistungen direkt aufgeklappt auf der Startseite</span></label>
@@ -451,8 +474,9 @@
       status((p.laeuft ? T("Der Agent arbeitet: ", "The agent is working: ") : "") + (p.status_text || p.status || ""), p.status === "fehler" ? "fehler" : "");
       $("antwort").textContent = p.antwort || "";
       $("protokoll").textContent = p.status === "fehler" ? (p.protokoll || "") : "";
+      ticketAktuell = p.ticket;
       var stand = (p.geaendert || "") + p.laeuft;
-      if (stand !== letzterStand) { letzterStand = stand; formular(p); vorschau(p); }
+      if (stand !== letzterStand) { letzterStand = stand; formular(p); vorschau(p); medienZeigen(p.medien); }
       clearTimeout(poll);
       if (p.laeuft) { poll = setTimeout(holen, 3000); }
     }).catch(function (e) { status(e.message, "fehler"); });
@@ -474,6 +498,56 @@
     $("vorschau").src = "/v1/webflyer/" + p.id + "/vorschau/" + p.ticket + "/?t=" + Date.now();
   }
 
+  // --- Pictures and logo (ADR-0170) --------------------------------------------------
+  // Pages store pictures as media/<name> (relative to the site). In the editor they
+  // are shown through the preview address, which carries the access ticket -- so it
+  // is swapped in when a page is shown and swapped back before saving: the ticket
+  // must never end up in a page.
+  var ticketAktuell = "";
+  function vorschauPfad() { return "/v1/webflyer/" + aktuell + "/vorschau/" + ticketAktuell + "/"; }
+  function bilderFuerEditor(md) { return (md || "").replace(/\]\(media\//g, "](" + vorschauPfad() + "media/"); }
+  function bilderFuerSeite(md) { return (md || "").split(vorschauPfad() + "media/").join("media/"); }
+  function bildHochladen(datei, alsLogo) {
+    return api("POST", "webflyer/" + aktuell + "/bild?name=" + encodeURIComponent(datei.name || "bild") + (alsLogo ? "&logo=1" : ""), datei, true)
+      .then(function (d) { medienZeigen(d); return d; });
+  }
+  function medienZeigen(m) {
+    m = m || { bilder: [], logo: "" };
+    var box = $("bilderListe"); box.innerHTML = "";
+    if (!m.bilder.length) { box.innerHTML = '<span class="sub">' + T("Noch keine Bilder.", "No pictures yet.") + "</span>"; }
+    m.bilder.forEach(function (name) {
+      var k = document.createElement("div"); k.className = "bild";
+      var img = document.createElement("img"); img.alt = ""; img.src = vorschauPfad() + "media/" + name;
+      var rein = document.createElement("button"); rein.type = "button"; rein.className = "secondary"; rein.textContent = T("Einfügen", "Insert");
+      rein.onclick = function () {
+        if (editor) { editor.exec("addImage", { imageUrl: vorschauPfad() + "media/" + name, altText: name.replace(/-[0-9a-f]{6}\.\w+$/, "") }); }
+        else { $("seiteText").setRangeText("![](media/" + name + ")", $("seiteText").selectionStart, $("seiteText").selectionEnd, "end"); }
+      };
+      var weg = document.createElement("button"); weg.type = "button"; weg.className = "danger"; weg.textContent = "✕";
+      weg.title = T("Bild löschen", "Delete picture");
+      weg.onclick = function () {
+        if (!confirm(T("Bild löschen? Seiten, die es zeigen, haben dann eine Lücke.", "Delete picture? Pages showing it will have a gap."))) { return; }
+        api("POST", "webflyer/" + aktuell + "/bildloeschen", { name: name }).then(medienZeigen).catch(function (e) { status(e.message, "fehler"); });
+      };
+      k.appendChild(img); k.appendChild(rein); k.appendChild(weg); box.appendChild(k);
+    });
+    $("logoBild").hidden = !m.logo; $("logoLeer").hidden = !!m.logo; $("logoWeg").hidden = !m.logo;
+    if (m.logo) { $("logoBild").src = vorschauPfad() + "eigenes-logo?t=" + Date.now(); }
+  }
+  $("bildDatei").addEventListener("change", function () {
+    var f = $("bildDatei").files[0]; if (!f) { return; }
+    bildHochladen(f, false).catch(function (e) { status(e.message, "fehler"); }).then(function () { $("bildDatei").value = ""; });
+  });
+  $("logoDatei").addEventListener("change", function () {
+    var f = $("logoDatei").files[0]; if (!f) { return; }
+    bildHochladen(f, true).then(function () { holen(); }).catch(function (e) { status(e.message, "fehler"); })
+      .then(function () { $("logoDatei").value = ""; });
+  });
+  $("logoWeg").onclick = function () {
+    api("POST", "webflyer/" + aktuell + "/bildloeschen", { name: "logo" }).then(function (m) { medienZeigen(m); holen(); })
+      .catch(function (e) { status(e.message, "fehler"); });
+  };
+
   // --- Pages: header data + content in the WYSIWYG editor ------------------------------
   // Building blocks like [[karte]] are unmasked again (same rule as admin.js of the CMS).
   var seiten = {}, seiteAktiv = "start", seitenWeg = [];
@@ -482,7 +556,19 @@
     $("seiteEditor").hidden = false; $("seiteText").hidden = true;
     editor = new window.toastui.Editor({ el: $("seiteEditor"), height: "520px", language: "de-DE", initialEditType: "wysiwyg",
       previewStyle: "tab", usageStatistics: false,
-      toolbarItems: [["heading", "bold", "italic", "strike"], ["hr", "quote"], ["ul", "ol"], ["table", "link"]] });
+      // ADR-0170: pictures and code blocks. The CMS renders ``` blocks escaped.
+      toolbarItems: [["heading", "bold", "italic", "strike"], ["hr", "quote"], ["ul", "ol"], ["table", "link", "image"],
+                     ["code", "codeblock"]],
+      hooks: {
+        // The picture button: upload into the project, insert with the preview address
+        // (visible in the editor); merken() turns it back into media/<name>.
+        addImageBlobHook: function (blob, fertig) {
+          bildHochladen(blob, false).then(function (d) {
+            fertig(vorschauPfad() + d.url, (blob.name || "").replace(/\.[^.]+$/, ""));
+          }).catch(function (e) { status(e.message, "fehler"); });
+          return false;
+        }
+      } });
   }
   function bausteine(md) {
     return md.replace(/\\\[\\\[/g, "[[").replace(/\\\]\\\]/g, "]]").replace(/^(\[\[[^\]\n]*\]\])[ \t]*(\S.*)$/gm, "$1\n\n$2");
@@ -495,7 +581,7 @@
   function zeigen(slug) {
     var t = teilen(seiten[slug]);
     $("seiteKopf").value = t.kopf;
-    if (editor) { editor.setMarkdown(t.inhalt, false); } else { $("seiteText").value = t.inhalt; }
+    if (editor) { editor.setMarkdown(bilderFuerEditor(t.inhalt), false); } else { $("seiteText").value = t.inhalt; }
   }
   function seitenKnoepfe() {
     var box = $("seitenWahl"); box.innerHTML = "";
@@ -510,7 +596,7 @@
   }
   function merken() {
     if (!(seiteAktiv in seiten)) { return; }
-    var inhalt = editor ? bausteine(editor.getMarkdown()) : $("seiteText").value;
+    var inhalt = editor ? bilderFuerSeite(bausteine(editor.getMarkdown())) : $("seiteText").value;
     seiten[seiteAktiv] = $("seiteKopf").value.trim() + "\n\n" + inhalt.trim() + "\n";
   }
   $("seiteNeu").onclick = function () {

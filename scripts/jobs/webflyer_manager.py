@@ -55,7 +55,7 @@ MAX_PAGE_BYTES = 200_000           # one Markdown page; more is a mistake, not a
 FLYER_TYPES = {".jpg", ".jpeg", ".png", ".webp", ".pdf"}
 PROJECT_MAX_AGE_DAYS = 90          # untouched projects are deleted after this
 WORKER_TIMEOUT = "15min"           # model swaps (vision <-> text) take a while
-ASSET_TYPES = {".css", ".js", ".svg", ".png", ".jpg", ".webp", ".ico"}
+ASSET_TYPES = {".css", ".js", ".svg", ".png", ".jpg", ".webp", ".ico"}   # incl. the own logo (ADR-0170)
 _ID_RE = re.compile(r"^[0-9a-f]{16}$")
 _PAGE_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
 _KONTAKT_KEYS = ("name", "firma", "titel", "email", "telefon", "strasse", "plz", "ort", "web")
@@ -195,7 +195,7 @@ def status(pid: str, cid: str, admin: bool) -> dict:
             "flyer": any(d.glob("flyer.*")), "ausgelesen": (d / "flyer.json").exists(),
             "seiten": _pages(pid), "kontakt": _read(d / "kontakt.json", None),
             "stil": _read(d / "style.json", None), "vorschau": (d / "vorschau" / "start.html").exists(),
-            "ticket": ticket(pid), "ziele": _targets(pid), "aufbau": _aufbau(pid),
+            "ticket": ticket(pid), "ziele": _targets(pid), "aufbau": _aufbau(pid), "medien": medien(pid),
             **({"admin_passwort": _access(pid)["passwort"], "vorschau_passwort": _access(pid)["vorschau"]}
                if (d / "seiten").is_dir() else {})}
 
@@ -251,6 +251,147 @@ def speichern(pid: str, cid: str, admin: bool, seiten: dict | None = None, konta
     if isinstance(stil, dict):
         _write(d / "style.json", stil)
     return starten(pid, cid, admin, "build")
+
+
+# --- Pictures: logo and images in pages (ADR-0170) --------------------------------
+# Owner's wish 2026-12-07: put a customer's logo (PNG, JPG, SVG) into the site and
+# images into pages. Stored in the project folder (third-party data, deleted with
+# the project), copied into site/media/ resp. site/assets/logo.<ext> on every build.
+# Raster files are only checked by their first bytes, never parsed here. SVG is
+# XML and can carry scripts, so it is rebuilt from a whitelist (svg_bereinigen);
+# on the webspace media/.htaccess also sends a script-blocking CSP for SVG.
+MAX_MEDIA_BYTES = 5 * 1024 ** 2    # like the CMS's own image upload (Admin.php)
+MAX_SVG_BYTES = 1024 ** 2          # a logo is a few KB; more is a drawing program's dump
+MAX_MEDIEN = 60
+_MEDIA_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,50}\.(png|jpg|webp|svg)$")
+_SVG_NS = "http://www.w3.org/2000/svg"
+_XLINK_NS = "http://www.w3.org/1999/xlink"
+# Drawing elements only. Not allowed: script, foreignObject (HTML inside SVG),
+# image/feImage (external files), animation elements (can rewrite href to javascript:).
+_SVG_ELEMENTE = {"svg", "g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text",
+                 "tspan", "textPath", "defs", "linearGradient", "radialGradient", "stop", "clipPath", "mask",
+                 "symbol", "use", "title", "desc", "pattern", "style", "filter", "feGaussianBlur",
+                 "feOffset", "feBlend", "feColorMatrix", "feFlood", "feComposite", "feMerge", "feMergeNode"}
+_SVG_GEFAHR = re.compile(r"@import|expression\s*\(|javascript:|url\(\s*['\"]?(?!#)", re.I)
+
+
+def _bildtyp(data: bytes) -> str:
+    """File type from the first bytes -- the name and Content-Type are the sender's claim."""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "jpg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    if re.match(rb"\s*(<\?xml[^>]*>\s*)?(<!--.*?-->\s*)*<svg[\s>]", data[:4096], re.S | re.I):
+        return "svg"
+    return ""
+
+
+def svg_bereinigen(data: bytes) -> bytes:
+    """Rebuild an SVG from allowed elements and attributes only.
+    Dropped: unknown/foreign elements with their content, event attributes (on*),
+    links that leave the file (only "#id" stays), styles that load anything."""
+    import xml.etree.ElementTree as ET
+    if re.search(rb"<!(DOCTYPE|ENTITY)", data, re.I):   # entity tricks (billion laughs, external files)
+        raise WebflyerError(t("SVG mit DOCTYPE/ENTITY wird nicht angenommen", "SVG with DOCTYPE/ENTITY is not accepted"))
+    try:
+        wurzel = ET.fromstring(data)
+    except ET.ParseError as exc:
+        raise WebflyerError(t(f"SVG ist kein gültiges XML: {exc}", f"SVG is not valid XML: {exc}")) from exc
+
+    def name(tag: str) -> tuple[str, str]:
+        ns, _, lokal = tag.rpartition("}")
+        return ns.lstrip("{"), lokal
+
+    if name(wurzel.tag) != (_SVG_NS, "svg"):
+        raise WebflyerError(t("Das ist keine SVG-Grafik", "this is not an SVG graphic"))
+
+    def saeubern(el) -> None:
+        for kind in list(el):
+            ns, lokal = name(kind.tag) if isinstance(kind.tag, str) else ("", "")
+            if ns != _SVG_NS or lokal not in _SVG_ELEMENTE:
+                el.remove(kind)           # also comments/processing instructions
+                continue
+            saeubern(kind)
+        for attr in list(el.attrib):
+            ans, alokal = name(attr)
+            wert = el.attrib[attr]
+            if (alokal.lower().startswith("on") or ans not in ("", _XLINK_NS)
+                    or (alokal == "href" and not wert.startswith("#"))
+                    or (alokal == "style" and _SVG_GEFAHR.search(wert))):
+                del el.attrib[attr]
+        if name(el.tag)[1] == "style" and _SVG_GEFAHR.search(el.text or ""):
+            el.text = ""
+
+    saeubern(wurzel)
+    ET.register_namespace("", _SVG_NS)
+    ET.register_namespace("xlink", _XLINK_NS)
+    return b'<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(wurzel, encoding="utf-8")
+
+
+def _media_dir(pid: str) -> Path:
+    d = _dir(pid) / "medien"
+    if not d.exists():
+        d.mkdir(mode=0o700)
+        shutil.chown(d, USER, USER)
+    return d
+
+
+def medien(pid: str) -> dict:
+    """Uploaded pictures and the current logo, for the page and the editor."""
+    d = _dir(pid)
+    bilder = sorted(f.name for f in (d / "medien").glob("*") if _MEDIA_RE.match(f.name)) if (d / "medien").exists() else []
+    logo = next((f.name for f in d.glob("logo.*") if _MEDIA_RE.match(f.name)), "")
+    return {"bilder": bilder, "logo": logo}
+
+
+def medium_hochladen(pid: str, cid: str, admin: bool, filename: str, read, length: int, als_logo: bool) -> dict:
+    """Store an uploaded picture; as logo it replaces the monogram in the site's header."""
+    _own(pid, cid, admin)
+    if not 0 < length <= MAX_MEDIA_BYTES:
+        raise WebflyerError(t("Bild fehlt oder ist größer als 5 MB", "picture missing or larger than 5 MB"), 413)
+    data = read(length)
+    ext = _bildtyp(data)
+    if not ext:
+        raise WebflyerError(t("Nur PNG, JPG, WebP oder SVG", "PNG, JPG, WebP or SVG only"), 415)
+    if ext == "svg":
+        if length > MAX_SVG_BYTES:
+            raise WebflyerError(t("SVG größer als 1 MB", "SVG larger than 1 MB"), 413)
+        data = svg_bereinigen(data)
+    d = _dir(pid)
+    if als_logo:
+        for alt in d.glob("logo.*"):
+            alt.unlink()
+        ziel = d / f"logo.{ext}"
+    else:
+        if len(medien(pid)["bilder"]) >= MAX_MEDIEN:
+            raise WebflyerError(t(f"Höchstens {MAX_MEDIEN} Bilder je Website", f"at most {MAX_MEDIEN} pictures per site"))
+        stamm = re.sub(r"[^a-z0-9]+", "-", Path(filename or "bild").stem.lower()).strip("-")[:40] or "bild"
+        ziel = _media_dir(pid) / f"{stamm}-{secrets.token_hex(3)}.{ext}"
+    ziel.write_bytes(data)
+    shutil.chown(ziel, USER, USER)
+    ziel.chmod(0o600)
+    if als_logo:
+        starten(pid, cid, admin, "build")          # the header changes on every page
+        return {"logo": ziel.name, **medien(pid)}
+    # Relative to the page's <base href>: works in the preview and on the webspace.
+    return {"name": ziel.name, "url": f"media/{ziel.name}", **medien(pid)}
+
+
+def medium_loeschen(pid: str, cid: str, admin: bool, name: str) -> dict:
+    """Delete one picture, or the logo with name "logo" (the monogram comes back)."""
+    _own(pid, cid, admin)
+    d = _dir(pid)
+    if name == "logo":
+        for alt in d.glob("logo.*"):
+            alt.unlink()
+        starten(pid, cid, admin, "build")
+    elif _MEDIA_RE.match(name or ""):
+        (d / "medien" / name).unlink(missing_ok=True)
+    else:
+        raise WebflyerError(t("Unbekanntes Bild", "unknown picture"), 404)
+    return medien(pid)
 
 
 # --- Layout: one page like the flyer, or the menu/offer as its own page (ADR-0148) ---
@@ -393,6 +534,14 @@ def _assemble(pid: str) -> None:
         if _PAGE_RE.match(p.stem):
             shutil.copy2(p, pages / p.name)
     (site / "assets" / "logo.svg").unlink(missing_ok=True)   # monogram comes from the CMS route /logo.svg
+    # ADR-0170: the customer's own logo and pictures (layout.php prefers assets/logo.<ext>)
+    for logo in d.glob("logo.*"):
+        if _MEDIA_RE.match(logo.name):
+            shutil.copy2(logo, site / "assets" / logo.name)
+    (site / "media").mkdir(exist_ok=True)
+    for bild in (d / "medien").glob("*") if (d / "medien").exists() else []:
+        if _MEDIA_RE.match(bild.name):
+            shutil.copy2(bild, site / "media" / bild.name)
     (site / "config" / "config.php").write_text(_php_config(pid))
     subprocess.run(["chown", "-R", f"{USER}:{USER}", str(site)], check=True)
 
@@ -484,6 +633,17 @@ def vorschau(pid: str, path: str, tkt: str) -> tuple[bytes, str]:
         name = path[len("assets/"):]
         f = d / "site" / "assets" / name
         if "/" in name or ".." in name or f.suffix.lower() not in ASSET_TYPES or not f.is_file():
+            raise WebflyerError(t("Nicht gefunden", "not found"), 404)
+        return f.read_bytes(), (mimetypes.guess_type(name)[0] or "application/octet-stream")
+    if path == "eigenes-logo":                  # ADR-0170: the uploaded logo for the logo card
+        f = next((x for x in d.glob("logo.*") if _MEDIA_RE.match(x.name)), None)
+        if not f:
+            raise WebflyerError(t("Kein eigenes Logo", "no own logo"), 404)
+        return f.read_bytes(), (mimetypes.guess_type(f.name)[0] or "application/octet-stream")
+    if path.startswith("media/"):               # ADR-0170: pictures in pages, straight from the project
+        name = path[len("media/"):]
+        f = d / "medien" / name
+        if not _MEDIA_RE.match(name) or not f.is_file():
             raise WebflyerError(t("Nicht gefunden", "not found"), 404)
         return f.read_bytes(), (mimetypes.guess_type(name)[0] or "application/octet-stream")
     if path in ("design.css", "logo.svg"):      # colours and monogram (rendered CMS routes, ADR-0147)

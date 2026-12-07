@@ -55,9 +55,15 @@ oben drei Reiter: **Websites**, **Kunden**, **Einstellungen**.
 **Inhalte prüfen** (Unterreiter **Inhalte**)
 
 5. Seite wählen (Start, Impressum, Datenschutz …) und im **WYSIWYG-Editor**
-   bearbeiten: Überschriften, fett, Listen, Tabellen, Links. Bausteine wie
-   `[[karte]]` und `[[visitenkarte]]` stehen allein in einer Zeile.
-   **Speichern**. Titel und Menü-Position stehen unter „Seiteneinstellungen“.
+   bearbeiten: Überschriften, fett, Listen, Tabellen, Links, **Bilder** und
+   **Codeblöcke**. Bausteine wie `[[karte]]` und `[[visitenkarte]]` stehen
+   allein in einer Zeile. **Speichern**. Titel und Menü-Position stehen unter
+   „Seiteneinstellungen“.
+   - **Bilder** (PNG, JPG, WebP oder SVG bis 5 MB, z. B. Partnerlogos): mit dem
+     Bild-Knopf im Editor hochladen und einfügen, oder in der Karte **Bilder**
+     darunter hochladen und mit **Einfügen** an die Cursorstelle setzen.
+   - **Codeblöcke**: Knopf „Codeblock“ im Editor. Der Inhalt erscheint auf der
+     Website als Text in Festbreitenschrift und wird nie ausgeführt.
 6. Oder den **Assistenten** fragen, z. B. „auf der Startseite einen Satz zur
    Lieferung ergänzen“ – oder im **Coder-Chat** (Open WebUI, Modell
    **Mnemo-Coder**), z. B. „Ändere beim Webflyer Anadolu Grill den Preis für
@@ -70,7 +76,10 @@ oben drei Reiter: **Websites**, **Kunden**, **Einstellungen**.
    (Standard) – oder „als eigene Seite“ mit Menüpunkt. Umschalten verschiebt
    nur den Abschnitt, eigene Änderungen bleiben.
 8. Farben, Schriftstil und Kontaktdaten (Visitenkarte, Karte, vCard) ändern,
-   **Speichern**.
+   **Speichern**. Unter **Logo** das Logo des Kunden hochladen (PNG, JPG, WebP
+   oder SVG): Es ersetzt das erzeugte Monogramm im Kopf der Website und als
+   Symbol im Browser-Tab; breite Schriftzug-Logos behalten ihr Format.
+   **Logo entfernen** bringt das Monogramm zurück.
 
 **Testen und freischalten** (Unterreiter **Veröffentlichen**)
 
@@ -129,6 +138,11 @@ wurde.
   darf. Was er liest, steht aber im Chatverlauf – darum temporäre Chats.
 - Die fertige Website lädt nichts von Dritten (keine Google Fonts, keine
   Cookies für Besucher); die Karte erst nach einem Klick.
+- Hochgeladene Logos und Bilder sind ebenfalls Kundendaten: Sie liegen im
+  Projektordner und verschwinden mit dem Projekt. SVG-Dateien werden beim
+  Hochladen neu aufgebaut, nur Zeichenelemente bleiben (keine Skripte, keine
+  externen Verweise). Auf dem Webspace und in der Vorschau bekommen SVGs
+  zusätzlich eine Sicherheitsrichtlinie, die Skripte blockiert (ADR-0170).
 - Prüfung: `sudo python3 scripts/webflyer/isolation-check.py` meldet `0 Fehler`.
 
 ---

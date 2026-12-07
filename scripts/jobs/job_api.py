@@ -991,6 +991,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        if content_type.startswith("image/svg"):
+            # Customer SVGs (webflyer preview, ADR-0170) are cleaned on upload; opened
+            # directly on this origin they still must not run anything.
+            self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:")
         self.end_headers()
         self.wfile.write(data)
 
@@ -1021,6 +1026,8 @@ class Handler(BaseHTTPRequestHandler):
         GET  /webflyer/<id>              -> status, pages, contact, style, preview ticket
         POST /webflyer/<id>/flyer?name=  -> flyer as raw body, then the agent reads it
         POST /webflyer/<id>/inhalt       -> save {seiten: {slug: markdown}, kontakt, stil, loeschen}, rebuild
+        POST /webflyer/<id>/bild?name=&logo=1 -> picture (PNG/JPG/WebP/SVG) as raw body; logo=1 = site logo (ADR-0170)
+        POST /webflyer/<id>/bildloeschen -> {name} delete a picture, "logo" = back to the monogram
         POST /webflyer/<id>/neu          -> write the pages again from the flyer (overwrites edits)
         POST /webflyer/<id>/aufbau       -> {aufbau: einseitig|mehrseitig}: menu/offer on the start page or own page
         POST /webflyer/<id>/stil         -> dialog {wunsch}: agent changes style/texts
@@ -1075,6 +1082,17 @@ class Handler(BaseHTTPRequestHandler):
                         laenge = 0
                     name = (parse_qs(urlparse(self.path).query).get("name") or [""])[0]
                     return self._json_response(200, wm.flyer_hochladen(pid, cid, admin, name, self.rfile.read, laenge), cache=False)
+                if teil == "bild" and post:
+                    try:
+                        laenge = int(self.headers.get("Content-Length", 0))
+                    except ValueError:
+                        laenge = 0
+                    q = parse_qs(urlparse(self.path).query)
+                    return self._json_response(200, wm.medium_hochladen(pid, cid, admin, (q.get("name") or [""])[0],
+                                                                        self.rfile.read, laenge,
+                                                                        (q.get("logo") or [""])[0] == "1"), cache=False)
+                if teil == "bildloeschen" and post:
+                    return self._json_response(200, wm.medium_loeschen(pid, cid, admin, str(self._read_json().get("name", ""))), cache=False)
                 if teil == "inhalt" and post:
                     b = self._read_json()
                     return self._json_response(200, wm.speichern(pid, cid, admin, b.get("seiten"), b.get("kontakt"),

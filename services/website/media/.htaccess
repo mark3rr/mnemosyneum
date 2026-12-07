@@ -1,11 +1,23 @@
-# Hochgeladene Bilder des Admin-Bereichs (ADR-0109).
-# Nur Bilddateien ausliefern; Skripte hier nie ausführen, selbst wenn eine
-# Datei mit passender Endung hineingeraten sollte (Upload prüft ohnehin den
-# Bildtyp und vergibt die Endung selbst).
+# Uploaded pictures (ADR-0109): from the site's admin area (JPEG/PNG/WebP/GIF)
+# and, on customer sites, from the webflyer page (also SVG, ADR-0170).
+# Only pictures are served; nothing here is ever executed, even if a file with
+# such an ending got in (uploads check the picture type and set the ending).
 Options -Indexes -ExecCGI
-<FilesMatch "\.(php|phtml|phar|pl|py|cgi|sh|html?|svg|js)$">
+<FilesMatch "\.(php|phtml|phar|pl|py|cgi|sh|html?|js)$">
   Require all denied
 </FilesMatch>
 <IfModule mod_headers.c>
   Header set X-Content-Type-Options "nosniff"
+  # SVG may carry scripts. Uploaded SVGs are already rebuilt from a whitelist
+  # (webflyer_manager.svg_bereinigen); this policy is the second wall in case
+  # someone opens the file directly: no scripts, no external loads.
+  <FilesMatch "\.svg$">
+    Header set Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; img-src data:"
+  </FilesMatch>
+</IfModule>
+<IfModule !mod_headers.c>
+  # Without mod_headers the policy above cannot be sent -- then no SVG at all.
+  <FilesMatch "\.svg$">
+    Require all denied
+  </FilesMatch>
 </IfModule>

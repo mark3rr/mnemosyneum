@@ -75,6 +75,18 @@ final class Design
         return substr(hash('sha256', json_encode(self::werte())), 0, 10);
     }
 
+    /** The site's own logo file, if any: assets/logo.svg|png|jpg|webp (the
+     *  webflyer page uploads PNG, JPG or SVG, ADR-0170). '' = none. */
+    public static function eigenesLogo(): string
+    {
+        foreach (['svg', 'png', 'jpg', 'webp'] as $endung) {
+            if (is_file(SITE_ROOT . '/assets/logo.' . $endung)) {
+                return 'assets/logo.' . $endung;
+            }
+        }
+        return '';
+    }
+
     /** Monogram logo (first letter on the main colour) for sites without an own
      *  logo file -- generated, so it follows a colour changed in the backend. */
     public static function logoSvg(): string

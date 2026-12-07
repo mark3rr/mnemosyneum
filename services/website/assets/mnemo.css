@@ -64,6 +64,8 @@ body { margin: 0; color: var(--fg); font-family: var(--sans); line-height: 1.6; 
 /* Logo: free-standing (without box) with a very slight pulse -- the glow
    only varies gently between 3 and 7 px, so it looks calm (user's wish). */
 .logo { width: 40px; height: 40px; filter: drop-shadow(0 0 3px rgba(72,224,255,.22)); animation: logo-pulse 4s ease-in-out infinite; }
+/* Own logo (ADR-0170): any aspect ratio, no glow or pulse on a customer's mark. */
+.logo.logo-eigen { width: auto; max-width: 180px; object-fit: contain; filter: none; animation: none; }
 @keyframes logo-pulse { 50% { filter: drop-shadow(0 0 7px rgba(72,224,255,.38)); } }
 .menue-knopf { margin-left: auto; min-height: 40px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line2);
   background: rgba(10,16,30,.82); color: var(--fg); font: 500 .85rem var(--sans); cursor: pointer; }

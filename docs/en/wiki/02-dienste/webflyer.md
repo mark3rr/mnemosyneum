@@ -53,9 +53,15 @@ three tabs at the top: **Websites**, **Customers**, **Settings**.
 **Check the content** (sub-tab **Content**)
 
 5. Choose a page (start, imprint, privacy …) and edit it in the **WYSIWYG
-   editor**: headings, bold, lists, tables, links. Building blocks like
-   `[[karte]]` and `[[visitenkarte]]` stand alone on a line. **Save**. Title
-   and menu position are under "Page settings".
+   editor**: headings, bold, lists, tables, links, **pictures** and **code
+   blocks**. Building blocks like `[[karte]]` and `[[visitenkarte]]` stand
+   alone on a line. **Save**. Title and menu position are under "Page
+   settings".
+   - **Pictures** (PNG, JPG, WebP or SVG up to 5 MB, e.g. partner logos):
+     upload and insert with the picture button in the editor, or upload in
+     the **Pictures** card below and put them at the cursor with **Insert**.
+   - **Code blocks**: button "code block" in the editor. On the website the
+     content shows as monospaced text and is never executed.
 6. Or ask the **assistant**, e.g. "add a sentence about delivery on the home
    page" – or in the **coder chat** (Open WebUI, model **Mnemo-Coder**), e.g.
    "In the webflyer Anadolu Grill change the price of Dürüm to 8 €". Use a
@@ -67,7 +73,10 @@ three tabs at the top: **Websites**, **Customers**, **Settings**.
    right on the start page, like on the flyer (default) – or "as their own
    page" with a menu item. Switching only moves the section, your edits stay.
 8. Change colours, font style and contact data (business card, map, vCard),
-   **Save**.
+   **Save**. Under **Logo** upload the customer's logo (PNG, JPG, WebP or SVG):
+   it replaces the generated monogram in the site's header and as the browser
+   tab icon; wide lettering logos keep their shape. **Remove logo** brings the
+   monogram back.
 
 **Test and release** (sub-tab **Publish**)
 
@@ -125,6 +134,11 @@ second confirmation. So nothing gets lost, wherever it was edited.
   it reads ends up in the chat history, though – hence temporary chats.
 - The finished website loads nothing from third parties (no Google Fonts, no
   cookies for visitors); the map only after a click.
+- Uploaded logos and pictures are customer data too: they live in the project
+  folder and disappear with the project. SVG files are rebuilt on upload, only
+  drawing elements stay (no scripts, no external links). On the webspace and
+  in the preview SVGs also get a security policy that blocks scripts
+  (ADR-0170).
 - Check: `sudo python3 scripts/webflyer/isolation-check.py` reports `0 Fehler`.
 
 ---

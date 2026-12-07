@@ -190,6 +190,8 @@ config/mnemo/api-key.secret
 config/mnemo/api-clients.json
 config/mnemo/deployment.yml
 config/mnemo/job-api-clients.json
+# Mac agent state (ADR-0172): job output may name private iCloud files
+config/mnemo/mac-agent/
 # Owner e-mail addresses for private knowledge (ADR-0106) -- personal data,
 # never in git; template: config/mnemo/privacy.example.json.
 config/mnemo/privacy.json

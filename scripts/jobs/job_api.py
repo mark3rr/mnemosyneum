@@ -68,6 +68,7 @@ import dashboard_gruppen  # ADR-0156: named, collapsible tile groups of the dash
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sprachen"))
 import sprachpakete  # ADR-0157: language packs (voices, HA pipelines) for page /sprachen
 import logo_manager  # ADR-0153: logo & SVG page (picture -> vector with sliders, sandboxed vectorizer)
+import mac_agent  # ADR-0172: Mac agent ("Nemo für den Mac"), tools run by the macOS app
 
 # --- Configuration: paths, port, files ---------------------------------------
 REPO_ROOT = Path("/Mnemosyneum")
@@ -130,6 +131,7 @@ HEALTH_UI_FILE = Path(__file__).resolve().parent / "static" / "health_ui.html"
 WEBFLYER_UI_FILE = Path(__file__).resolve().parent / "static" / "webflyer_ui.html"  # ADR-0142
 LOGO_UI_FILE = Path(__file__).resolve().parent / "static" / "logo_ui.html"  # ADR-0153
 SPRACHEN_UI_FILE = Path(__file__).resolve().parent / "static" / "sprachen_ui.html"  # ADR-0157
+MAC_UI_FILE = Path(__file__).resolve().parent / "static" / "mac_ui.html"  # ADR-0172
 _sprach_auftraege: dict = {}   # ADR-0157: running installs {code: "läuft" | "fehler: …" | hint}
 BACKUP_UI_FILE = Path(__file__).resolve().parent / "static" / "backup_ui.html"
 NACHTSCHICHT_UI_FILE = Path(__file__).resolve().parent / "static" / "nachtschicht_ui.html"  # ADR-0107
@@ -262,9 +264,26 @@ def _set_user_enabled(uid: str, enabled: bool) -> None:
     _reload_clients_if_changed()
 
 
+def _remove_user(uid: str) -> None:
+    """Remove a scoped client (e.g. the Mac agent's old key, ADR-0172).
+    Administrator access is never removed here."""
+    with _clients_lock:
+        data = _load_clients()
+        if uid not in data:
+            return
+        if not data[uid].get("scopes"):
+            raise ValueError(t("Verwalter-Zugänge lassen sich hier nicht entfernen", "administrator access can't be removed here"))
+        del data[uid]
+        tmp = CLIENTS_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+        os.chmod(tmp, 0o600)
+        tmp.replace(CLIENTS_FILE)
+    _reload_clients_if_changed()
+
+
 # --- Saving knowledge sources ------------------------------------------------
 def _save_wissen_source(title: str, markdown: str, meta: dict, job: dict) -> str:
-    """Ergebnis eines Wissen-Auftrags als Quelle anlegen (wie „Wissen per URL“)."""
+    """Store the result of a knowledge job as a source (like "Wissen per URL")."""
     sub = "recherche" if job["kind"] == "crawl" else "medien"
     folder = EXTERNE_QUELLEN_DIR / sub
     folder.mkdir(parents=True, exist_ok=True)
@@ -762,6 +781,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._serve_html(LOGO_UI_FILE)
             if bare == "/sprachen":  # ADR-0157: language packs (page keyless, actions with key)
                 return self._serve_html(SPRACHEN_UI_FILE)
+            if bare == "/mac":  # ADR-0172: Mac agent (page keyless, actions with key)
+                return self._serve_html(MAC_UI_FILE)
             if bare == "/vendor/model-viewer.min.js":  # ADR-0119: 3D preview, embedded locally
                 return self._serve_static(MODEL_VIEWER_FILE, "text/javascript; charset=utf-8")
             if bare == "/vendor/toastui-editor-all.min.js":  # ADR-0145: page editor on /webflyer
@@ -864,7 +885,8 @@ class Handler(BaseHTTPRequestHandler):
             or route == "/3d" or route.startswith("/3d/")  # ADR-0119: poll progress
             or route == "/webflyer" or re.fullmatch(r"/webflyer/[0-9a-f]{16}", route) is not None  # ADR-0142
             or route == "/logo" or re.fullmatch(r"/logo/[0-9a-f]{12}(?:/vorlage|/skizze|/version/\d+)?", route) is not None  # ADR-0153/0158
-            or route == "/sprachen")  # ADR-0157: the page polls while a voice downloads
+            or route == "/sprachen"  # ADR-0157: the page polls while a voice downloads
+            or route in ("/mac", "/mac/melden"))  # ADR-0172: the Mac app reports every 30 s, the page polls
         # ADR-0119: 3D photos arrive as many single uploads in a row
         is_status_poll = is_status_poll or (self.command == "POST" and re.fullmatch(r"/3d/[0-9a-f]{32}/foto", route) is not None)
         if not (is_import_poll or is_backup_read or is_status_poll) and not _check_rate_limit(self.client_id):
@@ -902,6 +924,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._handle_logo(route)
         if route == "/sprachen" or route.startswith("/sprachen/"):
             return self._handle_sprachen(route)
+        if route == "/mac" or route.startswith("/mac/"):
+            return self._handle_mac(route)
         if route == "/dashboard/gruppen" and self.command == "POST":   # ADR-0156
             if not _is_admin(self.client_id):
                 return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
@@ -1125,6 +1149,35 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:  # noqa: BLE001 -- e.g. BackupError from publishing
             return self._error(400, "webflyer", str(exc))
         return self._error(404, "not_found", t(f"unbekannter Webflyer-Endpunkt {self.command} {route}", f"unknown webflyer endpoint {self.command} {route}"))
+
+    def _handle_mac(self, route: str):
+        """ADR-0172 -- Mac agent ("Nemo für den Mac"), see mac_agent.py:
+        POST /mac/melden         (Mac key or admin) heartbeat -> queued jobs
+        POST /mac/ergebnis/<id>  (Mac key or admin) {ok, ausgabe}
+        GET  /mac                (admins) state, tools, recent jobs
+        POST /mac/auftrag        (admins) {werkzeug, parameter}
+        POST /mac/schluessel     (admins) new key with scope "mac", shown once"""
+        get, post = self.command == "GET", self.command == "POST"
+        try:
+            if route == "/mac/melden" and post:
+                return self._json_response(200, mac_agent.melden(self._read_json()), cache=False)
+            m = re.fullmatch(r"/mac/ergebnis/([0-9a-f]{12})", route)
+            if m and post:
+                b = self._read_json()
+                return self._json_response(200, mac_agent.ergebnis(m.group(1), bool(b.get("ok")), str(b.get("ausgabe", ""))), cache=False)
+            # Everything else changes or shows the agent: administrators only (not the Mac's own key).
+            if not _is_admin(self.client_id):
+                return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
+            if route == "/mac" and get:
+                return self._json_response(200, mac_agent.uebersicht(), cache=False)
+            if route == "/mac/auftrag" and post:
+                b = self._read_json()
+                return self._json_response(201, mac_agent.auftrag(str(b.get("werkzeug", "")), b.get("parameter"), self.client_id), cache=False)
+            if route == "/mac/schluessel" and post:
+                return self._json_response(201, mac_agent.schluessel_neu(_add_user, _remove_user), cache=False)
+        except mac_agent.MacFehler as exc:
+            return self._error(exc.code, "mac", str(exc))
+        return self._error(404, "not_found", t(f"unbekannter Mac-Endpunkt {self.command} {route}", f"unknown Mac endpoint {self.command} {route}"))
 
     def _handle_sprachen(self, route: str):
         """ADR-0157 -- language packs (tile "Sprachen", page /sprachen):

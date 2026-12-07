@@ -27,7 +27,7 @@
     { name: "Medien", kacheln: ["Immich", "Navidrome", "Music Assistant", "Jellyfin", "iCloud"] },
     { name: "Zuhause", kacheln: ["Home Assistant", "Kameras", "Weckwort aufnehmen", "OctoPrint"] },
     { name: "Gesundheit & Alltag", kacheln: ["Gesundheit", "Alarme", "Vaultwarden"] },
-    { name: "System", kacheln: ["Container", "Backup", "Nachtschicht", "Sprint/Task starten", "n8n", "Sicherheit", "Sprachen", "OpenMediaVault", "Pi-hole 1", "Pi-hole 2"] },
+    { name: "System", kacheln: ["Container", "Backup", "Nachtschicht", "Sprint/Task starten", "n8n", "Sicherheit", "Sprachen", "Mac-Agent", "OpenMediaVault", "Pi-hole 1", "Pi-hole 2"] },
   ];
 
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }

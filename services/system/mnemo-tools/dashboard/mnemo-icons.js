@@ -47,7 +47,8 @@
     search: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',  // research/search (knowledge page)
     bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',  // ADR-0123: alarms (bell)
     lang: '<path d="M4 5h9M8.5 3v2M6 5c.6 3.4 2.6 6 5.5 7.5M11 5c-.8 3.8-3.4 6.8-7 8.3"/><path d="M13 21l4-9 4 9M14.4 18h5.2"/>',  // ADR-0157: languages
-    pen: '<path d="M4 20l1.2-4.4L16 4.8a2 2 0 0 1 2.8 0l.4.4a2 2 0 0 1 0 2.8L8.4 18.8z"/><path d="M14 7l3 3"/><circle cx="6.5" cy="17.5" r=".6"/>'  // ADR-0153: logo & SVG (vector pen)
+    pen: '<path d="M4 20l1.2-4.4L16 4.8a2 2 0 0 1 2.8 0l.4.4a2 2 0 0 1 0 2.8L8.4 18.8z"/><path d="M14 7l3 3"/><circle cx="6.5" cy="17.5" r=".6"/>',  // ADR-0153: logo & SVG (vector pen)
+    laptop: '<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M3 19h18l-2-4H5z"/><path d="M11 17h2"/>'  // ADR-0172: Mac agent
   };
 
   // --- Mapping service name -> icon -------------------------------------------
@@ -57,6 +58,7 @@
     var n = (name || "").toLowerCase();
     var key = /3d aus|3d-modell/.test(n) ? "cube" : /esphome/.test(n) ? "chip" :
       /logo|svg|vektor/.test(n) ? "pen" :  // ADR-0153
+      /mac-agent|^mac$/.test(n) ? "laptop" :  // ADR-0172
       /^sprachen$|^languages$/.test(n) ? "lang" :  // ADR-0157 (exact: "Sprache" occurs in other names)
       /externes llm|externes modell|\bllm\b/.test(n) ? "chip" :
       /weckwort|mikrofon|aufnehmen/.test(n) ? "mic" : /steuern|fernbedienung/.test(n) ? "sliders" : /container|docker/.test(n) ? "stack" :

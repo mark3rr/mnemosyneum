@@ -291,6 +291,19 @@ window.DASHBOARD_CONFIG = {
       port: "https://mnemosyneum.fritz.box:9443/alarme",
     },
     {
+      // ADR-0172: the macOS app ("Nemo für den Mac") -- state, tools, key for the app
+      // (actions behind the API key, admins only).
+      name: "Mac-Agent",
+      app: "/mac",
+      description: "Nemo für den Mac · iCloud",
+      description_en: "Nemo for the Mac · iCloud",
+      name_en: "Mac agent",
+      icon: "💻",
+      local: "https://mnemo-jobs.local/mac",
+      vpn: "https://mnemo-jobs.fritz.box/mac",
+      port: "https://mnemosyneum.fritz.box:9443/mac",
+    },
+    {
       // ADR-0153: describe a logo -> picture from the local image model ->
       // SVG with sliders for colours and detail (actions behind the API key, admins only).
       name: "Logo & SVG",

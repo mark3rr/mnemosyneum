@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-en="Mac agent · Mnemosyneum">Mac-Agent · Mnemosyneum</title>
+<!-- Language switch DE/EN (ADR-0136); the fallback keeps the page German if the helper cannot load -->
+<script src="/mnemo-i18n.js"></script>
+<script>window.mnemoT = window.mnemoT || function (de) { return de; }; window.mnemoLang = window.mnemoLang || "de";</script>
+<!--
+  =============================================================================
+  Mac agent -- "Nemo für den Mac" (ADR-0172)
+  =============================================================================
+  Served by the Job API (scripts/jobs/job_api.py) under /mac; tile "Mac-Agent".
+  Server side: scripts/jobs/mac_agent.py. The macOS app (apps/apple/MnemoMac)
+  reports every ~30 s and fetches jobs; the Mac never opens a port.
+
+  This page (administrators): is the Mac online, which tools does it offer,
+  start a tool ("iCloud Drive jetzt abgleichen"), recent jobs, and once: a key
+  for the app (scope "mac", may only use /v1/mac).
+
+  Data paths (with API key): GET /v1/mac, POST /v1/mac/auftrag {werkzeug},
+  POST /v1/mac/schluessel
+  =============================================================================
+-->
+<style>
+  :root { --bg:#060912; --fg:#e6ecff; --muted:#8593b8; --card:#101a30; --border:#2a3858; --accent:#48e0ff; --accent-fg:#04121a; --danger:#fb7185; --ok:#4ade80; --warn:#fbbf24; }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; padding: 16px 16px 72px; max-width: 900px; background: var(--bg); color: var(--fg);
+         font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+  h1 { font-size: 1.3rem; margin: 8px 0 4px; } h2 { font-size: 1.05rem; margin: 0 0 10px; }
+  .sub { color: var(--muted); font-size: .85rem; line-height: 1.45; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  label { display: block; font-size: .8rem; color: var(--muted); margin: 0 0 4px; }
+  input { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: #0a1222; color: var(--fg); font: inherit; }
+  button { padding: 8px 12px; border-radius: 8px; border: 0; background: var(--accent); color: var(--accent-fg); font-weight: 600; cursor: pointer; font: inherit; }
+  button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--border); }
+  button:disabled { opacity: .5; cursor: default; }
+  /* Class names "secondary"/"danger": the shared theme.css styles exactly these (ADR-0090). */
+  .knoepfe { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .chip { display: inline-block; font-size: .78rem; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--border); }
+  .chip.an { color: var(--ok); border-color: rgba(74,222,128,.45); } .chip.aus { color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+  td, th { text-align: left; padding: 6px 4px; border-top: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; }
+  td.s-fertig { color: var(--ok); } td.s-fehler, td.s-verloren { color: var(--danger); } td.s-wartet, td.s-laeuft { color: var(--warn); }
+  pre { white-space: pre-wrap; word-break: break-word; font-size: .78rem; color: var(--muted); margin: 4px 0 0; max-height: 180px; overflow: auto; }
+  code.schluessel { display: block; padding: 10px; border-radius: 8px; background: #0a1222; user-select: all; word-break: break-all; }
+</style>
+<link rel="stylesheet" href="/theme.css">
+</head>
+<body>
+  <h1 data-en="Mac agent">Mac-Agent</h1>
+  <p class="sub" data-en="The Mnemosyneum app on your Mac does what only the Mac can: with Advanced Data Protection, iCloud data can only be read on your own Apple devices. The thinking stays here on the server; the Mac only runs tools from a fixed list.">Die Mnemosyneum-App auf deinem Mac erledigt, was nur der Mac kann: Mit Erweitertem Datenschutz lassen sich iCloud-Daten nur auf deinen eigenen Apple-Geräten lesen. Das Denken bleibt hier auf dem Server; der Mac führt nur Werkzeuge aus einer festen Liste aus.</p>
+
+  <div class="card">
+    <label for="apiKey" data-en="API key (administrator)">API-Schlüssel (Verwalter)</label>
+    <input type="password" id="apiKey" autocomplete="off">
+  </div>
+
+  <div class="card">
+    <h2 data-en="Your Mac">Dein Mac</h2>
+    <p><span class="chip aus" id="online">…</span> <span class="sub" id="macInfo"></span></p>
+    <div id="zustand" class="sub"></div>
+    <div class="knoepfe" id="werkzeuge"></div>
+  </div>
+
+  <div class="card">
+    <h2 data-en="Recent jobs">Letzte Aufträge</h2>
+    <div id="auftraege"><span class="sub">…</span></div>
+  </div>
+
+  <details class="card">
+    <summary data-en="Set up the app (key)">App einrichten (Schlüssel)</summary>
+    <p class="sub" data-en="Create a key and enter it in the Mac app under Settings, together with this server's address. The key may only talk to the Mac agent; a new key replaces the old one.">Schlüssel erzeugen und in der Mac-App unter Einstellungen zusammen mit der Adresse dieses Servers eintragen. Der Schlüssel darf nur mit dem Mac-Agenten sprechen; ein neuer Schlüssel ersetzt den alten.</p>
+    <div class="knoepfe"><button type="button" id="schluesselNeu" class="secondary" data-en="Create key">Schlüssel erzeugen</button></div>
+    <div id="schluesselBox" hidden>
+      <p class="sub"><span data-en="Server address">Server-Adresse</span>: <code id="adresse"></code></p>
+      <code class="schluessel" id="schluessel"></code>
+      <p class="sub" data-en="Shown only now -- copy it into the app.">Wird nur jetzt angezeigt – gleich in die App kopieren.</p>
+    </div>
+  </details>
+
+<script>
+(function () {
+  "use strict";
+  var T = window.mnemoT;
+  function $(id) { return document.getElementById(id); }
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  var key = $("apiKey");
+  key.value = lsGet("mnemoJobApiKey") || "";
+  key.addEventListener("change", function () { lsSet("mnemoJobApiKey", key.value.trim()); laden(); });
+
+  function api(method, path, body) {
+    return fetch("/v1/" + path, { method: method, headers: { "X-Mnemo-Api-Key": key.value.trim(), "Content-Type": "application/json" },
+                                  body: body ? JSON.stringify(body) : undefined })
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error((d.error && d.error.message) || ("HTTP " + r.status)); } return d; }); });
+  }
+  function zeit(s) { return s ? new Date(s * 1000).toLocaleString(window.mnemoLang === "en" ? "en-GB" : "de-DE") : "–"; }
+  var STATUS = { wartet: T("wartet", "waiting"), laeuft: T("läuft", "running"), fertig: T("fertig", "done"),
+                 fehler: T("Fehler", "error"), verloren: T("keine Antwort", "no answer") };
+
+  var poll = null;
+  function laden() {
+    clearTimeout(poll);
+    if (!key.value.trim()) { return; }
+    api("GET", "mac").then(function (d) {
+      var mac = d.mac || {};
+      $("online").className = "chip " + (d.online ? "an" : "aus");
+      $("online").textContent = d.online ? T("online", "online") : T("nicht verbunden", "not connected");
+      $("macInfo").textContent = mac.zuletzt ? (mac.rechner || "Mac") + " · App " + (mac.version || "?") + " · " + T("zuletzt ", "last ") + zeit(mac.zuletzt)
+                                             : T("Noch nie gemeldet -- App einrichten (unten).", "Never reported -- set up the app (below).");
+      var z = mac.zustand || {};
+      $("zustand").textContent = Object.keys(z).map(function (k) { return k + ": " + z[k]; }).join(" · ");
+      // One button per tool the Mac offers AND the server knows
+      var box = $("werkzeuge"); box.innerHTML = "";
+      (mac.werkzeuge || []).filter(function (w) { return d.werkzeuge[w]; }).forEach(function (w) {
+        var b = el("button", "secondary", T(d.werkzeuge[w].titel, d.werkzeuge[w].titel_en));
+        b.onclick = function () { api("POST", "mac/auftrag", { werkzeug: w }).then(laden).catch(function (e) { alert(e.message); }); };
+        box.appendChild(b);
+      });
+      var liste = $("auftraege"); liste.innerHTML = "";
+      if (!d.auftraege.length) { liste.appendChild(el("span", "sub", T("Noch keine.", "None yet."))); }
+      else {
+        var tab = el("table"); var kopf = el("tr");
+        [T("Werkzeug", "Tool"), T("Status", "State"), T("Angelegt", "Created")].forEach(function (h) { kopf.appendChild(el("th", "", h)); });
+        tab.appendChild(kopf);
+        d.auftraege.forEach(function (a) {
+          var tr = el("tr"); var w = d.werkzeuge[a.werkzeug];
+          var c1 = el("td", "", w ? T(w.titel, w.titel_en) : a.werkzeug);
+          if (a.ausgabe) { c1.appendChild(el("pre", "", a.ausgabe)); }
+          tr.appendChild(c1); tr.appendChild(el("td", "s-" + a.status, STATUS[a.status] || a.status)); tr.appendChild(el("td", "", zeit(a.angelegt)));
+          tab.appendChild(tr);
+        });
+        liste.appendChild(tab);
+      }
+      poll = setTimeout(laden, 10000);
+    }).catch(function (e) { $("online").textContent = e.message; });
+  }
+
+  $("schluesselNeu").onclick = function () {
+    if (!confirm(T("Neuen Schlüssel erzeugen? Der bisherige der Mac-App gilt dann nicht mehr.",
+                   "Create a new key? The Mac app's current one stops working."))) { return; }
+    api("POST", "mac/schluessel").then(function (d) {
+      $("schluesselBox").hidden = false; $("schluessel").textContent = d.schluessel; $("adresse").textContent = location.origin;
+    }).catch(function (e) { alert(e.message); });
+  };
+
+  laden();
+})();
+</script>
+</body>
+</html>

@@ -35,7 +35,7 @@ ist mit Begründung dokumentiert.
 | KI & Wissen | Ollama (lokale Sprachmodelle, z. B. qwen3), Open WebUI, Qdrant, n8n-Wissenspipeline, eigene Suche (RAG) mit mehrsprachigem Embedding, lokaler Coding-Assistent, optional externes Modell per API-Key |
 | Bilder, Logos & SVG | Lokale Bilderzeugung (Qwen-Image über ComfyUI): Fotos im Chat per Text bearbeiten („im Stil der 90er“), Logos aus Beschreibung oder Skizze, per Text änderbar, mit Verlauf aller Stände, als saubere Vektorgrafik (SVG) mit Farb- und Detailregler |
 | Sprachen | Versteht, schreibt und spricht weitere Sprachen: nachinstallierbare Sprachpakete mit eigener Stimme und Sprachassistent je Sprache |
-| Websites | Webflyer-Agent: kleine Website aus einem Flyer (Produkte, Karte, Impressum, Datenschutz), geschützter Testmodus, Veröffentlichen auf den Webspace, Pflege im WYSIWYG-Editor |
+| Websites | Webflyer-Agent: kleine Website aus einem Flyer (Produkte, Karte, Impressum, Datenschutz), geschützter Testmodus, Veröffentlichen auf den Webspace, Pflege im WYSIWYG-Editor mit eigenem Logo, Bildern und Codeblöcken |
 | Medien | Immich (Fotos/Videos), Navidrome (Musik), Jellyfin (Videos), Music Assistant, 3D-Modelle aus Fotos |
 | Sicherheit | Vaultwarden (Passwörter), lokale TLS-Zertifizierungsstelle (Caddy), Daten Dritter strikt abgekapselt |
 | Smart Home | Home Assistant, Zigbee2MQTT, Mosquitto, Matter, lokale Sprachsteuerung mit eigenem Weckwort, ESP-Geräte erst nach Freigabe geflasht |

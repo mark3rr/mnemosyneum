@@ -156,6 +156,7 @@ enum DienstIcon {
         ("3d aus|3d-modell", "cube"),
         ("esphome", "chip"),
         ("logo|svg|vektor", "pen"),
+        ("mac-agent|^mac$", "laptop"),
         ("^sprachen$|^languages$", "lang"),
         ("externes llm|externes modell|\\bllm\\b", "chip"),
         ("weckwort|mikrofon|aufnehmen", "mic"),

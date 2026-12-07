@@ -23,7 +23,11 @@ private, so the page shows it only to administrators and nothing goes into logs.
 from __future__ import annotations
 
 import json
+import os
+import re
 import secrets
+import shutil
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -47,6 +51,15 @@ WERKZEUGE = {
     "icloud_sync": {"titel": "iCloud Drive abgleichen", "titel_en": "Sync iCloud Drive", "aendert": False},
     "status": {"titel": "Zustand melden", "titel_en": "Report state", "aendert": False},
 }
+
+# File transfer (iCloud Drive -> server): rsync over SSH to this account, forced
+# to rrsync on the chosen target folder -- no shell, no other folder.
+SSH_KONTO = "apple-connector"
+RRSYNC = "/usr/bin/rrsync"
+SSH_GRUPPE = "_ssh"                # OpenMediaVault's sshd only lets members of root/_ssh in
+ZIEL_STANDARD = "iCloud-Drive"     # sub-folder suggested in the chosen area
+_SSH_SCHLUESSEL = re.compile(r"^(ssh-ed25519|ecdsa-sha2-nistp256) [A-Za-z0-9+/=]{40,800}( [\w@.:-]{1,80})?$")
+_UNTERORDNER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,60}$")
 
 _lock = threading.Lock()
 
@@ -101,9 +114,14 @@ def melden(bericht: dict) -> dict:
         for a in offen:
             a.update(status="laeuft", abgeholt=time.time())
         _speichern(daten)
+    ssh = daten.get("ssh") or {}
     return {"auftraege": [{"id": a["id"], "werkzeug": a["werkzeug"], "parameter": a.get("parameter") or {}}
                           for a in offen],
-            "intervall": 30}
+            "intervall": 30,
+            # What the app needs for the transfer. The target path itself stays on the
+            # server: rrsync roots every path there, the app writes relative to ".".
+            "uebertragung": {"bereit": bool(ssh.get("freigegeben") and daten.get("ziel")),
+                             "benutzer": SSH_KONTO, "ssh_gemeldet": bool(ssh.get("schluessel"))}}
 
 
 def ergebnis(auftrag_id: str, ok: bool, ausgabe: str) -> dict:
@@ -115,6 +133,95 @@ def ergebnis(auftrag_id: str, ok: bool, ausgabe: str) -> dict:
         a.update(status="fertig" if ok else "fehler", fertig=time.time(), ausgabe=str(ausgabe or "")[:MAX_AUSGABE])
         _speichern(daten)
     return {"id": auftrag_id, "status": a["status"]}
+
+
+# --- Target folder and SSH key (choosable per installation) ------------------------
+def _bereiche() -> list[str]:
+    """Areas the target may lie in: the installation's allowed local targets
+    from the backup page (Archive, Private, ... on this server)."""
+    import backup_manager
+    return backup_manager.load_settings().get("pull_target_roots") or []
+
+
+def ziel_optionen() -> list[dict]:
+    """Each allowed area with its free space, for the choice on the page."""
+    out = []
+    for b in _bereiche():
+        try:
+            frei = shutil.disk_usage(b).free
+        except OSError:
+            continue
+        out.append({"bereich": b, "name": Path(b).name, "frei_gb": round(frei / 1e9)})
+    return out
+
+
+def ziel_setzen(bereich: str, unterordner: str) -> dict:
+    """Choose where the Mac's files land: <area>/<sub-folder>. Created for the
+    transfer account; the SSH access is pointed at it (if a key is approved)."""
+    import backup_manager
+    unterordner = (unterordner or ZIEL_STANDARD).strip().strip("/")
+    if not _UNTERORDNER.match(unterordner):
+        raise MacFehler(t("Ordnername: Buchstaben, Ziffern, Leerzeichen, . _ -", "folder name: letters, digits, space, . _ -"))
+    if bereich not in _bereiche():
+        raise MacFehler(t("Dieser Bereich ist nicht erlaubt", "this area is not allowed"))
+    ziel = backup_manager.check_local_path(os.path.join(bereich, unterordner), _bereiche(), "Ziel")
+    Path(ziel).mkdir(parents=True, exist_ok=True)
+    # Owner: the transfer account; group "users" + setgid, so the owner's SMB
+    # user can read (and tidy up) what arrives.
+    shutil.chown(ziel, SSH_KONTO, "users")
+    os.chmod(ziel, 0o2775)
+    with _lock:
+        daten = _laden()
+        daten["ziel"] = ziel
+        _speichern(daten)
+    if daten.get("ssh", {}).get("freigegeben"):
+        _ssh_einrichten(daten["ssh"]["schluessel"], ziel)
+    return {"ziel": ziel}
+
+
+def ssh_melden(schluessel: str) -> dict:
+    """The app sends the public part of its own SSH key; an administrator
+    approves it on the page before it can write anything."""
+    schluessel = " ".join(str(schluessel or "").split())
+    if not _SSH_SCHLUESSEL.match(schluessel):
+        raise MacFehler(t("Kein gültiger öffentlicher SSH-Schlüssel (ed25519)", "not a valid public SSH key (ed25519)"))
+    with _lock:
+        daten = _laden()
+        alt = daten.get("ssh", {})
+        if alt.get("schluessel") != schluessel:          # a new key always needs a new approval
+            daten["ssh"] = {"schluessel": schluessel, "freigegeben": False, "gemeldet": time.time()}
+            _speichern(daten)
+    return {"freigegeben": daten["ssh"].get("freigegeben", False)}
+
+
+def ssh_freigeben() -> dict:
+    with _lock:
+        daten = _laden()
+        ssh = daten.get("ssh") or {}
+        if not ssh.get("schluessel"):
+            raise MacFehler(t("Die App hat noch keinen SSH-Schlüssel gemeldet", "the app has not reported an SSH key yet"))
+        if not daten.get("ziel"):
+            raise MacFehler(t("Erst den Zielordner wählen", "choose the target folder first"))
+        ssh["freigegeben"] = True
+        _speichern(daten)
+    _ssh_einrichten(ssh["schluessel"], daten["ziel"])
+    return {"freigegeben": True, "ziel": daten["ziel"]}
+
+
+def _ssh_einrichten(schluessel: str, ziel: str) -> None:
+    """authorized_keys of the transfer account: exactly this key, forced to
+    rrsync write-only on the target (restrict = no terminal, no forwarding).
+    The account needs a real shell for the forced command and membership in
+    _ssh; nologin made every login fail before."""
+    home = Path(f"/home/{SSH_KONTO}")
+    (home / ".ssh").mkdir(mode=0o700, exist_ok=True)
+    zeile = f'restrict,command="{RRSYNC} -wo {ziel}" {schluessel}\n'
+    datei = home / ".ssh" / "authorized_keys"
+    datei.write_text(zeile)
+    for pfad in (home / ".ssh", datei):
+        shutil.chown(pfad, SSH_KONTO, SSH_KONTO)
+    datei.chmod(0o600)
+    subprocess.run(["usermod", "-s", "/bin/sh", "-aG", SSH_GRUPPE, SSH_KONTO], check=True, capture_output=True)
 
 
 # --- For administrators (page /mac, later Nemo) ------------------------------------
@@ -136,8 +243,12 @@ def uebersicht() -> dict:
         daten = _laden()
         _verloren_markieren(daten)
     mac = daten.get("mac") or {}
+    ssh = daten.get("ssh") or {}
     return {"online": time.time() - mac.get("zuletzt", 0) < ONLINE_SEKUNDEN, "mac": mac,
-            "werkzeuge": WERKZEUGE, "auftraege": list(reversed(daten["auftraege"][-30:]))}
+            "werkzeuge": WERKZEUGE, "auftraege": list(reversed(daten["auftraege"][-30:])),
+            "ziel": daten.get("ziel", ""), "ziel_optionen": ziel_optionen(), "ziel_standard": ZIEL_STANDARD,
+            "ssh": {"gemeldet": bool(ssh.get("schluessel")), "freigegeben": bool(ssh.get("freigegeben")),
+                    "fingerabdruck": ssh.get("schluessel", "")[-24:]}}
 
 
 def schluessel_neu(anlegen, entfernen) -> dict:

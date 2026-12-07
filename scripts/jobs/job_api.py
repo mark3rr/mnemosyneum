@@ -1154,6 +1154,9 @@ class Handler(BaseHTTPRequestHandler):
         """ADR-0172 -- Mac agent ("Nemo für den Mac"), see mac_agent.py:
         POST /mac/melden         (Mac key or admin) heartbeat -> queued jobs
         POST /mac/ergebnis/<id>  (Mac key or admin) {ok, ausgabe}
+        POST /mac/ssh            (Mac key or admin) {schluessel}: public SSH key of the app
+        POST /mac/ziel           (admins) {bereich, unterordner}: where the files land
+        POST /mac/ssh/freigeben  (admins) approve the app's SSH key for that target
         GET  /mac                (admins) state, tools, recent jobs
         POST /mac/auftrag        (admins) {werkzeug, parameter}
         POST /mac/schluessel     (admins) new key with scope "mac", shown once"""
@@ -1165,6 +1168,8 @@ class Handler(BaseHTTPRequestHandler):
             if m and post:
                 b = self._read_json()
                 return self._json_response(200, mac_agent.ergebnis(m.group(1), bool(b.get("ok")), str(b.get("ausgabe", ""))), cache=False)
+            if route == "/mac/ssh" and post:
+                return self._json_response(200, mac_agent.ssh_melden(str(self._read_json().get("schluessel", ""))), cache=False)
             # Everything else changes or shows the agent: administrators only (not the Mac's own key).
             if not _is_admin(self.client_id):
                 return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
@@ -1173,10 +1178,17 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/mac/auftrag" and post:
                 b = self._read_json()
                 return self._json_response(201, mac_agent.auftrag(str(b.get("werkzeug", "")), b.get("parameter"), self.client_id), cache=False)
+            if route == "/mac/ziel" and post:
+                b = self._read_json()
+                return self._json_response(200, mac_agent.ziel_setzen(str(b.get("bereich", "")), str(b.get("unterordner", ""))), cache=False)
+            if route == "/mac/ssh/freigeben" and post:
+                return self._json_response(200, mac_agent.ssh_freigeben(), cache=False)
             if route == "/mac/schluessel" and post:
                 return self._json_response(201, mac_agent.schluessel_neu(_add_user, _remove_user), cache=False)
         except mac_agent.MacFehler as exc:
             return self._error(exc.code, "mac", str(exc))
+        except Exception as exc:  # noqa: BLE001 -- e.g. BackupError from the path check
+            return self._error(400, "mac", str(exc))
         return self._error(404, "not_found", t(f"unbekannter Mac-Endpunkt {self.command} {route}", f"unknown Mac endpoint {self.command} {route}"))
 
     def _handle_sprachen(self, route: str):

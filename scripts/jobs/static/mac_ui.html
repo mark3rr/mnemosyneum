@@ -65,6 +65,20 @@
     <div class="knoepfe" id="werkzeuge"></div>
   </div>
 
+  <!-- Where the Mac's files land (choosable per installation) and the app's SSH key -->
+  <div class="card">
+    <h2 data-en="Where should the files go?">Wohin sollen die Dateien?</h2>
+    <p class="sub" data-en="The areas are the allowed storage places of this installation (same list as on the Backup page).">Zur Auswahl stehen die erlaubten Speicherorte dieser Installation (dieselbe Liste wie auf der Seite Backup).</p>
+    <label for="bereich" data-en="Area">Bereich</label>
+    <select id="bereich" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:#0a1222;color:var(--fg);font:inherit"></select>
+    <label for="unterordner" style="margin-top:8px" data-en="Folder in it">Ordner darin</label>
+    <input id="unterordner" type="text">
+    <div class="knoepfe"><button type="button" id="zielSpeichern" class="secondary" data-en="Save target">Ziel speichern</button></div>
+    <p class="sub"><span data-en="Current target">Aktuelles Ziel</span>: <code id="zielJetzt">–</code></p>
+    <p class="sub" id="sshInfo"></p>
+    <div class="knoepfe"><button type="button" id="sshFrei" data-en="Approve the Mac's key" hidden>Schlüssel des Macs freigeben</button></div>
+  </div>
+
   <div class="card">
     <h2 data-en="Recent jobs">Letzte Aufträge</h2>
     <div id="auftraege"><span class="sub">…</span></div>
@@ -121,6 +135,7 @@
         b.onclick = function () { api("POST", "mac/auftrag", { werkzeug: w }).then(laden).catch(function (e) { alert(e.message); }); };
         box.appendChild(b);
       });
+      zielZeigen(d);
       var liste = $("auftraege"); liste.innerHTML = "";
       if (!d.auftraege.length) { liste.appendChild(el("span", "sub", T("Noch keine.", "None yet."))); }
       else {
@@ -139,6 +154,36 @@
       poll = setTimeout(laden, 10000);
     }).catch(function (e) { $("online").textContent = e.message; });
   }
+
+  // Target choice: only rebuilt when the options change, so typing is not overwritten by the poll.
+  var optionenStand = "";
+  function zielZeigen(d) {
+    var stand = JSON.stringify(d.ziel_optionen) + d.ziel;
+    if (stand !== optionenStand) {
+      optionenStand = stand;
+      var sel = $("bereich"); sel.innerHTML = "";
+      d.ziel_optionen.forEach(function (o) {
+        var op = el("option", "", o.name + " – " + o.frei_gb + " GB " + T("frei", "free")); op.value = o.bereich; sel.appendChild(op);
+        if (d.ziel && d.ziel.indexOf(o.bereich + "/") === 0) { sel.value = o.bereich; $("unterordner").value = d.ziel.slice(o.bereich.length + 1); }
+      });
+      if (!d.ziel) { $("unterordner").value = d.ziel_standard; }
+    }
+    $("zielJetzt").textContent = d.ziel || T("noch keins", "none yet");
+    var ssh = d.ssh || {};
+    $("sshInfo").textContent = !ssh.gemeldet ? T("Die App hat noch keinen SSH-Schlüssel gemeldet.", "The app has not reported an SSH key yet.")
+      : ssh.freigegeben ? T("Schlüssel des Macs freigegeben (…", "Mac's key approved (…") + ssh.fingerabdruck + ")."
+      : T("Die App hat einen Schlüssel gemeldet (…", "The app reported a key (…") + ssh.fingerabdruck + T(") – bitte freigeben, wenn er von deinem Mac stammt.", ") – approve it if it is from your Mac.");
+    $("sshFrei").hidden = !ssh.gemeldet || !!ssh.freigegeben;
+  }
+  $("zielSpeichern").onclick = function () {
+    api("POST", "mac/ziel", { bereich: $("bereich").value, unterordner: $("unterordner").value })
+      .then(function () { optionenStand = ""; laden(); }).catch(function (e) { alert(e.message); });
+  };
+  $("sshFrei").onclick = function () {
+    if (!confirm(T("Den Schlüssel freigeben? Der Mac darf dann Dateien in das Ziel schreiben (nur dorthin).",
+                   "Approve the key? The Mac may then write files into the target (only there)."))) { return; }
+    api("POST", "mac/ssh/freigeben").then(laden).catch(function (e) { alert(e.message); });
+  };
 
   $("schluesselNeu").onclick = function () {
     if (!confirm(T("Neuen Schlüssel erzeugen? Der bisherige der Mac-App gilt dann nicht mehr.",

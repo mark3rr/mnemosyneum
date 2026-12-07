@@ -75,6 +75,9 @@
     <input id="unterordner" type="text">
     <div class="knoepfe"><button type="button" id="zielSpeichern" class="secondary" data-en="Save target">Ziel speichern</button></div>
     <p class="sub"><span data-en="Current target">Aktuelles Ziel</span>: <code id="zielJetzt">–</code></p>
+    <label for="ausschluss" style="margin-top:8px" data-en="iCloud Drive folders to leave out (one per line, top level)">iCloud-Drive-Ordner auslassen (einer je Zeile, oberste Ebene)</label>
+    <textarea id="ausschluss" rows="3" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:#0a1222;color:var(--fg);font:inherit"></textarea>
+    <div class="knoepfe"><button type="button" id="ausschlussSpeichern" class="secondary" data-en="Save exclusions">Ausnahmen speichern</button></div>
     <p class="sub" id="sshInfo"></p>
     <div class="knoepfe"><button type="button" id="sshFrei" data-en="Approve the Mac's key" hidden>Schlüssel des Macs freigeben</button></div>
   </div>
@@ -180,6 +183,7 @@
         if (d.ziel && d.ziel.indexOf(o.bereich + "/") === 0) { sel.value = o.bereich; $("unterordner").value = d.ziel.slice(o.bereich.length + 1); }
       });
       if (!d.ziel) { $("unterordner").value = d.ziel_standard; }
+      $("ausschluss").value = ((d.icloud || {}).ausschliessen || []).join("\n");
     }
     $("zielJetzt").textContent = d.ziel || T("noch keins", "none yet");
     var ssh = d.ssh || {};
@@ -209,6 +213,10 @@
       .then(function () { fotosGeladen = false; laden(); }).catch(function (e) { alert(e.message); });
   };
 
+  $("ausschlussSpeichern").onclick = function () {
+    var liste = $("ausschluss").value.split("\n").map(function (z) { return z.trim(); }).filter(Boolean);
+    api("POST", "mac/icloud", { ausschliessen: liste }).then(function () { optionenStand = ""; laden(); }).catch(function (e) { alert(e.message); });
+  };
   $("zielSpeichern").onclick = function () {
     api("POST", "mac/ziel", { bereich: $("bereich").value, unterordner: $("unterordner").value })
       .then(function () { optionenStand = ""; laden(); }).catch(function (e) { alert(e.message); });

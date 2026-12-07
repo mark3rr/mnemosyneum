@@ -1158,6 +1158,7 @@ class Handler(BaseHTTPRequestHandler):
         POST /mac/ziel           (admins) {bereich, unterordner}: where the files land
         POST /mac/ssh/freigeben  (admins) approve the app's SSH key for that target
         POST /mac/fotos          (admins) {aktiv, immich_url, album}: photos library -> Immich
+        POST /mac/icloud         (admins) {ausschliessen: [...]}: iCloud Drive folders left out
         GET  /mac                (admins) state, tools, recent jobs
         POST /mac/auftrag        (admins) {werkzeug, parameter}
         POST /mac/schluessel     (admins) new key with scope "mac", shown once"""
@@ -1182,6 +1183,8 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/mac/ziel" and post:
                 b = self._read_json()
                 return self._json_response(200, mac_agent.ziel_setzen(str(b.get("bereich", "")), str(b.get("unterordner", ""))), cache=False)
+            if route == "/mac/icloud" and post:
+                return self._json_response(200, mac_agent.icloud_setzen(self._read_json().get("ausschliessen")), cache=False)
             if route == "/mac/fotos" and post:
                 b = self._read_json()
                 return self._json_response(200, mac_agent.fotos_setzen(bool(b.get("aktiv")), str(b.get("immich_url", "")), str(b.get("album", ""))), cache=False)

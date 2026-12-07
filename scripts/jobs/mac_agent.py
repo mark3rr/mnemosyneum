@@ -128,7 +128,8 @@ def melden(bericht: dict) -> dict:
             "uebertragung": {"bereit": bool(ssh.get("freigegeben") and daten.get("ziel")),
                              "benutzer": SSH_KONTO, "ssh_gemeldet": bool(ssh.get("schluessel"))},
             # Photos: "" address = this server on port 2443 (Immich behind the proxy)
-            "fotos": _fotos(daten)}
+            "fotos": _fotos(daten),
+            "icloud": _icloud(daten)}
 
 
 def ergebnis(auftrag_id: str, ok: bool, ausgabe: str) -> dict:
@@ -231,6 +232,26 @@ def _ssh_einrichten(schluessel: str, ziel: str) -> None:
     subprocess.run(["usermod", "-s", "/bin/sh", "-aG", SSH_GRUPPE, SSH_KONTO], check=True, capture_output=True)
 
 
+# --- iCloud Drive: folders left out (choosable per installation) -----------------------
+# e.g. "Videos" (films and a series, copied once into Jellyfin instead, 2026-12-08).
+def _icloud(daten: dict) -> dict:
+    return {"ausschliessen": [], **(daten.get("icloud") or {})}
+
+
+def icloud_setzen(ausschliessen: list) -> dict:
+    """Top-level iCloud Drive folders the app leaves out of icloud_sync."""
+    liste = []
+    for name in ausschliessen if isinstance(ausschliessen, list) else []:
+        name = str(name).strip().strip("/")
+        if name and _UNTERORDNER.match(name) and name not in liste:
+            liste.append(name)
+    with _lock:
+        daten = _laden()
+        daten["icloud"] = {"ausschliessen": liste[:50]}
+        _speichern(daten)
+    return _icloud(daten)
+
+
 # --- Photos -> Immich (choosable per installation) -----------------------------------
 # The Mac exports unmodified originals (same bytes the Immich iPhone app uploads,
 # so Immich's own checksum check skips what is already there) and uploads them
@@ -294,7 +315,8 @@ def uebersicht() -> dict:
             "ziel": daten.get("ziel", ""), "ziel_optionen": ziel_optionen(), "ziel_standard": ZIEL_STANDARD,
             "ssh": {"gemeldet": bool(ssh.get("schluessel")), "freigegeben": bool(ssh.get("freigegeben")),
                     "fingerabdruck": ssh.get("schluessel", "")[-24:]},
-            "fotos": {**_fotos(daten), "platz_gb": immich_platz_gb()}}
+            "fotos": {**_fotos(daten), "platz_gb": immich_platz_gb()},
+            "icloud": _icloud(daten)}
 
 
 def schluessel_neu(anlegen, entfernen) -> dict:

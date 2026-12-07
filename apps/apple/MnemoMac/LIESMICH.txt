@@ -1,0 +1,10 @@
+Mnemosyneum – macOS-App „Mnemosyneum“ (Nemo für den Mac), ADR-0172
+====================================================================
+
+Dieser Ordner ist apps/apple/MnemoMac im Mnemosyneum-Repository und erscheint
+auf der Freigabe als Archive/uebergabe/MnemoMac. Xcode arbeitet direkt hier.
+
+Vertrag mit dem Server (Protokoll, Werkzeuge, Sicherheit):
+docs/architecture/MAC-AGENT.md im Repository.
+
+Die App wird auf dem Mac gebaut (XcodeGen: project.yml, dann xcodegen generate).

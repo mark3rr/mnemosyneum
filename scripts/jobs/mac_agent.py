@@ -66,6 +66,14 @@ ZIEL_STANDARD = "iCloud-Drive"     # sub-folder suggested in the chosen area
 _SSH_SCHLUESSEL = re.compile(r"^(ssh-ed25519|ecdsa-sha2-nistp256) [A-Za-z0-9+/=]{40,800}( [\w@.:-]{1,80})?$")
 _UNTERORDNER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,60}$")
 
+# Runs without anyone (owner's wish 2026-12-08: "the agent should do it itself"):
+# the server queues the scheduled tools itself, the app runs them when the Mac is
+# awake, failures and long silence end up as push messages -- no Claude session
+# and no hand-started step in the daily operation.
+ZEITPLAN_STANDARD = {"icloud_sync": 3, "fotos_sync": 4}   # hour of the day; None = off
+WAECHTER_TAGE = 3                  # no successful run for this many days -> push
+WAECHTER_INTERVALL = 3600          # seconds between watchdog checks
+
 _lock = threading.Lock()
 
 
@@ -115,6 +123,7 @@ def melden(bericht: dict) -> dict:
                        if isinstance(bericht.get("zustand"), dict) else {},
         }
         _verloren_markieren(daten)
+        _zeitplan_anlegen(daten, werkzeuge)
         offen = [a for a in daten["auftraege"] if a["status"] == "wartet" and a["werkzeug"] in werkzeuge]
         for a in offen:
             a.update(status="laeuft", abgeholt=time.time())
@@ -139,8 +148,105 @@ def ergebnis(auftrag_id: str, ok: bool, ausgabe: str) -> dict:
         if not a:
             raise MacFehler(t("Unbekannter Auftrag", "unknown job"), 404)
         a.update(status="fertig" if ok else "fehler", fertig=time.time(), ausgabe=str(ausgabe or "")[:MAX_AUSGABE])
+        if ok:
+            daten.setdefault("zuletzt_ok", {})[a["werkzeug"]] = time.time()
         _speichern(daten)
+    if not ok:
+        # Only the tool's name and the first line of the error -- the output may name private files.
+        _melden(f"Mac: {WERKZEUGE.get(a['werkzeug'], {}).get('titel', a['werkzeug'])} fehlgeschlagen",
+                (str(ausgabe or "").strip().splitlines() or ["ohne Meldung"])[0][:140] + " · Antippen für Details.")
     return {"id": auftrag_id, "status": a["status"]}
+
+
+# --- Schedule, push, watchdog ----------------------------------------------------------
+def _zeitplan(daten: dict) -> dict:
+    return {**ZEITPLAN_STANDARD, **(daten.get("zeitplan") or {})}
+
+
+def _aktiv(daten: dict, werkzeug: str) -> bool:
+    """A scheduled tool runs only when it is set up on this installation."""
+    if werkzeug == "icloud_sync":
+        return bool(daten.get("ziel") and (daten.get("ssh") or {}).get("freigegeben"))
+    if werkzeug == "fotos_sync":
+        return bool((daten.get("fotos") or {}).get("aktiv"))
+    return False
+
+
+def _zeitplan_anlegen(daten: dict, werkzeuge: list) -> None:
+    """Queue today's scheduled run of each tool once its hour has come. A Mac
+    that was asleep at that hour gets it on its next report (catch-up)."""
+    heute, stunde = time.strftime("%Y-%m-%d"), time.localtime().tm_hour
+    gelaufen = daten.setdefault("zeitplan_gelaufen", {})
+    for werkzeug, um in _zeitplan(daten).items():
+        if um is None or werkzeug not in werkzeuge or not _aktiv(daten, werkzeug):
+            continue
+        if stunde < um or gelaufen.get(werkzeug) == heute:
+            continue
+        if any(a["werkzeug"] == werkzeug and a["status"] in ("wartet", "laeuft") for a in daten["auftraege"]):
+            continue
+        daten["auftraege"] = (daten["auftraege"] + [{"id": secrets.token_hex(6), "werkzeug": werkzeug, "parameter": {},
+                                                    "status": "wartet", "angelegt": time.time(), "von": "zeitplan"}])[-MAX_AUFTRAEGE:]
+        gelaufen[werkzeug] = heute
+
+
+def zeitplan_setzen(plan: dict) -> dict:
+    """{werkzeug: hour 0-23 or None} for the scheduled tools."""
+    neu = {}
+    for werkzeug in ZEITPLAN_STANDARD:
+        wert = (plan or {}).get(werkzeug, ZEITPLAN_STANDARD[werkzeug])
+        if wert is not None:
+            wert = int(wert)
+            if not 0 <= wert <= 23:
+                raise MacFehler(t("Uhrzeit: volle Stunde 0-23", "time: full hour 0-23"))
+        neu[werkzeug] = wert
+    with _lock:
+        daten = _laden()
+        daten["zeitplan"] = neu
+        _speichern(daten)
+    return neu
+
+
+def _melden(titel: str, text: str) -> None:
+    """Push to the owner's devices; a missing push setup must never break the agent."""
+    try:
+        import push_notify
+        push_notify.send_all(titel, text, url="/mac", tag="mac-agent")
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def waechter_einmal() -> None:
+    """Push once a day per tool when a set-up tool has had no successful run for
+    WAECHTER_TAGE days (Mac closed for days, app not running, permission lost)."""
+    with _lock:
+        daten = _laden()
+        heute = time.strftime("%Y-%m-%d")
+        gemeldet = daten.setdefault("waechter_gemeldet", {})
+        faellig = []
+        for werkzeug in ZEITPLAN_STANDARD:
+            if not _aktiv(daten, werkzeug) or _zeitplan(daten).get(werkzeug) is None:
+                continue
+            zuletzt = (daten.get("zuletzt_ok") or {}).get(werkzeug) or daten.get("eingerichtet", {}).get(werkzeug)
+            if zuletzt is None:
+                daten.setdefault("eingerichtet", {})[werkzeug] = time.time()   # grace period starts now
+                continue
+            if time.time() - zuletzt > WAECHTER_TAGE * 86400 and gemeldet.get(werkzeug) != heute:
+                gemeldet[werkzeug] = heute
+                faellig.append(werkzeug)
+        _speichern(daten)
+    for werkzeug in faellig:
+        _melden(f"Mac: {WERKZEUGE[werkzeug]['titel']} seit {WAECHTER_TAGE} Tagen nicht gelaufen",
+                "Ist der Mac zugeklappt oder die Mnemosyneum-App beendet? Antippen für den Zustand.")
+
+
+def waechter_schleife() -> None:
+    """Background thread of the Job API (started in job_api.main)."""
+    while True:
+        time.sleep(WAECHTER_INTERVALL)
+        try:
+            waechter_einmal()
+        except Exception:  # noqa: BLE001 -- the watchdog must never die
+            pass
 
 
 # --- Target folder and SSH key (choosable per installation) ------------------------
@@ -316,7 +422,8 @@ def uebersicht() -> dict:
             "ssh": {"gemeldet": bool(ssh.get("schluessel")), "freigegeben": bool(ssh.get("freigegeben")),
                     "fingerabdruck": ssh.get("schluessel", "")[-24:]},
             "fotos": {**_fotos(daten), "platz_gb": immich_platz_gb()},
-            "icloud": _icloud(daten)}
+            "icloud": _icloud(daten),
+            "zeitplan": _zeitplan(daten), "zuletzt_ok": daten.get("zuletzt_ok") or {}}
 
 
 def schluessel_neu(anlegen, entfernen) -> dict:

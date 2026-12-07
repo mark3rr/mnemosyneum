@@ -1159,6 +1159,7 @@ class Handler(BaseHTTPRequestHandler):
         POST /mac/ssh/freigeben  (admins) approve the app's SSH key for that target
         POST /mac/fotos          (admins) {aktiv, immich_url, album}: photos library -> Immich
         POST /mac/icloud         (admins) {ausschliessen: [...]}: iCloud Drive folders left out
+        POST /mac/zeitplan       (admins) {icloud_sync: 3, fotos_sync: 4|null}: daily hour, null = off
         GET  /mac                (admins) state, tools, recent jobs
         POST /mac/auftrag        (admins) {werkzeug, parameter}
         POST /mac/schluessel     (admins) new key with scope "mac", shown once"""
@@ -1183,6 +1184,8 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/mac/ziel" and post:
                 b = self._read_json()
                 return self._json_response(200, mac_agent.ziel_setzen(str(b.get("bereich", "")), str(b.get("unterordner", ""))), cache=False)
+            if route == "/mac/zeitplan" and post:
+                return self._json_response(200, mac_agent.zeitplan_setzen(self._read_json()), cache=False)
             if route == "/mac/icloud" and post:
                 return self._json_response(200, mac_agent.icloud_setzen(self._read_json().get("ausschliessen")), cache=False)
             if route == "/mac/fotos" and post:
@@ -2246,6 +2249,7 @@ def main() -> int:
     wissenskarte_manager.configure(_trigger_pipeline_and_index, SERVICE_USER)  # ADR-0122
     system_stats.start()
     threading.Thread(target=push_notify.watch_loop, name="push-watch", daemon=True).start()  # ADR-0105
+    threading.Thread(target=mac_agent.waechter_schleife, name="mac-waechter", daemon=True).start()  # ADR-0172
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     sys.stderr.write(f"[job-api] listening on {HOST}:{PORT}, {len(_CLIENTS)} client(s) configured\n")
     try:

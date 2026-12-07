@@ -95,6 +95,14 @@
     <p class="sub" id="fotoPlatz"></p>
   </div>
 
+  <!-- Runs without anyone: the server queues these daily; the app runs them when the Mac is awake -->
+  <div class="card">
+    <h2 data-en="Automatic runs">Automatische Läufe</h2>
+    <p class="sub" data-en="The server queues these runs itself every day; the Mac runs them as soon as it is awake (a closed Mac catches up later). Failures and 3 days without success come as push messages.">Der Server legt diese Läufe jeden Tag selbst an; der Mac führt sie aus, sobald er wach ist (ein zugeklappter Mac holt sie nach). Fehler und 3 Tage ohne Erfolg kommen als Push-Nachricht.</p>
+    <div id="zeitplan"></div>
+    <div class="knoepfe"><button type="button" id="zeitplanSpeichern" class="secondary" data-en="Save times">Zeiten speichern</button></div>
+  </div>
+
   <div class="card">
     <h2 data-en="Recent jobs">Letzte Aufträge</h2>
     <div id="auftraege"><span class="sub">…</span></div>
@@ -151,7 +159,7 @@
         b.onclick = function () { api("POST", "mac/auftrag", { werkzeug: w }).then(laden).catch(function (e) { alert(e.message); }); };
         box.appendChild(b);
       });
-      zielZeigen(d); fotosZeigen(d);
+      zielZeigen(d); fotosZeigen(d); zeitplanZeigen(d);
       var liste = $("auftraege"); liste.innerHTML = "";
       if (!d.auftraege.length) { liste.appendChild(el("span", "sub", T("Noch keine.", "None yet."))); }
       else {
@@ -208,6 +216,35 @@
     $("fotoPlatz").textContent = teile.join(" · ");
   }
   var fotosGeladen = false;
+
+  // One row per scheduled tool: hour select (or off) + last success.
+  var zeitplanGeladen = false;
+  function zeitplanZeigen(d) {
+    var box = $("zeitplan"), plan = d.zeitplan || {}, ok = d.zuletzt_ok || {};
+    if (!zeitplanGeladen) {
+      zeitplanGeladen = true; box.innerHTML = "";
+      Object.keys(plan).forEach(function (w) {
+        var zeile = el("div", "", null); zeile.style.cssText = "display:flex;gap:10px;align-items:center;margin:6px 0;flex-wrap:wrap";
+        zeile.appendChild(el("span", "", T(d.werkzeuge[w].titel, d.werkzeuge[w].titel_en))).style.flex = "1";
+        var sel = el("select"); sel.dataset.werkzeug = w;
+        sel.style.cssText = "width:auto;padding:6px 8px;border-radius:8px;border:1px solid var(--border);background:#0a1222;color:var(--fg)";
+        var aus = el("option", "", T("aus", "off")); aus.value = ""; sel.appendChild(aus);
+        for (var h = 0; h < 24; h++) { var o = el("option", "", (h < 10 ? "0" : "") + h + ":00"); o.value = h; sel.appendChild(o); }
+        sel.value = plan[w] == null ? "" : String(plan[w]);
+        zeile.appendChild(sel);
+        var info = el("span", "sub"); info.dataset.ok = w; zeile.appendChild(info);
+        box.appendChild(zeile);
+      });
+    }
+    Array.prototype.forEach.call(box.querySelectorAll("[data-ok]"), function (s) {
+      var w = s.dataset.ok; s.textContent = T("zuletzt erfolgreich: ", "last success: ") + zeit(ok[w]);
+    });
+  }
+  $("zeitplanSpeichern").onclick = function () {
+    var plan = {};
+    Array.prototype.forEach.call($("zeitplan").querySelectorAll("select"), function (s) { plan[s.dataset.werkzeug] = s.value === "" ? null : Number(s.value); });
+    api("POST", "mac/zeitplan", plan).then(function () { zeitplanGeladen = false; laden(); }).catch(function (e) { alert(e.message); });
+  };
   $("fotosSpeichern").onclick = function () {
     api("POST", "mac/fotos", { aktiv: $("fotosAktiv").checked, immich_url: $("immichUrl").value, album: $("fotoAlbum").value })
       .then(function () { fotosGeladen = false; laden(); }).catch(function (e) { alert(e.message); });

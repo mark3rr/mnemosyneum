@@ -14,7 +14,8 @@
   #48e0ff, violet #9b7bff. Logo = Design/logo-ascii.txt (tools/logo-ascii.py,
   same geometry as the favicon). Animation: each character coloured along the
   cyan -> violet diagonal; a brightness wave runs across; the three nodes ("@")
-  pulse on their own. The numbers below are a simulation for the draft.
+  pulse on their own, and the whole logo breathes (brightness, glow, slight
+  scale, ~1.6 s). The numbers below are a simulation for the draft.
   prefers-reduced-motion: no wave, no pulse (still image).
   =============================================================================
 -->
@@ -36,6 +37,7 @@
   @media (max-width: 620px) { .inhalt { grid-template-columns: 1fr; justify-items: center; } }
   pre.logo { margin: 0; font: 700 11px/1.05 var(--mono); letter-spacing: .02em; user-select: none; }
   pre.logo span { transition: none; }
+  pre.logo { transform-origin: 50% 50%; will-change: transform; }   /* breathing scale, set per frame */
   .text h1 { margin: 0 0 4px; font-size: 1.15rem; background: linear-gradient(90deg, var(--fg), var(--cyan) 45%, var(--violet));
              -webkit-background-clip: text; background-clip: text; color: transparent; }
   .text .sub { color: var(--muted); font-size: .84rem; margin-bottom: 14px; }
@@ -98,9 +100,13 @@
   function zeichnen(zeit) {
     var welle = (zeit / 2600) % 1.6 - .3;               // position of the light wave (diagonal)
     var puls = .55 + .45 * Math.sin(zeit / 420);        // node pulse
+    // The whole logo breathes (owner's wish 2026-12-08): brightness, glow and a
+    // slight scale swell and fade every ~1.6 s; wave and nodes ride on top.
+    var atem = .5 + .5 * Math.sin(zeit / 255);          // 0..1, period 2*pi*255 ms = ~1.6 s
+    if (!ruhig) { pre.style.transform = "scale(" + (1 + .035 * atem).toFixed(4) + ")"; }
     zellen.forEach(function (z) {
-      var hell = ruhig ? .85 : .55 + .45 * Math.exp(-Math.pow((z.t - welle) * 7, 2));
-      if (z.knoten) { hell = ruhig ? 1 : .6 + .4 * puls; }
+      var hell = ruhig ? .85 : .35 + .35 * atem + .4 * Math.exp(-Math.pow((z.t - welle) * 7, 2));
+      if (z.knoten) { hell = ruhig ? 1 : .55 + .25 * atem + .2 * puls; }
       var rgb = farbe(z.t).map(function (v) { return Math.min(255, Math.round(v * (.55 + hell * .6))); });
       z.el.style.color = "rgb(" + rgb.join(",") + ")";
       z.el.style.textShadow = "0 0 " + (z.knoten ? 4 + 10 * hell : 6 * hell).toFixed(1) + "px rgba(" + rgb.join(",") + "," + (hell * .8).toFixed(2) + ")";

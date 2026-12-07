@@ -15,7 +15,8 @@
   same geometry as the favicon). Animation: each character coloured along the
   cyan -> violet diagonal; a brightness wave runs across; the three nodes ("@")
   pulse on their own, and the whole logo breathes (brightness, glow, slight
-  scale, ~1.6 s). The numbers below are a simulation for the draft.
+  scale, ~1.6 s); characters shimmer by swapping with their density neighbour.
+  The numbers below are a simulation for the draft.
   prefers-reduced-motion: no wave, no pulse (still image).
   =============================================================================
 -->
@@ -79,6 +80,9 @@
 (function () {
   "use strict";
   // --- Logo: one span per character, coloured along the diagonal ------------------
+  // Density ramp of tools/logo-ascii.py: a character may swap with its neighbour
+  // here, so the shape stays while the characters shimmer.
+  var RAMPE = " .:-=+*#%";
   var LOGO = ["", "                      @@@@", "                    .@@@@@@.", "                 :*%%@@@@@@%%*-", "              =#%%%%*:    :+%%%%%=.", "          :*%%%%%=            =#%%%%*-", "       -#%%%%*:                  :*%%%%%=", "      *%%%=.   :.              .:   .=%%%#", "      *%%.    %%%%:          :%%%%     %%%", "      *%%.    %%%%%%.      .#%%%%%.    %%%", "      *%%.    %%%%%%%#.   *%%%%%%%.    %%%", "      *%%.    %%%#+%%%%*+%%%%**%%%.    %%%", "      *%%.    %%%#  *%%%%%%#. +%%%.    %%%", "      *%%.    %%%#   .#%%%:   +%%%.    %%%", "      *%%.    %%%#            +%%%.    %%%", "      @@@@    %%%+            =%%%.   @@@@.", "     @@@@@@                          @@@@@@", "     @@@@@%%%+:                  .+%%%@@@@@", "          -*%%%%#-            -*%%%%#-", "             .+%%%%%+.    .=%%%%%+:", "                 -#%%%%#*%%%%#-", "                    .+%%%%+:"];
   var pre = document.getElementById("logo"), zellen = [];
   var breite = Math.max.apply(null, LOGO.map(function (z) { return z.length; })), hoehe = LOGO.length;
@@ -88,7 +92,7 @@
       if (c === " ") { pre.appendChild(document.createTextNode(" ")); continue; }
       var s = document.createElement("span"); s.textContent = c; pre.appendChild(s);
       // t: 0 at the top left (cyan) .. 1 at the bottom right (violet), like the logo's gradient
-      zellen.push({ el: s, t: (x / breite + y / hoehe) / 2, knoten: c === "@" });
+      zellen.push({ el: s, t: (x / breite + y / hoehe) / 2, knoten: c === "@", stufe: RAMPE.indexOf(c), nr: zellen.length });
     }
     pre.appendChild(document.createTextNode("\n"));
   });
@@ -104,7 +108,20 @@
     // slight scale swell and fade every ~1.6 s; wave and nodes ride on top.
     var atem = .5 + .5 * Math.sin(zeit / 255);          // 0..1, period 2*pi*255 ms = ~1.6 s
     if (!ruhig) { pre.style.transform = "scale(" + (1 + .035 * atem).toFixed(4) + ")"; }
+    // Shimmer (owner's wish 2026-12-08): every 160 ms some characters take the
+    // neighbouring density character -- more often where it is bright. The slot
+    // repeats every 20 steps (3.2 s = two breaths), so a loop has no seam.
+    var slot = Math.floor(zeit / 160) % 20;
     zellen.forEach(function (z) {
+      if (!ruhig) {
+        var zufall = Math.abs(Math.sin(z.nr * 12.9898 + slot * 78.233) * 43758.5453) % 1;   // stable per cell+slot
+        var anteil = .12 + .25 * atem;
+        if (z.knoten) { z.el.textContent = zufall < anteil ? "&" : "@"; }
+        else if (z.stufe > 0) {
+          var d = zufall < anteil / 2 ? -1 : zufall < anteil ? 1 : 0;
+          z.el.textContent = RAMPE[Math.max(1, Math.min(RAMPE.length - 1, z.stufe + d))];
+        }
+      }
       var hell = ruhig ? .85 : .35 + .35 * atem + .4 * Math.exp(-Math.pow((z.t - welle) * 7, 2));
       if (z.knoten) { hell = ruhig ? 1 : .55 + .25 * atem + .2 * puls; }
       var rgb = farbe(z.t).map(function (v) { return Math.min(255, Math.round(v * (.55 + hell * .6))); });

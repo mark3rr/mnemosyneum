@@ -6,7 +6,7 @@
  */
 defined('MNEMO_CMS') || exit;
 ?>
-<p><a href="<?= e(url('admin')) ?>">← Übersicht</a></p>
+<p><a href="<?= e(adminUrl()) ?>">← Übersicht</a></p>
 <section class="karte">
   <p class="klein">Aufträge werden automatisch gelöscht: unbezahlt nach 24 Stunden, sonst spätestens nach
     <?= (int) Config::get('aufbewahrung_tage', 7) ?> Tagen. Kundendaten werden hier absichtlich nicht angezeigt.</p>

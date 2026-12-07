@@ -68,6 +68,21 @@ function url(string $pfad = ''): string
     return Http::basePath() . '/' . ltrim($pfad, '/');
 }
 
+/** Path of the admin area (ADR-0171). Default "admin"; a site can set
+ *  "admin_pfad" in config.php to a random string -- then /admin is just an
+ *  unknown page and bots probing /admin find nothing to attack. */
+function adminPfad(): string
+{
+    $pfad = Config::get('admin_pfad', 'admin');
+    return is_string($pfad) && preg_match('/^[a-z0-9][a-z0-9-]{3,63}$/', $pfad) === 1 ? $pfad : 'admin';
+}
+
+/** URL inside the admin area: adminUrl('seite/start') -> /<adminPfad>/seite/start */
+function adminUrl(string $pfad = ''): string
+{
+    return url(adminPfad() . ($pfad === '' || $pfad[0] === '?' ? $pfad : '/' . ltrim($pfad, '/')));
+}
+
 /** Amount in cents as a German price, e.g. 1290 -> "12,90 €". */
 function preis(int $cent): string
 {

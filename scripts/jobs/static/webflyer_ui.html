@@ -295,6 +295,10 @@
                   <p class="hinweis" data-en="Every website can be maintained directly in its own backend: pages (WYSIWYG), images, name, contact, colours, password.">Jede Website lässt sich direkt in ihrem eigenen Backend pflegen: Seiten (WYSIWYG), Bilder, Name, Kontakt, Farben, Passwort.</p>
                   <p class="zeile-info"><span data-en="Backend">Backend</span>: <span id="backendAdresse">–</span><br>
                     <span data-en="Password (unless changed there)">Passwort (sofern dort nicht geändert)</span>: <code id="adminPw">–</code></p>
+                  <!-- ADR-0171: optional secret backend address instead of /admin -->
+                  <label class="haken"><input type="checkbox" id="geheimPfad"> <span data-en="Secret backend address (random instead of /admin)">Geheime Backend-Adresse (zufällig statt /admin)</span></label>
+                  <div class="knoepfe" id="geheimPfadNeuBox" hidden><button type="button" id="geheimPfadNeu" class="secondary" data-en="New address">Neue Adresse</button></div>
+                  <p class="hinweis" data-en="Bots try /admin on every website. With a random address they find no login page at all. Takes effect with the next upload; then give the customer the new address.">Bots probieren auf jeder Website /admin. Mit einer zufälligen Adresse finden sie gar keine Anmeldeseite. Gilt ab dem nächsten Hochladen; dann dem Kunden die neue Adresse geben.</p>
                   <p class="hinweis" data-en="If something was changed there, uploading from here stops and asks first. Take it over:">Wurde dort etwas geändert, hält das Hochladen von hier an und fragt nach. Übernehmen:</p>
                   <div class="knoepfe"><button type="button" id="uebernehmen" class="secondary" data-en="Take over changes from the webspace">Änderungen vom Webspace übernehmen</button></div>
                 </div>
@@ -498,6 +502,17 @@
     $("vorschau").src = "/v1/webflyer/" + p.id + "/vorschau/" + p.ticket + "/?t=" + Date.now();
   }
 
+  // --- Secret backend address (ADR-0171) ------------------------------------------------
+  function adminPfad(modus) {
+    api("POST", "webflyer/" + aktuell + "/adminpfad", { modus: modus }).then(function () { letzterStand = ""; holen(); })
+      .catch(function (e) { status(e.message, "fehler"); });
+  }
+  $("geheimPfad").addEventListener("change", function () { adminPfad($("geheimPfad").checked ? "zufall" : "standard"); });
+  $("geheimPfadNeu").onclick = function () {
+    if (confirm(T("Neue Backend-Adresse erzeugen? Die alte gilt nach dem nächsten Hochladen nicht mehr.",
+                  "Create a new backend address? The old one stops working after the next upload."))) { adminPfad("zufall"); }
+  };
+
   // --- Pictures and logo (ADR-0170) --------------------------------------------------
   // Pages store pictures as media/<name> (relative to the site). In the editor they
   // are shown through the preview address, which carries the access ticket -- so it
@@ -634,7 +649,9 @@
     $("testAdresse").innerHTML = linkOder(z.test.adresse);
     $("vorschauPw").textContent = p.vorschau_passwort || "–"; $("adminPw").textContent = p.admin_passwort || "–";
     var web = p.live ? z.live.adresse : z.test.adresse;
-    $("backendAdresse").innerHTML = linkOder(web ? web.replace(/\/?$/, "/admin") : "");
+    var pfad = p.admin_pfad || "admin";
+    $("backendAdresse").innerHTML = linkOder(web ? web.replace(/\/?$/, "/" + pfad) : "");
+    $("geheimPfad").checked = pfad !== "admin"; $("geheimPfadNeuBox").hidden = pfad === "admin";
     $("pruefliste").hidden = !!p.live; $("scharf").hidden = !!p.live; $("zurueck").hidden = !p.live;
     $("liveInfo").innerHTML = p.live ? T("Öffentlich unter ", "Public at ") + linkOder(z.live.adresse)
                                      : T("Geht auf den Webspace des Kunden: ", "Goes to the customer's webspace: ") + linkOder(z.live.adresse);

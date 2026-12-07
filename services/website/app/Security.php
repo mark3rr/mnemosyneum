@@ -77,7 +77,7 @@ final class Security
         session_name('mnemo_admin');
         session_set_cookie_params([
             'lifetime' => 0,
-            'path'     => Http::basePath() . '/admin',   // cookie only for the admin area
+            'path'     => Http::basePath() . '/' . adminPfad(),   // cookie only for the admin area (ADR-0171)
             'secure'   => Http::istHttps(),
             'httponly' => true,
             'samesite' => 'Strict',

@@ -15,9 +15,9 @@ $m = $seite['meta'];
 <?php if (!empty($_GET['gespeichert'])): ?>
   <aside class="hinweis" role="status">Gespeichert.</aside>
 <?php endif; ?>
-<p><a href="<?= e(url('admin')) ?>">← Übersicht</a> · <a href="<?= e(url($seite['slug'] === 'start' ? '' : $seite['slug'])) ?>">Seite ansehen</a></p>
-<form class="editor" method="post" action="<?= e(url('admin/seite/' . $seite['slug'])) ?>"
-      data-vorschau="<?= e(url('admin/vorschau')) ?>" data-csrf="<?= e($csrf) ?>">
+<p><a href="<?= e(adminUrl()) ?>">← Übersicht</a> · <a href="<?= e(url($seite['slug'] === 'start' ? '' : $seite['slug'])) ?>">Seite ansehen</a></p>
+<form class="editor" method="post" action="<?= e(adminUrl('seite/' . $seite['slug'])) ?>"
+      data-vorschau="<?= e(adminUrl('vorschau')) ?>" data-csrf="<?= e($csrf) ?>">
   <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
   <div class="karte felder">
     <label for="titel">Titel</label>
@@ -56,7 +56,7 @@ $m = $seite['meta'];
   <p class="knoepfe"><button type="submit" class="btn">Speichern</button></p>
 </form>
 <?php if ($seite['slug'] !== 'start'): ?>
-<form method="post" action="<?= e(url('admin/loeschen')) ?>" data-bestaetigen="Seite „<?= e($m['titel']) ?>“ wirklich löschen?">
+<form method="post" action="<?= e(adminUrl('loeschen')) ?>" data-bestaetigen="Seite „<?= e($m['titel']) ?>“ wirklich löschen?">
   <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
   <input type="hidden" name="slug" value="<?= e($seite['slug']) ?>">
   <button type="submit" class="btn gefahr">Seite löschen</button>

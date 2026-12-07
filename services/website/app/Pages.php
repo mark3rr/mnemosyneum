@@ -25,7 +25,8 @@ final class Pages
 
     public static function gueltigerSlug(string $slug): bool
     {
-        return preg_match(self::SLUG_MUSTER, $slug) === 1 && !in_array($slug, self::RESERVIERT, true);
+        // the configured admin path (ADR-0171) is taken as well -- a page there would be unreachable
+        return preg_match(self::SLUG_MUSTER, $slug) === 1 && !in_array($slug, [...self::RESERVIERT, adminPfad()], true);
     }
 
     /** Safe file path of a page or null. */

@@ -2,7 +2,7 @@
 /* Admin sign-in (ADR-0109). Variables: $gesperrt, optionally $fehler */
 defined('MNEMO_CMS') || exit;
 ?>
-<form class="karte schmal" method="post" action="<?= e(url('admin/login')) ?>">
+<form class="karte schmal" method="post" action="<?= e(adminUrl('login')) ?>">
   <?php if ($gesperrt): ?>
     <aside class="hinweis warnung" role="alert">Zu viele Fehlversuche – bitte 15 Minuten warten.</aside>
   <?php elseif (!empty($fehler)): ?>

@@ -108,7 +108,7 @@ $asset = static fn (string $datei): string => url('assets/' . $datei) . '?v=' . 
         <li><a href="<?= e(url($ziel)) ?>"<?= $s['slug'] === $aktiv ? ' aria-current="page"' : '' ?>><?= e($s['meta']['nav_titel'] ?: $s['meta']['titel']) ?></a></li>
       <?php endforeach; ?>
       <?php if ($istAdmin): ?>
-        <li><a href="<?= e(url('admin')) ?>">Admin</a></li>
+        <li><a href="<?= e(adminUrl()) ?>">Admin</a></li>
       <?php endif; ?>
     </ul>
   </nav>

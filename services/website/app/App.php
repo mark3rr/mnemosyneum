@@ -56,8 +56,12 @@ final class App
         if (!Config::get('dienst') && in_array($teile[0] ?? '', ['api', 'auftrag', 'zahlung'], true)) {
             self::seite(['nicht-gefunden']);
         }
+        // ADR-0171: the admin area answers only under its configured path; with a
+        // random path, /admin is an ordinary unknown page (404).
+        if (($teile[0] ?? '') === adminPfad()) {
+            Admin::behandeln($teile);
+        }
         match ($teile[0] ?? '') {
-            'admin'               => Admin::behandeln($teile),
             'api'                 => ($teile[1] ?? '') === 'worker'
                                         ? WorkerApi::behandeln(array_slice($teile, 2))
                                         : Http::json(['fehler' => 'unbekannt'], 404),

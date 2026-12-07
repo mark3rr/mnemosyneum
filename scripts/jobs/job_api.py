@@ -1028,6 +1028,7 @@ class Handler(BaseHTTPRequestHandler):
         POST /webflyer/<id>/inhalt       -> save {seiten: {slug: markdown}, kontakt, stil, loeschen}, rebuild
         POST /webflyer/<id>/bild?name=&logo=1 -> picture (PNG/JPG/WebP/SVG) as raw body; logo=1 = site logo (ADR-0170)
         POST /webflyer/<id>/bildloeschen -> {name} delete a picture, "logo" = back to the monogram
+        POST /webflyer/<id>/adminpfad    -> {modus: zufall|standard} secret backend path instead of /admin (ADR-0171)
         POST /webflyer/<id>/neu          -> write the pages again from the flyer (overwrites edits)
         POST /webflyer/<id>/aufbau       -> {aufbau: einseitig|mehrseitig}: menu/offer on the start page or own page
         POST /webflyer/<id>/stil         -> dialog {wunsch}: agent changes style/texts
@@ -1091,6 +1092,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json_response(200, wm.medium_hochladen(pid, cid, admin, (q.get("name") or [""])[0],
                                                                         self.rfile.read, laenge,
                                                                         (q.get("logo") or [""])[0] == "1"), cache=False)
+                if teil == "adminpfad" and post:
+                    return self._json_response(200, wm.admin_pfad_setzen(pid, cid, admin, str(self._read_json().get("modus", ""))), cache=False)
                 if teil == "bildloeschen" and post:
                     return self._json_response(200, wm.medium_loeschen(pid, cid, admin, str(self._read_json().get("name", ""))), cache=False)
                 if teil == "inhalt" and post:

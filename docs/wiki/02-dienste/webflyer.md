@@ -103,7 +103,17 @@ Vor jedem Hochladen wird der alte Stand auf dem Webspace gesichert
 
 Jede Website hat ein eigenes Backend: `<Adresse>/admin` (Adresse und Passwort
 stehen unter **Veröffentlichen → Backend der Website**). Dort lässt sich alles
-ohne das Mnemosyneum pflegen:
+ohne das Mnemosyneum pflegen.
+
+**Geheime Backend-Adresse (zusätzlicher Schutz, ADR-0171):** Mit dem Haken
+„Geheime Backend-Adresse“ liegt das Backend unter einer zufälligen Adresse wie
+`<Adresse>/24epx6hkuxhq` statt `/admin`. Bots, die auf jeder Website `/admin`
+ausprobieren, finden dann keine Anmeldeseite (`/admin` liefert „nicht
+gefunden“), und robots.txt nennt die Adresse nicht. Gilt ab dem nächsten
+Hochladen; danach dem Kunden die neue Adresse geben. **Neue Adresse** erzeugt
+eine andere, Haken weg führt zurück zu `/admin`.
+
+Im Backend:
 
 - **Seiten** im selben WYSIWYG-Editor, mit Live-Vorschau; neue Seiten anlegen.
 - **Bilder** hochladen und einfügen.

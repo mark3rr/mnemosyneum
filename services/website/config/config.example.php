@@ -17,6 +17,9 @@ return [
     'testmodus'           => true,
     // pbkdf2_sha256$<iterations>$<salt-base64>$<hash-base64>  (website.py admin-passwort)
     'admin_passwort_hash' => '',
+    // Optional (ADR-0171): secret path of the admin area instead of /admin, e.g.
+    // 'k7x2m9q4w8'. 4-64 characters a-z, 0-9, hyphen; invalid or empty = 'admin'.
+    'admin_pfad'          => '',
     // SHA-256 (hex) of the worker token the server uses to fetch orders
     'worker_token_hash'   => '',
     // Random value, signs form tokens

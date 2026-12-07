@@ -5,8 +5,8 @@
  */
 defined('MNEMO_CMS') || exit;
 ?>
-<p><a href="<?= e(url('admin')) ?>">← Übersicht</a></p>
-<form class="karte" method="post" action="<?= e(url('admin/medien')) ?>" enctype="multipart/form-data">
+<p><a href="<?= e(adminUrl()) ?>">← Übersicht</a></p>
+<form class="karte" method="post" action="<?= e(adminUrl('medien')) ?>" enctype="multipart/form-data">
   <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
   <label for="bild">Bild hochladen</label>
   <input type="file" id="bild" name="bild" accept="image/jpeg,image/png,image/webp,image/gif" required>
@@ -19,7 +19,7 @@ defined('MNEMO_CMS') || exit;
       <figcaption>
         <code class="kopieren" tabindex="0" title="Zum Kopieren antippen">![Beschreibung](media/<?= e($b['name']) ?>)</code>
         <span class="klein"><?= e(number_format($b['groesse'] / 1024, 0, ',', '.')) ?> KB</span>
-        <form method="post" action="<?= e(url('admin/medien-loeschen')) ?>" data-bestaetigen="Bild löschen?">
+        <form method="post" action="<?= e(adminUrl('medien-loeschen')) ?>" data-bestaetigen="Bild löschen?">
           <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
           <input type="hidden" name="name" value="<?= e($b['name']) ?>">
           <button type="submit" class="btn gefahr klein">Löschen</button>

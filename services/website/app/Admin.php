@@ -73,7 +73,7 @@ final class Admin
         }
         if (Security::passwortPruefen((string) ($_POST['passwort'] ?? ''), (string) Config::get('admin_passwort_hash', ''))) {
             Security::anmelden();
-            Http::umleiten(url('admin'));
+            Http::umleiten(adminUrl());
         }
         Security::loginFehlschlag();
         usleep(random_int(300000, 700000));    // make timing attacks harder
@@ -130,7 +130,7 @@ final class Admin
         if (!Pages::speichern($slug, self::metaAusFormular(), $inhalt)) {
             View::fehler(500, 'Speichern fehlgeschlagen (Schreibrechte im Ordner content/pages?).');
         }
-        Http::umleiten(url('admin/seite/' . $slug . '?gespeichert=1'));
+        Http::umleiten(adminUrl('seite/' . $slug . '?gespeichert=1'));
     }
 
     private static function neu(): never
@@ -140,12 +140,12 @@ final class Admin
             View::fehler(400, 'Ungültiger Seitenname (nur a–z, 0–9 und Bindestrich; reservierte Namen wie „admin“ gehen nicht).');
         }
         if (Pages::laden($slug) !== null) {
-            Http::umleiten(url('admin/seite/' . $slug));
+            Http::umleiten(adminUrl('seite/' . $slug));
         }
         $meta = FrontMatter::FELDER;
         $meta['titel'] = ucfirst(str_replace('-', ' ', $slug));
         Pages::speichern($slug, $meta, "## Überschrift\n\nText der neuen Seite.\n");
-        Http::umleiten(url('admin/seite/' . $slug));
+        Http::umleiten(adminUrl('seite/' . $slug));
     }
 
     private static function seiteLoeschen(): never
@@ -154,7 +154,7 @@ final class Admin
         if (!Pages::loeschen($slug)) {
             View::fehler(400, 'Diese Seite kann nicht gelöscht werden (die Startseite bleibt immer).');
         }
-        Http::umleiten(url('admin?ok=geloescht'));
+        Http::umleiten(adminUrl('?ok=geloescht'));
     }
 
     /** Live preview: renders Markdown server-side (same renderer as the real page). */
@@ -195,7 +195,7 @@ final class Admin
             View::fehler(500, 'Speichern fehlgeschlagen (Schreibrechte im Ordner media/?).');
         }
         chmod(MEDIA_DIR . '/' . $name, 0644);
-        Http::umleiten(url('admin/medien'));
+        Http::umleiten(adminUrl('medien'));
     }
 
     private static function bildLoeschen(): never
@@ -204,7 +204,7 @@ final class Admin
         if (preg_match('/^[a-z0-9-]+\.(jpg|png|webp|gif)$/', $name) === 1 && is_file(MEDIA_DIR . '/' . $name)) {
             unlink(MEDIA_DIR . '/' . $name);
         }
-        Http::umleiten(url('admin/medien'));
+        Http::umleiten(adminUrl('medien'));
     }
 
     // --- Settings and orders -------------------------------------------------
@@ -212,7 +212,7 @@ final class Admin
     private static function einstellungen(): never
     {
         Config::laufzeitSpeichern(['noindex' => !empty($_POST['noindex'])]);
-        Http::umleiten(url('admin?ok=einstellungen'));
+        Http::umleiten(adminUrl('?ok=einstellungen'));
     }
 
     // --- Website: name, contact, design, own password (ADR-0147) ----------------
@@ -254,7 +254,7 @@ final class Admin
             $werte['design'] = $design;
         }
         Config::websiteSpeichern($werte);
-        Http::umleiten(url('admin/website?ok=1'));
+        Http::umleiten(adminUrl('website?ok=1'));
     }
 
     private static function passwortAendern(): never

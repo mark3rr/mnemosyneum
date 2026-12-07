@@ -196,7 +196,9 @@ final class Seo
         }
         // /weiter/ and /download/ count requests (ADR-0131): crawlers must not
         // trigger them -- otherwise download notifications would come from search engine bots.
-        return "User-agent: *\nDisallow: /admin\nDisallow: /auftrag\nDisallow: /api/\nDisallow: /weiter/\nDisallow: /download/\n\nSitemap: "
+        // ADR-0171: a secret admin path must not appear here -- robots.txt is public.
+        $admin = adminPfad() === 'admin' ? "Disallow: /admin\n" : '';
+        return "User-agent: *\n" . $admin . "Disallow: /auftrag\nDisallow: /api/\nDisallow: /weiter/\nDisallow: /download/\n\nSitemap: "
              . self::absolut('sitemap.xml') . "\n";
     }
 

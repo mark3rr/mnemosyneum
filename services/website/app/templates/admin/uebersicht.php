@@ -9,10 +9,10 @@ defined('MNEMO_CMS') || exit;
   <aside class="hinweis" role="status">Gespeichert.</aside>
 <?php endif; ?>
 <nav class="admin-leiste" aria-label="Admin">
-  <a class="btn zweit" href="<?= e(url('admin/website')) ?>">Website &amp; Kontakt</a>
-  <a class="btn zweit" href="<?= e(url('admin/medien')) ?>">Bilder</a>
-  <a class="btn zweit" href="<?= e(url('admin/auftraege')) ?>">Aufträge (<?= (int) $anzahlAuftraege ?>)</a>
-  <form method="post" action="<?= e(url('admin/abmelden')) ?>">
+  <a class="btn zweit" href="<?= e(adminUrl('website')) ?>">Website &amp; Kontakt</a>
+  <a class="btn zweit" href="<?= e(adminUrl('medien')) ?>">Bilder</a>
+  <a class="btn zweit" href="<?= e(adminUrl('auftraege')) ?>">Aufträge (<?= (int) $anzahlAuftraege ?>)</a>
+  <form method="post" action="<?= e(adminUrl('abmelden')) ?>">
     <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
     <button type="submit" class="btn zweit">Abmelden</button>
   </form>
@@ -25,7 +25,7 @@ defined('MNEMO_CMS') || exit;
     <tbody>
     <?php foreach ($seiten as $s): ?>
       <tr>
-        <td><a href="<?= e(url('admin/seite/' . $s['slug'])) ?>"><?= e($s['meta']['titel']) ?></a>
+        <td><a href="<?= e(adminUrl('seite/' . $s['slug'])) ?>"><?= e($s['meta']['titel']) ?></a>
           <span class="klein">/<?= e($s['slug']) ?></span><?= $s['meta']['platzhalter'] ? ' <span class="pill warte">Platzhalter</span>' : '' ?></td>
         <td><?= $s['meta']['navigation'] ?: '–' ?></td>
         <td><?= e(datum($s['geaendert'])) ?></td>
@@ -34,7 +34,7 @@ defined('MNEMO_CMS') || exit;
     <?php endforeach; ?>
     </tbody>
   </table></div>
-  <form class="zeile" method="post" action="<?= e(url('admin/neu')) ?>">
+  <form class="zeile" method="post" action="<?= e(adminUrl('neu')) ?>">
     <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
     <label class="sr-only" for="slug">Name der neuen Seite</label>
     <input type="text" id="slug" name="slug" required pattern="[a-z0-9-]{1,60}" placeholder="neue-seite">
@@ -44,7 +44,7 @@ defined('MNEMO_CMS') || exit;
 
 <section class="karte">
   <h2>Einstellungen</h2>
-  <form method="post" action="<?= e(url('admin/einstellungen')) ?>">
+  <form method="post" action="<?= e(adminUrl('einstellungen')) ?>">
     <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
     <label class="haken"><input type="checkbox" name="noindex" value="1" <?= $noindex ? 'checked' : '' ?>>
       Suchmaschinen fernhalten (noindex) – im Testbetrieb eingeschaltet lassen</label>

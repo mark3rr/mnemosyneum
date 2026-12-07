@@ -100,7 +100,17 @@ the Backup page → publish pages).
 
 Every website has its own backend: `<address>/admin` (address and password
 are under **Publish → Backend of the website**). Everything can be maintained
-there without the Mnemosyneum:
+there without the Mnemosyneum.
+
+**Secret backend address (extra protection, ADR-0171):** with the tick "Secret
+backend address" the backend lives at a random address such as
+`<address>/24epx6hkuxhq` instead of `/admin`. Bots that try `/admin` on every
+site then find no login page (`/admin` returns "not found"), and robots.txt
+does not name the address. Takes effect with the next upload; then give the
+customer the new address. **New address** creates another one, untick to go
+back to `/admin`.
+
+In the backend:
 
 - **Pages** in the same WYSIWYG editor, with live preview; create new pages.
 - Upload and insert **images**.

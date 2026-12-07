@@ -46,7 +46,7 @@ final class Baustelle
         }
         header('X-Robots-Tag: noindex, nofollow');       // nothing of the test site into search engines
         $erster = explode('/', $route)[0];
-        if (in_array($erster, ['admin', 'robots.txt', 'impressum', 'datenschutz'], true)) {
+        if (in_array($erster, [adminPfad(), 'robots.txt', 'impressum', 'datenschutz'], true)) {
             return;
         }
         if ($route === 'vorschau-anmelden' && Http::methode() === 'POST') {

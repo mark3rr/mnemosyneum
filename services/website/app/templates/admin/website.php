@@ -9,11 +9,11 @@
 defined('MNEMO_CMS') || exit;
 $k = static fn (string $f): string => (string) ($kontakt[$f] ?? '');
 ?>
-<p><a href="<?= e(url('admin')) ?>">← Übersicht</a></p>
+<p><a href="<?= e(adminUrl()) ?>">← Übersicht</a></p>
 <?php if ($meldung !== ''): ?>
   <aside class="hinweis<?= $fehler ? ' warnung' : '' ?>" role="status"><?= e($meldung) ?></aside>
 <?php endif; ?>
-<form class="karte" method="post" action="<?= e(url('admin/website')) ?>">
+<form class="karte" method="post" action="<?= e(adminUrl('website')) ?>">
   <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
   <h2>Website</h2>
   <label for="site_name">Name der Website</label>
@@ -52,7 +52,7 @@ $k = static fn (string $f): string => (string) ($kontakt[$f] ?? '');
   <p class="knoepfe"><button type="submit" class="btn">Speichern</button></p>
 </form>
 
-<form class="karte schmal" method="post" action="<?= e(url('admin/passwort')) ?>">
+<form class="karte schmal" method="post" action="<?= e(adminUrl('passwort')) ?>">
   <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
   <h2>Passwort ändern</h2>
   <label for="alt">Bisheriges Passwort</label>

@@ -284,6 +284,11 @@ def ziel_setzen(bereich: str, unterordner: str) -> dict:
     # user can read (and tidy up) what arrives.
     shutil.chown(ziel, SSH_KONTO, "users")
     os.chmod(ziel, 0o2775)
+    # Default ACL: whatever arrives is group-writable for "users", whatever the
+    # Mac's rsync does with permissions -- macOS ships openrsync, which has no
+    # --chmod (found 2026-12-08), so the server takes care of it.
+    for args in (["-R", "-m"], ["-R", "-d", "-m"]):
+        subprocess.run(["setfacl", *args, "g::rwX,o::rX", ziel], capture_output=True, check=False)
     with _lock:
         daten = _laden()
         daten["ziel"] = ziel

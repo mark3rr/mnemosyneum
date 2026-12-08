@@ -181,10 +181,32 @@ struct ICloudSync: Werkzeug {
         await withCheckedContinuation { (weiter: CheckedContinuation<Void, Never>) in
             let einmal = Einmal(weiter)
             DispatchQueue.global(qos: .utility).async {
-                try? FileManager.default.evictUbiquitousItem(at: url)
+                Self.brctlAuslagern(url)
                 einmal.ausloesen()
             }
             DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 30) { einmal.ausloesen() }
+        }
+    }
+
+    /// Eviction through `brctl evict`, the command-line form of the same iCloud action.
+    /// FileManager.evictUbiquitousItem never returned when called from the app (the
+    /// unsandboxed app has no iCloud container entitlement; 2026-12-08 sample and a
+    /// test with brctl, 0.7 s per file). Falls back to FileManager if brctl is missing.
+    private static func brctlAuslagern(_ url: URL) {
+        guard FileManager.default.isExecutableFile(atPath: "/usr/bin/brctl") else {
+            try? FileManager.default.evictUbiquitousItem(at: url)
+            return
+        }
+        let prozess = Process()
+        prozess.executableURL = URL(fileURLWithPath: "/usr/bin/brctl")
+        prozess.arguments = ["evict", url.path]
+        prozess.standardOutput = FileHandle.nullDevice
+        prozess.standardError = FileHandle.nullDevice
+        do {
+            try prozess.run()
+            prozess.waitUntilExit()
+        } catch {
+            // Not evicted: the file stays local and is retried on a later run.
         }
     }
 

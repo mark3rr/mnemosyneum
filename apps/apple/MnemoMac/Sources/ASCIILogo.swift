@@ -5,7 +5,8 @@
 // Design/logo-ascii.txt (tools/logo-ascii.py: the favicon's hexagon, "M" and
 // three nodes). Animation, like the draft:
 //   - colour of each character along the diagonal, cyan #48e0ff -> #7aa6ff -> violet #9b7bff
-//   - the whole logo breathes: brightness, glow and +3.5 % scale, ~1.6 s
+//   - the whole logo pulses in place: brightness, glow and colour, ~1.6 s.
+//     The field keeps its size -- no scaling, the characters only change
 //   - a light wave runs across from top left to bottom right
 //   - characters shimmer: every 160 ms some take their neighbour in the density
 //     ramp " .:-=+*#%", nodes alternate @/&; the shape stays
@@ -72,9 +73,9 @@ struct ASCIILogo: View {
                     }
                 }
             }
+            // Fixed size: the pulse comes from brightness and characters, never from scaling.
             .frame(width: CGFloat(Double(Self.zeilen.map(\.count).max() ?? 1)) * schrift * 0.62,
                    height: CGFloat(Self.zeilen.count) * schrift * 1.05)
-            .scaleEffect(1 + 0.035 * atem)
         }
         .accessibilityHidden(true)
     }

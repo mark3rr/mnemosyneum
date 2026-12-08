@@ -1155,6 +1155,8 @@ class Handler(BaseHTTPRequestHandler):
         POST /mac/melden         (Mac key or admin) heartbeat -> queued jobs
         POST /mac/ergebnis/<id>  (Mac key or admin) {ok, ausgabe}
         POST /mac/ssh            (Mac key or admin) {schluessel}: public SSH key of the app
+        POST /mac/nachricht      (Mac key or admin) {text}: message; admin key = to the app,
+                                 Mac key = to the server (see mac_agent.nachricht)
         POST /mac/selbst         (Mac key or admin) {werkzeug}: "run now" from the app's menu,
                                  queued like any job so it shows on /mac
         POST /mac/ziel           (admins) {bereich, unterordner}: where the files land
@@ -1173,6 +1175,11 @@ class Handler(BaseHTTPRequestHandler):
             if m and post:
                 b = self._read_json()
                 return self._json_response(200, mac_agent.ergebnis(m.group(1), bool(b.get("ok")), str(b.get("ausgabe", ""))), cache=False)
+            if route == "/mac/nachricht" and post:
+                # The direction follows the key: an administrator writes to the app,
+                # the app's own key writes to the server.
+                richtung = "server" if _is_admin(self.client_id) else "mac"
+                return self._json_response(201, mac_agent.nachricht(str(self._read_json().get("text", "")), richtung), cache=False)
             if route == "/mac/selbst" and post:
                 return self._json_response(201, mac_agent.auftrag(str(self._read_json().get("werkzeug", "")), None, "mac-app"), cache=False)
             if route == "/mac/ssh" and post:

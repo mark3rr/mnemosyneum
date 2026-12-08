@@ -145,6 +145,7 @@ enum LaufFenster {
 struct MenueView: View {
     @EnvironmentObject var agent: Agent
     @Environment(\.openSettings) private var einstellungenOeffnen
+    @State private var nachrichtText = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -156,6 +157,13 @@ struct MenueView: View {
             if let f = agent.meldungFehler { Text(f).font(.caption).foregroundStyle(.red).lineLimit(3) }
             if let e = agent.letztesErgebnis { Text(e).font(.caption).foregroundStyle(.secondary).lineLimit(3) }
             if let l = agent.lauf { ProgressView(value: l.anteil) { Text(l.titel).font(.caption) } }
+            // Messages with the administrators (ADR-0172): latest one from the server, and a reply box.
+            if let n = agent.nachrichten.last { Text("Vom Server: \(n.text)").font(.caption).lineLimit(4) }
+            HStack {
+                TextField("Nachricht an den Server", text: $nachrichtText).textFieldStyle(.roundedBorder).onSubmit(senden)
+                Button("Senden", action: senden)
+                    .disabled(nachrichtText.trimmingCharacters(in: .whitespaces).isEmpty || !agent.verbunden)
+            }
             Divider()
             Button("iCloud Drive jetzt abgleichen") { agent.jetzt("icloud_sync") }.disabled(agent.lauf != nil || !agent.verbunden)
             if agent.antwort?.fotos?.aktiv == true {
@@ -167,6 +175,13 @@ struct MenueView: View {
         }
         .padding(14)
         .frame(width: 300)
+    }
+
+    /// Sends the reply box's text; it is cleared only when the server accepted it.
+    private func senden() {
+        let text = nachrichtText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        Task { if await agent.nachrichtSenden(text) { nachrichtText = "" } }
     }
 }
 

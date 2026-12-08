@@ -7,6 +7,7 @@
 //   POST /v1/mac/ergebnis/<id>   result of one job
 //   POST /v1/mac/ssh             public SSH key (approved on the page /mac)
 //   POST /v1/mac/selbst          "run now" from the menu
+//   POST /v1/mac/nachricht       message to the administrators; server messages come in melden
 // TLS: the installation's own CA (mnemo-root.cer in the bundle) is added as an
 // anchor -- the same trust as MnemoTrust in the iPhone app. System CAs stay
 // valid too, so an Immich behind a public certificate also works.
@@ -21,6 +22,13 @@ struct Auftrag: Decodable, Identifiable {
     let parameter: [String: String]?
 }
 
+/// A message from the administrators (ADR-0172, Nachrichtenkanal). Delivered once.
+struct Nachricht: Decodable, Identifiable {
+    let id: String
+    let text: String
+    let zeit: Double
+}
+
 struct MeldeAntwort: Decodable {
     struct Uebertragung: Decodable { let bereit: Bool; let benutzer: String; let ssh_gemeldet: Bool }
     struct Fotos: Decodable { let aktiv: Bool; let immich_url: String; let album: String }
@@ -30,6 +38,7 @@ struct MeldeAntwort: Decodable {
     let uebertragung: Uebertragung?
     let fotos: Fotos?
     let icloud: ICloud?
+    let nachrichten: [Nachricht]?
 }
 
 struct ServerFehler: LocalizedError {
@@ -110,5 +119,10 @@ enum ServerAPI {
 
     static func selbst(_ werkzeug: String) async throws {
         _ = try await anfrage("/mac/selbst", json: ["werkzeug": werkzeug])
+    }
+
+    /// A message from the app to the administrators (the server stores it as direction "mac").
+    static func nachrichtSenden(_ text: String) async throws {
+        _ = try await anfrage("/mac/nachricht", json: ["text": text])
     }
 }

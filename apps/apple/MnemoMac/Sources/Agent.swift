@@ -23,6 +23,8 @@ final class Agent: ObservableObject {
     @Published private(set) var antwort: MeldeAntwort?
     @Published private(set) var lauf: Lauf?
     @Published private(set) var letztesErgebnis: String?
+    /// Messages from the administrators, newest last; the menu shows the latest one.
+    @Published private(set) var nachrichten: [Nachricht] = []
 
     private var schleife: Task<Void, Never>?
     private var sofort = false                       // "run now": report again right away
@@ -39,6 +41,12 @@ final class Agent: ObservableObject {
         }
     }
 
+    /// From the menu: send a message to the administrators. Keeps the text on failure.
+    func nachrichtSenden(_ text: String) async -> Bool {
+        do { try await ServerAPI.nachrichtSenden(text); return true }
+        catch { meldungFehler = error.localizedDescription; return false }
+    }
+
     // --- The loop ------------------------------------------------------------------
     private func melden_schleife() async {
         var pause: UInt64 = 30
@@ -47,6 +55,8 @@ final class Agent: ObservableObject {
                 do {
                     let a = try await ServerAPI.melden(werkzeuge: WerkzeugListe.alle.map(\.name), zustand: Zustand.alle)
                     antwort = a; verbunden = true; letzteMeldung = Date(); meldungFehler = nil
+                    // The server hands each message over once; keep the last few on screen.
+                    if let neu = a.nachrichten, !neu.isEmpty { nachrichten = Array((nachrichten + neu).suffix(5)) }
                     pause = UInt64(max(10, a.intervall))
                     if a.uebertragung?.ssh_gemeldet == false { try? await ServerAPI.sshMelden(try await SSHSchluessel.oeffentlich()) }
                     for auftrag in a.auftraege { await ausfuehren(auftrag, a) }

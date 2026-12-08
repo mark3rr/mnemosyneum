@@ -104,6 +104,14 @@
   </div>
 
   <div class="card">
+    <h2 data-en="Messages with the app">Nachrichten mit der App</h2>
+    <p class="sub" data-en="The app shows the latest message from here and can answer in its menu. Messages are delivered once.">Die App zeigt die letzte Nachricht von hier und kann im Menü antworten. Nachrichten werden einmal zugestellt.</p>
+    <div id="nachrichten"><span class="sub">…</span></div>
+    <input type="text" id="nachrichtText" maxlength="2000" data-en-placeholder="Message to the app" placeholder="Nachricht an die App">
+    <div class="knoepfe"><button type="button" id="nachrichtSenden" class="secondary" data-en="Send">Senden</button></div>
+  </div>
+
+  <div class="card">
     <h2 data-en="Recent jobs">Letzte Aufträge</h2>
     <div id="auftraege"><span class="sub">…</span></div>
   </div>
@@ -175,9 +183,29 @@
         });
         liste.appendChild(tab);
       }
+      nachrichtenZeigen(d.nachrichten);
       poll = setTimeout(laden, 10000);
     }).catch(function (e) { $("online").textContent = e.message; });
   }
+
+  // Both directions, newest first. Rebuilt on every poll; the input box is left alone.
+  function nachrichtenZeigen(liste) {
+    var box = $("nachrichten");
+    box.textContent = "";
+    if (!liste || !liste.length) { box.appendChild(el("span", "sub", T("Noch keine Nachrichten.", "No messages yet."))); return; }
+    liste.forEach(function (n) {
+      var zeile = el("div", "");
+      zeile.appendChild(el("span", "sub", (n.richtung === "server" ? T("An die App", "To the app") : T("Von der App", "From the app")) + " · " + zeit(n.zeit)));
+      zeile.appendChild(el("div", "", n.text));
+      box.appendChild(zeile);
+    });
+  }
+
+  $("nachrichtSenden").onclick = function () {
+    var text = $("nachrichtText").value.trim();
+    if (!text) { return; }
+    api("POST", "mac/nachricht", { text: text }).then(function () { $("nachrichtText").value = ""; laden(); }).catch(function (e) { alert(e.message); });
+  };
 
   // Target choice: only rebuilt when the options change, so typing is not overwritten by the poll.
   var optionenStand = "";

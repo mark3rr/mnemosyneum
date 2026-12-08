@@ -43,6 +43,8 @@ ONLINE_SEKUNDEN = 120              # no report for this long -> shown as offline
 AUFTRAG_TIMEOUT = 6 * 3600         # a job "laeuft" longer than this is shown as lost (Mac asleep, app quit)
 MAX_AUFTRAEGE = 200                # history kept on the page
 MAX_AUSGABE = 20_000               # characters of a tool's output that are stored
+MAX_NACHRICHTEN = 200              # message history kept in the state file
+MAX_NACHRICHTEN_TEXT = 2_000       # characters of one message
 
 # The tools the server may ask for. "aendert": the tool changes something on the
 # Mac or in the owner's data -- such jobs need an administrator (later: approval
@@ -127,6 +129,7 @@ def melden(bericht: dict) -> dict:
         offen = [a for a in daten["auftraege"] if a["status"] == "wartet" and a["werkzeug"] in werkzeuge]
         for a in offen:
             a.update(status="laeuft", abgeholt=time.time())
+        zugestellt = _zustellen(daten)
         _speichern(daten)
     ssh = daten.get("ssh") or {}
     return {"auftraege": [{"id": a["id"], "werkzeug": a["werkzeug"], "parameter": a.get("parameter") or {}}
@@ -138,7 +141,9 @@ def melden(bericht: dict) -> dict:
                              "benutzer": SSH_KONTO, "ssh_gemeldet": bool(ssh.get("schluessel"))},
             # Photos: "" address = this server on port 2443 (Immich behind the proxy)
             "fotos": _fotos(daten),
-            "icloud": _icloud(daten)}
+            "icloud": _icloud(daten),
+            # Messages from the administrators, delivered once (see _zustellen)
+            "nachrichten": zugestellt}
 
 
 def ergebnis(auftrag_id: str, ok: bool, ausgabe: str) -> dict:
@@ -421,6 +426,33 @@ def auftrag(werkzeug: str, parameter: dict | None = None, von: str = "") -> dict
     return eintrag
 
 
+def _zustellen(daten: dict) -> list:
+    """Server messages not yet handed to the app; marked delivered as they are returned.
+    Called under _lock inside melden(), so each message reaches the Mac exactly once."""
+    offen = [n for n in daten.get("nachrichten", []) if n["richtung"] == "server" and not n.get("zugestellt")]
+    for n in offen:
+        n["zugestellt"] = time.time()
+    return [{"id": n["id"], "text": n["text"], "zeit": n["zeit"]} for n in offen]
+
+
+def nachricht(text: str, richtung: str) -> dict:
+    """Message between the administrators and the Mac app (ADR-0172, Nachrichtenkanal).
+    richtung "server" = from an administrator to the app, "mac" = from the app to the server.
+    Plain text only; the page /mac shows both directions."""
+    text = str(text or "").strip()[:MAX_NACHRICHTEN_TEXT]
+    if not text:
+        raise MacFehler(t("Leere Nachricht", "empty message"))
+    if richtung not in ("server", "mac"):
+        raise MacFehler(t("Unbekannte Richtung", "unknown direction"))
+    eintrag = {"id": secrets.token_hex(6), "richtung": richtung, "text": text, "zeit": time.time()}
+    with _lock:
+        daten = _laden()
+        daten.setdefault("nachrichten", []).append(eintrag)
+        daten["nachrichten"] = daten["nachrichten"][-MAX_NACHRICHTEN:]
+        _speichern(daten)
+    return eintrag
+
+
 def uebersicht() -> dict:
     with _lock:
         daten = _laden()
@@ -430,6 +462,7 @@ def uebersicht() -> dict:
     return {"online": time.time() - mac.get("zuletzt", 0) < ONLINE_SEKUNDEN, "mac": mac,
             "werkzeuge": WERKZEUGE, "auftraege": list(reversed(daten["auftraege"][-30:])),
             "ziel": daten.get("ziel", ""), "ziel_optionen": ziel_optionen(), "ziel_standard": ZIEL_STANDARD,
+            "nachrichten": list(reversed(daten.get("nachrichten", [])[-30:])),
             "ssh": {"gemeldet": bool(ssh.get("schluessel")), "freigegeben": bool(ssh.get("freigegeben")),
                     "fingerabdruck": ssh.get("schluessel", "")[-24:]},
             "fotos": {**_fotos(daten), "platz_gb": immich_platz_gb()},

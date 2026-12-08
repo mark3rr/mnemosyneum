@@ -78,12 +78,39 @@ final class Lauf: ObservableObject {
 }
 
 // --- Child processes (rsync, ssh-keygen) -----------------------------------------
+/// Thread-safe text buffer for a pipe (the readability handlers run on their own queue).
+private final class Puffer: @unchecked Sendable {
+    private var text = ""
+    private let lock = NSLock()
+    func anhaengen(_ s: String) -> [String] {            // returns the complete lines
+        lock.lock(); defer { lock.unlock() }
+        text += s
+        var zeilen: [String] = []
+        while let i = text.firstIndex(of: "\n") {
+            zeilen.append(String(text[..<i]))
+            text = String(text[text.index(after: i)...])
+        }
+        return zeilen
+    }
+    func rest() -> String { lock.lock(); defer { lock.unlock() }; let r = text; text = ""; return r }
+}
+
+/// Collects the end of stderr (only the tail is reported).
+private final class Ende: @unchecked Sendable {
+    private var text = ""
+    private let lock = NSLock()
+    func anhaengen(_ s: String) { lock.lock(); text = String((text + s).suffix(4000)); lock.unlock() }
+    var wert: String { lock.lock(); defer { lock.unlock() }; return String(text.suffix(600)) }
+}
+
 enum Prozess {
     /// Runs a program and hands every stdout line to `zeile` as it arrives.
-    /// Returns (exit code, the last lines of stderr). `abbrechen` lets the caller
-    /// stop it (e.g. when the Mac runs out of space).
+    /// Returns (exit code, the end of stderr). `abbrechen` lets the caller stop it.
+    /// stdout AND stderr are read while the program runs: reading stderr only at
+    /// the end blocked rsync as soon as it wrote more than the pipe buffer
+    /// (~64 KB, e.g. many errors) -- found in the review on the Mac, 2026-12-08.
     static func ausfuehren(_ programm: String, _ argumente: [String], verzeichnis: URL? = nil,
-                           zeile: @escaping (String) -> Void = { _ in },
+                           zeile: @escaping @Sendable (String) -> Void = { _ in },
                            abbrechen: @escaping () -> Bool = { false }) async throws -> (Int32, String) {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: programm)
@@ -92,24 +119,31 @@ enum Prozess {
         let aus = Pipe(), fehler = Pipe()
         p.standardOutput = aus
         p.standardError = fehler
-        var rest = ""
+        let puffer = Puffer(), ende = Ende()
         aus.fileHandleForReading.readabilityHandler = { h in
             let daten = h.availableData
-            guard !daten.isEmpty, let text = String(data: daten, encoding: .utf8) else { return }
-            rest += text
-            while let i = rest.firstIndex(of: "\n") {
-                zeile(String(rest[..<i]))
-                rest = String(rest[rest.index(after: i)...])
-            }
+            guard !daten.isEmpty else { return }
+            for z in puffer.anhaengen(String(decoding: daten, as: UTF8.self)) { zeile(z) }
+        }
+        fehler.fileHandleForReading.readabilityHandler = { h in
+            let daten = h.availableData
+            if !daten.isEmpty { ende.anhaengen(String(decoding: daten, as: UTF8.self)) }
         }
         try p.run()
         while p.isRunning {
             if abbrechen() { p.terminate() }
             try await Task.sleep(nanoseconds: 300_000_000)
         }
+        // Stop the handlers, then drain what is still in the pipes -- including a
+        // last line without a newline.
         aus.fileHandleForReading.readabilityHandler = nil
-        let fehlertext = String(data: fehler.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-        return (p.terminationStatus, String(fehlertext.suffix(600)))
+        fehler.fileHandleForReading.readabilityHandler = nil
+        let restAus = aus.fileHandleForReading.readDataToEndOfFile()
+        for z in puffer.anhaengen(String(decoding: restAus, as: UTF8.self)) { zeile(z) }
+        let letzte = puffer.rest()
+        if !letzte.isEmpty { zeile(letzte) }
+        ende.anhaengen(String(decoding: fehler.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self))
+        return (p.terminationStatus, ende.wert)
     }
 }
 

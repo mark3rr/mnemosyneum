@@ -50,7 +50,8 @@ struct FotosSync: Werkzeug {
         guard Double(offenBytes) < Double(frei) * 0.9 else {
             throw ServerFehler(text: "Zu wenig Platz in Immich: noch \(ICloudSync.gb(offenBytes)) zu übertragen, \(ICloudSync.gb(frei)) frei")
         }
-        await MainActor.run { lauf.dateienGesamt = offen.count; lauf.bytesGesamt = offenBytes }
+        let anzahl = offen.count                     // a let copy: a captured var trips Swift 6's checks
+        await MainActor.run { lauf.dateienGesamt = anzahl; lauf.bytesGesamt = offenBytes }
 
         // --- Upload one by one ----------------------------------------------------------
         var neu = 0, doppelt = 0, ids: [String] = []

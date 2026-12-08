@@ -1,17 +1,22 @@
 // =============================================================================
 // ICloudSync.swift -- tool "icloud_sync": iCloud Drive -> server (ADR-0172)
 // -----------------------------------------------------------------------------
-// One rsync of iCloud Drive's local root to apple-connector@<server>:. over SSH.
-// The server pins that account to the chosen target with rrsync (write-only),
-// so the app writes relative to "." and never knows the server path.
+// rsync over SSH to apple-connector@<server>:. -- the server pins that account
+// to the chosen target with rrsync (write-only), so the app writes relative to
+// "." and never knows the server path.
 //
 // Optimised storage (measured 2026-12-08: 41 GB in iCloud, 28 MB local, 86 GB
-// free): most files are dataless placeholders. rsync reading such a file makes
-// macOS download it on the spot. To keep the Mac's SSD from filling up, every
-// file rsync has sent is evicted again right away -- but only files that were
-// NOT local before the run (the owner's own downloaded files stay). Below
-// MIN_FREI free space the run stops; the next one continues (rsync is
-// incremental).
+// free): most files are dataless placeholders. Letting rsync read them directly
+// failed on the video copy ("mmap: Operation timed out" on a cloud-only .m4v,
+// whole run aborted with code 12). So the work goes in BATCHES:
+//   1. take the next files up to BATCH_BYTES / BATCH_FILES,
+//   2. ask macOS to download the cloud-only ones and wait until all are local,
+//   3. rsync exactly this batch (--include per file, --exclude everything else;
+//      rrsync refuses --files-from, simple filters pass),
+//   4. evict the files this run downloaded (the owner's own local files stay).
+// Before each batch: at least MIN_FREI must stay free on the Mac, else the run
+// stops and the next one continues (rsync skips what arrived). One SSH
+// connection is reused for all batches (ControlMaster).
 //
 // Never deletes anything: no --delete on the server (an iCloud that looks empty
 // for a moment -- signed out, not yet synced -- must not wipe the copy), and
@@ -24,8 +29,10 @@ struct ICloudSync: Werkzeug {
     let name = "icloud_sync"
     let titel = "iCloud Drive wird abgeglichen"
 
-    private static let minFrei: Int64 = 20 * 1_000_000_000      // stop below 20 GB free on the Mac
-    private static let vorlauf = 2                               // evict with a lag of 2 files (rsync may still read)
+    private static let batchBytes: Int64 = 5 * 1_000_000_000      // contract: at most ~5 GB downloaded at once
+    private static let batchDateien = 400                         // keeps the rsync command line short
+    private static let minFrei: Int64 = 20 * 1_000_000_000        // never below 20 GB free on the Mac
+    private static let mindestRate: Double = 1_000_000            // bytes/s assumed for the download timeout
 
     func ausfuehren(_ kontext: WerkzeugKontext, _ lauf: Lauf) async throws -> String {
         guard let u = kontext.antwort.uebertragung, u.bereit else {
@@ -35,72 +42,120 @@ struct ICloudSync: Werkzeug {
         guard FileManager.default.fileExists(atPath: wurzel.path) else { throw ServerFehler(text: "iCloud Drive ist auf diesem Mac nicht eingerichtet") }
         let ausnahmen = kontext.antwort.icloud?.ausschliessen ?? []
 
-        // --- 1. Inventory: logical sizes, which files are local already --------------
+        // --- Inventory -----------------------------------------------------------------
         await MainActor.run { lauf.aktuell = "Bestand aufnehmen …"; lauf.ziel = "Server · " + Einstellungen.serverHost }
-        let bestand = Self.bestand(wurzel, ausnahmen: ausnahmen)
-        await MainActor.run { lauf.dateienGesamt = bestand.groessen.count; lauf.bytesGesamt = bestand.summe }
+        let dateien = Self.bestand(wurzel, ausnahmen: ausnahmen)
+        let summe = dateien.reduce(Int64(0)) { $0 + $1.groesse }
+        await MainActor.run { lauf.dateienGesamt = dateien.count; lauf.bytesGesamt = summe }
 
-        // --- 2. rsync, evicting behind it --------------------------------------------
-        var ssh = "ssh -i \(Pfade.sshSchluessel.path) -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
-        ssh += " -o ServerAliveInterval=30"
-        var argumente = ["-rlt", "-v", "--exclude=.DS_Store", "--exclude=*.icloud", "-e", ssh]
-        argumente += ausnahmen.map { "--exclude=/\($0)" }
-        argumente += [wurzel.path + "/", "\(u.benutzer)@\(Einstellungen.serverHost):."]
+        let steuerung = FileManager.default.temporaryDirectory.appendingPathComponent("mnemo-ssh-%C").path
+        let ssh = "ssh -i \(Pfade.sshSchluessel.path) -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
+            + " -o ServerAliveInterval=30 -o ControlMaster=auto -o ControlPath=\(steuerung) -o ControlPersist=120"
+        var teilweise = false
 
-        let warteschlange = Warteschlange()
-        var platzFehlt = false
-        let (code, fehler) = try await Prozess.ausfuehren("/usr/bin/rsync", argumente, verzeichnis: wurzel, zeile: { z in
-            // openrsync -v prints the relative path of each file it sends
-            let pfad = z.trimmingCharacters(in: .whitespaces)
-            guard let groesse = bestand.groessen[pfad] else { return }
-            warteschlange.hinzu(pfad)
-            Task { @MainActor in
-                lauf.dateienFertig += 1; lauf.bytesFertig += groesse; lauf.aktuell = (pfad as NSString).lastPathComponent
+        // --- Batches -------------------------------------------------------------------
+        for batch in Self.portionen(dateien) {
+            try Task.checkCancellation()
+            let batchGroesse = batch.reduce(Int64(0)) { $0 + ($1.lokal ? 0 : $1.groesse) }
+            guard Self.frei() - batchGroesse > Self.minFrei else {
+                throw ServerFehler(text: "Abgebrochen: weniger als 20 GB frei auf dem Mac – der nächste Lauf macht weiter")
             }
-            for alt in warteschlange.abholen(behalten: Self.vorlauf) where !bestand.lokalVorher.contains(alt) {
-                try? FileManager.default.evictUbiquitousItem(at: wurzel.appendingPathComponent(alt))
-            }
-        }, abbrechen: {
-            platzFehlt = Self.frei() < Self.minFrei
-            return platzFehlt
-        })
+            await MainActor.run { lauf.aktuell = "Lade aus iCloud: " + ((batch.first?.pfad ?? "") as NSString).lastPathComponent }
+            let fehlt = try await Self.herunterladen(batch, wurzel: wurzel)
+            if !fehlt.isEmpty { teilweise = true }
+            // Still cloud-only after the wait: left out of this batch -- reading them
+            // would make rsync time out and abort (the video copy, 2026-12-08).
+            let senden = batch.filter { !fehlt.contains($0.pfad) }
 
-        // --- 3. Release whatever is still downloaded because of this run --------------
-        for rest in warteschlange.abholen(behalten: 0) where !bestand.lokalVorher.contains(rest) {
-            try? FileManager.default.evictUbiquitousItem(at: wurzel.appendingPathComponent(rest))
+            if senden.isEmpty { continue }                            // nothing local yet: next run
+            var argumente = ["-rlt", "--exclude=.DS_Store", "--exclude=*.icloud", "-e", ssh]
+            argumente += senden.map { "--include=/" + Self.maskieren($0.pfad) }
+            argumente += ["--include=*/", "--exclude=*"]              // directories for traversal, nothing else
+            argumente += [wurzel.path + "/", "\(u.benutzer)@\(Einstellungen.serverHost):."]
+            let (code, fehler) = try await Prozess.ausfuehren("/usr/bin/rsync", argumente, verzeichnis: wurzel)
+
+            // Evict what THIS run downloaded -- also after a failed batch, to free the space.
+            for d in batch where !d.lokal {
+                try? FileManager.default.evictUbiquitousItem(at: wurzel.appendingPathComponent(d.pfad))
+            }
+            // 23/24: some files vanished or could not be read -- continue, retried next run
+            guard code == 0 || code == 23 || code == 24 else { throw ServerFehler(text: "rsync beendet mit \(code): \(fehler)") }
+            if code != 0 { teilweise = true }
+            await MainActor.run {
+                lauf.dateienFertig += batch.count
+                lauf.bytesFertig += batch.reduce(Int64(0)) { $0 + $1.groesse }   // left-out files count as handled for this run
+                lauf.aktuell = (batch.last?.pfad ?? "") as String
+            }
         }
-        if platzFehlt { throw ServerFehler(text: "Abgebrochen: weniger als 20 GB frei auf dem Mac – der nächste Lauf macht weiter") }
-        // rsync 23/24: some files vanished or could not be read (e.g. still downloading) -- partial, retried next run
-        guard code == 0 || code == 23 || code == 24 else { throw ServerFehler(text: "rsync beendet mit \(code): \(fehler)") }
 
-        let fertig = await MainActor.run { (lauf.dateienFertig, lauf.bytesFertig) }
-        let text = "\(fertig.0) Dateien übertragen (\(Self.gb(fertig.1)) von \(Self.gb(bestand.summe)))"
-            + (ausnahmen.isEmpty ? "" : ", ausgelassen: \(ausnahmen.joined(separator: ", "))")
-            + (code == 0 ? "" : " – einige Dateien beim nächsten Lauf")
         Zustand.setzen("letzter_abgleich", ISO8601DateFormatter().string(from: Date()))
-        Zustand.setzen("icloud_gb", Self.gb(bestand.summe))
-        return text
+        Zustand.setzen("icloud_gb", Self.gb(summe))
+        return "\(dateien.count) Dateien abgeglichen (\(Self.gb(summe)))"
+            + (ausnahmen.isEmpty ? "" : ", ausgelassen: \(ausnahmen.joined(separator: ", "))")
+            + (teilweise ? " – einige Dateien folgen beim nächsten Lauf" : "")
     }
 
     // --- Helpers --------------------------------------------------------------------
-    private struct Bestand { var groessen: [String: Int64] = [:]; var lokalVorher: Set<String> = []; var summe: Int64 = 0 }
+    private struct Datei { let pfad: String; let groesse: Int64; let lokal: Bool }
 
-    /// Logical size of every file (placeholders included) and which ones are already local.
-    private static func bestand(_ wurzel: URL, ausnahmen: [String]) -> Bestand {
-        var b = Bestand()
+    /// Every file (placeholders included) with its logical size and whether it is local now.
+    private static func bestand(_ wurzel: URL, ausnahmen: [String]) -> [Datei] {
+        var liste: [Datei] = []
         let keys: [URLResourceKey] = [.fileSizeKey, .isRegularFileKey, .ubiquitousItemDownloadingStatusKey]
-        guard let e = FileManager.default.enumerator(at: wurzel, includingPropertiesForKeys: keys) else { return b }
+        guard let e = FileManager.default.enumerator(at: wurzel, includingPropertiesForKeys: keys) else { return liste }
         let praefix = wurzel.standardizedFileURL.path + "/"
         for case let url as URL in e {
             let rel = String(url.standardizedFileURL.path.dropFirst(praefix.count))
             if ausnahmen.contains(where: { rel == $0 || rel.hasPrefix($0 + "/") }) { e.skipDescendants(); continue }
             guard let v = try? url.resourceValues(forKeys: Set(keys)), v.isRegularFile == true,
                   url.lastPathComponent != ".DS_Store" else { continue }
-            let groesse = Int64(v.fileSize ?? 0)
-            b.groessen[rel] = groesse; b.summe += groesse
-            if v.ubiquitousItemDownloadingStatus == .current { b.lokalVorher.insert(rel) }
+            liste.append(Datei(pfad: rel, groesse: Int64(v.fileSize ?? 0), lokal: v.ubiquitousItemDownloadingStatus == .current))
         }
-        return b
+        return liste
+    }
+
+    /// Consecutive slices of at most batchBytes (to download) and batchDateien files.
+    private static func portionen(_ dateien: [Datei]) -> [[Datei]] {
+        var alle: [[Datei]] = [], jetzt: [Datei] = [], bytes: Int64 = 0
+        for d in dateien {
+            let neu = d.lokal ? 0 : d.groesse
+            if !jetzt.isEmpty && (bytes + neu > batchBytes || jetzt.count >= batchDateien) {
+                alle.append(jetzt); jetzt = []; bytes = 0
+            }
+            jetzt.append(d); bytes += neu
+        }
+        if !jetzt.isEmpty { alle.append(jetzt) }
+        return alle
+    }
+
+    /// Start the downloads of the cloud-only files and wait until all are local.
+    /// Returns the paths still not local when the time ran out (left out of the
+    /// batch; the next run tries again).
+    private static func herunterladen(_ batch: [Datei], wurzel: URL) async throws -> Set<String> {
+        let fehlend = batch.filter { !$0.lokal }
+        guard !fehlend.isEmpty else { return [] }
+        for d in fehlend { try? FileManager.default.startDownloadingUbiquitousItem(at: wurzel.appendingPathComponent(d.pfad)) }
+        let bytes = Double(fehlend.reduce(Int64(0)) { $0 + $1.groesse })
+        let bis = Date().addingTimeInterval(max(600, bytes / mindestRate))
+        var offen = fehlend
+        while Date() < bis {
+            try Task.checkCancellation()
+            offen = offen.filter { d in
+                // A fresh URL each time: resource values are cached per URL object.
+                let url = URL(fileURLWithPath: wurzel.appendingPathComponent(d.pfad).path)
+                return (try? url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]))?.ubiquitousItemDownloadingStatus != .current
+            }
+            if offen.isEmpty { return [] }
+            try await Task.sleep(nanoseconds: 2_000_000_000)
+        }
+        return Set(offen.map(\.pfad))
+    }
+
+    /// rsync filter patterns treat * ? [ and \ specially -- escape them in file names.
+    private static func maskieren(_ pfad: String) -> String {
+        var aus = ""
+        for c in pfad { if "*?[\\".contains(c) { aus.append("\\") }; aus.append(c) }
+        return aus
     }
 
     private static func frei() -> Int64 {
@@ -109,19 +164,4 @@ struct ICloudSync: Werkzeug {
     }
 
     static func gb(_ bytes: Int64) -> String { String(format: "%.1f GB", Double(bytes) / 1e9).replacingOccurrences(of: ".", with: ",") }
-}
-
-/// Files rsync has sent, waiting to be evicted (filled from rsync's output thread).
-final class Warteschlange: @unchecked Sendable {
-    private var pfade: [String] = []
-    private let lock = NSLock()
-    func hinzu(_ p: String) { lock.lock(); pfade.append(p); lock.unlock() }
-    /// Everything except the newest `behalten` entries.
-    func abholen(behalten: Int) -> [String] {
-        lock.lock(); defer { lock.unlock() }
-        guard pfade.count > behalten else { return [] }
-        let raus = Array(pfade.prefix(pfade.count - behalten))
-        pfade.removeFirst(raus.count)
-        return raus
-    }
 }

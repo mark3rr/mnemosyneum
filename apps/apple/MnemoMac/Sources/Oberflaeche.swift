@@ -78,7 +78,8 @@ struct LaufView: View {
                     ProgressView(value: lauf.anteil).progressViewStyle(.linear).tint(Farbe.cyan)
                     HStack(spacing: 10) {
                         kachel("DATEIEN", "\(lauf.dateienFertig.formatted()) / \(lauf.dateienGesamt.formatted())")
-                        kachel("ÜBERTRAGEN", ICloudSync.gb(lauf.bytesFertig))
+                        // Includes what the current batch has already come down from iCloud (ladeBytes).
+                        kachel("ÜBERTRAGEN", ICloudSync.gb(lauf.bytesFertig + lauf.ladeBytes))
                         kachel("REST", lauf.fertig ? "fertig" : lauf.rest.map { Self.dauer($0) } ?? "–")
                     }
                     Text("› " + lauf.aktuell).font(.system(size: 11, design: .monospaced)).foregroundStyle(Farbe.gedaempft)

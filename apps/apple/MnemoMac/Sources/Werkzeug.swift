@@ -57,6 +57,9 @@ final class Lauf: ObservableObject {
     @Published var dateienGesamt = 0
     @Published var bytesFertig: Int64 = 0
     @Published var bytesGesamt: Int64 = 0
+    /// Bytes of the current batch already downloaded from iCloud, before rsync has copied them.
+    /// Shown during the download wait so a slow iCloud does not look like a stall; reset after each batch.
+    @Published var ladeBytes: Int64 = 0
     @Published var aktuell = "Vorbereiten …"
     @Published var fertig = false
     let start = Date()

@@ -46,26 +46,38 @@ struct ASCIILogo: View {
         "                    .+%%%%+:"
     ]
     private static let rampe = Array(" .:-=+*#%")
+
+    /// One visible character with its place in the grid. Worked out once at start-up,
+    /// so each frame only loops over this list instead of scanning the whole text.
+    private struct Zelle { let x: Int; let y: Int; let c: Character; let pos: Double }
+    private static let zellen: [Zelle] = {
+        let breite = Double(ASCIILogo.zeilen.map(\.count).max() ?? 1), hoehe = Double(ASCIILogo.zeilen.count)
+        var liste: [Zelle] = []
+        for (y, zeile) in ASCIILogo.zeilen.enumerated() {
+            for (x, c) in zeile.enumerated() where c != " " {
+                liste.append(Zelle(x: x, y: y, c: c, pos: (Double(x) / breite + Double(y) / hoehe) / 2))
+            }
+        }
+        return liste
+    }()
     private static let cyan = (72.0, 224.0, 255.0), mitte = (122.0, 166.0, 255.0), violett = (155.0, 123.0, 255.0)
 
     @Environment(\.accessibilityReduceMotion) private var ruhig
     var schrift: CGFloat = 11
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: ruhig)) { zeitpunkt in
+        // 8 frames per second is enough for a slow breathing pulse and keeps the CPU low
+        // (30 fps kept one core busy for an agent that runs for hours).
+        TimelineView(.animation(minimumInterval: 1.0 / 8, paused: ruhig)) { zeitpunkt in
             let t = ruhig ? 0 : zeitpunkt.date.timeIntervalSinceReferenceDate * 1000   // ms
             let atem = ruhig ? 0.5 : 0.5 + 0.5 * sin(t / 255)                           // ~1.6 s period
             Canvas { ctx, groesse in
-                let breite = Double(Self.zeilen.map(\.count).max() ?? 1), hoehe = Double(Self.zeilen.count)
                 let zw = schrift * 0.62, zh = schrift * 1.05                             // monospace cell
                 let welle = (t / 2600).truncatingRemainder(dividingBy: 1.6) - 0.3
                 let puls = 0.55 + 0.45 * sin(t / 420)
                 let slot = Int(t / 160) % 20
-                var nr = 0
-                for (y, zeile) in Self.zeilen.enumerated() {
-                    for (x, c) in zeile.enumerated() where c != " " {
-                        nr += 1
-                        let pos = (Double(x) / breite + Double(y) / hoehe) / 2
+                for (nr0, z) in Self.zellen.enumerated() {
+                    let (x, y, c, pos, nr) = (z.x, z.y, z.c, z.pos, nr0 + 1)
                         let knoten = c == "@"
                         var hell = ruhig ? 0.85 : 0.35 + 0.35 * atem + 0.4 * exp(-pow((pos - welle) * 7, 2))
                         if knoten { hell = ruhig ? 1 : 0.55 + 0.25 * atem + 0.2 * puls }
@@ -75,7 +87,6 @@ struct ASCIILogo: View {
                         var c2 = ctx
                         c2.addFilter(.shadow(color: farbe.opacity(hell * 0.8), radius: knoten ? 4 + 8 * hell : 5 * hell))
                         c2.draw(text, at: CGPoint(x: (Double(x) + 0.5) * zw, y: (Double(y) + 0.5) * zh))
-                    }
                 }
             }
             // Fixed size: the pulse comes from brightness and characters, never from scaling.

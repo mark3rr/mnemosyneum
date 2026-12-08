@@ -57,14 +57,14 @@ struct ICloudSync: Werkzeug {
         var teilweise = false
 
         // --- Batches -------------------------------------------------------------------
-        for batch in Self.portionen(dateien) {
+        let portionen = Self.portionen(dateien)
+        for (nr, batch) in portionen.enumerated() {
             try Task.checkCancellation()
             let batchGroesse = batch.reduce(Int64(0)) { $0 + ($1.lokal ? 0 : $1.groesse) }
             guard Self.frei() - batchGroesse > Self.minFrei else {
                 throw ServerFehler(text: "Abgebrochen: weniger als 20 GB frei auf dem Mac – der nächste Lauf macht weiter")
             }
-            await MainActor.run { lauf.aktuell = "Lade aus iCloud: " + ((batch.first?.pfad ?? "") as NSString).lastPathComponent }
-            let fehlt = try await Self.herunterladen(batch, wurzel: wurzel)
+            let fehlt = try await Self.herunterladen(batch, wurzel: wurzel, lauf: lauf, teil: (nr + 1, portionen.count))
             if !fehlt.isEmpty { teilweise = true }
             // Still cloud-only after the wait: left out of this batch -- reading them
             // would make rsync time out and abort (the video copy, 2026-12-08).
@@ -94,6 +94,7 @@ struct ICloudSync: Werkzeug {
             await MainActor.run {
                 lauf.dateienFertig += batch.count
                 lauf.bytesFertig += batch.reduce(Int64(0)) { $0 + $1.groesse }   // left-out files count as handled for this run
+                lauf.ladeBytes = 0                                                // now counted above, not as "loaded from iCloud"
                 lauf.aktuell = (batch.last?.pfad ?? "") as String
             }
         }
@@ -141,12 +142,15 @@ struct ICloudSync: Werkzeug {
     /// Start the downloads of the cloud-only files and wait until all are local.
     /// Returns the paths still not local when the time ran out (left out of the
     /// batch; the next run tries again).
-    private static func herunterladen(_ batch: [Datei], wurzel: URL) async throws -> Set<String> {
+    /// While waiting, the run window shows how much of the batch has arrived and
+    /// which batch it is ("Portion 2/17 · 1,2 GB von 3,4 GB aus iCloud"); the rest
+    /// of the run is still estimated from the byte counts.
+    private static func herunterladen(_ batch: [Datei], wurzel: URL, lauf: Lauf, teil: (nr: Int, von: Int)) async throws -> Set<String> {
         let fehlend = batch.filter { !$0.lokal }
         guard !fehlend.isEmpty else { return [] }
         for d in fehlend { try? FileManager.default.startDownloadingUbiquitousItem(at: wurzel.appendingPathComponent(d.pfad)) }
-        let bytes = Double(fehlend.reduce(Int64(0)) { $0 + $1.groesse })
-        let bis = Date().addingTimeInterval(max(600, bytes / mindestRate))
+        let gesamt = fehlend.reduce(Int64(0)) { $0 + $1.groesse }
+        let bis = Date().addingTimeInterval(max(600, Double(gesamt) / mindestRate))
         var offen = fehlend
         while Date() < bis {
             try Task.checkCancellation()
@@ -154,6 +158,11 @@ struct ICloudSync: Werkzeug {
                 // A fresh URL each time: resource values are cached per URL object.
                 let url = URL(fileURLWithPath: wurzel.appendingPathComponent(d.pfad).path)
                 return (try? url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]))?.ubiquitousItemDownloadingStatus != .current
+            }
+            let geladen = fehlend.filter { d in !offen.contains { $0.pfad == d.pfad } }.reduce(Int64(0)) { $0 + $1.groesse }
+            await MainActor.run {
+                lauf.ladeBytes = geladen
+                lauf.aktuell = "Portion \(teil.nr)/\(teil.von) · \(gb(geladen)) von \(gb(gesamt)) aus iCloud"
             }
             if offen.isEmpty { return [] }
             try await Task.sleep(nanoseconds: 2_000_000_000)

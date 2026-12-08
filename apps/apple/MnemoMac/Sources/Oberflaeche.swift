@@ -69,7 +69,7 @@ struct LaufView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 22) {
-                ASCIILogo()
+                ASCIILogo(angehalten: !lauf.sichtbar)
                 VStack(alignment: .leading, spacing: 10) {
                     Text(lauf.titel)
                         .font(.system(size: 19, weight: .semibold))
@@ -132,6 +132,22 @@ enum LaufFenster {
         f.center()
         f.orderFrontRegardless()
         fenster = f
+        beobachten(f, lauf)
+    }
+
+    /// Follows whether anyone can see the window (hidden, covered, or screen locked).
+    /// The logo pauses while nobody sees it: measured at ~25 % CPU for an invisible
+    /// animation otherwise (2026-12-08, Mac locked during a run).
+    private static var beobachter: NSObjectProtocol?
+
+    private static func beobachten(_ f: NSWindow, _ lauf: Lauf) {
+        lauf.sichtbar = f.occlusionState.contains(.visible)
+        if let altes = beobachter { NotificationCenter.default.removeObserver(altes) }
+        beobachter = NotificationCenter.default.addObserver(
+            forName: NSWindow.didChangeOcclusionStateNotification, object: f, queue: .main) { _ in
+            let sichtbar = f.occlusionState.contains(.visible)
+            Task { @MainActor in lauf.sichtbar = sichtbar }
+        }
     }
 
     static func spaeterSchliessen(nach sekunden: Double) {

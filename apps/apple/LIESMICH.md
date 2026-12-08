@@ -6,6 +6,13 @@ Native App „Mnemo“ (SwiftUI) für iPhone und Apple Watch, plus eine kleine
 Widget-Erweiterung. Quelle seit 2026-12-06: **`apps/apple/MnemoWatch/`** in
 diesem Repository (ADR-0165). Gebaut wird auf dem Mac mit Xcode.
 
+## macOS-App „Mnemosyneum“ (Mac-Agent, ADR-0172)
+
+Eigene Menüleisten-App in `apps/apple/MnemoMac/`: führt Werkzeuge für das
+Mnemosyneum ohne Beteiligung aus (iCloud Drive auf den Server, Fotos nach
+Immich). Bauen und Einrichten: `MnemoMac/LIESMICH.txt`, Vertrag:
+`docs/architecture/MAC-AGENT.md`.
+
 ## Ein Ordner, kein Abgleich
 
 Derselbe Ordner erscheint auf der SMB-Freigabe als

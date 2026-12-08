@@ -1,0 +1,183 @@
+// =============================================================================
+// Oberflaeche.swift -- run window, menu, settings (ADR-0172)
+// -----------------------------------------------------------------------------
+// Run window: the design draft (Design/lauf-fenster-entwurf.html) in SwiftUI --
+// dashboard colours, the breathing ASCII logo, progress, files, amount, rest,
+// current file. It opens by itself when a tool starts and closes a few seconds
+// after it ends, so a run without anyone watching leaves no window behind.
+// Menu (menu bar): connection, last result, "run now", settings, quit.
+// Settings: server address, app key, Immich key, start at login, SSH key.
+// =============================================================================
+import AppKit
+import ServiceManagement
+import SwiftUI
+
+// --- Colours of the dashboard (services/system/mnemo-tools/dashboard) --------------
+enum Farbe {
+    static let hintergrund = Color(red: 6 / 255, green: 9 / 255, blue: 18 / 255)
+    static let flaeche = Color(red: 16 / 255, green: 24 / 255, blue: 44 / 255).opacity(0.72)
+    static let linie = Color(red: 120 / 255, green: 160 / 255, blue: 255 / 255).opacity(0.18)
+    static let text = Color(red: 230 / 255, green: 236 / 255, blue: 255 / 255)
+    static let gedaempft = Color(red: 133 / 255, green: 147 / 255, blue: 184 / 255)
+    static let cyan = Color(red: 72 / 255, green: 224 / 255, blue: 255 / 255)
+    static let violett = Color(red: 155 / 255, green: 123 / 255, blue: 255 / 255)
+    static let ok = Color(red: 74 / 255, green: 222 / 255, blue: 128 / 255)
+}
+
+// --- Run window --------------------------------------------------------------------
+struct LaufView: View {
+    @ObservedObject var lauf: Lauf
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: 22) {
+                ASCIILogo()
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(lauf.titel)
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(LinearGradient(colors: [Farbe.text, Farbe.cyan, Farbe.violett], startPoint: .leading, endPoint: .trailing))
+                    Text(lauf.ziel).font(.system(size: 12)).foregroundStyle(Farbe.gedaempft)
+                    ProgressView(value: lauf.anteil).progressViewStyle(.linear).tint(Farbe.cyan)
+                    HStack(spacing: 10) {
+                        kachel("DATEIEN", "\(lauf.dateienFertig.formatted()) / \(lauf.dateienGesamt.formatted())")
+                        kachel("ÜBERTRAGEN", ICloudSync.gb(lauf.bytesFertig))
+                        kachel("REST", lauf.fertig ? "fertig" : lauf.rest.map { Self.dauer($0) } ?? "–")
+                    }
+                    Text("› " + lauf.aktuell).font(.system(size: 11, design: .monospaced)).foregroundStyle(Farbe.gedaempft)
+                        .lineLimit(1).truncationMode(.middle)
+                }
+                .frame(minWidth: 330)
+            }
+            .padding(22)
+            HStack {
+                Circle().fill(Agent.shared.verbunden ? Farbe.ok : Farbe.gedaempft).frame(width: 7, height: 7)
+                Text("verbunden mit \(Einstellungen.serverHost)")
+                Spacer()
+                Text("Mnemosyneum · Mac-Agent")
+            }
+            .font(.system(size: 10.5, design: .monospaced)).foregroundStyle(Farbe.gedaempft)
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(Farbe.hintergrund.opacity(0.6))
+        }
+        .background(Farbe.hintergrund)
+        .preferredColorScheme(.dark)
+    }
+
+    private func kachel(_ titel: String, _ wert: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(titel).font(.system(size: 9.5, weight: .medium, design: .monospaced)).tracking(1.4).foregroundStyle(Farbe.gedaempft)
+            Text(wert).font(.system(size: 13, weight: .semibold, design: .monospaced)).foregroundStyle(Farbe.text).lineLimit(1)
+        }
+        .padding(8).frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Farbe.linie))
+    }
+
+    private static func dauer(_ s: TimeInterval) -> String {
+        s < 90 ? "\(Int(s)) s" : s < 5400 ? "\(Int(s / 60)) min" : String(format: "%.1f h", s / 3600)
+    }
+}
+
+/// One floating window per run, created in code (the app has no window scene of its own).
+@MainActor
+enum LaufFenster {
+    private static var fenster: NSWindow?
+
+    static func zeigen(_ lauf: Lauf) {
+        let f = fenster ?? NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 380),
+                                    styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+        f.title = "Mnemosyneum · Mac-Agent"
+        f.titlebarAppearsTransparent = true
+        f.isReleasedWhenClosed = false
+        f.level = .floating
+        f.contentView = NSHostingView(rootView: LaufView(lauf: lauf))
+        f.center()
+        f.orderFrontRegardless()
+        fenster = f
+    }
+
+    static func spaeterSchliessen(nach sekunden: Double) {
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(sekunden * 1_000_000_000))
+            if Agent.shared.lauf == nil { fenster?.orderOut(nil) }
+        }
+    }
+}
+
+// --- Menu (menu bar) ------------------------------------------------------------------
+struct MenueView: View {
+    @EnvironmentObject var agent: Agent
+    @Environment(\.openSettings) private var einstellungenOeffnen
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Circle().fill(agent.verbunden ? Farbe.ok : Farbe.gedaempft).frame(width: 8, height: 8)
+                Text(agent.verbunden ? "Verbunden mit \(Einstellungen.serverHost)" :
+                     Einstellungen.eingerichtet ? "Keine Verbindung" : "Noch nicht eingerichtet").font(.headline)
+            }
+            if let f = agent.meldungFehler { Text(f).font(.caption).foregroundStyle(.red).lineLimit(3) }
+            if let e = agent.letztesErgebnis { Text(e).font(.caption).foregroundStyle(.secondary).lineLimit(3) }
+            if let l = agent.lauf { ProgressView(value: l.anteil) { Text(l.titel).font(.caption) } }
+            Divider()
+            Button("iCloud Drive jetzt abgleichen") { agent.jetzt("icloud_sync") }.disabled(agent.lauf != nil || !agent.verbunden)
+            if agent.antwort?.fotos?.aktiv == true {
+                Button("Fotos jetzt nach Immich") { agent.jetzt("fotos_sync") }.disabled(agent.lauf != nil || !agent.verbunden)
+            }
+            Divider()
+            Button("Einstellungen …") { NSApp.activate(ignoringOtherApps: true); einstellungenOeffnen() }
+            Button("Beenden") { NSApp.terminate(nil) }
+        }
+        .padding(14)
+        .frame(width: 300)
+    }
+}
+
+// --- Settings ---------------------------------------------------------------------------
+struct EinstellungenView: View {
+    @EnvironmentObject var agent: Agent
+    @State private var server = Einstellungen.server
+    @State private var appSchluessel = Einstellungen.appSchluessel
+    @State private var immichSchluessel = Einstellungen.immichSchluessel
+    @State private var beiAnmeldung = SMAppService.mainApp.status == .enabled
+    @State private var sshOeffentlich = ""
+    @State private var hinweis = ""
+
+    var body: some View {
+        Form {
+            Section("Mnemosyneum") {
+                TextField("Server-Adresse", text: $server, prompt: Text("https://mnemosyneum.fritz.box:9443"))
+                SecureField("App-Schlüssel (Seite /mac → App einrichten)", text: $appSchluessel)
+            }
+            Section("Fotos nach Immich") {
+                SecureField("Eigener Immich-API-Schlüssel", text: $immichSchluessel)
+                Text("Bleibt im Schlüsselbund dieses Macs; die Bilder landen in deinem eigenen Immich-Konto.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Betrieb") {
+                Toggle("Bei der Anmeldung starten", isOn: $beiAnmeldung)
+                    .onChange(of: beiAnmeldung) { _, an in
+                        do { if an { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } }
+                        catch { hinweis = "Anmeldeobjekt: \(error.localizedDescription)" }
+                    }
+                Text("Nötig, damit die täglichen Läufe ohne dich passieren.").font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Dateiübertragung (SSH)") {
+                Text(sshOeffentlich.isEmpty ? "–" : sshOeffentlich).font(.system(size: 10, design: .monospaced)).textSelection(.enabled).lineLimit(3)
+                Text("Wird dem Server automatisch gemeldet; auf der Seite /mac einmal freigeben.").font(.caption).foregroundStyle(.secondary)
+            }
+            HStack {
+                Button("Speichern") {
+                    Einstellungen.server = server
+                    Einstellungen.appSchluessel = appSchluessel
+                    Einstellungen.immichSchluessel = immichSchluessel
+                    hinweis = "Gespeichert – die nächste Meldung nutzt die neuen Werte."
+                }
+                .keyboardShortcut(.defaultAction)
+                Text(hinweis).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 520)
+        .task { sshOeffentlich = (try? await SSHSchluessel.oeffentlich()) ?? "" }
+    }
+}

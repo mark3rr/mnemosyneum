@@ -1,0 +1,48 @@
+# =============================================================================
+# Mnemosyneum macOS app "Mnemosyneum" (Nemo für den Mac, ADR-0172) -- XcodeGen
+# -----------------------------------------------------------------------------
+# Build on the Mac:  cd apps/apple/MnemoMac && xcodegen generate && open MnemoMac.xcodeproj
+# Contract with the server: docs/architecture/MAC-AGENT.md
+#
+# Menu bar app without a Dock icon (LSUIElement). Not sandboxed: it runs
+# /usr/bin/rsync and /usr/bin/ssh for the file transfer, which the App Sandbox
+# forbids; hardened runtime stays on. Photos access needs the personal-information
+# entitlement under the hardened runtime (Resources/MnemoMac.entitlements).
+# The root certificate of THIS installation comes from the iPhone app's folder
+# (Shared/mnemo-root.cer, not in the package) -- same trust as MnemoTrust there.
+# =============================================================================
+name: MnemoMac
+options:
+  bundleIdPrefix: de.mnemosyneum
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    DEVELOPMENT_TEAM: AGXJNP46KQ
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.9"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Mnemosyneum:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources
+      - path: Resources
+      - path: ../MnemoWatch/Shared/mnemo-root.cer
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.mnemosyneum.mac
+        PRODUCT_NAME: Mnemosyneum
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Mnemosyneum
+        INFOPLIST_KEY_LSUIElement: YES
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Mnemosyneum überträgt die Originale deiner Fotos-Mediathek in dein Immich auf dem eigenen Server."
+        INFOPLIST_KEY_NSHumanReadableCopyright: "Mnemosyneum"
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_ENTITLEMENTS: Resources/MnemoMac.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

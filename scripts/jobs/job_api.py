@@ -1155,6 +1155,8 @@ class Handler(BaseHTTPRequestHandler):
         POST /mac/melden         (Mac key or admin) heartbeat -> queued jobs
         POST /mac/ergebnis/<id>  (Mac key or admin) {ok, ausgabe}
         POST /mac/ssh            (Mac key or admin) {schluessel}: public SSH key of the app
+        POST /mac/selbst         (Mac key or admin) {werkzeug}: "run now" from the app's menu,
+                                 queued like any job so it shows on /mac
         POST /mac/ziel           (admins) {bereich, unterordner}: where the files land
         POST /mac/ssh/freigeben  (admins) approve the app's SSH key for that target
         POST /mac/fotos          (admins) {aktiv, immich_url, album}: photos library -> Immich
@@ -1171,6 +1173,8 @@ class Handler(BaseHTTPRequestHandler):
             if m and post:
                 b = self._read_json()
                 return self._json_response(200, mac_agent.ergebnis(m.group(1), bool(b.get("ok")), str(b.get("ausgabe", ""))), cache=False)
+            if route == "/mac/selbst" and post:
+                return self._json_response(201, mac_agent.auftrag(str(self._read_json().get("werkzeug", "")), None, "mac-app"), cache=False)
             if route == "/mac/ssh" and post:
                 return self._json_response(200, mac_agent.ssh_melden(str(self._read_json().get("schluessel", ""))), cache=False)
             # Everything else changes or shows the agent: administrators only (not the Mac's own key).

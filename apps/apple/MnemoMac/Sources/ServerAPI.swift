@@ -1,0 +1,113 @@
+// =============================================================================
+// ServerAPI.swift -- talking to the Mnemosyneum (Job API /v1/mac, ADR-0172)
+// -----------------------------------------------------------------------------
+// Only outgoing HTTPS: the Mac never opens a port. Routes and fields are the
+// contract in docs/architecture/MAC-AGENT.md:
+//   POST /v1/mac/melden          report + fetch jobs (every ~30 s)
+//   POST /v1/mac/ergebnis/<id>   result of one job
+//   POST /v1/mac/ssh             public SSH key (approved on the page /mac)
+//   POST /v1/mac/selbst          "run now" from the menu
+// TLS: the installation's own CA (mnemo-root.cer in the bundle) is added as an
+// anchor -- the same trust as MnemoTrust in the iPhone app. System CAs stay
+// valid too, so an Immich behind a public certificate also works.
+// =============================================================================
+import Foundation
+import Security
+
+// --- Answers from the server -------------------------------------------------
+struct Auftrag: Decodable, Identifiable {
+    let id: String
+    let werkzeug: String
+    let parameter: [String: String]?
+}
+
+struct MeldeAntwort: Decodable {
+    struct Uebertragung: Decodable { let bereit: Bool; let benutzer: String; let ssh_gemeldet: Bool }
+    struct Fotos: Decodable { let aktiv: Bool; let immich_url: String; let album: String }
+    struct ICloud: Decodable { let ausschliessen: [String] }
+    let auftraege: [Auftrag]
+    let intervall: Int
+    let uebertragung: Uebertragung?
+    let fotos: Fotos?
+    let icloud: ICloud?
+}
+
+struct ServerFehler: LocalizedError {
+    let text: String
+    var errorDescription: String? { text }
+}
+
+// --- Trust: the installation's own CA ------------------------------------------
+final class MnemoVertrauen: NSObject, URLSessionDelegate {
+    static let shared = MnemoVertrauen()
+    lazy var session = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
+
+    private let wurzel: SecCertificate? = {
+        guard let url = Bundle.main.url(forResource: "mnemo-root", withExtension: "cer"),
+              let daten = try? Data(contentsOf: url) else { return nil }
+        return SecCertificateCreateWithData(nil, daten as CFData)
+    }()
+
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+              let trust = challenge.protectionSpace.serverTrust else {
+            return completionHandler(.performDefaultHandling, nil)
+        }
+        if let wurzel {
+            SecTrustSetAnchorCertificates(trust, [wurzel] as CFArray)
+            SecTrustSetAnchorCertificatesOnly(trust, false)     // own CA AND the system's CAs
+        }
+        var fehler: CFError?
+        if SecTrustEvaluateWithError(trust, &fehler) {
+            completionHandler(.useCredential, URLCredential(trust: trust))
+        } else {
+            completionHandler(.cancelAuthenticationChallenge, nil)
+        }
+    }
+}
+
+// --- Client --------------------------------------------------------------------
+enum ServerAPI {
+    private static func anfrage(_ pfad: String, json: [String: Any]) async throws -> Data {
+        guard let url = URL(string: Einstellungen.server + "/v1" + pfad) else {
+            throw ServerFehler(text: "Server-Adresse ungültig")
+        }
+        var r = URLRequest(url: url, timeoutInterval: 30)
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.setValue(Einstellungen.appSchluessel, forHTTPHeaderField: "X-Mnemo-Api-Key")
+        r.httpBody = try JSONSerialization.data(withJSONObject: json)
+        let (daten, antwort) = try await MnemoVertrauen.shared.session.data(for: r)
+        let code = (antwort as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200...299).contains(code) else {
+            // The Job API answers {"error": {"message": "..."}}
+            let text = ((try? JSONSerialization.jsonObject(with: daten)) as? [String: Any])
+                .flatMap { $0["error"] as? [String: Any] }?["message"] as? String
+            throw ServerFehler(text: text ?? "Server antwortete mit \(code)")
+        }
+        return daten
+    }
+
+    static func melden(werkzeuge: [String], zustand: [String: String]) async throws -> MeldeAntwort {
+        let daten = try await anfrage("/mac/melden", json: [
+            "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?",
+            "rechner": Host.current().localizedName ?? "Mac",
+            "werkzeuge": werkzeuge,
+            "zustand": zustand,
+        ])
+        return try JSONDecoder().decode(MeldeAntwort.self, from: daten)
+    }
+
+    static func ergebnis(_ id: String, ok: Bool, ausgabe: String) async throws {
+        _ = try await anfrage("/mac/ergebnis/\(id)", json: ["ok": ok, "ausgabe": String(ausgabe.prefix(20_000))])
+    }
+
+    static func sshMelden(_ oeffentlich: String) async throws {
+        _ = try await anfrage("/mac/ssh", json: ["schluessel": oeffentlich])
+    }
+
+    static func selbst(_ werkzeug: String) async throws {
+        _ = try await anfrage("/mac/selbst", json: ["werkzeug": werkzeug])
+    }
+}

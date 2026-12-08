@@ -1,10 +1,25 @@
 Mnemosyneum – macOS-App „Mnemosyneum“ (Nemo für den Mac), ADR-0172
 ====================================================================
 
-Dieser Ordner ist apps/apple/MnemoMac im Mnemosyneum-Repository und erscheint
-auf der Freigabe als Archive/uebergabe/MnemoMac. Xcode arbeitet direkt hier.
+Menüleisten-App, die ohne Beteiligung Werkzeuge für das Mnemosyneum ausführt:
+iCloud Drive auf den Server (icloud_sync), Fotos-Mediathek nach Immich
+(fotos_sync), Zustand melden. Der Server legt die täglichen Läufe selbst an;
+die App holt sie ab, sobald der Mac wach ist.
 
 Vertrag mit dem Server (Protokoll, Werkzeuge, Sicherheit):
 docs/architecture/MAC-AGENT.md im Repository.
 
-Die App wird auf dem Mac gebaut (XcodeGen: project.yml, dann xcodegen generate).
+Bauen (auf dem Mac):
+  cd apps/apple/MnemoMac && xcodegen generate && open MnemoMac.xcodeproj
+  Schema „Mnemosyneum“, ausführen.
+Quelle: dieser Ordner im Repository; ohne SMB per Git:
+  git clone mnemo-git@<server>:/srv/git/mnemosyneum.git  (nur Zweige mac/... beschreibbar)
+
+Einrichten (einmal):
+  1. Dashboard → Kachel „Mac-Agent“ → „App einrichten“ → Schlüssel erzeugen.
+  2. In der App: Einstellungen → Server-Adresse + App-Schlüssel, „Bei der Anmeldung starten“.
+  3. Auf /mac: Zielordner wählen, den SSH-Schlüssel des Macs freigeben,
+     ggf. „Fotos nach Immich“ einschalten (Immich-Schlüssel in der App eintragen).
+
+Aufbau: Sources/ (Swift), Resources/ (App-Symbol aus dem Mnemosyneum-Logo,
+Berechtigungen), Design/ (Entwurf der Laufanzeige, ASCII-Logo), tools/.

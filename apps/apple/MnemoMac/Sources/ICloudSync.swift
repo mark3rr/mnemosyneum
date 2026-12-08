@@ -48,7 +48,10 @@ struct ICloudSync: Werkzeug {
         let summe = dateien.reduce(Int64(0)) { $0 + $1.groesse }
         await MainActor.run { lauf.dateienGesamt = dateien.count; lauf.bytesGesamt = summe }
 
-        let steuerung = FileManager.default.temporaryDirectory.appendingPathComponent("mnemo-ssh-%C").path
+        // Short on purpose: a Unix socket path may have at most 104 characters on macOS,
+        // and ssh appends a random suffix. The per-user temporary folder
+        // (/var/folders/...) was too long -- the first real run failed there (2026-12-08).
+        let steuerung = "/tmp/mnemo-ssh-%C"
         let ssh = "ssh -i \(Pfade.sshSchluessel.path) -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
             + " -o ServerAliveInterval=30 -o ControlMaster=auto -o ControlPath=\(steuerung) -o ControlPersist=120"
         var teilweise = false

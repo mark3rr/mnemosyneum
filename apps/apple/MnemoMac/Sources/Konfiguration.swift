@@ -42,8 +42,19 @@ enum Einstellungen {
 // --- Paths -------------------------------------------------------------------
 enum Pfade {
     /// iCloud Drive's local root (files may be dataless placeholders, see ICloudSync).
-    static let icloudDrive = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs", isDirectory: true)
+    static let icloudDrive: URL = {
+        let wurzel = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs", isDirectory: true)
+        #if DEBUG
+        // Debug builds only: limit icloud_sync to one subfolder for a safe test,
+        // e.g. `defaults write de.mnemosyneum.mac icloud_testordner MnemoTest`.
+        if let test = UserDefaults.standard.string(forKey: "icloud_testordner"), !test.isEmpty,
+           !test.contains("..") {
+            return wurzel.appendingPathComponent(test, isDirectory: true)
+        }
+        #endif
+        return wurzel
+    }()
 
     /// The app's own folder for state (which photos are done, last runs).
     static var appOrdner: URL {

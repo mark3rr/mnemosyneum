@@ -68,7 +68,12 @@ struct ICloudSync: Werkzeug {
             let senden = batch.filter { !fehlt.contains($0.pfad) }
 
             if senden.isEmpty { continue }                            // nothing local yet: next run
-            var argumente = ["-rlt", "--exclude=.DS_Store", "--exclude=*.icloud", "-e", ssh]
+            // -m: without it every batch created the whole (empty) folder tree on the
+            // server, even for folders not sent yet and for left-out ones, because
+            // --include=*/ descends everywhere (found on the Mac, 2026-12-08; rrsync
+            // allows -m). Left-out folders are excluded explicitly BEFORE the includes.
+            var argumente = ["-rltm", "--exclude=.DS_Store", "--exclude=*.icloud", "-e", ssh]
+            argumente += ausnahmen.map { "--exclude=/" + Self.maskieren($0) + "/" }
             argumente += senden.map { "--include=/" + Self.maskieren($0.pfad) }
             argumente += ["--include=*/", "--exclude=*"]              // directories for traversal, nothing else
             argumente += [wurzel.path + "/", "\(u.benutzer)@\(Einstellungen.serverHost):."]

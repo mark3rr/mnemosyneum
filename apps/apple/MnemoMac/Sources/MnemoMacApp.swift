@@ -24,8 +24,8 @@ struct MnemoMacApp: App {
             MenueView()
                 .environmentObject(agent)
         } label: {
-            // Busy: rotating arrows; idle: the Mnemosyneum hexagon (SF Symbol stand-in)
-            Image(systemName: agent.lauf != nil ? "arrow.triangle.2.circlepath" : "hexagon")
+            // The Mnemosyneum logo; the nodes grow while a tool runs (Oberflaeche.swift).
+            Image(nsImage: MenueLogo.bild(beschaeftigt: agent.lauf != nil))
         }
         .menuBarExtraStyle(.window)
 

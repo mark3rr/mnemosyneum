@@ -24,6 +24,44 @@ enum Farbe {
     static let ok = Color(red: 74 / 255, green: 222 / 255, blue: 128 / 255)
 }
 
+// --- Menu bar icon: the Mnemosyneum logo --------------------------------------------
+/// The logo drawn in code -- hexagon, "M" and three nodes, same geometry as the
+/// favicon (services/system/mnemo-tools/dashboard/favicon.svg, 64x64 units).
+/// A template image: macOS tints it for light and dark menu bars. While a tool
+/// runs, the nodes are drawn larger. (First version used the SF Symbol
+/// "hexagon" -- the owner missed the M and the nodes, 2026-12-08.)
+enum MenueLogo {
+    static func bild(beschaeftigt: Bool) -> NSImage {
+        let groesse = NSSize(width: 18, height: 18)
+        let bild = NSImage(size: groesse, flipped: true) { rect in
+            let f = rect.width / 64                     // favicon units -> points
+            func p(_ x: CGFloat, _ y: CGFloat) -> NSPoint { NSPoint(x: x * f, y: y * f) }
+            NSColor.black.setStroke()
+            NSColor.black.setFill()
+            let sechseck = NSBezierPath()
+            sechseck.move(to: p(32, 7))
+            for (x, y) in [(53.6, 19.5), (53.6, 44.5), (32, 57), (10.4, 44.5), (10.4, 19.5)] { sechseck.line(to: p(x, y)) }
+            sechseck.close()
+            sechseck.lineWidth = 4.2 * f
+            sechseck.lineJoinStyle = .round
+            sechseck.stroke()
+            let m = NSBezierPath()
+            m.move(to: p(21, 42)); m.line(to: p(21, 23)); m.line(to: p(32, 35)); m.line(to: p(43, 23)); m.line(to: p(43, 42))
+            m.lineWidth = 5.4 * f
+            m.lineCapStyle = .round
+            m.lineJoinStyle = .round
+            m.stroke()
+            let r = (beschaeftigt ? 6.2 : 4.4) * f
+            for (x, y) in [(32.0, 7.0), (53.6, 44.5), (10.4, 44.5)] {
+                NSBezierPath(ovalIn: NSRect(x: x * f - r, y: y * f - r, width: 2 * r, height: 2 * r)).fill()
+            }
+            return true
+        }
+        bild.isTemplate = true
+        return bild
+    }
+}
+
 // --- Run window --------------------------------------------------------------------
 struct LaufView: View {
     @ObservedObject var lauf: Lauf

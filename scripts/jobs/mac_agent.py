@@ -289,6 +289,12 @@ def ziel_setzen(bereich: str, unterordner: str) -> dict:
     # --chmod (found 2026-12-08), so the server takes care of it.
     for args in (["-R", "-m"], ["-R", "-d", "-m"]):
         subprocess.run(["setfacl", *args, "g::rwX,o::rX", ziel], capture_output=True, check=False)
+    # The area itself may be closed to everyone but its owner (OpenMediaVault puts
+    # such an ACL on shared folders: "Private" had group::--- and the first real
+    # run failed with "Permission denied", 2026-12-08). The transfer account only
+    # gets the right to pass through (--x): it cannot list or read the area, only
+    # reach the target inside it.
+    subprocess.run(["setfacl", "-m", f"u:{SSH_KONTO}:--x", bereich], capture_output=True, check=False)
     with _lock:
         daten = _laden()
         daten["ziel"] = ziel

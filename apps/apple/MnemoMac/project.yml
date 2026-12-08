@@ -39,12 +39,13 @@ targets:
     # different home-network names): ATS is relaxed, and the app enforces https
     # itself and evaluates every certificate against its own CA + the system's
     # (ServerAPI.swift). Generated/ is written by xcodegen and not versioned.
+    # ONLY NSAllowsArbitraryLoads: Apple ignores it as soon as NSAllowsLocalNetworking
+    # (or another ATS key) is present -- with both set, the TLS error stayed (2026-12-08).
     info:
       path: Generated/Info.plist
       properties:
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
-          NSAllowsLocalNetworking: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.mnemosyneum.mac

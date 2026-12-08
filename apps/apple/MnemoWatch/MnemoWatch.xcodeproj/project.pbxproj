@@ -12,13 +12,17 @@
 		284B28EED3C093F11E3FB8F7 /* MnemoDienste.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BCA0CE9414DB9A9F5FE25FF /* MnemoDienste.swift */; };
 		2A5180F7FBC76B490ACE352E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 287D1984B14F1014F1FDC797 /* Assets.xcassets */; };
 		2EEC75594BEAF2B73DE44C7F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2B56EFBB9D4135F5B8CE060B /* Assets.xcassets */; };
+		38FC0CFAD580545AF1EC18EE /* MacStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1436BB59ECE340A9A6FCA82E /* MacStatus.swift */; };
 		449A992EDB6435454D4DBD52 /* MnemoKern.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30246AC9A93593B8CD284BA6 /* MnemoKern.swift */; };
+		5C1738A6C63D78FB542315A9 /* MacPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4658A5CFA6ADAB248CDF3ED /* MacPanel.swift */; };
 		6AF311A4884607EE503BA3A0 /* MnemoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF2F0B4287AE3B5D5B7476DB /* MnemoApp.swift */; };
 		81A7B7DF9A386ED16837A678 /* MnemoSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 215C1EFAD606D32C52D3AF30 /* MnemoSync.swift */; };
 		8415A3D74D7674E68F442507 /* MnemoSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 215C1EFAD606D32C52D3AF30 /* MnemoSync.swift */; };
 		86D8616C781142BA1BD4E054 /* MnemoWatch Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 7738699CACA633BCE9A94E76 /* MnemoWatch Watch App.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AF26BFF0E7B836717A1ACD6F /* mnemo-root.cer in Resources */ = {isa = PBXBuildFile; fileRef = 765FA7487235A76AA1CAEAEC /* mnemo-root.cer */; };
+		DCB4DA1479FF5C10B15C4101 /* ASCIILogo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 553E34CD62F93E97ED8632D6 /* ASCIILogo.swift */; };
 		E25BD91CF0F0D16E695204A2 /* MnemoKern.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30246AC9A93593B8CD284BA6 /* MnemoKern.swift */; };
+		E2E389636D3EAA3B9A86B8E2 /* ASCIILogo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 553E34CD62F93E97ED8632D6 /* ASCIILogo.swift */; };
 		E5FE2FB4AEB405972E00E90E /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 443BBA35EAA23D7F2B6674D9 /* ContentView.swift */; };
 		F699755CFAFC009E44AAD2D3 /* MnemoDienste.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BCA0CE9414DB9A9F5FE25FF /* MnemoDienste.swift */; };
 		FB1F28900AAEA4AD5C87FCA6 /* mnemo-root.cer in Resources */ = {isa = PBXBuildFile; fileRef = 765FA7487235A76AA1CAEAEC /* mnemo-root.cer */; };
@@ -51,6 +55,7 @@
 
 /* Begin PBXFileReference section */
 		0CA61696F4F61CF561AC8D88 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		1436BB59ECE340A9A6FCA82E /* MacStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacStatus.swift; sourceTree = "<group>"; };
 		1BCA0CE9414DB9A9F5FE25FF /* MnemoDienste.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MnemoDienste.swift; sourceTree = "<group>"; };
 		1E5F509C49D65960D415C655 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		215C1EFAD606D32C52D3AF30 /* MnemoSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MnemoSync.swift; sourceTree = "<group>"; };
@@ -60,10 +65,12 @@
 		30246AC9A93593B8CD284BA6 /* MnemoKern.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MnemoKern.swift; sourceTree = "<group>"; };
 		36B4EA4C5E24573B18C24048 /* Wissenskarte.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Wissenskarte.swift; sourceTree = "<group>"; };
 		443BBA35EAA23D7F2B6674D9 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		553E34CD62F93E97ED8632D6 /* ASCIILogo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ASCIILogo.swift; sourceTree = "<group>"; };
 		765FA7487235A76AA1CAEAEC /* mnemo-root.cer */ = {isa = PBXFileReference; path = "mnemo-root.cer"; sourceTree = "<group>"; };
 		7738699CACA633BCE9A94E76 /* MnemoWatch Watch App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "MnemoWatch Watch App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		7F8C2A464BA21EF661C4068C /* Mnemo iOS App.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "Mnemo iOS App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		B082442A24B359B384990353 /* MnemoWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MnemoWatchApp.swift; sourceTree = "<group>"; };
+		D4658A5CFA6ADAB248CDF3ED /* MacPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacPanel.swift; sourceTree = "<group>"; };
 		FF2F0B4287AE3B5D5B7476DB /* MnemoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MnemoApp.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -80,6 +87,7 @@
 		385F669A7D3FCB33AA1F3C12 /* Shared */ = {
 			isa = PBXGroup;
 			children = (
+				553E34CD62F93E97ED8632D6 /* ASCIILogo.swift */,
 				765FA7487235A76AA1CAEAEC /* mnemo-root.cer */,
 				1BCA0CE9414DB9A9F5FE25FF /* MnemoDienste.swift */,
 				30246AC9A93593B8CD284BA6 /* MnemoKern.swift */,
@@ -105,6 +113,8 @@
 				2B56EFBB9D4135F5B8CE060B /* Assets.xcassets */,
 				443BBA35EAA23D7F2B6674D9 /* ContentView.swift */,
 				1E5F509C49D65960D415C655 /* Info.plist */,
+				D4658A5CFA6ADAB248CDF3ED /* MacPanel.swift */,
+				1436BB59ECE340A9A6FCA82E /* MacStatus.swift */,
 				FF2F0B4287AE3B5D5B7476DB /* MnemoApp.swift */,
 				36B4EA4C5E24573B18C24048 /* Wissenskarte.swift */,
 			);
@@ -227,7 +237,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				DCB4DA1479FF5C10B15C4101 /* ASCIILogo.swift in Sources */,
 				E5FE2FB4AEB405972E00E90E /* ContentView.swift in Sources */,
+				5C1738A6C63D78FB542315A9 /* MacPanel.swift in Sources */,
+				38FC0CFAD580545AF1EC18EE /* MacStatus.swift in Sources */,
 				6AF311A4884607EE503BA3A0 /* MnemoApp.swift in Sources */,
 				F699755CFAFC009E44AAD2D3 /* MnemoDienste.swift in Sources */,
 				449A992EDB6435454D4DBD52 /* MnemoKern.swift in Sources */,
@@ -240,6 +253,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E2E389636D3EAA3B9A86B8E2 /* ASCIILogo.swift in Sources */,
 				FBD73945D3CC9DF591401070 /* ContentView.swift in Sources */,
 				284B28EED3C093F11E3FB8F7 /* MnemoDienste.swift in Sources */,
 				E25BD91CF0F0D16E695204A2 /* MnemoKern.swift in Sources */,

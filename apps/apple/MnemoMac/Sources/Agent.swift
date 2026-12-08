@@ -34,6 +34,25 @@ final class Agent: ObservableObject {
         schleife = Task { await self.melden_schleife() }
     }
 
+    /// Jobs wait here and run one after the other on their own task, so a long run
+    /// never stops the report loop. Without that, the server saw the Mac as offline
+    /// during every run (the report is what it sees; 2026-12-08).
+    private var warteschlange: [(auftrag: Auftrag, antwort: MeldeAntwort)] = []
+    private var arbeitet = false
+
+    private func einreihen(_ antwort: MeldeAntwort) {
+        warteschlange += antwort.auftraege.map { (auftrag: $0, antwort: antwort) }
+        guard !arbeitet else { return }
+        arbeitet = true
+        Task {
+            while !warteschlange.isEmpty {
+                let naechster = warteschlange.removeFirst()
+                await ausfuehren(naechster.auftrag, naechster.antwort)
+            }
+            arbeitet = false
+        }
+    }
+
     /// From the menu: ask the server to queue a tool, then fetch it at once.
     func jetzt(_ werkzeug: String) {
         Task {
@@ -59,7 +78,7 @@ final class Agent: ObservableObject {
                     if let neu = a.nachrichten, !neu.isEmpty { nachrichten = Array((nachrichten + neu).suffix(5)) }
                     pause = UInt64(max(10, a.intervall))
                     if a.uebertragung?.ssh_gemeldet == false { try? await ServerAPI.sshMelden(try await SSHSchluessel.oeffentlich()) }
-                    for auftrag in a.auftraege { await ausfuehren(auftrag, a) }
+                    einreihen(a)
                 } catch {
                     verbunden = false; meldungFehler = error.localizedDescription
                     pause = min(300, pause * 2)          // back off while the server is unreachable

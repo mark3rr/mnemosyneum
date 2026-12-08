@@ -84,9 +84,12 @@ struct ICloudSync: Werkzeug {
             argumente += [wurzel.path + "/", "\(u.benutzer)@\(Einstellungen.serverHost):."]
             let (code, fehler) = try await Prozess.ausfuehren("/usr/bin/rsync", argumente, verzeichnis: wurzel)
 
-            // Evict what THIS run downloaded -- also after a failed batch, to free the space.
-            for d in batch where !d.lokal {
-                try? FileManager.default.evictUbiquitousItem(at: wurzel.appendingPathComponent(d.pfad))
+            // Evict what THIS run sent -- also after a failed batch, to free the space.
+            // Only files rsync actually copied: files still downloading (left in `fehlt`)
+            // are not touched; the next run takes them and evicts them then. Evicting a
+            // file mid-download blocked the agent for minutes (2026-12-08).
+            for d in senden where !d.lokal {
+                await Self.auslagern(wurzel.appendingPathComponent(d.pfad))
             }
             // 23/24: some files vanished or could not be read -- continue, retried next run
             guard code == 0 || code == 23 || code == 24 else { throw ServerFehler(text: "rsync beendet mit \(code): \(fehler)") }
@@ -168,6 +171,28 @@ struct ICloudSync: Werkzeug {
             try await Task.sleep(nanoseconds: 2_000_000_000)
         }
         return Set(offen.map(\.pfad))
+    }
+
+    /// Frees the local copy of one file, with a time limit. evictUbiquitousItem waits
+    /// for iCloud's answer and can block for minutes; it runs on a background queue
+    /// so the agent's report loop keeps going. After 30 s the wait ends and the call
+    /// is left to finish on its own; the file is then evicted by a later run.
+    private static func auslagern(_ url: URL) async {
+        await withCheckedContinuation { (weiter: CheckedContinuation<Void, Never>) in
+            let schutz = NSLock()
+            var fertig = false
+            let beenden = {
+                schutz.lock(); defer { schutz.unlock() }
+                guard !fertig else { return }
+                fertig = true
+                weiter.resume()
+            }
+            DispatchQueue.global(qos: .utility).async {
+                try? FileManager.default.evictUbiquitousItem(at: url)
+                beenden()
+            }
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 30, execute: beenden)
+        }
     }
 
     /// All parent folders of the given relative paths, shortest first ("a", "a/b").

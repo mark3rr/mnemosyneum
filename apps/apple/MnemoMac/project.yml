@@ -33,6 +33,8 @@ targets:
       - path: Resources
       - path: ../MnemoWatch/Shared/mnemo-root.cer
         buildPhase: resources
+      # The logo view is shared with the iPhone app (dashboard header), one copy only.
+      - path: ../MnemoWatch/Shared/ASCIILogo.swift
     # App Transport Security: without an exception ATS rejects the connection
     # (TLS -9802) before MnemoVertrauen can trust the installation's own CA
     # (found on the Mac, 2026-12-08). No fixed domain here (installations use

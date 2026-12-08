@@ -1,6 +1,11 @@
 // =============================================================================
 // ASCIILogo.swift -- the Mnemosyneum logo as animated ASCII art (ADR-0172)
 // -----------------------------------------------------------------------------
+// Used by the Mac app (run window, MnemoMac/Sources/Oberflaeche.swift) and by
+// the iPhone app (dashboard header, Mnemo iOS App/ContentView.swift). One copy,
+// compiled into both targets -- change it here only.
+// The field has a fixed size: it never scales, the pulse comes from colour,
+// brightness and characters.
 // SwiftUI version of Design/lauf-fenster-entwurf.html. Characters come from
 // Design/logo-ascii.txt (tools/logo-ascii.py: the favicon's hexagon, "M" and
 // three nodes). Animation, like the draft:

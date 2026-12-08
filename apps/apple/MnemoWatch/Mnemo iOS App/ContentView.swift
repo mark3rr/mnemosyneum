@@ -613,6 +613,10 @@ struct DashboardView: View {
         Seite(titel: "node \(modell.stats?.hostname?.lowercased() ?? "…")", rechts: AnyView(uhr)) {
             // Aufbau 1:1 wie render(s) im Web-Dashboard (index.html):
             // Telemetrie -> Verlauf+Kerne -> System -> Laufzeit -> Dienste.
+            // Header: the animated logo (ASCIILogo, shared with the Mac app), kept small for the phone.
+            ASCIILogo(schrift: 5.5)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
             Abschnitt(titel: mnemoT("Telemetrie", "Telemetry"))
             let s = modell.stats
             let gpu = s?.gpu, mem = s?.mem, t = s?.temps

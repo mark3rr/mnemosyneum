@@ -33,6 +33,18 @@ targets:
       - path: Resources
       - path: ../MnemoWatch/Shared/mnemo-root.cer
         buildPhase: resources
+    # App Transport Security: without an exception ATS rejects the connection
+    # (TLS -9802) before MnemoVertrauen can trust the installation's own CA
+    # (found on the Mac, 2026-12-08). No fixed domain here (installations use
+    # different home-network names): ATS is relaxed, and the app enforces https
+    # itself and evaluates every certificate against its own CA + the system's
+    # (ServerAPI.swift). Generated/ is written by xcodegen and not versioned.
+    info:
+      path: Generated/Info.plist
+      properties:
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.mnemosyneum.mac

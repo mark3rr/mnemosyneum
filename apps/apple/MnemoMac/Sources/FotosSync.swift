@@ -26,6 +26,7 @@ struct FotosSync: Werkzeug {
         let schluessel = Einstellungen.immichSchluessel
         guard !schluessel.isEmpty else { throw ServerFehler(text: "Immich-API-Schlüssel fehlt (Einstellungen der Mac-App)") }
         let basis = f.immich_url.isEmpty ? "https://\(Einstellungen.serverHost):2443" : f.immich_url
+        guard basis.hasPrefix("https://") else { throw ServerFehler(text: "Immich-Adresse muss mit https:// beginnen") }
         let immich = Immich(basis: basis, schluessel: schluessel)
 
         // --- Permission (asked once; afterwards macOS remembers) ------------------------

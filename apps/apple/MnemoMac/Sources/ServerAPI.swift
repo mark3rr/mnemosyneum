@@ -70,8 +70,9 @@ final class MnemoVertrauen: NSObject, URLSessionDelegate {
 // --- Client --------------------------------------------------------------------
 enum ServerAPI {
     private static func anfrage(_ pfad: String, json: [String: Any]) async throws -> Data {
-        guard let url = URL(string: Einstellungen.server + "/v1" + pfad) else {
-            throw ServerFehler(text: "Server-Adresse ungültig")
+        guard let url = URL(string: Einstellungen.server + "/v1" + pfad), url.scheme == "https" else {
+            // ATS is relaxed in project.yml, so plain http is refused here instead.
+            throw ServerFehler(text: "Server-Adresse ungültig (nur https://)")
         }
         var r = URLRequest(url: url, timeoutInterval: 30)
         r.httpMethod = "POST"

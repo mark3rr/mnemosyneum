@@ -130,8 +130,6 @@ struct SystemPanel: View {
 // "KI idle") und darunter laufende Jobs.
 struct LaufzeitPanel: View {
     let s: Stats
-    /// Mac agent (MacStatus.swift); nil = no administrator key or no answer, the chip is left out.
-    var mac: MacStatus? = nil
     let oeffnen: (URL) -> Void
     var body: some View {
         Panel {
@@ -162,11 +160,6 @@ struct LaufzeitPanel: View {
                             LaufChip(punkt: st == "laeuft", vorher: mnemoT("Nachtschicht", "Night shift"), fett: text, danach: zusatz)
                         }
                         .buttonStyle(.plain)
-                    }
-                    if let m = mac {
-                        LaufChip(punkt: m.online, vorher: "Mac",
-                                 fett: m.online ? mnemoT("verbunden", "connected") : mnemoT("nicht verbunden", "offline"),
-                                 danach: m.mac?.version.map { "Agent " + $0 })
                     }
                     if (s.models ?? []).isEmpty {
                         LaufChip(vorher: mnemoT("KI", "AI"), fett: "idle", danach: mnemoT("kein Modell geladen", "no model loaded"))
@@ -666,7 +659,11 @@ struct DashboardView: View {
                 }
                 SystemPanel(s: s)
                 if let tk = s.tokens { TokenPanel(t: tk) }   // ADR-0164
-                LaufzeitPanel(s: s, mac: macStatus) { offen = $0 }
+                LaufzeitPanel(s: s) { offen = $0 }
+                // Mac agent: status, messages and "run now" (MacPanel.swift), only with the administrator key.
+                if let m = macStatus {
+                    MacPanel(status: m) { Task { macStatus = await MacClient.laden() } }
+                }
             }
 
             Abschnitt(titel: mnemoT("Dienste", "Services"))

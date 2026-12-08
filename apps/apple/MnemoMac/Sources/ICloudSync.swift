@@ -179,19 +179,26 @@ struct ICloudSync: Werkzeug {
     /// is left to finish on its own; the file is then evicted by a later run.
     private static func auslagern(_ url: URL) async {
         await withCheckedContinuation { (weiter: CheckedContinuation<Void, Never>) in
-            let schutz = NSLock()
-            var fertig = false
-            let beenden = {
-                schutz.lock(); defer { schutz.unlock() }
-                guard !fertig else { return }
-                fertig = true
-                weiter.resume()
-            }
+            let einmal = Einmal(weiter)
             DispatchQueue.global(qos: .utility).async {
                 try? FileManager.default.evictUbiquitousItem(at: url)
-                beenden()
+                einmal.ausloesen()
             }
-            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 30, execute: beenden)
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 30) { einmal.ausloesen() }
+        }
+    }
+
+    /// Resumes a continuation at most once, whichever of the two callers gets there first.
+    private final class Einmal: @unchecked Sendable {
+        private let schutz = NSLock()
+        private var weiter: CheckedContinuation<Void, Never>?
+        init(_ weiter: CheckedContinuation<Void, Never>) { self.weiter = weiter }
+        func ausloesen() {
+            schutz.lock()
+            let wartend = weiter
+            weiter = nil
+            schutz.unlock()
+            wartend?.resume()
         }
     }
 

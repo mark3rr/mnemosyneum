@@ -29,6 +29,12 @@ struct MnemoMacApp: App {
         }
         .menuBarExtraStyle(.window)
 
+        // The main window: always available from the menu ("Fenster öffnen"), see Hauptfenster.swift.
+        Window("Mnemosyneum", id: HauptfensterID.wert) {
+            HauptfensterView()
+                .environmentObject(agent)
+        }
+
         Settings {
             EinstellungenView()
                 .environmentObject(agent)

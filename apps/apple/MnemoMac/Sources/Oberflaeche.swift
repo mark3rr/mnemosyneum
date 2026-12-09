@@ -188,7 +188,7 @@ struct MenueView: View {
                 Button("Fotos jetzt nach Immich") { agent.jetzt("fotos_sync") }.disabled(agent.lauf != nil || !agent.verbunden)
             }
             Divider()
-            Button("Fenster öffnen") { NSApp.activate(ignoringOtherApps: true); fensterOeffnen(HauptfensterID.wert) }
+            Button("Fenster öffnen") { NSApp.activate(ignoringOtherApps: true); fensterOeffnen(id: HauptfensterID.wert) }
             Button("Einstellungen …") { NSApp.activate(ignoringOtherApps: true); einstellungenOeffnen() }
             Button("Beenden") { NSApp.terminate(nil) }
         }

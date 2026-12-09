@@ -176,7 +176,15 @@ http://127.0.0.1:5999 {
 		on_demand
 	}
 
-	reverse_proxy host.docker.internal:5070
+	# Ask API for the Mac app's chat window (ADR-0172). Only these paths go to the
+	# Ask API (port 5060, its own client keys); everything else stays on the Job API.
+	@askapi path /v1/ask /v1/ask/* /v1/search
+	handle @askapi {
+		reverse_proxy host.docker.internal:5060
+	}
+	handle {
+		reverse_proxy host.docker.internal:5070
+	}
 }
 
 # 2026-11-04 (ADR-0080): Portadressen auch fuer Wiki, n8n und die

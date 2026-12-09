@@ -101,7 +101,6 @@ final class Agent: ObservableObject {
         }
         let neu = Lauf(titel: werkzeug.titel)
         lauf = neu
-        LaufFenster.zeigen(neu)
         var ok = true, text = ""
         do {
             text = try await werkzeug.ausfuehren(WerkzeugKontext(auftrag: auftrag, antwort: antwort), neu)
@@ -112,7 +111,7 @@ final class Agent: ObservableObject {
         neu.aktuell = ok ? "Fertig · \(text)" : "Fehler · \(text)"
         letztesErgebnis = "\(werkzeug.titel): \(neu.aktuell)"
         try? await ServerAPI.ergebnis(auftrag.id, ok: ok, ausgabe: text)
-        LaufFenster.spaeterSchliessen(nach: ok ? 4 : 15)
+        // The result stays in letztesErgebnis and is shown by the window until the next run.
         lauf = nil
     }
 }

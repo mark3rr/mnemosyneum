@@ -64,13 +64,11 @@ struct ASCIILogo: View {
 
     @Environment(\.accessibilityReduceMotion) private var ruhig
     var schrift: CGFloat = 11
-    /// The caller stops the animation while nobody can see the logo (Mac: run window hidden or locked).
-    var angehalten = false
 
     var body: some View {
         // 8 frames per second is enough for a slow breathing pulse and keeps the CPU low
         // (30 fps kept one core busy for an agent that runs for hours).
-        TimelineView(.animation(minimumInterval: 1.0 / 8, paused: ruhig || angehalten)) { zeitpunkt in
+        TimelineView(.animation(minimumInterval: 1.0 / 8, paused: ruhig)) { zeitpunkt in
             let t = ruhig ? 0 : zeitpunkt.date.timeIntervalSinceReferenceDate * 1000   // ms
             let atem = ruhig ? 0.5 : 0.5 + 0.5 * sin(t / 255)                           // ~1.6 s period
             Canvas { ctx, groesse in

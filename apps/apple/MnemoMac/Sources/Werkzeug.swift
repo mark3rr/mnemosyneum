@@ -60,8 +60,6 @@ final class Lauf: ObservableObject {
     /// Bytes of the current batch already downloaded from iCloud, before rsync has copied them.
     /// Shown during the download wait so a slow iCloud does not look like a stall; reset after each batch.
     @Published var ladeBytes: Int64 = 0
-    /// False while the run window is hidden, covered or the screen is locked; the logo then stops animating.
-    @Published var sichtbar = true
     @Published var aktuell = "Vorbereiten …"
     @Published var fertig = false
     let start = Date()

@@ -20,20 +20,22 @@ struct MnemoMacApp: App {
     }
 
     var body: some Scene {
+        // The menu bar only opens the window (and quits); everything else is in the window.
         MenuBarExtra {
-            MenueView()
-                .environmentObject(agent)
+            MenueMenue()
         } label: {
             // The Mnemosyneum logo; the nodes grow while a tool runs (Oberflaeche.swift).
             Image(nsImage: MenueLogo.bild(beschaeftigt: agent.lauf != nil))
         }
-        .menuBarExtraStyle(.window)
+        .menuBarExtraStyle(.menu)
 
-        // The main window: always available from the menu ("Fenster öffnen"), see Hauptfenster.swift.
+        // The one window of the app: small, always openable (Hauptfenster.swift).
         Window("Mnemosyneum", id: HauptfensterID.wert) {
             HauptfensterView()
                 .environmentObject(agent)
         }
+        .defaultSize(width: 360, height: 620)
+        .windowResizability(.contentSize)
 
         Settings {
             EinstellungenView()

@@ -1,56 +1,137 @@
 // =============================================================================
-// Hauptfenster.swift -- the main window of the Mac app (ADR-0172)
+// Hauptfenster.swift -- the one window of the Mac app (ADR-0172)
 // -----------------------------------------------------------------------------
-// A normal window next to the menu bar icon, always openable from the menu
-// ("Fenster öffnen"). It shows the connection and the messages with the server,
-// and the box to send a message to the server (Antwortfeld, same as the menu).
-// The chat with the language model is shown here as a placeholder until the
-// server issues the app its own key for the Ask API (decision of the owner).
-// Opened by: MenueView (Oberflaeche.swift) and the window scene (MnemoMacApp.swift).
+// The app has exactly one window. It is small (360 pt wide), always openable
+// from the menu bar icon ("Fenster öffnen"), and holds everything:
+//   - the animated Mnemosyneum logo (ASCIILogo, shared with the iPhone app);
+//   - connection and the last report to the server;
+//   - the current run (progress, files, amount, rest) while a tool works;
+//   - the actions of the old menu: iCloud Drive now, photos to Immich now,
+//     settings, quit;
+//   - messages with the server, and a box to reply (sent as direction "mac");
+//   - the language-model chat, a placeholder until the Ask-API key is in place.
+// Opened by: MenueMenue (Oberflaeche.swift) and the window scene (MnemoMacApp.swift).
 // =============================================================================
 import SwiftUI
 
-/// Identifier of the main window scene, used by the menu to open it.
+/// Identifier of the one window scene; the menu opens it by this id.
 enum HauptfensterID {
     static let wert = "hauptfenster"
 }
 
 struct HauptfensterView: View {
     @EnvironmentObject var agent: Agent
+    @Environment(\.openSettings) private var einstellungenOeffnen
     @State private var nachrichtText = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            // Connection and last report
+        VStack(alignment: .leading, spacing: 14) {
+            ASCIILogo(schrift: 5)
+                .frame(maxWidth: .infinity)
+
+            verbindung
+
+            // Result of the last run, until the next one starts.
+            if let e = agent.letztesErgebnis, agent.lauf == nil {
+                Text(e).font(.system(size: 10.5)).foregroundStyle(Farbe.gedaempft).lineLimit(2)
+            }
+
+            if let l = agent.lauf { laufAnzeige(l) }
+
+            aktionen
+
+            nachrichten
+
+            sprachmodell
+
+            fuss
+        }
+        .padding(16)
+        .frame(width: 360)
+        .background(Farbe.hintergrund)
+        .preferredColorScheme(.dark)
+    }
+
+    // --- Connection ----------------------------------------------------------------
+    private var verbindung: some View {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                Circle().fill(agent.verbunden ? Farbe.ok : Farbe.gedaempft).frame(width: 9, height: 9)
+                Circle().fill(agent.verbunden ? Farbe.ok : Farbe.gedaempft).frame(width: 8, height: 8)
                 Text(agent.verbunden ? "Verbunden mit \(Einstellungen.serverHost)" :
                      Einstellungen.eingerichtet ? "Keine Verbindung" : "Noch nicht eingerichtet")
-                    .font(.headline)
-                Spacer()
-                if let m = agent.letzteMeldung {
-                    Text("Letzte Meldung " + m.formatted(date: .omitted, time: .shortened))
-                        .font(.caption).foregroundStyle(.secondary)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Farbe.text)
+            }
+            if let m = agent.letzteMeldung {
+                Text("Letzte Meldung " + m.formatted(date: .omitted, time: .shortened))
+                    .font(.system(size: 10.5, design: .monospaced)).foregroundStyle(Farbe.gedaempft)
+            }
+            if let f = agent.meldungFehler {
+                Text(f).font(.system(size: 11)).foregroundStyle(.red).lineLimit(3)
+            }
+        }
+    }
+
+    // --- Current run (the former separate run window, now part of this one) --------
+    private func laufAnzeige(_ l: Lauf) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(l.titel)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(LinearGradient(colors: [Farbe.text, Farbe.cyan, Farbe.violett], startPoint: .leading, endPoint: .trailing))
+            Text(l.ziel).font(.system(size: 11)).foregroundStyle(Farbe.gedaempft)
+            ProgressView(value: l.anteil).progressViewStyle(.linear).tint(Farbe.cyan)
+            Text("› " + l.aktuell)
+                .font(.system(size: 10.5, design: .monospaced)).foregroundStyle(Farbe.gedaempft)
+                .lineLimit(1).truncationMode(.middle)
+            HStack(spacing: 8) {
+                kachel("DATEIEN", "\(l.dateienFertig.formatted()) / \(l.dateienGesamt.formatted())")
+                kachel("ÜBERTRAGEN", ICloudSync.gb(l.bytesFertig + l.ladeBytes))
+                kachel("REST", l.fertig ? "fertig" : l.rest.map { Self.dauer($0) } ?? "–")
+            }
+        }
+    }
+
+    private func kachel(_ titel: String, _ wert: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(titel).font(.system(size: 9, weight: .medium, design: .monospaced)).tracking(1.2).foregroundStyle(Farbe.gedaempft)
+            Text(wert).font(.system(size: 12, weight: .semibold, design: .monospaced)).foregroundStyle(Farbe.text).lineLimit(1)
+        }
+        .padding(7).frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Farbe.linie))
+    }
+
+    private static func dauer(_ s: TimeInterval) -> String {
+        s < 90 ? "\(Int(s)) s" : s < 5400 ? "\(Int(s / 60)) min" : String(format: "%.1f h", s / 3600)
+    }
+
+    // --- Actions (the former menu) ----------------------------------------------------
+    private var aktionen: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button("iCloud Drive jetzt abgleichen") { agent.jetzt("icloud_sync") }
+                .disabled(agent.lauf != nil || !agent.verbunden)
+            if agent.antwort?.fotos?.aktiv == true {
+                Button("Fotos jetzt nach Immich") { agent.jetzt("fotos_sync") }
+                    .disabled(agent.lauf != nil || !agent.verbunden)
+            }
+        }
+        .buttonStyle(.bordered)
+        .tint(Farbe.cyan)
+        .controlSize(.small)
+    }
+
+    // --- Messages ------------------------------------------------------------------------
+    private var nachrichten: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("NACHRICHTEN")
+                .font(.system(size: 9, weight: .medium, design: .monospaced)).tracking(1.2).foregroundStyle(Farbe.gedaempft)
+            if agent.nachrichten.isEmpty {
+                Text("Noch keine Nachrichten vom Server.").font(.system(size: 11)).foregroundStyle(Farbe.gedaempft)
+            } else {
+                ForEach(agent.nachrichten.suffix(3).reversed()) { n in
+                    Text(n.text).font(.system(size: 12)).foregroundStyle(Farbe.text)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-
-            if let f = agent.meldungFehler { Text(f).font(.caption).foregroundStyle(.red).lineLimit(3) }
-            if let l = agent.lauf { ProgressView(value: l.anteil) { Text(l.titel).font(.caption) } }
-
-            // Messages from the server (the app keeps the last five)
-            GroupBox("Vom Server") {
-                if agent.nachrichten.isEmpty {
-                    Text("Noch keine Nachrichten.").font(.caption).foregroundStyle(.secondary)
-                } else {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(agent.nachrichten.reversed()) { n in
-                            Text(n.text).font(.callout).frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    }
-                }
-            }
-
-            // Reply box: sends to the server (direction "mac")
             HStack {
                 TextField("Nachricht an den Server", text: $nachrichtText)
                     .textFieldStyle(.roundedBorder)
@@ -58,18 +139,29 @@ struct HauptfensterView: View {
                 Button("Senden", action: senden)
                     .disabled(nachrichtText.trimmingCharacters(in: .whitespaces).isEmpty || !agent.verbunden)
             }
-
-            // Language model chat: placeholder until the app has its own Ask-API key
-            GroupBox("Sprachmodell") {
-                Text("Der Chat mit dem Sprachmodell wird eingerichtet, sobald die App einen eigenen Schlüssel für die Ask-API bekommt.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            Spacer(minLength: 0)
         }
-        .padding(20)
-        .frame(minWidth: 480, minHeight: 420)
+    }
+
+    // --- Language model (placeholder until the Ask-API key is in place) ------------------
+    private var sprachmodell: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("SPRACHMODELL")
+                .font(.system(size: 9, weight: .medium, design: .monospaced)).tracking(1.2).foregroundStyle(Farbe.gedaempft)
+            Text("Der Chat wird eingerichtet, sobald die App den Schlüssel für die Ask-API hat.")
+                .font(.system(size: 11)).foregroundStyle(Farbe.gedaempft)
+        }
+    }
+
+    // --- Footer ----------------------------------------------------------------------------
+    private var fuss: some View {
+        HStack {
+            Button("Einstellungen …") { NSApp.activate(ignoringOtherApps: true); einstellungenOeffnen() }
+            Spacer()
+            Button("Beenden") { NSApp.terminate(nil) }
+        }
+        .font(.system(size: 11))
+        .buttonStyle(.plain)
+        .foregroundStyle(Farbe.gedaempft)
     }
 
     /// Sends the reply box's text; it is cleared only when the server accepted it.

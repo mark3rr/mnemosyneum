@@ -340,7 +340,7 @@
        scripts/schaubild-exportieren.py (README picture docs/assets/schaubild.png);
        the public project page takes it from here on every build. -->
   <h2 class="label">So hängt alles zusammen</h2>
-  <figure class="diagram" role="img" aria-label="Schaubild: iPhone, Mac und Apple Watch verbinden sich unterwegs über ein dauerhaft aktives VPN, zu Hause direkt über WLAN; der Sprach-Satellit hängt im Heimnetz per LAN am Router. Der Router führt zum Mnemosyneum-Server. Dort verteilt ein HTTPS-Proxy auf KI-Chat, Wissen, Fotos und Medien, Smart Home, Passwörter und Wiki; die Daten liegen auf den eigenen Platten, ein verschlüsseltes Backup geht optional auf einen Webspace.">
+  <figure class="diagram" role="img" aria-label="Schaubild: iPhone und Apple Watch verbinden sich unterwegs über ein dauerhaft aktives VPN; zu Hause sind alle Geräte direkt im Heimnetz, der Mac und das iPhone über WLAN, der Sprach-Satellit per LAN am Router. Der Router führt zum Mnemosyneum-Server. Dort verteilt ein HTTPS-Proxy auf KI-Chat, Wissen, Fotos und Medien, Smart Home, Passwörter und Wiki; die Daten liegen auf den eigenen Platten, ein verschlüsseltes Backup geht optional auf einen Webspace.">
     <svg viewBox="0 0 360 620" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <!-- Gradient for the server frame (cyan -> violet, like the lettering) -->
@@ -368,7 +368,8 @@
 
       <!-- Devices -> VPN band: four lines converge towards the center -->
       <path class="flow" d="M45 66 C45 92 150 92 150 110"/>
-      <path class="flow" d="M135 66 C135 90 170 92 170 110"/>
+      <!-- Mac: no VPN, at home on WLAN (only the mobile devices use the VPN) -->
+      <path class="flow v" d="M135 66 V90 H18"/>
       <path class="flow" d="M225 66 C225 90 190 92 190 110"/>
       <!-- Satellite: at home on the LAN, not through the VPN -->
       <path class="flow v" d="M315 66 V197 H252"/>

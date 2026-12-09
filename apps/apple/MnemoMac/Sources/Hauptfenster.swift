@@ -23,10 +23,12 @@ struct HauptfensterView: View {
     @EnvironmentObject var agent: Agent
     @Environment(\.openSettings) private var einstellungenOeffnen
     @State private var nachrichtText = ""
+    /// False while the window is hidden, covered or the screen is locked: the logo then stops.
+    @State private var sichtbar = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            ASCIILogo(schrift: 5)
+            ASCIILogo(schrift: 5, angehalten: !sichtbar)
                 .frame(maxWidth: .infinity)
 
             verbindung
@@ -50,6 +52,7 @@ struct HauptfensterView: View {
         .frame(width: 360)
         .background(Farbe.hintergrund)
         .preferredColorScheme(.dark)
+        .background(FensterSichtbarkeit { sichtbar = $0 })
     }
 
     // --- Connection ----------------------------------------------------------------
@@ -169,5 +172,41 @@ struct HauptfensterView: View {
         let text = nachrichtText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         Task { if await agent.nachrichtSenden(text) { nachrichtText = "" } }
+    }
+}
+
+/// Reports whether the window the view sits in is visible (not hidden, covered or locked).
+/// Uses the window's occlusion state; the logo animation follows it so a hidden window costs no CPU.
+struct FensterSichtbarkeit: NSViewRepresentable {
+    let aenderung: (Bool) -> Void
+
+    func makeNSView(context: Context) -> NSView { SichtbarkeitsBeobachter(aenderung) }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    final class SichtbarkeitsBeobachter: NSView {
+        private let aenderung: (Bool) -> Void
+        private var beobachter: NSObjectProtocol?
+
+        init(_ aenderung: @escaping (Bool) -> Void) {
+            self.aenderung = aenderung
+            super.init(frame: .zero)
+        }
+
+        required init?(coder: NSCoder) { fatalError("not used") }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let fenster = window else { return }
+            meldeStand(fenster)
+            if let altes = beobachter { NotificationCenter.default.removeObserver(altes) }
+            beobachter = NotificationCenter.default.addObserver(
+                forName: NSWindow.didChangeOcclusionStateNotification, object: fenster, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.meldeStand(fenster) }
+            }
+        }
+
+        @MainActor private func meldeStand(_ fenster: NSWindow) {
+            aenderung(fenster.occlusionState.contains(.visible))
+        }
     }
 }

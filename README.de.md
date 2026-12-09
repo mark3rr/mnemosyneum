@@ -40,7 +40,7 @@ ist mit Begründung dokumentiert.
 | Sicherheit | Vaultwarden (Passwörter), lokale TLS-Zertifizierungsstelle (Caddy), Daten Dritter strikt abgekapselt |
 | Smart Home | Home Assistant, Zigbee2MQTT, Mosquitto, Matter, lokale Sprachsteuerung mit eigenem Weckwort, ESP-Geräte erst nach Freigabe geflasht |
 | Dokumentation | MediaWiki, automatisch aus `docs/wiki/` veröffentlicht (deutsch und englisch) |
-| Apps & Werkzeuge | Dashboard mit Live-Auslastung und aufklappbaren Kachel-Gruppen (auch als Handy-App mit Push), native Apps für iPhone und Apple Watch, Chat-Import, Backup-Manager, iCloud-Sync |
+| Apps & Werkzeuge | Dashboard mit Live-Auslastung und aufklappbaren Kachel-Gruppen (auch als Handy-App mit Push), native Apps für iPhone, Apple Watch und Mac (Mac-Agent mit eigenem Fenster), Chat-Import, Backup-Manager, iCloud-Sync |
 
 ## So hängt alles zusammen
 

@@ -40,7 +40,7 @@ reasoning.
 | Security | Vaultwarden (passwords), local TLS certificate authority (Caddy), third-party data strictly isolated |
 | Smart home | Home Assistant, Zigbee2MQTT, Mosquitto, Matter, local voice control with its own wake word, ESP devices flashed only after approval |
 | Documentation | MediaWiki, published automatically from `docs/wiki/` (German and English) |
-| Apps & browser tools | Dashboard with live system load and collapsible tile groups (also as a phone app with push), native iPhone and Apple Watch apps, chat import, backup manager, iCloud sync |
+| Apps & browser tools | Dashboard with live system load and collapsible tile groups (also as a phone app with push), native iPhone, Apple Watch and Mac apps (Mac agent with its window), chat import, backup manager, iCloud sync |
 
 ## How it fits together
 

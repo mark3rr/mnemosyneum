@@ -34,6 +34,8 @@ bleiben am Xcode-Standardort (DerivedData), nicht auf der Freigabe.
 | `Shared/mnemo-root.cer` | Root-Zertifikat **dieser** Installation (nicht im Paket) |
 | `tools/icons-abgleichen.py` | übernimmt die Linien-Icons aus `mnemo-icons.js` |
 | `project.yml` | XcodeGen-Beschreibung des Projekts |
+| `../MnemoMac/Sources/` | macOS-App: ein Fenster (Hauptfenster.swift), Menüleisten-Eintrag (Oberflaeche.swift), Agent und Werkzeuge (iCloud Drive, Fotos nach Immich) |
+| `../MnemoMac/project.yml` | XcodeGen-Beschreibung der Mac-App; nutzt `Shared/ASCIILogo.swift` mit |
 
 ## Bauen
 

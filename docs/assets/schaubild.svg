@@ -45,7 +45,9 @@
       <path class="flow" d="M45 66 C45 92 150 92 150 110"/>
       <path class="flow" d="M135 66 C135 90 170 92 170 110"/>
       <path class="flow" d="M225 66 C225 90 190 92 190 110"/>
-      <path class="flow" d="M315 66 C315 92 210 92 210 110"/>
+      <!-- Satellite: at home on the LAN, not through the VPN -->
+      <path class="flow v" d="M315 66 V197 H252"/>
+      <text class="s" x="283" y="190" style="text-anchor:middle">LAN</text>
 
       <!-- Level 2: permanently active VPN (e.g. WireGuard with "On-Demand") -->
       <g class="vpn">

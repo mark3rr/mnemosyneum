@@ -106,6 +106,7 @@ ENGLISCH = {
     "Wiki &amp; Doku": "Wiki &amp; docs",
     "Wissen": "Knowledge",
     "WLAN": "Wi-Fi",
+    "LAN": "LAN",
 }
 
 

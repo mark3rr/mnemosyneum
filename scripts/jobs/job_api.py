@@ -69,6 +69,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sprachen"))
 import sprachpakete  # ADR-0157: language packs (voices, HA pipelines) for page /sprachen
 import logo_manager  # ADR-0153: logo & SVG page (picture -> vector with sliders, sandboxed vectorizer)
 import mac_agent  # ADR-0172: Mac agent ("Nemo für den Mac"), tools run by the macOS app
+import nachrichten  # ADR-0173: message module (mailboxes, 30-minute sessions)
 
 # --- Configuration: paths, port, files ---------------------------------------
 REPO_ROOT = Path("/Mnemosyneum")
@@ -926,6 +927,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._handle_sprachen(route)
         if route == "/mac" or route.startswith("/mac/"):
             return self._handle_mac(route)
+        if route == "/nachrichten" or route.startswith("/nachrichten/"):
+            return self._handle_nachrichten(route)
         if route == "/dashboard/gruppen" and self.command == "POST":   # ADR-0156
             if not _is_admin(self.client_id):
                 return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
@@ -1211,6 +1214,39 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:  # noqa: BLE001 -- e.g. BackupError from the path check
             return self._error(400, "mac", str(exc))
         return self._error(404, "not_found", t(f"unbekannter Mac-Endpunkt {self.command} {route}", f"unknown Mac endpoint {self.command} {route}"))
+
+    def _handle_nachrichten(self, route: str):
+        """ADR-0173 -- message module (scripts/jobs/nachrichten.py):
+        GET  /nachrichten/adressen                 the mailboxes (no key needed)
+        POST /nachrichten/sitzung                  open a session (administrator key); the app unlocks with
+                                                   Face ID / Touch ID on its device before it asks
+        DELETE /nachrichten/sitzung                close it
+        POST /nachrichten/senden  {von, an, text}  send (session token in X-Nachrichten-Sitzung)
+        GET  /nachrichten/postfach/<adresse>       messages of one mailbox (session token)"""
+        get, post = self.command == "GET", self.command == "POST"
+        try:
+            if route == "/nachrichten/adressen" and get:
+                return self._json_response(200, {"adressen": nachrichten.adressen(), "leerlauf_sekunden": nachrichten.SITZUNG_LEERLAUF}, cache=False)
+            if route == "/nachrichten/sitzung" and post:
+                if not _is_admin(self.client_id):
+                    return self._error(403, "forbidden", t("nur Verwalter öffnen eine Sitzung", "only administrators open a session"))
+                return self._json_response(201, nachrichten.sitzung_oeffnen(), cache=False)
+            if route == "/nachrichten/sitzung" and self.command == "DELETE":
+                nachrichten.sitzung_beenden((self.headers.get("X-Nachrichten-Sitzung") or "").strip())
+                return self._json_response(200, {"ok": True}, cache=False)
+            token = (self.headers.get("X-Nachrichten-Sitzung") or "").strip()
+            if not nachrichten.sitzung_pruefen(token):
+                return self._error(401, "session", t("Sitzung abgelaufen oder nicht offen -- bitte neu entsperren", "session expired or not open -- unlock again"))
+            if route == "/nachrichten/senden" and post:
+                b = self._read_json()
+                eintrag = nachrichten.senden(str(b.get("von", "")), str(b.get("an", "")), str(b.get("text", "")), str(b.get("antwort_auf", "")))
+                return self._json_response(201, eintrag, cache=False)
+            m = re.fullmatch(r"/nachrichten/postfach/([a-z]+)", route)
+            if m and get:
+                return self._json_response(200, {"nachrichten": nachrichten.postfach(m.group(1), nur_neu=self.path.endswith("?neu=1"))}, cache=False)
+        except nachrichten.NachrichtenFehler as exc:
+            return self._error(exc.code, "nachrichten", str(exc))
+        return self._error(404, "not_found", t(f"unbekannter Nachrichten-Endpunkt {self.command} {route}", f"unknown message endpoint {self.command} {route}"))
 
     def _handle_sprachen(self, route: str):
         """ADR-0157 -- language packs (tile "Sprachen", page /sprachen):

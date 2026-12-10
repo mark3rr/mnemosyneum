@@ -77,7 +77,9 @@
   /* Readout on its own line below the logo, at the right edge of the page (never over the logo). */
   .netz { align-self: stretch; text-align: right; font-family: var(--mono); font-size: .6rem; font-weight: 200; color: #ffffff; letter-spacing: .02em; margin-top: 2px; }
     /* Two small glowing green columns (down, up) whose height follows the rate; white label. */
-  .netz .kanal { display: inline-flex; flex-direction: column; align-items: center; gap: 3px; margin-left: 16px; }
+  /* Both columns stand on one baseline (bottom aligned); each label rides on the top end of its column. */
+  .netz { display: flex; justify-content: flex-end; align-items: flex-end; }
+  .netz .kanal { display: flex; flex-direction: column; align-items: center; gap: 3px; margin-left: 16px; }
   .netz .saeule { display: inline-block; width: 10px; border-radius: 4px; background: #4ade80; box-shadow: 0 0 8px #4ade80, 0 0 3px #4ade80; }
   .brand .sub { font-family: var(--mono); font-size: .78rem; color: var(--muted); margin-top: 6px; letter-spacing: .06em; }
   .brand .sub .cursor { display: inline-block; width: .55em; height: 1em; vertical-align: -2px; background: var(--cyan); margin-left: 3px; animation: blink 1.1s steps(1) infinite; }

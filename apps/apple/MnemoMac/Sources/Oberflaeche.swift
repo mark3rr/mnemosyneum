@@ -73,8 +73,16 @@ struct MenueMenue: View {
 }
 
 // --- Settings ---------------------------------------------------------------------------
+/// Keys of the window's display choices (Einstellungen -> Fenster).
+enum FensterAnzeige {
+    static let logo = "fenster_logo", nachrichten = "fenster_nachrichten", sprachmodell = "fenster_sprachmodell"
+}
+
 struct EinstellungenView: View {
     @EnvironmentObject var agent: Agent
+    @AppStorage(FensterAnzeige.logo) private var zeigeLogo = true
+    @AppStorage(FensterAnzeige.nachrichten) private var zeigeNachrichten = true
+    @AppStorage(FensterAnzeige.sprachmodell) private var zeigeSprachmodell = true
     @State private var server = Einstellungen.server
     @State private var appSchluessel = Einstellungen.appSchluessel
     @State private var immichSchluessel = Einstellungen.immichSchluessel
@@ -84,6 +92,11 @@ struct EinstellungenView: View {
 
     var body: some View {
         Form {
+            Section("Fenster") {
+                Toggle("ASCII-Logo", isOn: $zeigeLogo)
+                Toggle("Nachrichten mit dem Server", isOn: $zeigeNachrichten)
+                Toggle("Sprachmodell (Chat)", isOn: $zeigeSprachmodell)
+            }
             Section("Mnemosyneum") {
                 TextField("Server-Adresse", text: $server, prompt: Text("https://mnemosyneum.fritz.box:9443"))
                 SecureField("App-Schlüssel (Seite /mac → App einrichten)", text: $appSchluessel)

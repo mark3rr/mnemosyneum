@@ -25,11 +25,17 @@ struct HauptfensterView: View {
     @State private var nachrichtText = ""
     /// False while the window is hidden, covered or the screen is locked: the logo then stops.
     @State private var sichtbar = true
+    // What the window shows; chosen in the settings (Einstellungen -> Fenster), stored on this Mac.
+    @AppStorage(FensterAnzeige.logo) private var zeigeLogo = true
+    @AppStorage(FensterAnzeige.nachrichten) private var zeigeNachrichten = true
+    @AppStorage(FensterAnzeige.sprachmodell) private var zeigeSprachmodell = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            ASCIILogo(schrift: 5, angehalten: !sichtbar)
-                .frame(maxWidth: .infinity)
+            if zeigeLogo {
+                ASCIILogo(schrift: 5, angehalten: !sichtbar)
+                    .frame(maxWidth: .infinity)
+            }
 
             verbindung
 
@@ -42,9 +48,9 @@ struct HauptfensterView: View {
 
             aktionen
 
-            nachrichten
+            if zeigeNachrichten { nachrichten }
 
-            sprachmodell
+            if zeigeSprachmodell { sprachmodell }
 
             fuss
         }

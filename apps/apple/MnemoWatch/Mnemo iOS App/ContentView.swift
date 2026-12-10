@@ -640,10 +640,12 @@ struct DashboardView: View {
             // Aufbau 1:1 wie render(s) im Web-Dashboard (index.html):
             // Telemetrie -> Verlauf+Kerne -> System -> Laufzeit -> Dienste.
             // Header: the animated logo (ASCIILogo, shared with the Mac app), kept small for the phone.
-            VStack(alignment: .trailing, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 ASCIILogo(schrift: 5.5)
                     .frame(maxWidth: .infinity)
+                // Own line below the logo, at the right edge of the screen.
                 NetzAnzeige(rx: s?.net?.rx, tx: s?.net?.tx)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .padding(.vertical, 6)
             Abschnitt(titel: mnemoT("Telemetrie", "Telemetry"))

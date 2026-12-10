@@ -1,0 +1,11 @@
+# Every 10 minutes (and 2 minutes after boot). See mnemosyneum-spiegel-sync.service.
+[Unit]
+Description=Mnemosyneum: Spiegel-Sync alle 10 Minuten
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=10min
+Unit=mnemosyneum-spiegel-sync.service
+
+[Install]
+WantedBy=timers.target

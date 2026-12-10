@@ -1,0 +1,12 @@
+# Mnemosyneum: push main from the server repository to the git mirror (ADR-0172 follow-up, 2026-12-10).
+# Runs as root from systemd (no SSH session), so the mirror's pre-receive hook takes the
+# local path and accepts main. The hook still refuses every push over SSH, by design.
+# Fast-forward only: a non-fast-forward push fails and is reported, nothing is forced.
+# Installed by hand: cp to /etc/systemd/system/, systemctl enable --now mnemosyneum-spiegel-sync.timer
+[Unit]
+Description=Mnemosyneum: main in den Git-Spiegel schieben
+
+[Service]
+Type=oneshot
+WorkingDirectory=/Mnemosyneum
+ExecStart=/usr/bin/git -c safe.directory=* push --receive-pack="git -c safe.directory=* receive-pack" /srv/git/mnemosyneum.git main

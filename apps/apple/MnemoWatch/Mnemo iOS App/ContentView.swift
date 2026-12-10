@@ -646,7 +646,7 @@ struct DashboardView: View {
                             : W.tempC(karte1?.temp, 80) + Text(" · \(Int((karte1?.power ?? 0).rounded())) W · " + ringLuefter(karte1))
                             + (karte2.map { k2 in
                                 Text("\n").font(.system(size: 11, design: .monospaced))
-                                + W.tempC(k2.temp, 80) + Text(" · \(Int((k2.power ?? 0).rounded())) W") } ?? Text("")),
+                                + W.tempC(k2.temp, 80) + Text(" · \(Int((k2.power ?? 0).rounded())) W · " + ringLuefter(k2)) } ?? Text("")),
                          innerWert: karte2?.util, innerBasis: M.violet)
                 }
                 Panel(padding: 10) {

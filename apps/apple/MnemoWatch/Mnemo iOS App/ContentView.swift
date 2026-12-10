@@ -618,7 +618,7 @@ struct NetzAnzeige: View {
             Text("↑ " + W.rate(tx ?? 0))
         }
         .font(.system(size: 9, weight: .ultraLight, design: .monospaced))
-        .foregroundStyle(M.muted)
+        .foregroundStyle(.white)
         .monospacedDigit()
     }
 }

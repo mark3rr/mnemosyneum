@@ -75,7 +75,7 @@ services:
         reservations:
           devices:
             - driver: nvidia
-              count: 1
+              device_ids: ["0"]   # chat model: first card (01:00.0)
               capabilities: [gpu]
 
   # ADR-0164: token counter (tokens per second / day / week / total for the
@@ -110,6 +110,41 @@ services:
       timeout: 10s
       retries: 3
 
+  # Second Ollama instance for the coding model, on the second card (04:00.0).
+  # Same image and model store as "ollama" (read access to the same models), but
+  # its own GPU, so the chat model and the coding model stay loaded at the same time.
+  # Open WebUI lists the models of both (OLLAMA_BASE_URLS in openwebui below).
+  ollama-coder:
+    image: ollama/ollama@sha256:0ff452f6a4c3c5bb4ab063a1db190b261d5834741a519189ed5301d50e4434d1
+    container_name: ollama-coder
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    environment:
+      - OLLAMA_FLASH_ATTENTION=1
+      - OLLAMA_KV_CACHE_TYPE=q8_0
+      - OLLAMA_KEEP_ALIVE=30m
+      # Listens on all interfaces inside its container only; the published port
+      # below is bound to 127.0.0.1 on the host.
+      - OLLAMA_HOST=0.0.0.0:11434
+    ports:
+      - "127.0.0.1:11437:11434"
+    volumes:
+      - ../../services/ki/ollama:/root/.ollama
+    networks:
+      - ai-network
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["1"]   # coding model: second card (04:00.0)
+              capabilities: [gpu]
+
   openwebui:
     # Pinned to the digest of the image actually running as of the
     # Sprint 022 audit -- `:main` is a rolling development branch, not
@@ -137,6 +172,8 @@ services:
       - "127.0.0.1:3000:8080"
     environment:
       - OLLAMA_BASE_URL=http://ollama:11434
+      # Both Ollama instances: chat model on card 0, coding model on card 1 (ADR-0172 era, 2026-12-10).
+      - OLLAMA_BASE_URLS=http://ollama:11434;http://ollama-coder:11434
       # UI language default (ADR-0055) -- also mirrored into webui.db's
       # ui.default_locale by scripts/openwebui_seed_config.py so a
       # fresh install matches without a manual Admin Settings click.

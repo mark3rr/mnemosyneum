@@ -614,7 +614,7 @@ struct NetzAnzeige: View {
     let rx: Double?
     let tx: Double?
     var body: some View {
-        HStack(alignment: .bottom, spacing: 14) {
+        HStack(alignment: .bottom, spacing: 18) {
             kanal(rx ?? 0)
             kanal(tx ?? 0)
         }
@@ -622,16 +622,16 @@ struct NetzAnzeige: View {
         .monospacedDigit()
     }
 
-    /// One channel: a column (3 to 14 pt, full at 5 MB/s, square-root scale) and its rate.
+    /// One channel: the rate sits on the top end of a column (6 to 26 pt, full at 5 MB/s, square-root scale).
     private func kanal(_ bytes: Double) -> some View {
-        let hoehe = 3 + 11 * min(1, (bytes / 5_242_880).squareRoot())
-        return HStack(alignment: .bottom, spacing: 5) {
-            Capsule()
-                .fill(M.ok)
-                .frame(width: 3, height: hoehe)
-                .shadow(color: M.ok, radius: 3)
+        let hoehe = 8 + 18 * min(1, (bytes / 5_242_880).squareRoot())
+        return VStack(spacing: 3) {
             Text(W.rate(bytes))
                 .foregroundStyle(.white)
+            Capsule()
+                .fill(M.ok)
+                .frame(width: 6, height: hoehe)
+                .shadow(color: M.ok, radius: 4)
         }
     }
 }

@@ -636,8 +636,17 @@ struct NetzAnzeige: View {
     }
 }
 
+/// What the dashboard shows; chosen in Einstellungen -> Anzeige (stored on this device).
+enum Anzeige {
+    static let logo = "anzeige_logo", netz = "anzeige_netz", verlauf = "anzeige_verlauf", gpu2 = "anzeige_gpu2"
+}
+
 struct DashboardView: View {
     @ObservedObject var modell: Modell
+    @AppStorage(Anzeige.logo) private var zeigeLogo = true
+    @AppStorage(Anzeige.netz) private var zeigeNetz = true
+    @AppStorage(Anzeige.verlauf) private var zeigeVerlauf = true
+    @AppStorage(Anzeige.gpu2) private var zeigeGPU2 = true
     @State private var dienste: [Dienst] = []
     @State private var gruppen: [DienstGruppe] = []       // ADR-0156/0163: as in the web dashboard
     @AppStorage("dienst_gruppen_zustand") private var gruppenZustand = "{}"   // open/closed on this device
@@ -653,14 +662,20 @@ struct DashboardView: View {
             // Aufbau 1:1 wie render(s) im Web-Dashboard (index.html):
             // Telemetrie -> Verlauf+Kerne -> System -> Laufzeit -> Dienste.
             // Header: the animated logo (ASCIILogo, shared with the Mac app), kept small for the phone.
-            VStack(alignment: .leading, spacing: 4) {
-                ASCIILogo(schrift: 5.5)
-                    .frame(maxWidth: .infinity)
-                // Own line below the logo, at the right edge of the screen.
-                NetzAnzeige(rx: s?.net?.rx, tx: s?.net?.tx)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+            if zeigeLogo || zeigeNetz {
+                VStack(alignment: .leading, spacing: 4) {
+                    if zeigeLogo {
+                        ASCIILogo(schrift: 5.5)
+                            .frame(maxWidth: .infinity)
+                    }
+                    // Own line below the logo, at the right edge of the screen.
+                    if zeigeNetz {
+                        NetzAnzeige(rx: s?.net?.rx, tx: s?.net?.tx)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                }
+                .padding(.vertical, 6)
             }
-            .padding(.vertical, 6)
             Abschnitt(titel: mnemoT("Telemetrie", "Telemetry"))
             let s = modell.stats
             let gpu = s?.gpu, mem = s?.mem, t = s?.temps
@@ -677,10 +692,10 @@ struct DashboardView: View {
                     Ring(titel: "GPU", wert: karte1?.util,
                          detail: s == nil ? Text(" ") : karte1?.name == nil ? Text(mnemoT("keine Daten", "no data"))
                             : W.tempC(karte1?.temp, 80) + Text(" · \(Int((karte1?.power ?? 0).rounded())) W · " + ringLuefter(karte1))
-                            + (karte2.map { k2 in
+                            + ((zeigeGPU2 ? karte2 : nil).map { k2 in
                                 Text("\n").font(.system(size: 11, design: .monospaced))
                                 + W.tempC(k2.temp, 80) + Text(" · \(Int((k2.power ?? 0).rounded())) W · " + ringLuefter(k2)) } ?? Text("")),
-                         innerWert: karte2?.util, innerBasis: M.violet)
+                         innerWert: zeigeGPU2 ? karte2?.util : nil, innerBasis: M.violet)
                 }
                 Panel(padding: 10) {
                     Ring(titel: "RAM", wert: mem?.pct,
@@ -696,7 +711,7 @@ struct DashboardView: View {
             if let s {
                 Panel {
                     VStack(alignment: .leading, spacing: 14) {
-                        VerlaufChart(history: s.history ?? [:])
+                        if zeigeVerlauf { VerlaufChart(history: s.history ?? [:]) }
                         if let kerne = s.cpu?.cores, !kerne.isEmpty {
                             MonoLabel(text: mnemoT("Kerne", "Cores"))
                             HStack(alignment: .bottom, spacing: 5) {
@@ -971,6 +986,10 @@ struct SensorenView: View {
 // Einstellungen.
 struct EinstellungenView: View {
     @ObservedObject var modell: Modell
+    @AppStorage(Anzeige.logo) private var zeigeLogo = true
+    @AppStorage(Anzeige.netz) private var zeigeNetz = true
+    @AppStorage(Anzeige.verlauf) private var zeigeVerlauf = true
+    @AppStorage(Anzeige.gpu2) private var zeigeGPU2 = true
     @ObservedObject private var sync = MnemoSync.shared
     @State private var basis = Einstellungen.basis
     @State private var token = Einstellungen.token
@@ -981,6 +1000,17 @@ struct EinstellungenView: View {
     @State private var gespeichert = false
     var body: some View {
         Seite(titel: "Verbindungen") {
+            Abschnitt(titel: "Anzeige")
+            Panel {
+                VStack(alignment: .leading, spacing: 12) {
+                    Toggle("ASCII-Logo", isOn: $zeigeLogo)
+                    Toggle("Netzwerk unter dem Logo", isOn: $zeigeNetz)
+                    Toggle("Verlauf (3 Minuten)", isOn: $zeigeVerlauf)
+                    Toggle("Zweite Grafikkarte", isOn: $zeigeGPU2)
+                }
+                .font(.system(size: 13))
+                .foregroundStyle(M.fg)
+            }
             Abschnitt(titel: "Home Assistant")
             Panel {
                 VStack(alignment: .leading, spacing: 14) {

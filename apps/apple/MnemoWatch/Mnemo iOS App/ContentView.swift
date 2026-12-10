@@ -608,18 +608,31 @@ struct ContentView: View {
 }
 
 // Dashboard: Telemetrie + Speicher + Laufzeit + Dienste.
-/// Network rate under the logo, at the right edge: small, thin, quiet arrows.
+/// Network rate under the logo, at the right edge: two small glowing green columns
+/// (down, up) whose height follows the rate, each with its white label.
 struct NetzAnzeige: View {
     let rx: Double?
     let tx: Double?
     var body: some View {
-        HStack(spacing: 8) {
-            Text("↓ " + W.rate(rx ?? 0))
-            Text("↑ " + W.rate(tx ?? 0))
+        HStack(alignment: .bottom, spacing: 14) {
+            kanal(rx ?? 0)
+            kanal(tx ?? 0)
         }
         .font(.system(size: 9, weight: .ultraLight, design: .monospaced))
-        .foregroundStyle(.white)
         .monospacedDigit()
+    }
+
+    /// One channel: a column (3 to 14 pt, full at 5 MB/s, square-root scale) and its rate.
+    private func kanal(_ bytes: Double) -> some View {
+        let hoehe = 3 + 11 * min(1, (bytes / 5_242_880).squareRoot())
+        return HStack(alignment: .bottom, spacing: 5) {
+            Capsule()
+                .fill(M.ok)
+                .frame(width: 3, height: hoehe)
+                .shadow(color: M.ok, radius: 3)
+            Text(W.rate(bytes))
+                .foregroundStyle(.white)
+        }
     }
 }
 

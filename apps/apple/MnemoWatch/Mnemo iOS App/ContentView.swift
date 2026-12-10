@@ -399,6 +399,9 @@ struct Ring: View {
     var detail: Text = Text(" ")
     /// Base colour below 60 %; warn and crit colours always apply. Nil = the default cyan.
     var basis: Color? = nil
+    /// Optional inner ring (the second GPU): value and its base colour. Nil = no inner ring.
+    var innerWert: Double? = nil
+    var innerBasis: Color? = nil
     var body: some View {
         let p = min(max(wert ?? 0, 0), 100)
         let farbe = p >= 60 ? M.level(p) : (basis ?? M.level(p))
@@ -412,6 +415,19 @@ struct Ring: View {
                     .rotationEffect(.degrees(-90))
                     .shadow(color: farbe.opacity(0.7), radius: 5)
                     .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.9), value: p)
+                if let i = innerWert {
+                    // Inner ring, 14 pt inside the outer one, thinner stroke.
+                    let pi = min(max(i, 0), 100)
+                    let fi = pi >= 60 ? M.level(pi) : (innerBasis ?? M.level(pi))
+                    Circle().stroke(M.line, lineWidth: 5).padding(14)
+                    Circle()
+                        .trim(from: 0, to: pi / 100)
+                        .stroke(fi, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .padding(14)
+                        .shadow(color: fi.opacity(0.7), radius: 4)
+                        .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.9), value: pi)
+                }
                 HStack(alignment: .firstTextBaseline, spacing: 1) {
                     Text(wert.map { "\(Int($0.rounded()))" } ?? "–")
                         .font(.system(size: 26, weight: .semibold, design: .monospaced))
@@ -623,16 +639,16 @@ struct DashboardView: View {
                     Ring(titel: "CPU", wert: s?.cpu?.pct,
                          detail: s == nil ? Text(" ") : W.tempC(t?.cpu, 80) + Text(" · load " + (s?.cpu?.load?.first.map { String(format: "%.2f", $0) } ?? "–")))
                 }
+                // One GPU tile: the first card is the outer ring, the second card the inner ring (violet).
                 Panel(padding: 10) {
-                    Ring(titel: karte2 == nil ? "GPU" : "GPU 1", wert: karte1?.util,
+                    Ring(titel: "GPU", wert: karte1?.util,
                          detail: s == nil ? Text(" ") : karte1?.name == nil ? Text(mnemoT("keine Daten", "no data"))
-                            : W.tempC(karte1?.temp, 80) + Text(" · \(Int((karte1?.power ?? 0).rounded())) W · " + ringLuefter(karte1)))
-                }
-                if let k2 = karte2 {
-                    Panel(padding: 10) {
-                        Ring(titel: "GPU 2", wert: k2.util, basis: M.violet,
-                             detail: W.tempC(k2.temp, 80) + Text(" · \(Int((k2.power ?? 0).rounded())) W · " + ringLuefter(k2)))
-                    }
+                            : W.tempC(karte1?.temp, 80) + Text(" · \(Int((karte1?.power ?? 0).rounded())) W · " + ringLuefter(karte1))
+                            + (karte2.map { k2 in
+                                Text("\n").font(.system(size: 11, design: .monospaced))
+                                + Text("GPU 2 · ").foregroundColor(M.violet)
+                                + W.tempC(k2.temp, 80) + Text(" · \(Int((k2.power ?? 0).rounded())) W") } ?? Text("")),
+                         innerWert: karte2?.util, innerBasis: M.violet)
                 }
                 Panel(padding: 10) {
                     Ring(titel: "RAM", wert: mem?.pct,

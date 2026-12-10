@@ -57,6 +57,8 @@ struct Ring: View {
     let titel: String
     let wert: Double?        // 0...100
     var detail: String = ""
+    /// Optional inner ring (the second GPU card), violet below 60 %. Nil = no inner ring.
+    var innerWert: Double? = nil
     var body: some View {
         let p = min(max(wert ?? 0, 0), 100)
         let farbe = M.level(p)
@@ -69,6 +71,17 @@ struct Ring: View {
                     .rotationEffect(.degrees(-90))
                     .shadow(color: farbe.opacity(0.7), radius: 3)
                     .animation(.easeOut(duration: 0.9), value: p)
+                if let i = innerWert {
+                    let pi = min(max(i, 0), 100)
+                    let fi = pi >= 60 ? M.level(pi) : M.violet
+                    Circle().stroke(M.line, lineWidth: 3).padding(9)
+                    Circle()
+                        .trim(from: 0, to: pi / 100)
+                        .stroke(fi, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .padding(9)
+                        .animation(.easeOut(duration: 0.9), value: pi)
+                }
                 Text(wert.map { "\(Int($0.rounded()))" } ?? "–")
                     .font(.system(size: 17, weight: .semibold, design: .monospaced))
                     .monospacedDigit()
@@ -143,7 +156,11 @@ struct StatusView: View {
                     VStack(spacing: 8) {
                         HStack {
                             Ring(titel: "CPU", wert: s?.cpu?.pct, detail: grad(s?.temps?.cpu))
-                            Ring(titel: "GPU", wert: s?.gpu?.util, detail: grad(s?.gpu?.temp))
+                            // Outer ring: first card; inner violet ring: second card (if there is one).
+                            let karten = s?.gpus ?? []
+                            Ring(titel: "GPU", wert: karten.first?.util ?? s?.gpu?.util,
+                                 detail: grad(karten.first?.temp ?? s?.gpu?.temp),
+                                 innerWert: karten.count > 1 ? karten[1].util : nil)
                         }
                         HStack {
                             Ring(titel: "RAM", wert: s?.mem?.pct, detail: gb(s?.mem?.used))

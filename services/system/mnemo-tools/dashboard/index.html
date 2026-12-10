@@ -239,7 +239,7 @@
     <div class="panel">
       <div class="spark-head">
         <span class="label" data-en="History · 3 min">Verlauf · 3 min</span>
-        <span class="legend"><span><i style="background:var(--cyan)"></i>CPU</span><span><i style="background:var(--violet)"></i>GPU</span><span><i style="background:var(--ok)"></i>RAM</span></span>
+        <span class="legend"><span><i style="background:var(--cyan)"></i>CPU</span><span><i style="background:var(--violet)"></i>GPU 1</span><span><i style="background:#f472b6"></i>GPU 2</span><span><i style="background:var(--ok)"></i>RAM</span></span>
       </div>
       <canvas class="spark" id="spark"></canvas>
       <div class="label" style="margin-top:14px" data-en="Cores">Kerne</div>
@@ -370,27 +370,16 @@ function mnemoMain() {
 
   // ---------------------------------------------------------------- Rings
   var R = 46, C = 2 * Math.PI * R;
-  var R2 = 33, C2 = 2 * Math.PI * R2;   // inner ring (second GPU)
   var rings = {};
   Array.prototype.forEach.call(document.querySelectorAll(".gauge"), function (g) {
     var key = g.getAttribute("data-g");
     var holder = g.querySelector(".ring");
-    // The GPU gauge carries a second, inner ring for the second card (violet).
-    var innen = key === "gpu"
-      ? '<circle class="track" cx="56" cy="56" r="' + R2 + '" fill="none" stroke-width="5"/>' +
-        '<circle class="bar bar2" cx="56" cy="56" r="' + R2 + '" fill="none" stroke-width="5" stroke-dasharray="' + C2 + '" stroke-dashoffset="' + C2 + '"/>'
-      : "";
     holder.innerHTML =
       '<svg viewBox="0 0 112 112"><circle class="track" cx="56" cy="56" r="' + R + '" fill="none" stroke-width="7"/>' +
-      '<circle class="bar" cx="56" cy="56" r="' + R + '" fill="none" stroke-width="7" stroke-dasharray="' + C + '" stroke-dashoffset="' + C + '"/>' +
-      innen + '</svg>' +
+      '<circle class="bar" cx="56" cy="56" r="' + R + '" fill="none" stroke-width="7" stroke-dasharray="' + C + '" stroke-dashoffset="' + C + '"/></svg>' +
       '<div class="val"><span class="num">--<small>%</small></span></div>';
     rings[key] = { bar: holder.querySelector(".bar"), num: holder.querySelector(".num"),
                    farbe: g.getAttribute("data-farbe") || "var(--cyan)", circ: C };
-    if (key === "gpu") {
-      rings.gpu2 = { bar: holder.querySelector(".bar2"), track: holder.querySelectorAll(".track")[1],
-                     num: null, farbe: "var(--violet)", circ: C2 };
-    }
   });
   function level(p, farbe) { return p >= 85 ? "var(--crit)" : p >= 60 ? "var(--warn)" : (farbe || "var(--cyan)"); }
   function setRing(key, pct) {
@@ -430,7 +419,8 @@ function mnemoMain() {
     ctx.strokeStyle = "rgba(120,160,255,.10)"; ctx.lineWidth = 1;
     for (var y = 0; y <= 4; y++) { var yy = Math.round(h * y / 4) + .5; ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(w, yy); ctx.stroke(); }
     if (!hist) return;
-    [["ram", "#4ade80", false], ["gpu", "#9b7bff", true], ["cpu", "#48e0ff", true]].forEach(function (s) {
+    // GPU lines per card (history keys gpu0 = first card, gpu1 = second card), in their own colours.
+    [["ram", "#4ade80", false], ["gpu1", "#f472b6", false], ["gpu0", "#9b7bff", true], ["cpu", "#48e0ff", true]].forEach(function (s) {
       var data = hist[s[0]] || []; if (data.length < 2) return;
       var step = w / 89, x0 = w - (data.length - 1) * step;
       ctx.beginPath();
@@ -454,16 +444,11 @@ function mnemoMain() {
     // Each card has its own ring: GPU 1 = first card, GPU 2 = second card (hidden when there is one).
     var karten = s.gpus || [];
     setRing("gpu", (karten[0] || {}).util);
-    setRing("gpu2", (karten[1] || {}).util);
-    var zweite = karten.length > 1 ? "" : "none";
-    rings.gpu2.bar.style.display = zweite; rings.gpu2.track.style.display = zweite;
     setRing("ram", mem.pct);
     setRing("vram", gpu.mem_total ? 100 * gpu.mem_used / gpu.mem_total : 0);
     $("d-cpu").innerHTML = tempC(t.cpu, 80) + " · load " + (cpu.load ? cpu.load[0].toFixed(2) : "–");
     // The rings show the summary (one card: that card; several: average/sum, hottest temp).
-    // Detail under the gauge: first card, and the second card on its own line (violet).
-    $("d-gpu").innerHTML = (karten[0] ? gpuDetail(karten[0]) : mnemoT("keine Daten", "no data")) +
-      (karten[1] ? '<br><span style="color:var(--violet)">GPU 2 · ' + gpuDetail(karten[1]) + "</span>" : "");
+    $("d-gpu").innerHTML = karten[0] ? gpuDetail(karten[0]) : mnemoT("keine Daten", "no data");
     $("d-ram").innerHTML = mem.total ? gb(mem.used) + " / " + gb(mem.total) : "–";
     $("d-vram").innerHTML = gpu.mem_total ? (gpu.mem_used / 1024).toFixed(1) + " / " + (gpu.mem_total / 1024).toFixed(0) + " GB" : "–";
 

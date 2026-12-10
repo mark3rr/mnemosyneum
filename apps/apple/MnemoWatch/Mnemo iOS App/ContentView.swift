@@ -608,6 +608,21 @@ struct ContentView: View {
 }
 
 // Dashboard: Telemetrie + Speicher + Laufzeit + Dienste.
+/// Network rate under the logo, at the right edge: small, thin, quiet arrows.
+struct NetzAnzeige: View {
+    let rx: Double?
+    let tx: Double?
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("↓ " + W.rate(rx ?? 0))
+            Text("↑ " + W.rate(tx ?? 0))
+        }
+        .font(.system(size: 9, weight: .ultraLight, design: .monospaced))
+        .foregroundStyle(M.muted)
+        .monospacedDigit()
+    }
+}
+
 struct DashboardView: View {
     @ObservedObject var modell: Modell
     @State private var dienste: [Dienst] = []
@@ -625,9 +640,12 @@ struct DashboardView: View {
             // Aufbau 1:1 wie render(s) im Web-Dashboard (index.html):
             // Telemetrie -> Verlauf+Kerne -> System -> Laufzeit -> Dienste.
             // Header: the animated logo (ASCIILogo, shared with the Mac app), kept small for the phone.
-            ASCIILogo(schrift: 5.5)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
+            VStack(alignment: .trailing, spacing: 2) {
+                ASCIILogo(schrift: 5.5)
+                    .frame(maxWidth: .infinity)
+                NetzAnzeige(rx: s?.net?.rx, tx: s?.net?.tx)
+            }
+            .padding(.vertical, 6)
             Abschnitt(titel: mnemoT("Telemetrie", "Telemetry"))
             let s = modell.stats
             let gpu = s?.gpu, mem = s?.mem, t = s?.temps

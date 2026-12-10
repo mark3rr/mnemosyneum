@@ -615,22 +615,22 @@ struct NetzAnzeige: View {
     let tx: Double?
     var body: some View {
         HStack(alignment: .bottom, spacing: 18) {
-            kanal(rx ?? 0)
-            kanal(tx ?? 0)
+            kanal(tx ?? 0)      // left: sending (upload)
+            kanal(rx ?? 0)      // right: receiving (download)
         }
         .font(.system(size: 9, weight: .ultraLight, design: .monospaced))
         .monospacedDigit()
     }
 
-    /// One channel: the rate sits on the top end of a column (6 to 26 pt, full at 5 MB/s, square-root scale).
+    /// One channel: the rate sits on the top end of a column (10 pt wide, 8 to 34 pt high; full at 2 MB/s, square-root scale).
     private func kanal(_ bytes: Double) -> some View {
-        let hoehe = 8 + 18 * min(1, (bytes / 5_242_880).squareRoot())
+        let hoehe = 8 + 26 * min(1, (bytes / 2_097_152).squareRoot())
         return VStack(spacing: 3) {
             Text(W.rate(bytes))
                 .foregroundStyle(.white)
             Capsule()
                 .fill(M.ok)
-                .frame(width: 6, height: hoehe)
+                .frame(width: 10, height: hoehe)
                 .shadow(color: M.ok, radius: 4)
         }
     }

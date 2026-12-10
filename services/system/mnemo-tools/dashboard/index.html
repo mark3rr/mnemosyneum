@@ -230,7 +230,9 @@
   <div class="section-title"><span class="label" data-en="Telemetry">Telemetrie</span></div>
   <div class="telemetry">
     <div class="panel gauge" data-g="cpu"><div class="label">CPU</div><div class="ring"></div><div class="detail" id="d-cpu">&nbsp;</div></div>
-    <div class="panel gauge" data-g="gpu"><div class="label">GPU</div><div class="ring"></div><div class="detail" id="d-gpu">&nbsp;</div></div>
+    <div class="panel gauge" data-g="gpu"><div class="label">GPU 1</div><div class="ring"></div><div class="detail" id="d-gpu">&nbsp;</div></div>
+    <!-- Second card: own ring in violet (warn/crit colours still apply). Hidden with one card. -->
+    <div class="panel gauge" data-g="gpu2" data-farbe="var(--violet)" id="g-gpu2"><div class="label">GPU 2</div><div class="ring"></div><div class="detail" id="d-gpu2">&nbsp;</div></div>
     <div class="panel gauge" data-g="ram"><div class="label">RAM</div><div class="ring"></div><div class="detail" id="d-ram">&nbsp;</div></div>
     <div class="panel gauge" data-g="vram"><div class="label">VRAM</div><div class="ring"></div><div class="detail" id="d-vram">&nbsp;</div></div>
   </div>
@@ -378,14 +380,15 @@ function mnemoMain() {
       '<svg viewBox="0 0 112 112"><circle class="track" cx="56" cy="56" r="' + R + '" fill="none" stroke-width="7"/>' +
       '<circle class="bar" cx="56" cy="56" r="' + R + '" fill="none" stroke-width="7" stroke-dasharray="' + C + '" stroke-dashoffset="' + C + '"/></svg>' +
       '<div class="val"><span class="num">--<small>%</small></span></div>';
-    rings[key] = { bar: holder.querySelector(".bar"), num: holder.querySelector(".num") };
+    rings[key] = { bar: holder.querySelector(".bar"), num: holder.querySelector(".num"),
+                   farbe: g.getAttribute("data-farbe") || "var(--cyan)" };
   });
-  function level(p) { return p >= 85 ? "var(--crit)" : p >= 60 ? "var(--warn)" : "var(--cyan)"; }
+  function level(p, farbe) { return p >= 85 ? "var(--crit)" : p >= 60 ? "var(--warn)" : (farbe || "var(--cyan)"); }
   function setRing(key, pct) {
     var r = rings[key]; if (!r) return;
     var p = Math.max(0, Math.min(100, pct || 0));
     r.bar.style.strokeDashoffset = C * (1 - p / 100);
-    r.bar.style.stroke = level(p); r.bar.style.color = level(p);
+    r.bar.style.stroke = level(p, r.farbe); r.bar.style.color = level(p, r.farbe);
     r.num.innerHTML = Math.round(p) + "<small>%</small>";
   }
 
@@ -396,6 +399,7 @@ function mnemoMain() {
   function dur(s) { var d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return (d ? d + "d " : "") + h + "h " + pad(m) + "m"; }
   // Fan text for a GPU: own fan in %, otherwise (passive cards) the RPM of the
   // mainboard header that cools it (system_stats fan_rpm), otherwise "–".
+  function gpuDetail(g) { return tempC(g.temp, 80) + " · " + Math.round(g.power || 0) + " W · " + mnemoT("Lüfter", "fan") + " " + gpuFan(g); }
   function gpuFan(g) { return g.fan != null ? g.fan + "%" : g.fan_rpm != null ? g.fan_rpm + " rpm" : "–"; }
   function tempC(t, warn) { if (t == null) return "–"; return '<span style="color:' + (t >= warn ? "var(--warn)" : "inherit") + '">' + Math.round(t) + "°C</span>"; }
 
@@ -438,12 +442,17 @@ function mnemoMain() {
     if (s.warming_up) return;
     var cpu = s.cpu || {}, mem = s.mem || {}, gpu = s.gpu || {}, t = s.temps || {};
     setRing("cpu", cpu.pct);
-    setRing("gpu", gpu.util);
+    // Each card has its own ring: GPU 1 = first card, GPU 2 = second card (hidden when there is one).
+    var karten = s.gpus || [];
+    setRing("gpu", (karten[0] || {}).util);
+    setRing("gpu2", (karten[1] || {}).util);
+    $("g-gpu2").style.display = karten.length > 1 ? "" : "none";
     setRing("ram", mem.pct);
     setRing("vram", gpu.mem_total ? 100 * gpu.mem_used / gpu.mem_total : 0);
     $("d-cpu").innerHTML = tempC(t.cpu, 80) + " · load " + (cpu.load ? cpu.load[0].toFixed(2) : "–");
     // The rings show the summary (one card: that card; several: average/sum, hottest temp).
-    $("d-gpu").innerHTML = gpu.name ? tempC(gpu.temp, 80) + " · " + Math.round(gpu.power || 0) + " W · " + mnemoT("Lüfter", "fan") + " " + gpuFan(gpu) : mnemoT("keine Daten", "no data");
+    $("d-gpu").innerHTML = karten[0] ? gpuDetail(karten[0]) : mnemoT("keine Daten", "no data");
+    $("d-gpu2").innerHTML = karten[1] ? gpuDetail(karten[1]) : "";
     $("d-ram").innerHTML = mem.total ? gb(mem.used) + " / " + gb(mem.total) : "–";
     $("d-vram").innerHTML = gpu.mem_total ? (gpu.mem_used / 1024).toFixed(1) + " / " + (gpu.mem_total / 1024).toFixed(0) + " GB" : "–";
 

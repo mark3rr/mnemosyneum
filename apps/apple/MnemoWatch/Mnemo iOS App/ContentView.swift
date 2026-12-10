@@ -397,9 +397,11 @@ struct Ring: View {
     let titel: String
     let wert: Double?
     var detail: Text = Text(" ")
+    /// Base colour below 60 %; warn and crit colours always apply. Nil = the default cyan.
+    var basis: Color? = nil
     var body: some View {
         let p = min(max(wert ?? 0, 0), 100)
-        let farbe = M.level(p)
+        let farbe = p >= 60 ? M.level(p) : (basis ?? M.level(p))
         VStack(spacing: 6) {
             MonoLabel(text: titel)
             ZStack {
@@ -613,15 +615,24 @@ struct DashboardView: View {
             Abschnitt(titel: mnemoT("Telemetrie", "Telemetry"))
             let s = modell.stats
             let gpu = s?.gpu, mem = s?.mem, t = s?.temps
+            // One ring per card (Server: gpus); a single card keeps the plain "GPU" ring.
+            let karten = s?.gpus ?? []
+            let karte1 = karten.first ?? gpu, karte2 = karten.count > 1 ? karten[1] : nil
             LazyVGrid(columns: spalten, spacing: 12) {
                 Panel(padding: 10) {
                     Ring(titel: "CPU", wert: s?.cpu?.pct,
                          detail: s == nil ? Text(" ") : W.tempC(t?.cpu, 80) + Text(" · load " + (s?.cpu?.load?.first.map { String(format: "%.2f", $0) } ?? "–")))
                 }
                 Panel(padding: 10) {
-                    Ring(titel: "GPU", wert: gpu?.util,
-                         detail: s == nil ? Text(" ") : gpu?.name == nil ? Text(mnemoT("keine Daten", "no data"))
-                            : W.tempC(gpu?.temp, 80) + Text(" · \(Int((gpu?.power ?? 0).rounded())) W · " + ringLuefter(gpu)))
+                    Ring(titel: karte2 == nil ? "GPU" : "GPU 1", wert: karte1?.util,
+                         detail: s == nil ? Text(" ") : karte1?.name == nil ? Text(mnemoT("keine Daten", "no data"))
+                            : W.tempC(karte1?.temp, 80) + Text(" · \(Int((karte1?.power ?? 0).rounded())) W · " + ringLuefter(karte1)))
+                }
+                if let k2 = karte2 {
+                    Panel(padding: 10) {
+                        Ring(titel: "GPU 2", wert: k2.util, basis: M.violet,
+                             detail: W.tempC(k2.temp, 80) + Text(" · \(Int((k2.power ?? 0).rounded())) W · " + ringLuefter(k2)))
+                    }
                 }
                 Panel(padding: 10) {
                     Ring(titel: "RAM", wert: mem?.pct,

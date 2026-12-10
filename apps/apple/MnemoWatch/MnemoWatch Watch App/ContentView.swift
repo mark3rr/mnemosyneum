@@ -143,9 +143,7 @@ struct StatusView: View {
                     VStack(spacing: 8) {
                         HStack {
                             Ring(titel: "CPU", wert: s?.cpu?.pct, detail: grad(s?.temps?.cpu))
-                            // The first card; the second card is in the history chart on the phone.
-                            Ring(titel: "GPU", wert: (s?.gpus?.first ?? s?.gpu)?.util,
-                                 detail: grad((s?.gpus?.first ?? s?.gpu)?.temp))
+                            Ring(titel: "GPU", wert: s?.gpu?.util, detail: grad(s?.gpu?.temp))
                         }
                         HStack {
                             Ring(titel: "RAM", wert: s?.mem?.pct, detail: gb(s?.mem?.used))

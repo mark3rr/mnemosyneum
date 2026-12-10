@@ -130,9 +130,9 @@ services:
       - OLLAMA_KEEP_ALIVE=30m
       # Listens on all interfaces inside its container only; the published port
       # below is bound to 127.0.0.1 on the host.
-      - OLLAMA_HOST=0.0.0.0:11434
+      - OLLAMA_HOST=127.0.0.1:11435   # the counter below takes port 11434 (same pattern as "ollama")
     ports:
-      - "127.0.0.1:11437:11434"
+      - "127.0.0.1:11437:11434"   # the coder counter (below) listens on 11434 in this namespace
     volumes:
       - ../../services/ki/ollama:/root/.ollama
     networks:
@@ -144,6 +144,31 @@ services:
             - driver: nvidia
               device_ids: ["1"]   # coding model: second card (04:00.0)
               capabilities: [gpu]
+
+  # Token counter in front of the coding instance (same pattern as ollama-zaehler):
+  # it shares ollama-coder's network namespace, takes port 11434 and forwards to 11435.
+  # Counts into services/ki/ollama-zaehler-coder/tokens.json; system_stats adds both files up.
+  ollama-coder-zaehler:
+    image: python:3.12-alpine@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89
+    container_name: ollama-coder-zaehler
+    restart: unless-stopped
+    network_mode: "service:ollama-coder"
+    depends_on:
+      - ollama-coder
+    command: ["python", "-u", "/app/ollama_zaehler.py"]
+    environment:
+      - ZIEL=127.0.0.1:11435
+      - PORT=11434
+      - DATEN=/daten/tokens.json
+    volumes:
+      - ../../scripts/rag/ollama_zaehler.py:/app/ollama_zaehler.py:ro
+      - ../../services/ki/ollama-zaehler-coder:/daten
+      - /etc/localtime:/etc/localtime:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:11434/api/version', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
 
   openwebui:
     # Pinned to the digest of the image actually running as of the

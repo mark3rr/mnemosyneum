@@ -375,30 +375,52 @@ def _nachtschicht() -> dict | None:
             "aufgabe": st.get("aufgabe", ""), "naechstes_fenster": st.get("naechstes_fenster")}
 
 
-TOKEN_DATEI = Path(__file__).resolve().parents[2] / "services" / "ki" / "ollama-zaehler" / "tokens.json"
+# One counter file per Ollama instance: the chat instance (card 0) and the coding
+# instance (card 1). The dashboard shows the sum of both (ADR-0164, ADR-0172).
+TOKEN_DATEIEN = [
+    Path(__file__).resolve().parents[2] / "services" / "ki" / "ollama-zaehler" / "tokens.json",
+    Path(__file__).resolve().parents[2] / "services" / "ki" / "ollama-zaehler-coder" / "tokens.json",
+]
 LIVE_MAX_ALTER = 6     # s; an older "live" entry means the generation has ended
 
 
-def _tokens() -> dict | None:
-    """Token numbers of the counter in front of Ollama (ADR-0164, scripts/rag/ollama_zaehler.py):
-    live rate, last generation, today, this week (Monday on), total. Only numbers
-    and model names -- this endpoint is reachable without an API key."""
+def _lese_zaehler(pfad: Path) -> dict | None:
+    """One counter file, or None when it is missing or unreadable."""
     try:
-        d = json.loads(TOKEN_DATEI.read_text())
+        return json.loads(pfad.read_text())
     except (OSError, ValueError):
         return None
+
+
+def _tokens() -> dict | None:
+    """Token numbers of both counters in front of Ollama (ADR-0164, scripts/rag/ollama_zaehler.py),
+    added up: live rate, last generation, today, this week (Monday on), total.
+    Only numbers and model names -- this endpoint is reachable without an API key."""
+    daten = [d for d in (_lese_zaehler(p) for p in TOKEN_DATEIEN) if d is not None]
+    if not daten:
+        return None
     felder = ("ein", "aus", "einbettung", "anfragen")
-    summe = lambda tage: {f: sum(d["tage"].get(t, {}).get(f, 0) for t in tage) for f in felder}  # noqa: E731
     heute = datetime.date.today()
     woche = [(heute - datetime.timedelta(days=i)).isoformat() for i in range(heute.weekday() + 1)]
-    live = d.get("live") or {}
-    if time.time() - live.get("seit", 0) > LIVE_MAX_ALTER:
-        live = {}
-    tage_seit = sorted(d.get("tage") or {})
-    return {"live": live.get("tok_s"), "live_modell": live.get("modell"),
-            "letzte": d.get("letzte"),
+
+    def summe(tage: list[str]) -> dict:
+        return {f: sum(d.get("tage", {}).get(t, {}).get(f, 0) for d in daten for t in tage) for f in felder}
+
+    # Live: both cards may generate at once, so their rates add up; the model name comes from the busier one.
+    lebendig = []
+    for d in daten:
+        live = d.get("live") or {}
+        if time.time() - live.get("seit", 0) <= LIVE_MAX_ALTER and live.get("tok_s") is not None:
+            lebendig.append(live)
+    live_tok_s = sum(l["tok_s"] for l in lebendig) if lebendig else None
+    live_modell = max(lebendig, key=lambda l: l["tok_s"]).get("modell") if lebendig else None
+    # Last generation: the newest of the counters.
+    letzte = max((d["letzte"] for d in daten if d.get("letzte")), key=lambda l: l.get("zeit", 0), default=None)
+    tage_seit = sorted({t for d in daten for t in (d.get("tage") or {})})
+    return {"live": live_tok_s, "live_modell": live_modell,
+            "letzte": letzte,
             "heute": summe([heute.isoformat()]), "woche": summe(woche),
-            "gesamt": {f: d.get("gesamt", {}).get(f, 0) for f in felder},
+            "gesamt": {f: sum(d.get("gesamt", {}).get(f, 0) for d in daten) for f in felder},
             "seit": tage_seit[0] if tage_seit else None}
 
 

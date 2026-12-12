@@ -198,7 +198,8 @@ services:
     environment:
       - OLLAMA_BASE_URL=http://ollama:11434
       # Both Ollama instances: chat model on card 0, coding model on card 1 (ADR-0172 era, 2026-12-10).
-      - OLLAMA_BASE_URLS=http://ollama:11434;http://ollama-coder:11434
+      # The coder router (host, ai-network gateway, port 11438) offers "coder-auto" (ADR-0173).
+      - OLLAMA_BASE_URLS=http://ollama:11434;http://ollama-coder:11434;http://172.18.0.1:11438
       # UI language default (ADR-0055) -- also mirrored into webui.db's
       # ui.default_locale by scripts/openwebui_seed_config.py so a
       # fresh install matches without a manual Admin Settings click.

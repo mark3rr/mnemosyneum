@@ -133,10 +133,18 @@ class Router(BaseHTTPRequestHandler):
         self._weiter(roh)
 
 
+# Listen addresses: the host (127.0.0.1) for host tools, and the gateway of the ai-network
+# (172.18.0.1) so Open WebUI in its container reaches the router. Never 0.0.0.0: the LAN must not see it.
+ADRESSEN = ["127.0.0.1", "172.18.0.1"]
+
+
 def main() -> None:
-    server = ThreadingHTTPServer(("127.0.0.1", PORT), Router)
-    print(f"coder-router: 127.0.0.1:{PORT} -> {ZIEL_HOST}:{ZIEL_PORT} ({AUTO})", flush=True)
-    server.serve_forever()
+    import threading
+    for adresse in ADRESSEN:
+        server = ThreadingHTTPServer((adresse, PORT), Router)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        print(f"coder-router: {adresse}:{PORT} -> {ZIEL_HOST}:{ZIEL_PORT} ({AUTO})", flush=True)
+    threading.Event().wait()
 
 
 if __name__ == "__main__":

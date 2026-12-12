@@ -316,7 +316,9 @@ def main() -> int:
     subprocess.run(["git", "commit", "-q", "-m", "Lokaler Agent: " + tools.summary.splitlines()[0][:72],
                     "-m", tools.summary], cwd=tools.ws, check=False)
     print("=== Zusammenfassung ===\n" + tools.summary, flush=True)
-    return 0
+    # An aborted run (no answer, loop, step limit) is not a success: lokal.sh then
+    # does not publish it (lesson of 2026-12-12: an empty aborted run was published).
+    return 1 if tools.summary.startswith("Abgebrochen") else 0
 
 
 if __name__ == "__main__":

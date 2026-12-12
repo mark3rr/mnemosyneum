@@ -35,7 +35,7 @@
 #   After a project run, lokal.sh itself runs the project's tests in the sandbox
 #   (test/*.test.mjs|js with node, or "npm test" if package.json has one) and
 #   writes the result into the log -- instead of trusting the model's summary.
-#   Only with green tests (or none) the folder is published, without .git, to
+#   Only after a regular end and with green tests (or none) the folder is published, without .git, to
 #   /srv/mnemo-ki/veroeffentlicht/<name>; that copy is what Caddy serves, so
 #   visitors never see half-finished intermediate states.
 # =============================================================================
@@ -226,7 +226,9 @@ if [ -n "$PROJEKT" ]; then
     echo "Tests: $([ "$TEST_RC" = 0 ] && echo bestanden || echo FEHLGESCHLAGEN)"
   } 2>&1 | tee -a "$OUT/lokal-$TS.log"
   TEST_RC=$(tail -1 "$OUT/lokal-$TS.log" | grep -q bestanden && echo 0 || echo 1)
-  if [ "$TEST_RC" = 0 ]; then
+  if [ "$RC" != 0 ]; then
+    echo "lokal.sh: Lauf nicht regulär beendet (rc=$RC) -- nichts veröffentlicht" | tee -a "$OUT/lokal-$TS.log"
+  elif [ "$TEST_RC" = 0 ]; then
     install -d -m 0755 "$BASE/veroeffentlicht" "$LIVE"
     rsync -a --delete --exclude .git "$WS/" "$LIVE/"
     echo "lokal.sh: veröffentlicht nach $LIVE" | tee -a "$OUT/lokal-$TS.log"

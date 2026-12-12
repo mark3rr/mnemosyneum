@@ -1332,7 +1332,11 @@ class Handler(BaseHTTPRequestHandler):
         POST /erinnerungen/ergebnis/<id> {ok}       the app reports the answer"""
         get, post = self.command == "GET", self.command == "POST"
         token = (self.headers.get("X-Nachrichten-Sitzung") or "").strip()
-        if not nachrichten.sitzung_pruefen(token):
+        # Automatic upload (2026-12-12, owner's wish): the app may send a list snapshot in the
+        # background without Face ID, with its administrator key. Only the upload -- reading
+        # proposals and reporting answers still need the unlocked session.
+        hintergrund_upload = route == "/erinnerungen/listen" and post and _is_admin(self.client_id)
+        if not hintergrund_upload and not nachrichten.sitzung_pruefen(token):
             return self._error(401, "session", t("Sitzung abgelaufen oder nicht offen -- bitte neu entsperren", "session expired or not open -- unlock again"))
         try:
             if route == "/erinnerungen/listen" and get:

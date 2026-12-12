@@ -3,7 +3,7 @@ from setuptools import setup
 
 setup(
     name="OctoPrint-MnemosyneumTheme",
-    version="1.0.0",
+    version="1.0.3",
     description="OctoPrint in the look of the Mnemosyneum dashboard",
     packages=["octoprint_mnemosyneum_theme"],
     package_data={"octoprint_mnemosyneum_theme": ["static/css/*.css"]},

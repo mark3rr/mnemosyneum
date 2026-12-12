@@ -213,3 +213,27 @@ input:focus, select:focus, textarea:focus {
 
 /* --- Footer ----------------------------------------------------------------------- */
 .footer, .footer a { color: var(--mn-muted) !important; }
+
+/* --- Login page (loaded through the octoprint.theming.login hook) --------------------- */
+/* Only the form itself gets the panel look: the outer wrappers span the full width,
+   and framing them too produced a second, empty box around the card (seen in v1.0.2). */
+.login-container, #login {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+form.form-signin, .form-signin {
+  background: var(--mn-panel) !important;
+  border: 1px solid var(--mn-line) !important;
+  border-radius: var(--mn-radius) !important;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, .45) !important;
+  color: var(--mn-fg) !important;
+}
+.form-signin-heading, .login-container h2 {
+  font-family: var(--mn-mono);
+  letter-spacing: .08em;
+  background: linear-gradient(90deg, var(--mn-fg), var(--mn-cyan) 45%, var(--mn-violet));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+}

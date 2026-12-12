@@ -14,10 +14,17 @@
 //   POST /v1/erinnerungen/ergebnis/<id>   {ok, grund?}  grund: "abgelehnt" | "schreiben fehlgeschlagen"
 // Shared lists also hold the entries of the other people in them; only the
 // lists chosen here leave the phone.
+// Upload (step 2) also runs on its own, without Face ID and without a session,
+// with the app's administrator key: when the app comes to the foreground, when
+// the reminders change (EKEventStoreChanged) and in a background app refresh.
+// A list is only sent again when its content changed. Reading proposals and
+// answering them stays behind Face ID.
 // Used by: Nachrichten.swift (section "Erinnerungen").
 // =============================================================================
 import SwiftUI
 import EventKit
+import CryptoKit
+import BackgroundTasks
 
 // --- Model ---------------------------------------------------------------------------
 struct ErinnerungVorschlag: Decodable, Identifiable, Equatable {
@@ -33,6 +40,78 @@ enum ErinnerungAuswahl {
     static var ids: Set<String> {
         get { Set(UserDefaults.standard.stringArray(forKey: schluessel) ?? []) }
         set { UserDefaults.standard.set(Array(newValue), forKey: schluessel) }
+    }
+}
+
+// --- Automatic upload ------------------------------------------------------------------
+/// Sends the chosen lists to the server without the unlocked session (admin key only).
+@MainActor
+final class ErinnerungHochladen {
+    static let shared = ErinnerungHochladen()
+    static let aufgabe = "de.mnemosyneum.Mnemo.erinnerungen"
+    private let store = EKEventStore()
+    private var beobachter: NSObjectProtocol?
+    private var verzoegert: Task<Void, Never>?
+    private var laeuft = false
+    private static let stempelSchluessel = "erinnerungen_stand"     // calendar id -> hash of the last upload
+
+    /// Starts watching the reminders; call once at launch.
+    func starten() {
+        guard beobachter == nil else { return }
+        beobachter = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: nil, queue: .main) { _ in
+            // The notification comes in bursts (also after our own writes): wait a little.
+            Task { @MainActor in ErinnerungHochladen.shared.spaeter() }
+        }
+    }
+
+    private func spaeter() {
+        verzoegert?.cancel()
+        verzoegert = Task {
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            guard !Task.isCancelled else { return }
+            _ = try? await hochladen()
+        }
+    }
+
+    /// Uploads every chosen list whose content changed (or all with `alle`).
+    /// Returns the number of chosen lists. Throws if the server refused.
+    @discardableResult
+    func hochladen(alle: Bool = false, token: String? = nil) async throws -> Int {
+        guard EKEventStore.authorizationStatus(for: .reminder) == .fullAccess else { return 0 }
+        let ids = ErinnerungAuswahl.ids
+        guard !ids.isEmpty, !laeuft else { return 0 }
+        laeuft = true; defer { laeuft = false }
+        store.refreshSourcesIfNecessary()
+        let listen = store.calendars(for: .reminder).filter { ids.contains($0.calendarIdentifier) }
+        var stand = UserDefaults.standard.dictionary(forKey: Self.stempelSchluessel) as? [String: String] ?? [:]
+        for liste in listen {
+            let eintraege = await Self.erinnerungen(in: liste, store: store)
+                // Open items first; the server keeps at most 300 per list.
+                .sorted { !$0.isCompleted && $1.isCompleted }
+                .prefix(300)
+                .map { ["titel": $0.title ?? "", "erledigt": $0.isCompleted] as [String: Any] }
+            let koerper: [String: Any] = ["name": liste.title, "eintraege": Array(eintraege)]
+            let json = try JSONSerialization.data(withJSONObject: koerper, options: [.sortedKeys])
+            let hash = SHA256.hash(data: json).map { String(format: "%02x", $0) }.joined()
+            if !alle && stand[liste.calendarIdentifier] == hash { continue }
+            _ = try await NachrichtenClient.anfrage("POST", "/v1/erinnerungen/listen", token: token, koerper: koerper)
+            stand[liste.calendarIdentifier] = hash
+            UserDefaults.standard.set(stand, forKey: Self.stempelSchluessel)
+        }
+        return listen.count
+    }
+
+    /// Asks iOS for the next background refresh (it decides when; roughly hourly at best).
+    static func planen() {
+        let anfrage = BGAppRefreshTaskRequest(identifier: aufgabe)
+        anfrage.earliestBeginDate = Date(timeIntervalSinceNow: 30 * 60)
+        try? BGTaskScheduler.shared.submit(anfrage)
+    }
+
+    static func erinnerungen(in liste: EKCalendar, store: EKEventStore) async -> [EKReminder] {
+        await withCheckedContinuation { weiter in
+            store.fetchReminders(matching: store.predicateForReminders(in: [liste])) { weiter.resume(returning: $0 ?? []) }
+        }
     }
 }
 
@@ -61,9 +140,10 @@ final class ErinnerungenModell: ObservableObject {
     }
 
     func umschalten(_ liste: EKCalendar) {
-        if auswahl.contains(liste.calendarIdentifier) { auswahl.remove(liste.calendarIdentifier) }
-        else { auswahl.insert(liste.calendarIdentifier) }
+        let neu = !auswahl.contains(liste.calendarIdentifier)
+        if neu { auswahl.insert(liste.calendarIdentifier) } else { auswahl.remove(liste.calendarIdentifier) }
         ErinnerungAuswahl.ids = auswahl
+        if neu { Task { _ = try? await ErinnerungHochladen.shared.hochladen() } }   // a newly chosen list goes up at once
     }
 
     private var gewaehlt: [EKCalendar] { listen.filter { auswahl.contains($0.calendarIdentifier) } }
@@ -73,17 +153,10 @@ final class ErinnerungenModell: ObservableObject {
         arbeitet = true; defer { arbeitet = false }
         meldung = nil
         do {
-            for liste in gewaehlt {
-                let eintraege = await erinnerungen(in: liste)
-                    // Open items first; the server keeps at most 300 per list.
-                    .sorted { !$0.isCompleted && $1.isCompleted }
-                    .prefix(300)
-                    .map { ["titel": $0.title ?? "", "erledigt": $0.isCompleted] as [String: Any] }
-                _ = try await NachrichtenClient.anfrage("POST", "/v1/erinnerungen/listen", token: token,
-                                                        koerper: ["name": liste.title, "eintraege": Array(eintraege)])
-            }
+            // "Jetzt abgleichen": send every chosen list, changed or not.
+            let anzahl = try await ErinnerungHochladen.shared.hochladen(alle: true, token: token)
             try await vorschlaegeLaden(token)
-            meldung = mnemoT("\(gewaehlt.count) Listen an den Server geschickt.", "\(gewaehlt.count) lists sent to the server.")
+            meldung = mnemoT("\(anzahl) Listen an den Server geschickt.", "\(anzahl) lists sent to the server.")
             return true
         } catch NachrichtenFehler.abgelaufen {
             return false
@@ -151,9 +224,7 @@ final class ErinnerungenModell: ObservableObject {
     }
 
     private func erinnerungen(in liste: EKCalendar) async -> [EKReminder] {
-        await withCheckedContinuation { weiter in
-            store.fetchReminders(matching: store.predicateForReminders(in: [liste])) { weiter.resume(returning: $0 ?? []) }
-        }
+        await ErinnerungHochladen.erinnerungen(in: liste, store: store)
     }
 
     struct Fehler: LocalizedError { let text: String; var errorDescription: String? { text } }
@@ -209,8 +280,8 @@ struct ErinnerungenView: View {
             } header: {
                 Text(mnemoT("Listen, die der Server sehen darf", "Lists the server may see"))
             } footer: {
-                Text(mnemoT("Geteilte Listen enthalten auch Einträge anderer Personen. Nur gewählte Listen werden geschickt und nur nach deinem Ja geändert.",
-                            "Shared lists also contain other people's items. Only chosen lists are sent, and changed only after your yes."))
+                Text(mnemoT("Geteilte Listen enthalten auch Einträge anderer Personen. Gewählte Listen gehen bei Änderungen automatisch an den Server (auch im Hintergrund) und werden nur nach deinem Ja geändert.",
+                            "Shared lists also contain other people's items. Chosen lists are sent automatically when they change (also in the background) and changed only after your yes."))
             }
 
             Section {
@@ -220,7 +291,7 @@ struct ErinnerungenView: View {
                         if !(await modell.abgleichen(token)) { nachrichten.sperren() }
                     }
                 } label: {
-                    Label(mnemoT("Gewählte Listen jetzt abgleichen", "Sync chosen lists now"), systemImage: "arrow.triangle.2.circlepath")
+                    Label(mnemoT("Jetzt abgleichen", "Sync now"), systemImage: "arrow.triangle.2.circlepath")
                 }
                 .disabled(modell.arbeitet || modell.auswahl.isEmpty || !modell.zugriff)
                 if let m = modell.meldung { Text(m).font(.footnote).foregroundStyle(M.muted) }

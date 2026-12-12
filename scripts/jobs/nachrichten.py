@@ -49,6 +49,11 @@ ASK_URL = "http://127.0.0.1:5060/v1/ask"
 CODER_URL = "http://127.0.0.1:11438/api/chat"
 ASK_SCHLUESSEL_CLIENT = "mac-app-chat"         # Ask API client (config/mnemo/api-clients.json), no private knowledge
 MODELL_ADRESSEN = {"sprachmodell", "coder"}
+# Devices that are told about a new message. The phone gets a web push (home-screen web app,
+# push_notify.py) which the watch mirrors; the Mac app and the native iPhone app ask
+# hinweis() on their own and show a local notification.
+GERAETE_ADRESSEN = {"mac", "iphone", "watch"}
+PUSH_ADRESSEN = {"iphone", "watch"}
 VERLAUF_NACHRICHTEN = 8                        # earlier messages the coding model sees
 MODELL_TIMEOUT = 600
 
@@ -137,6 +142,34 @@ def _ablegen(eintrag: dict) -> None:
         daten["nachrichten"].append(eintrag)
         daten["nachrichten"] = daten["nachrichten"][-MAX_NACHRICHTEN:]
         _speichern(daten)
+    if eintrag["an"] in PUSH_ADRESSEN:
+        # In the background: the push service may take seconds, the sender should not wait.
+        threading.Thread(target=_push, args=(eintrag,), daemon=True).start()
+
+
+def _push(eintrag: dict) -> None:
+    """Web push "new message from X". Only the sender's name -- the text stays behind
+    Face ID, it would otherwise show on the lock screen. Never breaks storing the message."""
+    try:
+        import push_notify
+        push_notify.send_all("Neue Nachricht", f"von {ADRESSEN.get(eintrag['von'], eintrag['von'])}",
+                             url="/", tag="nachrichten")
+    except Exception:  # noqa: BLE001 -- no push setup on this installation
+        pass
+
+
+def hinweis(adresse: str) -> dict:
+    """The newest message to a device, without its text: enough for a local notification
+    ("new message from X") without opening a session. The app remembers the last id it
+    announced and notifies only when it changes."""
+    if adresse not in GERAETE_ADRESSEN:
+        raise NachrichtenFehler("unbekannte Adresse", 404)
+    with _lock:
+        an_geraet = [n for n in _laden()["nachrichten"] if n["an"] == adresse]
+    if not an_geraet:
+        return {"neueste": None}
+    n = an_geraet[-1]
+    return {"neueste": {"id": n["id"], "von": n["von"], "name": ADRESSEN.get(n["von"], n["von"]), "zeit": n["zeit"]}}
 
 
 def _post_json(url: str, koerper: dict, kopf: dict | None = None) -> dict:

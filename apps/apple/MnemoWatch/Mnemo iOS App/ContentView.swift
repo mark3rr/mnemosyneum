@@ -594,13 +594,18 @@ struct ContentView: View {
             DashboardView(modell: modell).tabItem { Label("Dashboard", systemImage: "gauge.with.dots.needle.67percent") }.tag(0)
             FragenView(modell: modell).tabItem { Label("Fragen", systemImage: "sparkles") }.tag(1)
             AktionenView(modell: modell).tabItem { Label("Aktionen", systemImage: "square.grid.2x2") }.tag(2)
-            SensorenView(modell: modell).tabItem { Label("Sensoren", systemImage: "sensor") }.tag(3)
+            // Messages among the first four tabs: in "More" iOS wraps a tab in its own
+            // navigation bar, and NachrichtenView's NavigationStack then showed two back
+            // arrows (2026-12-12). Sensoren and Einstellungen have no stack of their own.
             NachrichtenView().tabItem { Label(mnemoT("Nachrichten", "Messages"), systemImage: "bubble.left.and.bubble.right") }.tag(5)
+            SensorenView(modell: modell).tabItem { Label("Sensoren", systemImage: "sensor") }.tag(3)
             EinstellungenView(modell: modell).tabItem { Label("Einstellungen", systemImage: "gearshape") }.tag(4)
         }
         .tint(M.cyan)
         // Dienst von der Uhr: zum Dashboard wechseln, dort oeffnet der In-App-Browser.
         .onReceive(sync.$oeffnen.compactMap { $0 }) { _ in tab = 0 }
+        // Tap on a message notification (NachrichtenHinweis): straight to the messages.
+        .onReceive(NotificationCenter.default.publisher(for: NachrichtenHinweis.geoeffnet)) { _ in tab = 5 }
         .onChange(of: phase) { _, p in if p == .active { sync.ausstehendeOeffnen() } }
         .onContinueUserActivity(MnemoSync.handoffTyp) { a in
             if let s = a.userInfo?["url"] as? String, let url = URL(string: s) { sync.oeffnen = url }

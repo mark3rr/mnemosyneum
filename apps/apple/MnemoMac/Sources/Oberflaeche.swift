@@ -60,6 +60,19 @@ enum MenueLogo {
     }
 }
 
+/// The menu bar label. It is the one view that always exists, so it also carries out
+/// FensterBefehl (Mitteilungen.swift): code without a view cannot call openWindow.
+struct MenueSymbol: View {
+    let beschaeftigt: Bool
+    @Environment(\.openWindow) private var fensterOeffnen
+
+    var body: some View {
+        Image(nsImage: MenueLogo.bild(beschaeftigt: beschaeftigt))
+            .onReceive(NotificationCenter.default.publisher(for: FensterBefehl.oeffnen)) { _ in fensterOeffnen(id: HauptfensterID.wert) }
+            .onReceive(NotificationCenter.default.publisher(for: FensterBefehl.postfachEntsperren)) { _ in fensterOeffnen(id: HauptfensterID.wert) }
+    }
+}
+
 // --- Menu bar: only the entries that open or leave the app ---------------------------
 /// The menu under the menu bar icon. Everything else lives in the one window (Hauptfenster.swift).
 struct MenueMenue: View {
@@ -67,6 +80,7 @@ struct MenueMenue: View {
 
     var body: some View {
         Button("Fenster öffnen") { NSApp.activate(ignoringOtherApps: true); fensterOeffnen(id: HauptfensterID.wert) }
+        Button("Postfächer öffnen (Touch ID)") { FensterBefehl.fensterZeigen(entsperren: true) }
         Divider()
         Button("Beenden") { NSApp.terminate(nil) }
     }

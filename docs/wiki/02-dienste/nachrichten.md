@@ -44,6 +44,13 @@ oder einem Gerät führen und weißt, wer welche Nachrichten sieht.
 
 ## Gut zu wissen
 
+- **Mitteilungen:** Neue Nachrichten an dein iPhone, deine Uhr oder deinen Mac
+  melden sich mit „Neue Nachricht – von …“. Der Text steht nicht in der Mitteilung,
+  er bleibt hinter Face ID / Touch ID. Ein Tipp öffnet die Nachrichten, am Mac
+  gleich mit Touch-ID-Abfrage. Die Uhr zeigt die Mitteilungen des iPhones.
+- **Mac-Fenster im Dock:** Solange das Fenster offen oder minimiert ist, steht die
+  App auch im Dock; nach dem Schließen nur noch in der Menüleiste.
+
 - **Absender fest:** Jede Sitzung gehört zu genau einem Gerät. Das iPhone kann
   nur als „iPhone“ senden, der Mac nur als „Mac“. Niemand kann sich als
   „Claude“ ausgeben.

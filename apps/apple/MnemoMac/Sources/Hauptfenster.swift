@@ -63,6 +63,10 @@ struct HauptfensterView: View {
         .background(Farbe.hintergrund)
         .preferredColorScheme(.dark)
         .background(FensterSichtbarkeit { sichtbar = $0 })
+        // In the Dock while the window exists; minimising keeps it there, closing removes it
+        // (SwiftUI does not call onDisappear for a minimised window).
+        .onAppear { DockSymbol.zeigen() }
+        .onDisappear { DockSymbol.verstecken() }
     }
 
     // --- Connection ----------------------------------------------------------------

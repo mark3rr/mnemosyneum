@@ -53,6 +53,9 @@ final class PostfachModell: ObservableObject {
         do {
             guard try await kontext.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Postfächer öffnen") else { return }
         } catch { return }                                       // cancelled: stay locked
+        // After Touch ID the window comes to the front: the system dialog leaves a menu bar
+        // app behind the frontmost app otherwise.
+        FensterBefehl.fensterZeigen()
         do {
             struct Sitzung: Decodable { let token: String }
             struct Liste: Decodable { let adressen: [String: String] }
@@ -190,8 +193,17 @@ struct PostfachView: View {
             if let f = modell.fehler { Text(f).font(.system(size: 11)).foregroundStyle(.red).lineLimit(3) }
         }
         .onReceive(takt) { _ in Task { await modell.laden() } }
+        // Unlock asked for by a click on a notification or the menu (Mitteilungen.swift).
+        .onAppear { entsperrenWennGewuenscht() }
+        .onReceive(NotificationCenter.default.publisher(for: FensterBefehl.postfachEntsperren)) { _ in entsperrenWennGewuenscht() }
         // Closing the window locks the mailboxes again.
         .onDisappear { modell.sperren() }
+    }
+
+    private func entsperrenWennGewuenscht() {
+        guard FensterBefehl.entsperrenAusstehend else { return }
+        FensterBefehl.entsperrenAusstehend = false
+        if modell.token == nil { Task { await modell.entsperren() } }
     }
 
     private func senden() {

@@ -11,11 +11,32 @@ import SwiftUI
 
 @main
 struct MnemoApp: App {
-    init() { MnemoSync.shared.starten() }   // Einstellungen an die Uhr schicken
+    @Environment(\.scenePhase) private var phase
+    init() {
+        MnemoSync.shared.starten()              // Einstellungen an die Uhr schicken
+        ErinnerungHochladen.shared.starten()    // geteilte Erinnerungslisten beobachten
+        NachrichtenHinweis.shared.starten()     // Mitteilung bei neuen Nachrichten (Nachrichten.swift)
+    }
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .preferredColorScheme(.dark)
+        }
+        .onChange(of: phase) { _, neu in
+            switch neu {
+            case .active:
+                Task { _ = try? await ErinnerungHochladen.shared.hochladen() }
+                Task { await NachrichtenHinweis.shared.pruefen() }
+            case .background: ErinnerungHochladen.planen()
+            default: break
+            }
+        }
+        // Hintergrund-Aktualisierung: gewaehlte Listen hochladen, nach neuen Nachrichten
+        // fragen, naechste planen. Wie oft, entscheidet iOS (meist mehrmals am Tag).
+        .backgroundTask(.appRefresh(ErinnerungHochladen.aufgabe)) {
+            await ErinnerungHochladen.planen()
+            _ = try? await ErinnerungHochladen.shared.hochladen()
+            await NachrichtenHinweis.shared.pruefen()
         }
     }
 }

@@ -14,11 +14,16 @@
 // The session token lives only in memory. It is dropped when the app goes to the
 // background or the server answers 401 (30 minutes idle); then the view locks
 // again. Messages never start anything on the phone -- they are only shown.
-// Used by: ContentView.swift (tab).
+// Notifications: NachrichtenHinweis asks GET /v1/nachrichten/hinweis/<adresse> (key only,
+// no text) for "iphone" and "watch" and shows a local notification "Neue Nachricht –
+// von X"; the watch mirrors it while the phone is locked. Asked when the app becomes
+// active, every 30 s while it is open, and in the background refresh (MnemoApp.swift).
+// Used by: ContentView.swift (tab), MnemoApp.swift (notifications).
 // =============================================================================
 import SwiftUI
 import LocalAuthentication
 import Combine
+import UserNotifications
 
 // --- Model ---------------------------------------------------------------------------
 struct NachrichtEintrag: Decodable, Identifiable, Equatable {
@@ -89,6 +94,78 @@ enum NachrichtenClient {
         if code == 401 { throw NachrichtenFehler.abgelaufen }
         guard (200...299).contains(code) else { throw NachrichtenFehler.server }
         return daten
+    }
+}
+
+// --- Notifications for new messages ------------------------------------------------------
+@MainActor
+final class NachrichtenHinweis: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = NachrichtenHinweis()
+    /// Posted when the owner taps a notification; ContentView switches to the tab.
+    static let geoeffnet = Notification.Name("mnemo.nachrichten.geoeffnet")
+    /// Mailboxes announced on this phone: its own and the watch's (the watch has no key).
+    private static let adressen = ["iphone", "watch"]
+    /// Seconds between two questions while the app is open.
+    private static let takt: UInt64 = 30
+
+    private var laeuft = false
+
+    func starten() {
+        guard !laeuft else { return }
+        laeuft = true
+        let zentrale = UNUserNotificationCenter.current()
+        zentrale.delegate = self
+        zentrale.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+        // Only runs while iOS lets the app run; in the background the refresh task takes over.
+        Task { [weak self] in
+            while let self {
+                await self.pruefen()
+                try? await Task.sleep(nanoseconds: Self.takt * 1_000_000_000)
+            }
+        }
+    }
+
+    /// One question per mailbox; a notification only when its newest message changed.
+    func pruefen() async {
+        struct Antwort: Decodable {
+            struct Neueste: Decodable { let id: String; let name: String }
+            let neueste: Neueste?
+        }
+        for adresse in Self.adressen {
+            guard let daten = try? await NachrichtenClient.anfrage("GET", "/v1/nachrichten/hinweis/\(adresse)", token: nil),
+                  let neueste = (try? JSONDecoder().decode(Antwort.self, from: daten))?.neueste else { continue }
+            let schluessel = "mitteilung_letzte_nachricht_\(adresse)"
+            let bekannt = UserDefaults.standard.string(forKey: schluessel)
+            guard bekannt != neueste.id else { continue }
+            UserDefaults.standard.set(neueste.id, forKey: schluessel)
+            // First run: remember the current state instead of announcing old messages.
+            guard bekannt != nil else { continue }
+            anzeigen(von: neueste.name, an: adresse)
+        }
+    }
+
+    private func anzeigen(von name: String, an adresse: String) {
+        let inhalt = UNMutableNotificationContent()
+        inhalt.title = adresse == "watch" ? mnemoT("Neue Nachricht an die Uhr", "New message to the watch")
+                                          : mnemoT("Neue Nachricht", "New message")
+        // Only the sender: the text stays behind Face ID, it would show on the lock screen.
+        inhalt.body = mnemoT("von \(name)", "from \(name)")
+        inhalt.sound = .default
+        inhalt.threadIdentifier = "nachrichten"
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: inhalt, trigger: nil))
+    }
+
+    // Show the banner also while the app is open (iOS would swallow it otherwise).
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                            withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound])
+    }
+
+    // A tap opens the messages tab; Face ID is asked there as usual.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping () -> Void) {
+        Task { @MainActor in NotificationCenter.default.post(name: Self.geoeffnet, object: nil) }
+        completionHandler()
     }
 }
 

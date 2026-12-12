@@ -1256,7 +1256,9 @@ class Handler(BaseHTTPRequestHandler):
                                                    Face ID / Touch ID on its device before it asks
         DELETE /nachrichten/sitzung                close it
         POST /nachrichten/senden  {von, an, text}  send (session token in X-Nachrichten-Sitzung)
-        GET  /nachrichten/postfach/<adresse>       messages of one mailbox (session token)"""
+        GET  /nachrichten/postfach/<adresse>       messages of one mailbox (session token)
+        GET  /nachrichten/hinweis/<adresse>        newest message to a device, without text (key only,
+                                                   for local notifications; own address or administrator)"""
         get, post = self.command == "GET", self.command == "POST"
         try:
             if route == "/nachrichten/adressen" and get:
@@ -1270,6 +1272,13 @@ class Handler(BaseHTTPRequestHandler):
                     if not eigene or adresse != eigene:
                         return self._error(403, "forbidden", t("dieser Schlüssel darf nur seine eigene Adresse binden", "this key may only bind its own address"))
                 return self._json_response(201, nachrichten.sitzung_oeffnen(adresse), cache=False)
+            m = re.fullmatch(r"/nachrichten/hinweis/([a-z]+)", route)
+            if m and get:
+                # No session: the apps poll this in the background, where Face ID cannot be asked.
+                # It never carries message text, and a device key sees only its own address.
+                if not _is_admin(self.client_id) and _CLIENTS.get(self.client_id, {}).get("nachrichten_adresse") != m.group(1):
+                    return self._error(403, "forbidden", t("nur die eigene Adresse", "own address only"))
+                return self._json_response(200, nachrichten.hinweis(m.group(1)), cache=False)
             if route == "/nachrichten/sitzung" and self.command == "DELETE":
                 nachrichten.sitzung_beenden((self.headers.get("X-Nachrichten-Sitzung") or "").strip())
                 return self._json_response(200, {"ok": True}, cache=False)

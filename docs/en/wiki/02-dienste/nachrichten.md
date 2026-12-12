@@ -46,6 +46,13 @@ app, and you know who sees which messages.
 
 ## Good to know
 
+- **Notifications:** new messages to your iPhone, watch or Mac show up as "New
+  message – from …". The text is not in the notification; it stays behind Face ID /
+  Touch ID. A tap opens the messages, on the Mac straight with the Touch ID prompt.
+  The watch shows the iPhone's notifications.
+- **Mac window in the Dock:** while the window is open or minimised, the app is in
+  the Dock too; after closing it only in the menu bar.
+
 - **Fixed sender:** every session belongs to exactly one device. The iPhone can
   only send as "iPhone", the Mac only as "Mac". Nobody can pose as "Claude".
 - **No actions from messages:** a message never starts anything by itself.

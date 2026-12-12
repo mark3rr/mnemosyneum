@@ -56,6 +56,9 @@ targets:
         <<: *ats
         # Handoff "Dienst oeffnen" von der Uhr (MnemoSync.handoffTyp)
         NSUserActivityTypes: ["de.mnemosyneum.Mnemo.dienst"]
+        # Background upload of the chosen reminder lists (Erinnerungen.swift)
+        UIBackgroundModes: ["fetch"]
+        BGTaskSchedulerPermittedIdentifiers: ["de.mnemosyneum.Mnemo.erinnerungen"]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.mnemosyneum.Mnemo

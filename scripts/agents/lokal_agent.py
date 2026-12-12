@@ -36,6 +36,7 @@ RUN_TIMEOUT = 180          # seconds per shell command
 MAX_RESULT_CHARS = 6000    # tool output fed back to the model per call
 MAX_HISTORY_CHARS = 80000  # above this, old tool results are shortened
 REPEAT_LIMIT = 3           # identical tool call this often in a row -> nudge, then stop
+SAME_FAILURE_LIMIT = 3     # the same failing run output this often -> nudge to fix the code
 # Cap per answer. Without it qwen3-coder once generated endlessly (2026-12-12, CSR editor
 # test, step 8: no answer after 600 s, GPU busy until the instance was restarted); a
 # file of a few hundred lines fits easily.
@@ -55,7 +56,13 @@ siehst du nicht. Du hast kein Netzwerk: alles, was das Projekt braucht und
 nicht schon im Ordner liegt (z. B. unter vendor/), musst du selbst schreiben --
 npm install, pip install und CDN-Links gehen nicht. Der Ordner kann direkt als
 Webseite ausgeliefert werden: nur relative Pfade, keine Geheimnisse ablegen.
-Kommentare im Code auf Englisch, jede Datei mit kurzem Kopfkommentar."""
+Kommentare im Code auf Englisch, jede Datei mit kurzem Kopfkommentar.
+Bibliotheken: Rate keine Klassen- oder Funktionsnamen. Sieh nach, was ein Modul
+wirklich exportiert, z. B. run: node -e "import('./vendor/x.mjs').then(m => console.log(Object.keys(m).join(' ')))".
+Tests: schreibe sie mit node:test und node:assert (import test from 'node:test')
+-- ein fehlgeschlagener Test endet dann mit Exit-Code ungleich 0, und nur der
+zählt. Schlägt ein Test fehl, lies, in welcher Datei und Zeile der Fehler
+entsteht, und ändere DORT den Code, nicht den Test."""
 
 SYSTEM_PROMPT = """{intro}
 
@@ -77,6 +84,8 @@ Werkzeuge:
   durchsuchen, ports kommagetrennt, z. B. "6053,80".
 - finish(summary): Auftrag beenden. summary = kurze deutsche Zusammenfassung
   für den Commit und den Bericht (was geändert, was getestet).
+  Im eigenen Projektordner führt finish vorher test/*.test.mjs selbst aus und
+  lehnt bei roten Tests ab -- behaupte keinen Erfolg, den die Tests nicht zeigen.
 
 Netzwerk (nur in der Stufe „netz“, sonst gibt es keins): Geräte im Heimnetz
 findest du mit dem Werkzeug scan_netz(ports), z. B. ports="6053,80" für
@@ -120,10 +129,34 @@ def chat(sock_path: str, model: str, messages: list) -> dict:
 
 
 # --- Tools (all paths stay inside the workspace) -----------------------------
+# Failure marks in test output -- the same list lokal.sh checks after the run.
+FAIL_MARKS = re.compile(r"✗|❌|FAIL|not ok|AssertionError|Error:")
+FINISH_REJECT_LIMIT = 2    # finish refused this often because of red tests, then accepted
+
+
 class Tools:
-    def __init__(self, workspace: Path):
+    def __init__(self, workspace: Path, projekt: bool = False):
         self.ws = workspace.resolve()
         self.summary = None
+        self.projekt = projekt
+        self.finish_rejected = 0
+
+    def own_tests(self) -> tuple[bool, str]:
+        """Runs test/*.test.mjs|js like lokal.sh does after the run: exit code AND marks."""
+        files = sorted(p for pat in ("*.test.mjs", "*.test.js") for p in (self.ws / "test").glob(pat))
+        if not files:
+            return False, "keine Tests unter test/*.test.mjs gefunden"
+        ok, report = True, []
+        for f in files:
+            try:
+                r = subprocess.run(["node", str(f)], cwd=self.ws, capture_output=True, text=True, timeout=RUN_TIMEOUT)
+                out, rc = r.stdout + r.stderr, r.returncode
+            except subprocess.TimeoutExpired:
+                out, rc = f"Zeitlimit {RUN_TIMEOUT}s", 124
+            bad = rc != 0 or bool(FAIL_MARKS.search(out))
+            ok &= not bad
+            report.append(f"--- node {f.relative_to(self.ws)}: exit {rc}{' FEHLER' if bad else ''}\n{out[-1500:]}")
+        return ok, "\n".join(report)
 
     def _path(self, p: str) -> Path:
         full = (self.ws / (p or ".")).resolve()
@@ -195,6 +228,15 @@ class Tools:
             by_host.items(), key=lambda kv: ipaddress.ip_address(kv[0]))) or "keine offenen Ports gefunden"
 
     def finish(self, summary=""):
+        # Project mode: the run is checked from outside anyway (lokal.sh). Check it
+        # here first, so a claim like "all tests pass" (run 4, 2026-12-12, a race
+        # that failed from outside) goes back to the model while it can still fix it.
+        if self.projekt and self.finish_rejected < FINISH_REJECT_LIMIT:
+            ok, report = self.own_tests()
+            if not ok:
+                self.finish_rejected += 1
+                return ("ABGELEHNT: finish wird erst angenommen, wenn die Tests von außen grün sind "
+                        f"(Versuch {self.finish_rejected}/{FINISH_REJECT_LIMIT}). Ausgabe der Prüfung:\n" + report)
         self.summary = summary.strip() or "Auftrag beendet (ohne Zusammenfassung)"
         return "ok"
 
@@ -237,11 +279,16 @@ def main() -> int:
     ap.add_argument("--projekt", default="", help="own project folder instead of a repository copy")
     a = ap.parse_args()
 
-    tools = Tools(Path(a.workspace))
+    tools = Tools(Path(a.workspace), projekt=bool(a.projekt))
     intro = INTRO_PROJEKT.format(name=a.projekt) if a.projekt else INTRO_REPO
     messages = [{"role": "system", "content": SYSTEM_PROMPT.format(intro=intro)},
                 {"role": "user", "content": Path(a.brief).read_text()}]
     last_signature, repeats = "", 0
+    # Second loop guard: CSR editor test 2026-12-12 rewrote its test file six
+    # times while the error sat in csr.js -- different calls, so the guard above
+    # never fired. Here: the same failing run output again and again.
+    failures: dict[str, int] = {}
+    writes: dict[str, int] = {}
     limit = MAX_HISTORY_CHARS
     for step in range(1, a.max_steps + 1):
         _shrink(messages, limit)
@@ -305,6 +352,19 @@ def main() -> int:
             except Exception as exc:  # noqa: BLE001 -- the model gets the error and can react
                 out = f"FEHLER: {exc}"
             out = str(out)
+            if name in ("write_file", "replace") and params.get("path"):
+                writes[params["path"]] = writes.get(params["path"], 0) + 1
+            if name == "run" and not out.startswith("exit 0\n"):
+                key = re.sub(r"\d+(\.\d+)?\s*m?s\b", "", out)[:2000]   # ignore timings
+                failures[key] = failures.get(key, 0) + 1
+                if failures[key] >= SAME_FAILURE_LIMIT:
+                    most = max(writes, key=writes.get) if writes else ""
+                    out += (f"\n<hinweis>Dieser Befehl ist jetzt {failures[key]}x mit genau demselben Fehler "
+                            "gescheitert. Deine Änderungen dazwischen haben die Ursache nicht getroffen"
+                            + (f" (zuletzt meist an {most}, {writes[most]}x geschrieben)" if most else "")
+                            + ". Lies die Fehlermeldung: welche Datei, welche Zeile? Ändere dort den Code, "
+                            "nicht den Test.</hinweis>")
+                    print(f"  gleicher Fehler {failures[key]}x -- Hinweis ans Modell", flush=True)
             if len(out) > MAX_RESULT_CHARS:
                 out = out[:MAX_RESULT_CHARS] + f"\n[... {len(out) - MAX_RESULT_CHARS} Zeichen abgeschnitten]"
             results.append(f'<tool_result name="{name}">\n{out}\n</tool_result>')

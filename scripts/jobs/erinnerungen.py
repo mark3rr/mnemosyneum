@@ -84,18 +84,10 @@ def vorschlagen(liste: str, titel: str, aktion: str = "hinzufuegen") -> dict:
         daten["schreiben"].append(eintrag)
         daten["schreiben"] = daten["schreiben"][-200:]
         _speichern(daten)
-    _push(f"Vorschlag für „{eintrag['liste']}“",
-          f"{'Hinzufügen' if aktion == 'hinzufuegen' else 'Abhaken'}: {titel} -- in der App mit Ja bestätigen.")
+    # The push "proposal waits" is sent by push_notify's watcher in the Job API, not here:
+    # this function also runs inside the Open WebUI container (chat tool), where the push
+    # subscriptions are not readable -- a direct push silently failed there (2026-12-12).
     return eintrag
-
-
-def _push(titel: str, text: str) -> None:
-    """Tells the owner that a proposal waits (push to the phone). Never breaks the proposal."""
-    try:
-        import push_notify
-        push_notify.send_all(titel, text, url="/", tag="erinnerungen")
-    except Exception:  # noqa: BLE001 -- no push setup on this installation
-        pass
 
 
 def offene_aenderungen() -> list[dict]:

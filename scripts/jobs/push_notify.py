@@ -19,6 +19,9 @@ Files (not in Git, see .gitignore):
 Notifications are sent for (background thread in job_api.py, watch_loop()):
   - sprint/task finished or failed (generated/mnemo-jobs/*/status.json)
   - backup run failed (generated/backup/state.json)
+  - a reminder-list proposal waits for the owner's yes (config/mnemo/erinnerungen/listen.json,
+    ADR-0173). Announced here and not where the proposal is made: the chat tool makes it
+    inside the Open WebUI container, which cannot read the subscriptions (0600, root).
 
 CLI:
   push_notify.py genkeys        generate a key pair (if none exists yet)
@@ -51,6 +54,7 @@ SUBS_FILE = PUSH_DIR / "subscriptions.json"
 STATE_FILE = REPO_ROOT / "generated" / "push" / "watch-state.json"
 JOBS_DIR = REPO_ROOT / "generated" / "mnemo-jobs"
 BACKUP_STATE_FILE = REPO_ROOT / "generated" / "backup" / "state.json"
+ERINNERUNGEN_FILE = REPO_ROOT / "config" / "mnemo" / "erinnerungen" / "listen.json"
 
 # "sub" claim in the VAPID token: contact for the push service. Apple requires
 # a mailto: or https: address; deliberately not a real email address.
@@ -278,15 +282,33 @@ def _backup_events(seen: dict) -> list[tuple[str, dict]]:
     return out
 
 
+def _erinnerung_events(seen: dict) -> list[tuple[str, dict]]:
+    """Open proposals for the shared reminder lists (erinnerungen.py), one event each."""
+    daten = _read_json(ERINNERUNGEN_FILE, {})
+    out = []
+    for e in (daten.get("schreiben", []) if isinstance(daten, dict) else []):
+        if not isinstance(e, dict) or e.get("status") != "offen":
+            continue
+        key = f"erinnerung:{e.get('id')}"
+        if seen.get(key) != "offen":
+            out.append((key, {"mark": "offen", "liste": e.get("liste", ""), "titel": e.get("titel", ""),
+                              "aktion": e.get("aktion", "")}))
+    return out
+
+
 def check_once(notify: bool = True) -> list[str]:
     """Find new events, report and remember them. notify=False: only remember (first run)."""
     state = _read_json(STATE_FILE, None)
     first_run = state is None
     seen = (state or {}).get("seen", {})
     sent = []
-    for key, ev in _job_events(seen) + _backup_events(seen):
+    for key, ev in _job_events(seen) + _backup_events(seen) + _erinnerung_events(seen):
         if notify and not first_run:
-            if key.startswith("job:"):
+            if key.startswith("erinnerung:"):
+                was = "Hinzufügen" if ev["aktion"] == "hinzufuegen" else "Abhaken"
+                send_all(f"Vorschlag für „{ev['liste']}“"[:80],
+                         f"{was}: {ev['titel']} -- in der App mit Ja bestätigen.", url="/", tag=key)
+            elif key.startswith("job:"):
                 ok = ev["status"] == "FINISHED"
                 kind = "Sprint" if ev["type"] == "sprint" else "Auftrag" if ev["type"] == "task" else "Job"
                 send_all(f"{kind} {'fertig' if ok else 'fehlgeschlagen'}: {ev['title']}"[:80],

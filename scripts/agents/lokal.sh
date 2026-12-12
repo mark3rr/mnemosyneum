@@ -35,7 +35,8 @@
 #   After a project run, lokal.sh itself runs the project's tests in the sandbox
 #   (test/*.test.mjs|js with node, or "npm test" if package.json has one) and
 #   writes the result into the log -- instead of trusting the model's summary.
-#   Only after a regular end and with green tests (or none) the folder is published, without .git, to
+#   Only after a regular end and with green tests the folder is published (no tests:
+#   only with MNEMO_AGENT_OHNE_TESTS=1), without .git, to
 #   /srv/mnemo-ki/veroeffentlicht/<name>; that copy is what Caddy serves, so
 #   visitors never see half-finished intermediate states.
 # =============================================================================
@@ -221,7 +222,8 @@ if [ -n "$PROJEKT" ]; then
       echo "--- npm test"
       sandbox --working-directory="$WS" timeout 300 npm test --silent || TEST_RC=1
     else
-      echo "keine Tests gefunden"
+      # Without tests nothing proves the result -- not published unless explicitly allowed.
+      if [ "${MNEMO_AGENT_OHNE_TESTS:-0}" = 1 ]; then echo "keine Tests gefunden (erlaubt)"; else echo "keine Tests gefunden"; TEST_RC=1; fi
     fi
     echo "Tests: $([ "$TEST_RC" = 0 ] && echo bestanden || echo FEHLGESCHLAGEN)"
   } 2>&1 | tee -a "$OUT/lokal-$TS.log"
@@ -230,7 +232,9 @@ if [ -n "$PROJEKT" ]; then
     echo "lokal.sh: Lauf nicht regulär beendet (rc=$RC) -- nichts veröffentlicht" | tee -a "$OUT/lokal-$TS.log"
   elif [ "$TEST_RC" = 0 ]; then
     install -d -m 0755 "$BASE/veroeffentlicht" "$LIVE"
-    rsync -a --delete --exclude .git "$WS/" "$LIVE/"
+    # --no-links: the agent writes this folder; a symlink in it (e.g. to
+    # /etc/caddy/lokal with the basic_auth hash) would be followed by Caddy.
+    rsync -a --no-links --delete --exclude .git "$WS/" "$LIVE/"
     echo "lokal.sh: veröffentlicht nach $LIVE" | tee -a "$OUT/lokal-$TS.log"
   else
     echo "lokal.sh: Tests nicht grün -- nichts veröffentlicht, $LIVE bleibt beim alten Stand" | tee -a "$OUT/lokal-$TS.log"

@@ -272,7 +272,10 @@ def main() -> int:
             limit = max(20000, int(limit * 0.75))
             print(f"  Kontext fast voll: Verlauf wird ab jetzt auf {limit} Zeichen gekürzt", flush=True)
         if not calls and answer.get("done_reason") == "length":
-            # A cut-off answer holds no complete tool call -- it is not "done".
+            # A cut-off answer holds no complete tool call -- it is not "done". Keep
+            # only its start in the history: the full 8192 tokens would take a
+            # quarter of the window and push out the brief after two such turns.
+            messages[-1]["content"] = reply[:600] + f"\n[... abgeschnittene Antwort, {len(reply) - 600} Zeichen entfernt]"
             messages.append({"role": "user", "content": "<hinweis>Deine Antwort wurde nach "
                              f"{NUM_PREDICT} Token abgeschnitten, der Werkzeugaufruf ist unvollständig und wurde "
                              "nicht ausgeführt. Teile die Datei in kleinere Dateien auf oder schreibe sie in "

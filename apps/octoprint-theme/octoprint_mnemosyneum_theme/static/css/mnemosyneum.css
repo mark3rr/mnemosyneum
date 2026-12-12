@@ -1,0 +1,215 @@
+/* =============================================================================
+   mnemosyneum.css -- OctoPrint in the Mnemosyneum look (plugin "Mnemosyneum Theme")
+   -----------------------------------------------------------------------------
+   Same tokens as the dashboard (services/system/mnemo-tools/dashboard/index.html):
+   deep navy background, translucent panels, cyan -> violet accents, monospace
+   labels. OctoPrint's UI is Bootstrap 2, so the selectors below are Bootstrap 2
+   classes plus OctoPrint's own ids (#navbar, #sidebar, #tabs, #terminal-output).
+   Sections: tokens, page, navbar, panels, tabs, forms, buttons, tables, progress,
+   terminal & graph, dialogs & menus, notifications.
+   ============================================================================= */
+
+/* --- Tokens --------------------------------------------------------------------- */
+:root {
+  --mn-bg: #060912;
+  --mn-bg2: #0b1120;
+  --mn-panel: rgba(16, 24, 44, .72);
+  --mn-panel-solid: #10182c;
+  --mn-line: rgba(120, 160, 255, .18);
+  --mn-line2: rgba(120, 160, 255, .30);
+  --mn-fg: #e6ecff;
+  --mn-muted: #8593b8;
+  --mn-cyan: #48e0ff;
+  --mn-violet: #9b7bff;
+  --mn-ok: #4ade80;
+  --mn-warn: #fbbf24;
+  --mn-crit: #fb7185;
+  --mn-mono: "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+  --mn-radius: 14px;
+}
+
+/* --- Page ----------------------------------------------------------------------- */
+html, body {
+  background: radial-gradient(1200px 600px at 10% -10%, rgba(72, 224, 255, .10), transparent 60%),
+              radial-gradient(900px 500px at 110% 10%, rgba(155, 123, 255, .10), transparent 60%),
+              var(--mn-bg) !important;
+  background-attachment: fixed !important;
+  color: var(--mn-fg) !important;
+}
+a, a:visited { color: var(--mn-cyan); }
+a:hover, a:focus { color: var(--mn-violet); text-decoration: none; }
+h1, h2, h3, h4, h5, legend, .accordion-heading a, label, .nav-header {
+  color: var(--mn-fg) !important;
+}
+legend { border-bottom-color: var(--mn-line) !important; font-family: var(--mn-mono); letter-spacing: .08em; }
+hr { border-top-color: var(--mn-line) !important; border-bottom: 0 !important; }
+small, .muted, .help-block, .help-inline { color: var(--mn-muted) !important; }
+code, pre { background: var(--mn-bg2) !important; color: var(--mn-cyan) !important; border-color: var(--mn-line) !important; }
+
+/* --- Navbar --------------------------------------------------------------------- */
+#navbar .navbar-inner, .navbar .navbar-inner {
+  background: rgba(6, 9, 18, .85) !important;
+  background-image: none !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--mn-line) !important;
+  box-shadow: 0 1px 0 rgba(72, 224, 255, .08), 0 8px 30px rgba(0, 0, 0, .35) !important;
+  backdrop-filter: blur(10px);
+}
+#navbar .brand, .navbar .brand {
+  font-family: var(--mn-mono);
+  font-weight: 700;
+  letter-spacing: .32em;
+  text-transform: uppercase;
+  text-shadow: none !important;
+  background: linear-gradient(90deg, var(--mn-fg), var(--mn-cyan) 45%, var(--mn-violet));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+}
+#navbar .nav > li > a, .navbar .nav > li > a { color: var(--mn-muted) !important; text-shadow: none !important; }
+#navbar .nav > li > a:hover, .navbar .nav > li > a:hover,
+#navbar .nav > .open > a, #navbar .nav > .active > a { color: var(--mn-cyan) !important; background: transparent !important; }
+
+/* --- Panels (sidebar accordions, wells, tab content) ----------------------------- */
+.accordion-group, .well, .tab-content, .octoprint-container, #sidebar .accordion-group {
+  background: var(--mn-panel) !important;
+  border: 1px solid var(--mn-line) !important;
+  border-radius: var(--mn-radius) !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .25) !important;
+}
+.accordion-group { margin-bottom: 12px !important; overflow: hidden; }
+.accordion-heading, .accordion-heading .accordion-toggle {
+  background: transparent !important;
+  font-family: var(--mn-mono);
+  font-size: 12px;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--mn-muted) !important;
+}
+.accordion-heading .accordion-toggle:hover { color: var(--mn-cyan) !important; }
+.accordion-heading .accordion-toggle i, .accordion-heading [class^="fa"] { color: var(--mn-cyan); }
+.accordion-inner { border-top: 1px solid var(--mn-line) !important; color: var(--mn-fg); }
+.tab-content { padding: 16px !important; border-top-left-radius: 0 !important; }
+
+/* --- Tabs ----------------------------------------------------------------------- */
+.nav-tabs { border-bottom: 1px solid var(--mn-line) !important; }
+.nav-tabs > li > a {
+  color: var(--mn-muted) !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  border-radius: 10px 10px 0 0 !important;
+  font-family: var(--mn-mono);
+  font-size: 12px;
+  letter-spacing: .08em;
+}
+.nav-tabs > li > a:hover { color: var(--mn-cyan) !important; border-color: var(--mn-line) !important; background: rgba(72, 224, 255, .05) !important; }
+.nav-tabs > .active > a, .nav-tabs > .active > a:hover {
+  color: var(--mn-fg) !important;
+  background: var(--mn-panel-solid) !important;
+  border-color: var(--mn-line2) var(--mn-line2) transparent !important;
+  box-shadow: inset 0 2px 0 var(--mn-cyan);
+}
+.nav-list > li > a { color: var(--mn-muted) !important; text-shadow: none !important; }
+.nav-list > .active > a { background: rgba(72, 224, 255, .12) !important; color: var(--mn-cyan) !important; }
+
+/* --- Forms ---------------------------------------------------------------------- */
+input, select, textarea, .uneditable-input, .input-append .add-on, .input-prepend .add-on {
+  background: var(--mn-bg2) !important;
+  color: var(--mn-fg) !important;
+  border: 1px solid var(--mn-line2) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+}
+input:focus, select:focus, textarea:focus {
+  border-color: var(--mn-cyan) !important;
+  box-shadow: 0 0 0 2px rgba(72, 224, 255, .18) !important;
+}
+.input-append .add-on, .input-prepend .add-on { color: var(--mn-muted) !important; }
+::placeholder { color: var(--mn-muted) !important; opacity: .7; }
+
+/* --- Buttons -------------------------------------------------------------------- */
+.btn {
+  background: rgba(16, 24, 44, .9) !important;
+  background-image: none !important;
+  color: var(--mn-fg) !important;
+  text-shadow: none !important;
+  border: 1px solid var(--mn-line2) !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+  transition: border-color .2s, color .2s, box-shadow .2s;
+}
+.btn:hover, .btn:focus { border-color: var(--mn-cyan) !important; color: var(--mn-cyan) !important; box-shadow: 0 0 12px rgba(72, 224, 255, .25) !important; }
+.btn-primary, .btn-info {
+  background: linear-gradient(135deg, rgba(72, 224, 255, .28), rgba(155, 123, 255, .28)) !important;
+  border-color: rgba(72, 224, 255, .55) !important;
+}
+.btn-success { border-color: rgba(74, 222, 128, .6) !important; color: var(--mn-ok) !important; }
+.btn-warning { border-color: rgba(251, 191, 36, .6) !important; color: var(--mn-warn) !important; }
+.btn-danger { border-color: rgba(251, 113, 133, .6) !important; color: var(--mn-crit) !important; }
+.btn.disabled, .btn[disabled] { opacity: .45 !important; }
+
+/* --- Tables --------------------------------------------------------------------- */
+.table, .table th, .table td { border-color: var(--mn-line) !important; color: var(--mn-fg); }
+.table th { font-family: var(--mn-mono); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--mn-muted) !important; }
+.table-striped tbody > tr:nth-child(odd) > td { background: rgba(120, 160, 255, .04) !important; }
+.table-hover tbody tr:hover > td { background: rgba(72, 224, 255, .07) !important; }
+.gcode_files .entry { border-bottom: 1px solid var(--mn-line) !important; }
+.gcode_files .entry:hover { background: rgba(72, 224, 255, .06) !important; }
+
+/* --- Progress ------------------------------------------------------------------- */
+.progress { background: var(--mn-bg2) !important; border: 1px solid var(--mn-line) !important; border-radius: 6px !important; box-shadow: none !important; }
+.progress .bar, .progress .bar-success, .progress-success .bar {
+  background: linear-gradient(90deg, var(--mn-cyan), var(--mn-violet)) !important;
+  box-shadow: 0 0 10px rgba(72, 224, 255, .4) !important;
+}
+
+/* --- Terminal & temperature graph -------------------------------------------------- */
+#terminal-output, #terminal-output-lowfi, .terminal pre {
+  background: #03050b !important;
+  color: var(--mn-ok) !important;
+  font-family: var(--mn-mono) !important;
+  border: 1px solid var(--mn-line) !important;
+  border-radius: 10px !important;
+}
+#temperature-graph, #temperature-graph canvas { background-color: transparent !important; }
+#temperature-graph .legend > div { background: transparent !important; }
+#temperature-graph .legend table { color: var(--mn-fg) !important; }
+.flot-text, .tickLabel { color: var(--mn-muted) !important; }
+#webcam_container, #webcam_rotator { border-radius: var(--mn-radius); overflow: hidden; }
+
+/* --- Dialogs & menus ------------------------------------------------------------- */
+.modal {
+  background: var(--mn-panel-solid) !important;
+  border: 1px solid var(--mn-line2) !important;
+  border-radius: var(--mn-radius) !important;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .6) !important;
+  color: var(--mn-fg);
+}
+.modal-header, .modal-footer { background: transparent !important; border-color: var(--mn-line) !important; box-shadow: none !important; }
+.modal-backdrop, .modal-backdrop.fade.in { background: #000 !important; opacity: .7 !important; }
+.dropdown-menu {
+  background: var(--mn-panel-solid) !important;
+  border: 1px solid var(--mn-line2) !important;
+  border-radius: 10px !important;
+}
+.dropdown-menu > li > a { color: var(--mn-fg) !important; }
+.dropdown-menu > li > a:hover, .dropdown-menu > li > a:focus { background: rgba(72, 224, 255, .12) !important; color: var(--mn-cyan) !important; background-image: none !important; }
+.dropdown-menu .divider { background: var(--mn-line) !important; border-bottom: 0 !important; }
+.popover, .tooltip-inner { background: var(--mn-panel-solid) !important; color: var(--mn-fg) !important; border: 1px solid var(--mn-line2) !important; }
+
+/* --- Notifications (PNotify) & labels --------------------------------------------- */
+.ui-pnotify .alert, .alert {
+  background: var(--mn-panel-solid) !important;
+  color: var(--mn-fg) !important;
+  border: 1px solid var(--mn-line2) !important;
+  border-radius: 12px !important;
+  text-shadow: none !important;
+}
+.alert-success { border-color: rgba(74, 222, 128, .55) !important; }
+.alert-error, .alert-danger { border-color: rgba(251, 113, 133, .55) !important; }
+.label, .badge { background: rgba(72, 224, 255, .16) !important; color: var(--mn-cyan) !important; text-shadow: none !important; }
+.label-success, .badge-success { background: rgba(74, 222, 128, .16) !important; color: var(--mn-ok) !important; }
+.label-important, .badge-important { background: rgba(251, 113, 133, .16) !important; color: var(--mn-crit) !important; }
+
+/* --- Footer ----------------------------------------------------------------------- */
+.footer, .footer a { color: var(--mn-muted) !important; }

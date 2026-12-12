@@ -1347,7 +1347,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json_response(200, {"offen": erinnerungen.offene_aenderungen()}, cache=False)
             m = re.fullmatch(r"/erinnerungen/ergebnis/([0-9a-f]{12})", route)
             if m and post:
-                return self._json_response(200, erinnerungen.ergebnis(m.group(1), bool(self._read_json().get("ok")), str(self._read_json().get("grund", ""))), cache=False)
+                # Read the body once: a second read waits for bytes that never come, the app times
+                # out and the answer ends in a broken pipe (seen 2026-12-12 with the first real "Ja").
+                b = self._read_json()
+                return self._json_response(200, erinnerungen.ergebnis(m.group(1), bool(b.get("ok")), str(b.get("grund", ""))), cache=False)
         except erinnerungen.ErinnerungFehler as exc:
             return self._error(exc.code, "erinnerungen", str(exc))
         return self._error(404, "not_found", t(f"unbekannter Erinnerungs-Endpunkt {self.command} {route}", f"unknown reminder endpoint {self.command} {route}"))

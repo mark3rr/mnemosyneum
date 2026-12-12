@@ -216,7 +216,13 @@ if [ -n "$PROJEKT" ]; then
     if [ ${#tests[@]} -gt 0 ]; then
       for t in "${tests[@]}"; do
         echo "--- node ${t#"$WS"/}"
-        sandbox --working-directory="$WS" timeout 300 node "$t" || TEST_RC=1
+        # Exit code AND output: the agent's own test of 2026-12-12 printed "✗ Fehler ..."
+        # but exited with 0, and the broken state was published.
+        aus=$(sandbox --working-directory="$WS" timeout 300 node "$t" 2>&1) || TEST_RC=1
+        printf '%s\n' "$aus"
+        if printf '%s\n' "$aus" | grep -qE '✗|❌|FAIL|not ok|AssertionError|Error:'; then
+          echo "(Fehlermeldung in der Ausgabe -- zählt als fehlgeschlagen)"; TEST_RC=1
+        fi
       done
     elif [ -f "$WS/package.json" ] && grep -q '"test"' "$WS/package.json"; then
       echo "--- npm test"

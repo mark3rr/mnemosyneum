@@ -17,6 +17,10 @@ services:
       - ../../services/ki/searxng/settings.yml:/etc/searxng/settings.yml:ro
     cap_drop: [ALL]
     cap_add: [CHOWN, SETGID, SETUID]
+    # ADR-0174: also in the ai-network, so Open WebUI's web search reaches it as searxng:8080.
+    networks:
+      - default
+      - ai-network
     logging:
       driver: json-file
       options: {max-size: "5m", max-file: "2"}
@@ -25,3 +29,7 @@ services:
       interval: 60s
       timeout: 10s
       retries: 3
+
+networks:
+  ai-network:
+    external: true

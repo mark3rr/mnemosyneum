@@ -147,7 +147,7 @@ run_long() {
 # (info instead of warning) -- requested in the tester feedback. The core
 # (Ollama, proxy, dashboard) can't be deselected. Choose via --ohne a,b or
 # interactively; remembered in install.conf (OHNE=...).
-COMPONENTS=(zigbee smarthome sprache musik matter wiki medien vaultwarden suche 3d)
+COMPONENTS=(zigbee smarthome sprache musik matter wiki medien vaultwarden suche code 3d)
 declare -A COMPONENT_TEXT=(
   [zigbee]="Zigbee2MQTT (braucht einen Zigbee-USB-Stick)"
   [smarthome]="Home Assistant + MQTT"
@@ -157,7 +157,8 @@ declare -A COMPONENT_TEXT=(
   [wiki]="MediaWiki"
   [medien]="Medien: Immich, Navidrome, Jellyfin"
   [vaultwarden]="Passwort-Tresor (Vaultwarden)"
-  [suche]="Websuche (SearXNG)"
+  [suche]="Websuche (SearXNG, auch für den Chat)"
+  [code]="Code-Ausführung für den Chat (Jupyter-Container, ohne Sonderrechte)"
   [3d]="3D aus Fotos (kompiliert beim ersten Mal 20-40 min)"
 )
 wanted() { [[ ",$OHNE," != *",$1,"* ]]; }
@@ -724,6 +725,7 @@ stack_component() {
     compose/medien/*) echo medien ;;
     compose/security/vaultwarden.yml) echo vaultwarden ;;
     compose/ki/searxng.yml) echo suche ;;
+    compose/ki/werkzeuge.yml) echo code ;;
   esac
 }
 # Building block -> its stacks ("project:file" per line), for overview/removal.
@@ -734,7 +736,7 @@ component_files() {
   done
 }
 # Order: AI, smart home, wiki, media, security, the proxy last
-STACKS=(ki:compose/ki/ollama.yml ki:compose/ki/searxng.yml
+STACKS=(ki:compose/ki/ollama.yml ki:compose/ki/searxng.yml ki-werkzeuge:compose/ki/werkzeuge.yml
         smarthome:compose/smarthome/mosquitto.yml smarthome:compose/smarthome/zigbee2mqtt.yml
         smarthome:compose/smarthome/sprache.yml smarthome:compose/smarthome/homeassistant.yml
         smarthome:compose/smarthome/musik.yml smarthome:compose/smarthome/matter.yml
@@ -783,6 +785,30 @@ phase_stacks() {
   # the owner enters their Open WebUI e-mail (wiki: Wissensobjekte).
   if [ ! -f "$REPO_ROOT/config/mnemo/privacy.json" ]; then
     run cp "$REPO_ROOT/config/mnemo/privacy.example.json" "$REPO_ROOT/config/mnemo/privacy.json" && ok "Privat-Freigabe angelegt (config/mnemo/privacy.json, noch leer)"
+  fi
+
+  # ADR-0174: code execution for the chat -- token for Open WebUI and a work folder the
+  # notebook user (UID 1000) may write. Created once, never in the package.
+  if wanted code && [ ! -f "$REPO_ROOT/config/mnemo/zugaenge/jupyter.env" ]; then
+    run mkdir -p "$REPO_ROOT/config/mnemo/zugaenge" "$REPO_ROOT/services/ki/jupyter/arbeit"
+    if [ "$DRY_RUN" = 0 ]; then
+      (umask 077; echo "JUPYTER_TOKEN=$(python3 -c 'import secrets;print(secrets.token_urlsafe(32))')" > "$REPO_ROOT/config/mnemo/zugaenge/jupyter.env")
+    fi
+    run chown 1000:100 "$REPO_ROOT/services/ki/jupyter/arbeit" && ok "Code-Ausführung: Zugang und Arbeitsordner angelegt"
+  fi
+  # ADR-0173 follow-up: the coding model gets its own Ollama on the second GPU
+  # (compose profile "zweite-gpu"). With one GPU it is left out and the coding
+  # router sends to the main instance instead (/etc/mnemosyneum/coder-router.env).
+  local gpus=0
+  command -v nvidia-smi >/dev/null && gpus=$(nvidia-smi -L 2>/dev/null | grep -c '^GPU')
+  run mkdir -p /etc/mnemosyneum
+  if [ "$gpus" -ge 2 ]; then
+    export COMPOSE_PROFILES=zweite-gpu
+    [ "$DRY_RUN" = 0 ] && echo "CODER_ZIEL=127.0.0.1:11437" > /etc/mnemosyneum/coder-router.env
+    ok "Zwei GPUs: Coding-Modell auf der zweiten Karte"
+  else
+    [ "$DRY_RUN" = 0 ] && echo "CODER_ZIEL=127.0.0.1:11434" > /etc/mnemosyneum/coder-router.env
+    info "Eine GPU: Coding-Modell teilt sich die Karte mit dem Chat-Modell"
   fi
 
   for spec in "${STACKS[@]}"; do
@@ -931,7 +957,8 @@ phase_services() {
   fi
 
   local u units=() enable=()
-  for u in "$REPO_ROOT"/scripts/systemd/*.service "$REPO_ROOT"/services/system/*/*.service "$REPO_ROOT"/services/system/*/*.timer; do
+  for u in "$REPO_ROOT"/scripts/systemd/*.service "$REPO_ROOT"/services/system/*/*.service "$REPO_ROOT"/services/system/*/*.timer \
+           "$REPO_ROOT"/services/ki/*/*.service; do
     [ -f "$u" ] || continue
     local b; b=$(basename "$u")
     case "$b" in
@@ -942,6 +969,9 @@ phase_services() {
       # Fan control only makes sense with an NVIDIA GPU; the unit itself stays
       # inactive until /etc/mnemosyneum/gpu-fan.conf is written (wiki gpu-luefter).
       mnemosyneum-gpu-fan.service) command -v nvidia-smi >/dev/null || { info "übersprungen: $b (keine NVIDIA-GPU)"; continue; } ;;
+      # Mirror for the Mac app's git access (ADR-0172) exists only where the Mac agent's git account is set up.
+      mnemosyneum-spiegel-sync.service|mnemosyneum-spiegel-sync.timer)
+        [ -d /srv/git/mnemosyneum.git ] || { info "übersprungen: $b (kein Git-Spiegel für den Mac eingerichtet)"; continue; } ;;
       mnemosyneum-cpu-power.service) ls /sys/devices/system/cpu/cpufreq/policy0/energy_performance_preference >/dev/null 2>&1 || { info "übersprungen: $b (CPU ohne EPP)"; continue; } ;;
       # Snapshots and scrub require Btrfs data disks (reference server);
       # on ext4/xfs they would fail daily/monthly (VM test run, ADR-0110)

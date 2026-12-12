@@ -595,6 +595,7 @@ struct ContentView: View {
             FragenView(modell: modell).tabItem { Label("Fragen", systemImage: "sparkles") }.tag(1)
             AktionenView(modell: modell).tabItem { Label("Aktionen", systemImage: "square.grid.2x2") }.tag(2)
             SensorenView(modell: modell).tabItem { Label("Sensoren", systemImage: "sensor") }.tag(3)
+            NachrichtenView().tabItem { Label(mnemoT("Nachrichten", "Messages"), systemImage: "bubble.left.and.bubble.right") }.tag(5)
             EinstellungenView(modell: modell).tabItem { Label("Einstellungen", systemImage: "gearshape") }.tag(4)
         }
         .tint(M.cyan)
@@ -670,7 +671,7 @@ struct DashboardView: View {
                     }
                     // Own line below the logo, at the right edge of the screen.
                     if zeigeNetz {
-                        NetzAnzeige(rx: s?.net?.rx, tx: s?.net?.tx)
+                        NetzAnzeige(rx: modell.stats?.net?.rx, tx: modell.stats?.net?.tx)
                             .frame(maxWidth: .infinity, alignment: .trailing)
                     }
                 }

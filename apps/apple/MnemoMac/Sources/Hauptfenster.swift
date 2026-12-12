@@ -9,7 +9,8 @@
 //   - the actions of the old menu: iCloud Drive now, photos to Immich now,
 //     settings, quit;
 //   - messages with the server, and a box to reply (sent as direction "mac");
-//   - the language-model chat, a placeholder until the Ask-API key is in place.
+//   - the mailboxes of the message module behind Touch ID (Postfach.swift);
+//   - a pointer to the language-model chat, which runs in the mailboxes.
 // Opened by: MenueMenue (Oberflaeche.swift) and the window scene (MnemoMacApp.swift).
 // =============================================================================
 import SwiftUI
@@ -49,6 +50,9 @@ struct HauptfensterView: View {
             aktionen
 
             if zeigeNachrichten { nachrichten }
+
+            // Message module (Postfach.swift): conversations behind Touch ID.
+            if zeigeNachrichten { PostfachView() }
 
             if zeigeSprachmodell { sprachmodell }
 
@@ -151,12 +155,14 @@ struct HauptfensterView: View {
         }
     }
 
-    // --- Language model (placeholder until the Ask-API key is in place) ------------------
+    // --- Language model: a pointer to the mailboxes (the server answers there) ------------
     private var sprachmodell: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("SPRACHMODELL")
                 .font(.system(size: 9, weight: .medium, design: .monospaced)).tracking(1.2).foregroundStyle(Farbe.gedaempft)
-            Text("Der Chat wird eingerichtet, sobald die App den Schlüssel für die Ask-API hat.")
+            // The server answers the mailboxes "sprachmodell" (Ask-API with knowledge search)
+            // and "coder" (coding router) itself; the chat happens in POSTFÄCHER.
+            Text("Chat- und Coding-Modell antworten in den Postfächern: oben öffnen und „Chat-Modell“ oder „Coding-Modell“ wählen.")
                 .font(.system(size: 11)).foregroundStyle(Farbe.gedaempft)
         }
     }

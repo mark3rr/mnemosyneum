@@ -66,6 +66,8 @@ targets:
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Mnemo spricht mit deinem Mnemosyneum-Server und Home Assistant im Heimnetz."
+        INFOPLIST_KEY_NSFaceIDUsageDescription: "Mnemo öffnet deine Nachrichten erst nach Face ID."
+        INFOPLIST_KEY_NSRemindersFullAccessUsageDescription: "Mnemo liest nur die Erinnerungslisten, die du freigibst, und ändert sie nur nach deinem Ja."
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: AGXJNP46KQ

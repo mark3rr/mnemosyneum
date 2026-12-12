@@ -1,0 +1,106 @@
+# =============================================================================
+# erinnerungen.py -- shared reminder lists via the iPhone app (ADR-0173)
+# -----------------------------------------------------------------------------
+# Lists that iCloud shares do not reach Home Assistant (CalDAV). The iPhone app
+# reads the lists the owner selects (EventKit) and sends a snapshot here; the
+# server keeps the last snapshot per list and a queue of proposed changes.
+# A change is never applied on the server: the app asks the owner for each
+# queued change and writes it to the shared list only after a "Ja" on the phone.
+#
+# Storage: config/mnemo/erinnerungen/listen.json (gitignored, private).
+# Access: the message module's session token (nachrichten.sitzung_pruefen),
+# so the app uses the same Face ID / Touch ID unlock as the messages.
+# Used by: job_api.py (routes /v1/erinnerungen/...), the iPhone app, the Open WebUI tool.
+# =============================================================================
+from __future__ import annotations
+
+import json
+import secrets
+import threading
+import time
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+ORDNER = REPO / "config" / "mnemo" / "erinnerungen"
+DATEI = ORDNER / "listen.json"
+MAX_EINTRAEGE = 300
+MAX_TEXT = 300
+
+_lock = threading.Lock()
+
+
+class ErinnerungFehler(Exception):
+    def __init__(self, text: str, code: int = 400):
+        super().__init__(text)
+        self.code = code
+
+
+def _laden() -> dict:
+    try:
+        return json.loads(DATEI.read_text())
+    except (OSError, ValueError):
+        return {"listen": {}, "schreiben": []}
+
+
+def _speichern(daten: dict) -> None:
+    ORDNER.mkdir(mode=0o700, parents=True, exist_ok=True)
+    tmp = DATEI.with_suffix(".tmp")
+    tmp.write_text(json.dumps(daten, ensure_ascii=False, indent=2))
+    tmp.chmod(0o600)
+    tmp.replace(DATEI)
+
+
+def snapshot(name: str, eintraege: list[dict]) -> dict:
+    """The app's copy of one list: name and open/closed items. Replaces the last snapshot."""
+    name = str(name or "").strip()[:80]
+    if not name:
+        raise ErinnerungFehler("Listenname fehlt")
+    saubere = []
+    for e in (eintraege or [])[:MAX_EINTRAEGE]:
+        saubere.append({"titel": str(e.get("titel", ""))[:MAX_TEXT], "erledigt": bool(e.get("erledigt"))})
+    with _lock:
+        daten = _laden()
+        daten["listen"][name] = {"stand": time.time(), "eintraege": saubere}
+        _speichern(daten)
+    return {"liste": name, "anzahl": len(saubere)}
+
+
+def listen() -> dict:
+    with _lock:
+        return _laden()["listen"]
+
+
+def vorschlagen(liste: str, titel: str, aktion: str = "hinzufuegen") -> dict:
+    """Queues a change. Nothing is written to the shared list here."""
+    if aktion not in ("hinzufuegen", "abhaken"):
+        raise ErinnerungFehler("Aktion unbekannt")
+    titel = str(titel or "").strip()[:MAX_TEXT]
+    if not titel:
+        raise ErinnerungFehler("Titel fehlt")
+    eintrag = {"id": secrets.token_hex(6), "liste": str(liste)[:80], "titel": titel,
+               "aktion": aktion, "zeit": time.time(), "status": "offen"}
+    with _lock:
+        daten = _laden()
+        daten["schreiben"].append(eintrag)
+        daten["schreiben"] = daten["schreiben"][-200:]
+        _speichern(daten)
+    return eintrag
+
+
+def offene_aenderungen() -> list[dict]:
+    with _lock:
+        return [e for e in _laden()["schreiben"] if e["status"] == "offen"]
+
+
+def ergebnis(eintrag_id: str, ok: bool, grund: str = "") -> dict:
+    """The app reports what happened after the owner's answer. ok=false is "declined" or
+    "failed"; grund (optional) says which, e.g. "abgelehnt" or "schreiben fehlgeschlagen"."""
+    with _lock:
+        daten = _laden()
+        for e in daten["schreiben"]:
+            if e["id"] == eintrag_id:
+                e["status"] = "erledigt" if ok else "abgelehnt"
+                e["grund"] = str(grund or "")[:200]
+                _speichern(daten)
+                return e
+    raise ErinnerungFehler("unbekannte Änderung", 404)

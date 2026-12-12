@@ -26,7 +26,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 AUTO = "coder-auto"
 SCHNELL = "qwen3-coder:30b"
 GRUENDLICH = "qwen2.5-coder:32b"
-ZIEL_HOST, ZIEL_PORT = "127.0.0.1", 11437     # coding instance (card 1)
+# Coding instance: card 1 with two GPUs (11437), else the main instance (11434).
+# Set by the installer in /etc/mnemosyneum/coder-router.env (CODER_ZIEL=host:port).
+import os
+ZIEL_HOST, _ziel_port = os.environ.get("CODER_ZIEL", "127.0.0.1:11437").rsplit(":", 1)
+ZIEL_PORT = int(_ziel_port)
 PORT = 11438
 SCHWELLE = 4                                  # score at or above this -> the large model
 

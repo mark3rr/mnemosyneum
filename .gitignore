@@ -333,3 +333,5 @@ apps/apple/MnemoWatch/DerivedData/
 apps/apple/MnemoMac/MnemoMac.xcodeproj/
 apps/apple/MnemoMac/Generated/
 config/mnemo/nachrichten/
+config/mnemo/dateilinks/
+services/ki/jupyter/arbeit/

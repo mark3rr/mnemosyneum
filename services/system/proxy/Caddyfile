@@ -108,7 +108,7 @@ http://127.0.0.1:5999 {
 	# Die Job-Seite heisst hier /jobs, weil "/" das Dashboard ist.
 	# /3d + /vendor/*: Seite "3D aus Fotos" und ihre lokal eingebundene
 	# 3D-Vorschau <model-viewer> (ADR-0119).
-	@jobapi path /v1/* /theme.css /jobs /wissen /import /gesundheit /icloud /backup /nachtschicht /kameras /3d /alarme /externes-llm /webflyer /logo /sprachen /mac /vendor/* /health/strava/callback
+	@jobapi path /v1/* /theme.css /jobs /wissen /import /gesundheit /icloud /backup /nachtschicht /kameras /3d /alarme /externes-llm /webflyer /logo /sprachen /mac /datei/* /vendor/* /health/strava/callback
 	handle @jobapi {
 		reverse_proxy host.docker.internal:5070
 	}
@@ -156,6 +156,12 @@ http://127.0.0.1:5999 {
 	handle_path /vpn-profil/* {
 		root * /srv/mnemo-tools/vpn-profil
 		file_server
+	}
+
+	# ADR-0173: original files the chat links to (Open WebUI is this site, so the link
+	# stays on the same address). Job API, short-lived token as the only access.
+	handle /datei/* {
+		reverse_proxy host.docker.internal:5070
 	}
 
 	import chat_home

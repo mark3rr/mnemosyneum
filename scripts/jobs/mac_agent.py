@@ -470,9 +470,11 @@ def uebersicht() -> dict:
             "zeitplan": _zeitplan(daten), "zuletzt_ok": daten.get("zuletzt_ok") or {}}
 
 
-def schluessel_neu(anlegen, entfernen) -> dict:
+def schluessel_neu(anlegen, entfernen, binden) -> dict:
     """New key with scope "mac" for the app, replacing the old one.
-    anlegen/entfernen are job_api._add_user/_remove_user (the key file lives there)."""
+    anlegen/entfernen/binden are job_api._add_user/_remove_user/_bind_message_address (the key file lives there)."""
     entfernen(CLIENT_ID)
-    eintrag = anlegen(CLIENT_ID, "Mac-Agent", ["mac"])
+    # "nachrichten": the app's message view (ADR-0173); binds only the address "mac", see binden().
+    eintrag = anlegen(CLIENT_ID, "Mac-Agent", ["mac", "nachrichten"])
+    binden(CLIENT_ID, "mac")
     return {"schluessel": eintrag["key"], "id": CLIENT_ID}

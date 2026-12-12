@@ -8,5 +8,7 @@ Description=Mnemosyneum: main in den Git-Spiegel schieben
 
 [Service]
 Type=oneshot
+# Runs as the git account that owns the mirror, so the objects it writes stay writable for the Mac over SSH.
+User=mnemo-git
 WorkingDirectory=/Mnemosyneum
 ExecStart=/usr/bin/git -c safe.directory=* push --receive-pack="git -c safe.directory=* receive-pack" /srv/git/mnemosyneum.git main

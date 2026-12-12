@@ -1,0 +1,42 @@
+# =============================================================================
+# Mnemosyneum
+# -----------------------------------------------------------------------------
+# File        : compose/ki/werkzeuge.yml
+# Purpose     : tools for Open WebUI (ADR-0174)
+#   - jupyter : server-side code execution for the code interpreter
+#   (web search uses the existing SearXNG, compose/ki/searxng.yml, joined to the ai-network)
+# Usage       : docker compose -p ki-werkzeuge -f compose/ki/werkzeuge.yml up -d
+#
+# Only in the ai-network (no published port): Open WebUI reaches it as jupyter:8888.
+#
+# Jupyter limits (owner's choice 2026-12-12: "weitreichende Berechtigungen", with the
+# confirm rule for changes kept): internet yes, many Python libraries, the owner's
+# shares READ-ONLY under /home/jovyan/daten, its own work folder writable. No host
+# root, no Docker socket, no privileges: code cannot change real files past the
+# file tool's yes step.
+# =============================================================================
+services:
+  jupyter:
+    image: quay.io/jupyter/scipy-notebook@sha256:f0e5673fea90aeef9e25b8740bca9966cc9e773eed171ff5c4bb27c4eb640f21
+    container_name: jupyter
+    restart: unless-stopped
+    env_file: ../../config/mnemo/zugaenge/jupyter.env
+    command: ["start-notebook.py", "--ServerApp.ip=0.0.0.0", "--ServerApp.allow_origin=*"]
+    volumes:
+      - ../../services/ki/jupyter/arbeit:/home/jovyan/arbeit
+      - /srv/dev-disk-by-uuid-df7d1c6a-7302-4a90-b594-e33f89206066/Private:/home/jovyan/daten/private:ro
+      - /srv/dev-disk-by-uuid-df7d1c6a-7302-4a90-b594-e33f89206066/Public:/home/jovyan/daten/public:ro
+      - /srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc/Archive:/home/jovyan/daten/archive:ro
+    working_dir: /home/jovyan/arbeit
+    networks:
+      - ai-network
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 8g
+    pids_limit: 512
+
+networks:
+  ai-network:
+    external: true

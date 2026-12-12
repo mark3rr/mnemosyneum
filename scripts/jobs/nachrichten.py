@@ -23,6 +23,7 @@ import os
 import secrets
 import threading
 import time
+import urllib.request
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -41,11 +42,21 @@ ADRESSEN = {
     "iphone": "iPhone",
     "watch": "Uhr",
 }
+# Models answer by themselves: a message to "sprachmodell" goes to the Ask API (with the
+# knowledge search), a message to "coder" to the coding router (model "coder-auto",
+# picks the fast or the large coding model). The reply lands in the same conversation.
+ASK_URL = "http://127.0.0.1:5060/v1/ask"
+CODER_URL = "http://127.0.0.1:11438/api/chat"
+ASK_SCHLUESSEL_CLIENT = "mac-app-chat"         # Ask API client (config/mnemo/api-clients.json), no private knowledge
+MODELL_ADRESSEN = {"sprachmodell", "coder"}
+VERLAUF_NACHRICHTEN = 8                        # earlier messages the coding model sees
+MODELL_TIMEOUT = 600
+
 # Jobs a message may start without asking the owner (see the Mac app's job list).
 AUFTRAEGE_OHNE_RUECKFRAGE = {"icloud_sync", "fotos_sync"}
 
 _lock = threading.Lock()
-_sitzungen: dict[str, float] = {}     # token -> last activity (monotonic-like time.time())
+_sitzungen: dict[str, dict] = {}      # token -> {"zuletzt": time, "adresse": the sender this session may write as}
 
 
 class NachrichtenFehler(Exception):
@@ -70,25 +81,29 @@ def _speichern(daten: dict) -> None:
 
 
 # --- Sessions -------------------------------------------------------------------
-def sitzung_oeffnen() -> dict:
-    """A new session token; the app keeps it and sends it with each request."""
+def sitzung_oeffnen(adresse: str) -> dict:
+    """A new session token bound to one sender address (the device that unlocked it).
+    The address "claude" is never handed to a device: it belongs to the server session."""
+    if adresse not in ADRESSEN or adresse == "claude":
+        raise NachrichtenFehler("Diese Adresse kann keine Sitzung binden", 400)
     token = secrets.token_urlsafe(32)
     with _lock:
-        _sitzungen[token] = time.time()
-    return {"token": token, "leerlauf_sekunden": SITZUNG_LEERLAUF}
+        _sitzungen[token] = {"zuletzt": time.time(), "adresse": adresse}
+    return {"token": token, "adresse": adresse, "leerlauf_sekunden": SITZUNG_LEERLAUF}
 
 
-def sitzung_pruefen(token: str) -> bool:
-    """True and refreshes the activity while the session is alive; expired sessions are removed."""
+def sitzung_pruefen(token: str) -> str | None:
+    """The bound address while the session is alive (activity refreshed); None when it is
+    unknown or has been idle longer than SITZUNG_LEERLAUF (then it is removed)."""
     with _lock:
-        zuletzt = _sitzungen.get(token)
-        if zuletzt is None:
-            return False
-        if time.time() - zuletzt > SITZUNG_LEERLAUF:
+        eintrag = _sitzungen.get(token)
+        if eintrag is None:
+            return None
+        if time.time() - eintrag["zuletzt"] > SITZUNG_LEERLAUF:
             del _sitzungen[token]
-            return False
-        _sitzungen[token] = time.time()
-        return True
+            return None
+        eintrag["zuletzt"] = time.time()
+        return eintrag["adresse"]
 
 
 def sitzung_beenden(token: str) -> None:
@@ -97,21 +112,63 @@ def sitzung_beenden(token: str) -> None:
 
 
 # --- Mailboxes --------------------------------------------------------------------
-def senden(von: str, an: str, text: str, antwort_auf: str = "") -> dict:
-    """Stores one message. Nothing is executed here; see AUFTRAEGE_OHNE_RUECKFRAGE."""
+def senden(von: str, an: str, text: str, antwort_auf: str = "", gebunden: str = "") -> dict:
+    """Stores one message. Nothing is executed here; see AUFTRAEGE_OHNE_RUECKFRAGE.
+    gebunden: the address the session was opened for; the sender must be that address."""
     if an not in ADRESSEN or von not in ADRESSEN:
         raise NachrichtenFehler("unbekannte Adresse", 400)
+    if gebunden and von != gebunden:
+        raise NachrichtenFehler("Die Sitzung gehört zu einer anderen Adresse", 403)
     text = str(text or "").strip()[:MAX_TEXT]
     if not text:
         raise NachrichtenFehler("leere Nachricht", 400)
     eintrag = {"id": secrets.token_hex(6), "von": von, "an": an, "text": text,
                "zeit": time.time(), "antwort_auf": antwort_auf, "gelesen": False}
+    _ablegen(eintrag)
+    if an in MODELL_ADRESSEN and von not in MODELL_ADRESSEN:
+        # Answer in the background: the sender gets its 201 at once, the reply follows in the mailbox.
+        threading.Thread(target=_modell_antworten, args=(eintrag,), daemon=True).start()
+    return eintrag
+
+
+def _ablegen(eintrag: dict) -> None:
     with _lock:
         daten = _laden()
         daten["nachrichten"].append(eintrag)
         daten["nachrichten"] = daten["nachrichten"][-MAX_NACHRICHTEN:]
         _speichern(daten)
-    return eintrag
+
+
+def _post_json(url: str, koerper: dict, kopf: dict | None = None) -> dict:
+    anfrage = urllib.request.Request(url, data=json.dumps(koerper).encode(), method="POST",
+                                     headers={"Content-Type": "application/json", **(kopf or {})})
+    with urllib.request.urlopen(anfrage, timeout=MODELL_TIMEOUT) as antwort:
+        return json.loads(antwort.read())
+
+
+def _modell_antworten(frage: dict) -> None:
+    """Asks the model a message was addressed to and stores its answer as a reply."""
+    modell, absender = frage["an"], frage["von"]
+    try:
+        if modell == "sprachmodell":
+            clients = json.loads((REPO / "config" / "mnemo" / "api-clients.json").read_text())
+            schluessel = clients[ASK_SCHLUESSEL_CLIENT]["key"]
+            antwort = _post_json(ASK_URL, {"question": frage["text"]}, {"X-Mnemo-Api-Key": schluessel})
+            text = antwort.get("answer", "").strip()
+            quellen = [q.get("title") or q.get("source") for q in antwort.get("sources", [])[:3]]
+            quellen = [q for q in quellen if q]
+            if quellen:
+                text += "\n\nQuellen: " + "; ".join(quellen)
+        else:
+            # Short history of this conversation, oldest first, so follow-up questions work.
+            verlauf = [n for n in postfach(absender) if {n["von"], n["an"]} == {absender, modell}][-VERLAUF_NACHRICHTEN:]
+            nachrichten = [{"role": "assistant" if n["von"] == modell else "user", "content": n["text"]} for n in verlauf]
+            antwort = _post_json(CODER_URL, {"model": "coder-auto", "messages": nachrichten, "stream": False})
+            text = (antwort.get("message") or {}).get("content", "").strip()
+    except Exception as exc:  # noqa: BLE001 -- any failure becomes a visible reply, never a silent loss
+        text = f"Keine Antwort vom Modell ({exc.__class__.__name__}: {exc})"
+    _ablegen({"id": secrets.token_hex(6), "von": modell, "an": absender, "text": (text or "(leere Antwort)")[:MAX_TEXT * 4],
+              "zeit": time.time(), "antwort_auf": frage["id"], "gelesen": False})
 
 
 def postfach(adresse: str, nur_neu: bool = False) -> list[dict]:

@@ -115,6 +115,7 @@ services:
   # its own GPU, so the chat model and the coding model stay loaded at the same time.
   # Open WebUI lists the models of both (OLLAMA_BASE_URLS in openwebui below).
   ollama-coder:
+    profiles: ["zweite-gpu"]   # only with a second GPU (installer sets COMPOSE_PROFILES)
     image: ollama/ollama@sha256:0ff452f6a4c3c5bb4ab063a1db190b261d5834741a519189ed5301d50e4434d1
     container_name: ollama-coder
     restart: unless-stopped
@@ -149,6 +150,7 @@ services:
   # it shares ollama-coder's network namespace, takes port 11434 and forwards to 11435.
   # Counts into services/ki/ollama-zaehler-coder/tokens.json; system_stats adds both files up.
   ollama-coder-zaehler:
+    profiles: ["zweite-gpu"]   # only with a second GPU (installer sets COMPOSE_PROFILES)
     image: python:3.12-alpine@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89
     container_name: ollama-coder-zaehler
     restart: unless-stopped
@@ -230,6 +232,13 @@ services:
       # Central model choice next to rag_core.py (its ki_modelle() looks there),
       # so the RAG filter sizes its context for the configured num_ctx.
       - ../../config/mnemo/ki-modelle.json:/app/backend/data/ki-modelle.json:ro
+      # Files for the "Mnemosyneum Dateien" tool (services/ki/openwebui-tools/mnemo_dateien.py):
+      # read everywhere; changes only after the owner confirms in the chat. Secrets are blocked in the tool.
+      - /srv/dev-disk-by-uuid-df7d1c6a-7302-4a90-b594-e33f89206066/Private:/daten/private
+      - /srv/dev-disk-by-uuid-df7d1c6a-7302-4a90-b594-e33f89206066/Public:/daten/public
+      - /srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc/Archive:/daten/archive
+      - ../..:/daten/mnemo
+      - /etc:/daten/system:ro
     extra_hosts:
       # Reaches the host-level mnemo-tts-bridge.service (ADR-0042) --
       # Piper isn't containerized (it's the exact same process `mnemo

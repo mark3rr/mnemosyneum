@@ -30,6 +30,9 @@ from __future__ import annotations
 
 import base64
 import json
+import urllib.parse
+import mimetypes
+import fnmatch
 import os
 import re
 import shutil
@@ -70,6 +73,7 @@ import sprachpakete  # ADR-0157: language packs (voices, HA pipelines) for page 
 import logo_manager  # ADR-0153: logo & SVG page (picture -> vector with sliders, sandboxed vectorizer)
 import mac_agent  # ADR-0172: Mac agent ("Nemo für den Mac"), tools run by the macOS app
 import nachrichten  # ADR-0173: message module (mailboxes, 30-minute sessions)
+import erinnerungen  # ADR-0173: shared reminder lists, changes only after the owner's yes on the phone
 
 # --- Configuration: paths, port, files ---------------------------------------
 REPO_ROOT = Path("/Mnemosyneum")
@@ -109,6 +113,18 @@ PORT = 5070
 API_VERSION = "v1"
 
 CLIENTS_FILE = REPO_ROOT / "config" / "mnemo" / "job-api-clients.json"
+# ADR-0173: download links for files the chat shows (written by the Open WebUI tool).
+DATEILINK_ORDNER = REPO_ROOT / "config" / "mnemo" / "dateilinks"
+DATEILINK_WURZELN = {   # container path of the tool -> host path
+    "/daten/private": "/srv/dev-disk-by-uuid-df7d1c6a-7302-4a90-b594-e33f89206066/Private",
+    "/daten/public": "/srv/dev-disk-by-uuid-df7d1c6a-7302-4a90-b594-e33f89206066/Public",
+    "/daten/archive": "/srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc/Archive",
+    "/daten/mnemo": str(REPO_ROOT),
+    "/daten/system": "/etc",
+}
+DATEILINK_GESPERRT = ["*/config/mnemo/zugaenge/*", "*/config/mnemo/api-clients.json", "*/config/mnemo/job-api-clients.json",
+                      "*.secret", "*/.ssh/*", "*/id_rsa*", "*/id_ed25519*", "*.pem", "*.key", "/etc/shadow*", "/etc/gshadow*",
+                      "*/config/mnemo/dateilinks/*"]
 LOG_FILE = REPO_ROOT / "generated" / "reports" / "job-api.log"
 DEFAULT_RATE_LIMIT_PER_MINUTE = 10  # lower than the Ask API's 60 -- these are expensive, slow operations
 
@@ -248,6 +264,20 @@ def _add_user(uid: str, name: str, scopes: list) -> dict:
         tmp.replace(CLIENTS_FILE)
     _reload_clients_if_changed()
     return {"id": uid, "name": name or uid, "scopes": scopes, "key": key}
+
+
+def _bind_message_address(uid: str, adresse: str) -> None:
+    """ADR-0173: the only message address a scoped key may bind (field "nachrichten_adresse")."""
+    with _clients_lock:
+        data = _load_clients()
+        if uid not in data:
+            raise ValueError(t(f"Nutzer {uid} unbekannt", f"unknown user {uid}"))
+        data[uid]["nachrichten_adresse"] = adresse
+        tmp = CLIENTS_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+        os.chmod(tmp, 0o600)
+        tmp.replace(CLIENTS_FILE)
+    _reload_clients_if_changed()
 
 
 def _set_user_enabled(uid: str, enabled: bool) -> None:
@@ -784,6 +814,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._serve_html(SPRACHEN_UI_FILE)
             if bare == "/mac":  # ADR-0172: Mac agent (page keyless, actions with key)
                 return self._serve_html(MAC_UI_FILE)
+            if bare.startswith("/datei/"):  # ADR-0173: original file from the chat, short-lived token
+                return self._handle_datei_link(bare[len("/datei/"):])
             if bare == "/vendor/model-viewer.min.js":  # ADR-0119: 3D preview, embedded locally
                 return self._serve_static(MODEL_VIEWER_FILE, "text/javascript; charset=utf-8")
             if bare == "/vendor/toastui-editor-all.min.js":  # ADR-0145: page editor on /webflyer
@@ -929,6 +961,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._handle_mac(route)
         if route == "/nachrichten" or route.startswith("/nachrichten/"):
             return self._handle_nachrichten(route)
+        if route == "/erinnerungen" or route.startswith("/erinnerungen/"):
+            return self._handle_erinnerungen(route)
         if route == "/dashboard/gruppen" and self.command == "POST":   # ADR-0156
             if not _is_admin(self.client_id):
                 return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
@@ -1208,7 +1242,7 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/mac/ssh/freigeben" and post:
                 return self._json_response(200, mac_agent.ssh_freigeben(), cache=False)
             if route == "/mac/schluessel" and post:
-                return self._json_response(201, mac_agent.schluessel_neu(_add_user, _remove_user), cache=False)
+                return self._json_response(201, mac_agent.schluessel_neu(_add_user, _remove_user, _bind_message_address), cache=False)
         except mac_agent.MacFehler as exc:
             return self._error(exc.code, "mac", str(exc))
         except Exception as exc:  # noqa: BLE001 -- e.g. BackupError from the path check
@@ -1228,25 +1262,95 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/nachrichten/adressen" and get:
                 return self._json_response(200, {"adressen": nachrichten.adressen(), "leerlauf_sekunden": nachrichten.SITZUNG_LEERLAUF}, cache=False)
             if route == "/nachrichten/sitzung" and post:
+                adresse = str(self._read_json().get("adresse", ""))
                 if not _is_admin(self.client_id):
-                    return self._error(403, "forbidden", t("nur Verwalter öffnen eine Sitzung", "only administrators open a session"))
-                return self._json_response(201, nachrichten.sitzung_oeffnen(), cache=False)
+                    # A key with scope "nachrichten" may only bind the one address its client entry names
+                    # ("nachrichten_adresse", e.g. the Mac app's key -> "mac"), never another device or "claude".
+                    eigene = _CLIENTS.get(self.client_id, {}).get("nachrichten_adresse")
+                    if not eigene or adresse != eigene:
+                        return self._error(403, "forbidden", t("dieser Schlüssel darf nur seine eigene Adresse binden", "this key may only bind its own address"))
+                return self._json_response(201, nachrichten.sitzung_oeffnen(adresse), cache=False)
             if route == "/nachrichten/sitzung" and self.command == "DELETE":
                 nachrichten.sitzung_beenden((self.headers.get("X-Nachrichten-Sitzung") or "").strip())
                 return self._json_response(200, {"ok": True}, cache=False)
             token = (self.headers.get("X-Nachrichten-Sitzung") or "").strip()
-            if not nachrichten.sitzung_pruefen(token):
+            gebunden = nachrichten.sitzung_pruefen(token)
+            if gebunden is None:
                 return self._error(401, "session", t("Sitzung abgelaufen oder nicht offen -- bitte neu entsperren", "session expired or not open -- unlock again"))
             if route == "/nachrichten/senden" and post:
                 b = self._read_json()
-                eintrag = nachrichten.senden(str(b.get("von", "")), str(b.get("an", "")), str(b.get("text", "")), str(b.get("antwort_auf", "")))
+                eintrag = nachrichten.senden(str(b.get("von", "")), str(b.get("an", "")), str(b.get("text", "")), str(b.get("antwort_auf", "")), gebunden=gebunden)
                 return self._json_response(201, eintrag, cache=False)
             m = re.fullmatch(r"/nachrichten/postfach/([a-z]+)", route)
             if m and get:
-                return self._json_response(200, {"nachrichten": nachrichten.postfach(m.group(1), nur_neu=self.path.endswith("?neu=1"))}, cache=False)
+                nur_neu = parse_qs(urlparse(self.path).query).get("neu") == ["1"]
+                return self._json_response(200, {"nachrichten": nachrichten.postfach(m.group(1), nur_neu=nur_neu)}, cache=False)
         except nachrichten.NachrichtenFehler as exc:
             return self._error(exc.code, "nachrichten", str(exc))
         return self._error(404, "not_found", t(f"unbekannter Nachrichten-Endpunkt {self.command} {route}", f"unknown message endpoint {self.command} {route}"))
+
+    def _handle_datei_link(self, token: str):
+        """ADR-0173 -- GET /datei/<token>: the original file a chat answer links to.
+        The Open WebUI tool "Mnemosyneum Dateien" writes config/mnemo/dateilinks/<token>.json
+        ({pfad, bis}) when it reads a file; the token is the only access and expires after
+        DATEILINK_SEKUNDEN. Secrets are refused here as well (same list as in the tool)."""
+        if not re.fullmatch(r"[A-Za-z0-9_-]{20,64}", token or ""):
+            return self._error(404, "not_found", t("unbekannter Link", "unknown link"))
+        eintrag_datei = DATEILINK_ORDNER / f"{token}.json"
+        try:
+            eintrag = json.loads(eintrag_datei.read_text())
+        except (OSError, ValueError):
+            return self._error(404, "not_found", t("Link abgelaufen oder unbekannt", "link expired or unknown"))
+        if time.time() > float(eintrag.get("bis", 0)):
+            eintrag_datei.unlink(missing_ok=True)
+            return self._error(410, "expired", t("Link abgelaufen -- im Chat neu anfordern", "link expired -- ask again in the chat"))
+        pfad = str(eintrag.get("pfad", ""))
+        host_pfad = next((h + pfad[len(c):] for c, h in DATEILINK_WURZELN.items() if pfad == c or pfad.startswith(c + "/")), None)
+        if host_pfad is None or any(fnmatch.fnmatch(host_pfad, m) for m in DATEILINK_GESPERRT):
+            return self._error(403, "forbidden", t("Diese Datei wird nicht ausgeliefert", "this file is not served"))
+        real = os.path.realpath(host_pfad)
+        if not any(real == h or real.startswith(h + "/") for h in DATEILINK_WURZELN.values()) or not os.path.isfile(real):
+            return self._error(404, "not_found", t("Datei nicht gefunden", "file not found"))
+        typ = mimetypes.guess_type(real)[0] or "application/octet-stream"
+        daten = Path(real).read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", typ)
+        self.send_header("Content-Length", str(len(daten)))
+        self.send_header("Content-Disposition", f"inline; filename*=UTF-8''{urllib.parse.quote(os.path.basename(real))}")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(daten)
+
+    def _handle_erinnerungen(self, route: str):
+        """ADR-0173 -- shared reminder lists (scripts/jobs/erinnerungen.py). Every route needs an open
+        message session (X-Nachrichten-Sitzung), opened after Face ID / Touch ID in the app:
+        GET  /erinnerungen/listen                   the last snapshot of every list
+        POST /erinnerungen/listen  {name, eintraege} the app's copy of one list
+        POST /erinnerungen/vorschlagen {liste, titel, aktion}  a proposed change (not applied yet)
+        GET  /erinnerungen/offen                    proposals waiting for the owner's answer
+        POST /erinnerungen/ergebnis/<id> {ok}       the app reports the answer"""
+        get, post = self.command == "GET", self.command == "POST"
+        token = (self.headers.get("X-Nachrichten-Sitzung") or "").strip()
+        if not nachrichten.sitzung_pruefen(token):
+            return self._error(401, "session", t("Sitzung abgelaufen oder nicht offen -- bitte neu entsperren", "session expired or not open -- unlock again"))
+        try:
+            if route == "/erinnerungen/listen" and get:
+                return self._json_response(200, {"listen": erinnerungen.listen()}, cache=False)
+            if route == "/erinnerungen/listen" and post:
+                b = self._read_json()
+                return self._json_response(201, erinnerungen.snapshot(str(b.get("name", "")), b.get("eintraege") or []), cache=False)
+            if route == "/erinnerungen/vorschlagen" and post:
+                b = self._read_json()
+                return self._json_response(201, erinnerungen.vorschlagen(str(b.get("liste", "")), str(b.get("titel", "")), str(b.get("aktion", "hinzufuegen"))), cache=False)
+            if route == "/erinnerungen/offen" and get:
+                return self._json_response(200, {"offen": erinnerungen.offene_aenderungen()}, cache=False)
+            m = re.fullmatch(r"/erinnerungen/ergebnis/([0-9a-f]{12})", route)
+            if m and post:
+                return self._json_response(200, erinnerungen.ergebnis(m.group(1), bool(self._read_json().get("ok")), str(self._read_json().get("grund", ""))), cache=False)
+        except erinnerungen.ErinnerungFehler as exc:
+            return self._error(exc.code, "erinnerungen", str(exc))
+        return self._error(404, "not_found", t(f"unbekannter Erinnerungs-Endpunkt {self.command} {route}", f"unknown reminder endpoint {self.command} {route}"))
 
     def _handle_sprachen(self, route: str):
         """ADR-0157 -- language packs (tile "Sprachen", page /sprachen):

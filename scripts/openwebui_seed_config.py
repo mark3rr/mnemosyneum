@@ -79,7 +79,36 @@ _HOST_DB = REPO_ROOT / "services" / "ki" / "openwebui" / "data" / "webui.db"
 # "still at the untouched default" for --force-less idempotency below.
 _STOCK_PROMPT_TITLES = {"Help me study", "Give me ideas", "Tell me a fun fact", "Show me a code snippet"}
 
+def _jupyter_token() -> str:
+    """Token of the code-execution notebook (config/mnemo/zugaenge/jupyter.env, not in git)."""
+    try:
+        for zeile in (REPO_ROOT / "config" / "mnemo" / "zugaenge" / "jupyter.env").read_text().splitlines():
+            if zeile.startswith("JUPYTER_TOKEN="):
+                return zeile.split("=", 1)[1].strip()
+    except OSError:
+        pass
+    return ""
+
+
 CONFIG_SEEDS: dict[str, object] = {
+    # ADR-0174: web search through the own SearXNG (compose/ki/searxng.yml, ai-network),
+    # code execution and the code interpreter in the notebook container (compose/ki/werkzeuge.yml).
+    "web.search.enable": True,
+    "web.search.engine": "searxng",
+    "web.search.searxng_query_url": "http://searxng:8080/search?q=<query>",
+    "web.search.result_count": 5,
+    "code_execution.enable": True,
+    "code_execution.engine": "jupyter",
+    "code_execution.jupyter.url": "http://jupyter:8888",
+    "code_execution.jupyter.auth": "token",
+    "code_execution.jupyter.auth_token": _jupyter_token(),
+    "code_execution.jupyter.timeout": 300,
+    "code_interpreter.enable": True,
+    "code_interpreter.engine": "jupyter",
+    "code_interpreter.jupyter.url": "http://jupyter:8888",
+    "code_interpreter.jupyter.auth": "token",
+    "code_interpreter.jupyter.auth_token": _jupyter_token(),
+    "code_interpreter.jupyter.timeout": 300,
     "ui.default_locale": "de-DE",
     # Open WebUI stores this as a comma-separated string, not a JSON
     # list (open_webui/main.py: `((await Config.get('ui.default_models')) or '').split(',')`).
@@ -260,7 +289,10 @@ def _resolve_db_path() -> Path:
 def _get_config(cur: sqlite3.Cursor, key: str):
     cur.execute("SELECT value FROM config WHERE key = ?", (key,))
     row = cur.fetchone()
-    return json.loads(row[0]) if row else None
+    if not row:
+        return None
+    # Open WebUI stores some numbers as plain SQL integers, not JSON text (e.g. result_count, timeouts).
+    return row[0] if isinstance(row[0], (int, float)) else json.loads(row[0])
 
 
 def _set_config(cur: sqlite3.Cursor, key: str, value) -> None:
@@ -279,6 +311,13 @@ def _set_config(cur: sqlite3.Cursor, key: str, value) -> None:
 # OpenAI instead of the local bridge. Switching image generation off by hand would
 # be undone by the next seed; for this part of the setup (ADR-0143) that is intended.
 _STOCK_VALUES = {
+    # ADR-0174: Open WebUI's defaults for search and code execution -- replaced by our own services.
+    "web.search.enable": (False,),
+    "web.search.result_count": (3,),
+    "code_execution.engine": ("pyodide",),
+    "code_interpreter.engine": ("pyodide",),
+    "code_execution.jupyter.timeout": (60,),
+    "code_interpreter.jupyter.timeout": (60,),
     "image_generation.enable": (False,),
     "image_generation.openai.api_base_url": ("https://api.openai.com/v1",),
     "image_generation.size": ("512x512", "1024x1024"),
@@ -343,8 +382,9 @@ _BUILTIN_AUS = {k: False for k in ("user_input", "time", "knowledge", "chats", "
 
 MODEL_META_SEEDS: dict[str, dict] = {
     # ADR-0152: "SVG-Grafik" tool -- logos/illustrations as vector graphics.
+    # ADR-0173: "Mnemosyneum Dateien" -- the owner's files, calendars and lists (read; changes after a yes).
     CHAT["modell"]: {"defaultFeatureIds": ["image_generation"], "builtinTools": _BUILTIN_AUS,
-                     "toolIds": ["svg_grafik"]},
+                     "toolIds": ["svg_grafik", "mnemo_dateien"]},
     "mnemo-coder": {"builtinTools": _BUILTIN_AUS},
 }
 
@@ -508,6 +548,10 @@ SVG_TOOL_ID = "svg_grafik"
 SVG_TOOL_CLIENT = "openwebui-logo"
 _SVG_CLIENT = {"name": "Open WebUI (Werkzeug SVG-Grafik)", "scopes": ["logo"]}
 _SVG_TOOL_SOURCE_PATH = REPO_ROOT / "scripts" / "rag" / "openwebui_svg_tool.py"
+# Tool "Mnemosyneum Dateien" (ADR-0173): files through the container mounts /daten/...,
+# calendars and lists through Home Assistant. Needs no Job API key.
+DATEIEN_TOOL_ID = "mnemo_dateien"
+_DATEIEN_TOOL_SOURCE_PATH = REPO_ROOT / "services" / "ki" / "openwebui-tools" / "mnemo_dateien.py"
 # Open WebUI generates a tool's function specs when it is saved in the editor;
 # a row written here needs them too. They come from Open WebUI's own code
 # (get_tool_specs), so they match what the editor would store. Importing it
@@ -584,7 +628,9 @@ def seed_tool(cur: sqlite3.Cursor, dry_run: bool) -> list[str]:
                            {"api_key": _tool_client_key(dry_run)})
             + _seed_tool_row(cur, dry_run, SVG_TOOL_ID, _SVG_TOOL_SOURCE_PATH, "SVG-Grafik",
                              "Logos und Illustrationen als SVG (Bildmodell + Vektorisierer)",
-                             {"api_key": _tool_client_key(dry_run, SVG_TOOL_CLIENT, _SVG_CLIENT)}))
+                             {"api_key": _tool_client_key(dry_run, SVG_TOOL_CLIENT, _SVG_CLIENT)})
+            + _seed_tool_row(cur, dry_run, DATEIEN_TOOL_ID, _DATEIEN_TOOL_SOURCE_PATH, "Mnemosyneum Dateien",
+                             "Eigene Dateien, Kalender und Listen; Änderungen nur nach Bestätigung", {}))
 
 
 # --- Start -------------------------------------------------------------------

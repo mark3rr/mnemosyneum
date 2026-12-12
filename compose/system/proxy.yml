@@ -88,9 +88,9 @@ services:
       # auf dem Archive-Pool unter mnemo-tools/, nie versioniert).
       - ../../services/system/mnemo-tools:/srv/mnemo-tools:ro
       # Local Caddy snippets (not in git, see Caddyfile ":443") and the local agent's
-      # project folders, read-only (scripts/agents/lokal.sh, MNEMO_AGENT_PROJEKT).
+      # published projects (tested copy without .git), read-only (scripts/agents/lokal.sh).
       - ../../services/system/proxy/lokal:/etc/caddy/lokal:ro
-      - /srv/mnemo-ki/ausgabe:/srv/mnemo-ki-ausgabe:ro
+      - /srv/mnemo-ki/veroeffentlicht:/srv/mnemo-ki-veroeffentlicht:ro
     extra_hosts:
       # Reaches the host-level mnemo-ask-api.service (ADR-0042).
       - "host.docker.internal:host-gateway"

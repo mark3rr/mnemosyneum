@@ -32,6 +32,12 @@
 #   records every run; no patch, nothing touches /Mnemosyneum. Files the agent
 #   cannot fetch itself (no network) are put there beforehand.
 # MNEMO_AGENT_SCHRITTE=<n> raises the step limit for larger briefs (default 40).
+#   After a project run, lokal.sh itself runs the project's tests in the sandbox
+#   (test/*.test.mjs|js with node, or "npm test" if package.json has one) and
+#   writes the result into the log -- instead of trusting the model's summary.
+#   Only with green tests (or none) the folder is published, without .git, to
+#   /srv/mnemo-ki/veroeffentlicht/<name>; that copy is what Caddy serves, so
+#   visitors never see half-finished intermediate states.
 # =============================================================================
 set -euo pipefail
 
@@ -182,7 +188,8 @@ SOCK="$BASE/ollama-$TS.sock"; start_gate "$SOCK"
 echo "lokal.sh: Agent startet in $WS (Basis $HEAD_SHA, Modus $MODE, Stufe $STUFE)"
 set +e
 sandbox --working-directory="$WS" python3 "$BASE/bin/lokal_agent.py" \
-  --brief "$BASE/auftrag-$TS.md" --workspace "$WS" --socket "$SOCK" --max-steps "$SCHRITTE" | tee "$OUT/lokal-$TS.log"
+  --brief "$BASE/auftrag-$TS.md" --workspace "$WS" --socket "$SOCK" --max-steps "$SCHRITTE" \
+  ${PROJEKT:+--projekt "$PROJEKT"} | tee "$OUT/lokal-$TS.log"
 RC=${PIPESTATUS[0]}
 set -e
 
@@ -195,6 +202,38 @@ if [ -s "$OUT/lokal-$TS.patch" ]; then
   echo "          übernehmen: git -C $REPO apply --3way $OUT/lokal-$TS.patch"
 else
   rm -f "$OUT/lokal-$TS.patch"; echo "lokal.sh: keine Änderungen"
+fi
+
+# 5./6. Project mode: own test run, then publish the tested state.
+if [ -n "$PROJEKT" ]; then
+  LIVE="$BASE/veroeffentlicht/$PROJEKT"
+  TEST_RC=0
+  {
+    echo "=== Prüfung durch lokal.sh (nicht durch das Modell) ==="
+    shopt -s nullglob
+    tests=("$WS"/test/*.test.mjs "$WS"/test/*.test.js)
+    if [ ${#tests[@]} -gt 0 ]; then
+      for t in "${tests[@]}"; do
+        echo "--- node ${t#"$WS"/}"
+        sandbox --working-directory="$WS" timeout 300 node "$t" || TEST_RC=1
+      done
+    elif [ -f "$WS/package.json" ] && grep -q '"test"' "$WS/package.json"; then
+      echo "--- npm test"
+      sandbox --working-directory="$WS" timeout 300 npm test --silent || TEST_RC=1
+    else
+      echo "keine Tests gefunden"
+    fi
+    echo "Tests: $([ "$TEST_RC" = 0 ] && echo bestanden || echo FEHLGESCHLAGEN)"
+  } 2>&1 | tee -a "$OUT/lokal-$TS.log"
+  TEST_RC=$(tail -1 "$OUT/lokal-$TS.log" | grep -q bestanden && echo 0 || echo 1)
+  if [ "$TEST_RC" = 0 ]; then
+    install -d -m 0755 "$BASE/veroeffentlicht" "$LIVE"
+    rsync -a --delete --exclude .git "$WS/" "$LIVE/"
+    echo "lokal.sh: veröffentlicht nach $LIVE" | tee -a "$OUT/lokal-$TS.log"
+  else
+    echo "lokal.sh: Tests nicht grün -- nichts veröffentlicht, $LIVE bleibt beim alten Stand" | tee -a "$OUT/lokal-$TS.log"
+    [ "$RC" = 0 ] && RC=1
+  fi
 fi
 
 exit "$RC"

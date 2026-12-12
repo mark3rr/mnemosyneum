@@ -1045,9 +1045,11 @@ phase_ai() {
       --shell /usr/sbin/nologin mnemo-ki && ok "Benutzer mnemo-ki für den lokalen Agenten angelegt"
   fi
   run install -d -o mnemo-ki -g mnemo-ki -m 0700 /srv/mnemo-ki
-  # Project folders the agent builds in (MNEMO_AGENT_PROJEKT); Caddy may serve them
+  # Project folders the agent builds in (MNEMO_AGENT_PROJEKT) and their tested,
+  # published copies; Caddy may serve the latter
   # read-only through a local snippet (services/system/proxy/lokal/, not in git).
   run install -d -o mnemo-ki -g mnemo-ki -m 0755 /srv/mnemo-ki/ausgabe
+  run install -d -m 0755 /srv/mnemo-ki/veroeffentlicht
   run install -d -m 0755 "$REPO/services/system/proxy/lokal"
 
   # Webflyer agent (ADR-0142): customer flyers are third-party data -> own user,

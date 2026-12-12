@@ -36,11 +36,28 @@ RUN_TIMEOUT = 180          # seconds per shell command
 MAX_RESULT_CHARS = 6000    # tool output fed back to the model per call
 MAX_HISTORY_CHARS = 80000  # above this, old tool results are shortened
 REPEAT_LIMIT = 3           # identical tool call this often in a row -> nudge, then stop
+# Cap per answer. Without it qwen3-coder once generated endlessly (2026-12-12, CSR editor
+# test, step 8: no answer after 600 s, GPU busy until the instance was restarted); a
+# file of a few hundred lines fits easily.
+NUM_PREDICT = 8192
+CHAT_TIMEOUT = 900         # seconds per model turn; 8192 tokens take about 3 minutes
+CHAT_RETRIES = 1           # a failed turn is retried once, then the run ends cleanly
 
-SYSTEM_PROMPT = """Du bist ein lokaler Coding-Agent für das Projekt Mnemosyneum.
+# The first paragraph depends on the mode: a copy of the repository, or an own
+# project folder (lokal.sh MNEMO_AGENT_PROJEKT) that has no AGENTS.md.
+INTRO_REPO = """Du bist ein lokaler Coding-Agent für das Projekt Mnemosyneum.
 Du arbeitest in einer Kopie des Repositorys (aktuelles Verzeichnis). Du hast
 kein Netzwerk. Halte dich an AGENTS.md des Projekts (Kommentare im Code auf
-Englisch, Kopfkommentar, saubere kleine Änderungen).
+Englisch, Kopfkommentar, saubere kleine Änderungen)."""
+INTRO_PROJEKT = """Du bist ein lokaler Coding-Agent. Du arbeitest im eigenen Projektordner
+„{name}“ (aktuelles Verzeichnis, eigene Git-Historie); das restliche System
+siehst du nicht. Du hast kein Netzwerk: alles, was das Projekt braucht und
+nicht schon im Ordner liegt (z. B. unter vendor/), musst du selbst schreiben --
+npm install, pip install und CDN-Links gehen nicht. Der Ordner kann direkt als
+Webseite ausgeliefert werden: nur relative Pfade, keine Geheimnisse ablegen.
+Kommentare im Code auf Englisch, jede Datei mit kurzem Kopfkommentar."""
+
+SYSTEM_PROMPT = """{intro}
 
 Werkzeuge rufst du so auf (genau dieses Format, mehrere nacheinander erlaubt):
 <function=NAME>
@@ -68,7 +85,10 @@ Internet sind gesperrt.
 
 Arbeitsweise: erst lesen und verstehen, dann gezielt ändern, dann prüfen
 (Syntax, Tests). Erfinde keine Dateien oder Funktionen, die du nicht gesehen
-hast. Wenn etwas nicht geht, sag es in finish ehrlich."""
+hast. Wenn etwas nicht geht, sag es in finish ehrlich.
+Schreibe große Dateien lieber in mehreren kleineren Dateien als in einer
+riesigen: ältere Dateiinhalte werden aus deinem Gedächtnis gekürzt, lies sie
+bei Bedarf mit read_file neu."""
 
 CALL_RE = re.compile(r"<function=([\w-]+)>(.*?)</function>", re.S)
 PARAM_RE = re.compile(r"<parameter=([\w-]+)>\n?(.*?)\n?</parameter>", re.S)
@@ -77,7 +97,7 @@ PARAM_RE = re.compile(r"<parameter=([\w-]+)>\n?(.*?)\n?</parameter>", re.S)
 # --- Talking to Ollama through the Unix socket -------------------------------
 class UnixHTTPConnection(http.client.HTTPConnection):
     def __init__(self, path: str):
-        super().__init__("localhost", timeout=600)
+        super().__init__("localhost", timeout=CHAT_TIMEOUT)
         self.socket_path = path
 
     def connect(self):
@@ -86,16 +106,17 @@ class UnixHTTPConnection(http.client.HTTPConnection):
         self.sock.connect(self.socket_path)
 
 
-def chat(sock_path: str, model: str, messages: list) -> str:
+def chat(sock_path: str, model: str, messages: list) -> dict:
+    """One model turn. Returns Ollama's answer (message plus token counts)."""
     body = json.dumps({"model": model, "messages": messages, "stream": False,
-                       "options": {"num_ctx": NUM_CTX, "temperature": 0.2}})
+                       "options": {"num_ctx": NUM_CTX, "temperature": 0.2, "num_predict": NUM_PREDICT}})
     conn = UnixHTTPConnection(sock_path)
     conn.request("POST", "/api/chat", body, {"Content-Type": "application/json", "Connection": "close"})
     resp = conn.getresponse()
     data = resp.read()
     if resp.status != 200:
         raise RuntimeError(f"Ollama {resp.status}: {data[:200]!r}")
-    return json.loads(data)["message"].get("content") or ""
+    return json.loads(data)
 
 
 # --- Tools (all paths stay inside the workspace) -----------------------------
@@ -179,13 +200,31 @@ class Tools:
 
 
 # --- Agent loop --------------------------------------------------------------
-def _shrink(messages: list) -> None:
-    """Keep the history inside the context window: shorten old tool results first."""
+LONG_PARAM_RE = re.compile(r"(<parameter=(?:content|new|old)>\n?)(.{600,}?)(\n?</parameter>)", re.S)
+
+
+def _shrink(messages: list, limit: int) -> None:
+    """Keep the history inside the context window.
+
+    messages[0:2] (system prompt and brief) are never touched, nor the last six.
+    First old tool results are shortened, then the file contents the model itself
+    wrote in old turns (write_file/replace): a web project of a few files filled
+    the window with them alone, and Ollama then silently drops the oldest
+    tokens -- the brief first."""
+    def total():
+        return sum(len(x["content"]) for x in messages)
     for m in messages[2:-6]:
-        if sum(len(x["content"]) for x in messages) <= MAX_HISTORY_CHARS:
+        if total() <= limit:
             return
         if m["role"] == "user" and m["content"].startswith("<tool_result") and len(m["content"]) > 400:
             m["content"] = m["content"][:300] + "\n[... gekürzt]</tool_result>"
+    for m in messages[2:-6]:
+        if total() <= limit:
+            return
+        if m["role"] == "assistant":
+            m["content"] = LONG_PARAM_RE.sub(
+                lambda g: g.group(1) + g.group(2)[:200] + f"\n[... {len(g.group(2)) - 200} Zeichen gekürzt; "
+                "die Datei enthält den vollen Text, bei Bedarf mit read_file lesen]" + g.group(3), m["content"])
 
 
 def main() -> int:
@@ -195,19 +234,50 @@ def main() -> int:
     ap.add_argument("--socket", required=True)
     ap.add_argument("--model", default=MODEL)
     ap.add_argument("--max-steps", type=int, default=MAX_STEPS)
+    ap.add_argument("--projekt", default="", help="own project folder instead of a repository copy")
     a = ap.parse_args()
 
     tools = Tools(Path(a.workspace))
-    messages = [{"role": "system", "content": SYSTEM_PROMPT},
+    intro = INTRO_PROJEKT.format(name=a.projekt) if a.projekt else INTRO_REPO
+    messages = [{"role": "system", "content": SYSTEM_PROMPT.format(intro=intro)},
                 {"role": "user", "content": Path(a.brief).read_text()}]
     last_signature, repeats = "", 0
+    limit = MAX_HISTORY_CHARS
     for step in range(1, a.max_steps + 1):
-        _shrink(messages)
+        _shrink(messages, limit)
         t = time.time()
-        reply = chat(a.socket, a.model, messages)
+        answer = None
+        for versuch in range(CHAT_RETRIES + 1):
+            try:
+                answer = chat(a.socket, a.model, messages)
+                break
+            except (OSError, RuntimeError, ValueError) as exc:  # timeout, gate gone, bad JSON
+                print(f"--- Schritt {step}: Modell antwortet nicht ({exc.__class__.__name__}: {exc}), "
+                      f"Versuch {versuch + 1}/{CHAT_RETRIES + 1}", flush=True)
+        if answer is None:
+            # End cleanly: the work done so far is still committed below.
+            tools.summary = f"Abgebrochen in Schritt {step}: das Modell antwortete nicht. Ergebnis bitte prüfen."
+            break
+        if answer.get("done_reason") == "length":
+            print(f"  Antwort am Limit von {NUM_PREDICT} Token abgeschnitten", flush=True)
+        reply = answer.get("message", {}).get("content") or ""
         messages.append({"role": "assistant", "content": reply})
         calls = CALL_RE.findall(reply)
-        print(f"--- Schritt {step} ({time.time() - t:.1f}s, {len(calls)} Werkzeug(e))", flush=True)
+        # Token counts for the run report; close to the window, the history is
+        # shortened harder from now on (characters are only a rough measure).
+        prompt_tokens = answer.get("prompt_eval_count") or 0
+        print(f"--- Schritt {step} ({time.time() - t:.1f}s, {len(calls)} Werkzeug(e), "
+              f"Kontext {prompt_tokens}/{NUM_CTX}, Antwort {answer.get('eval_count') or 0} Token)", flush=True)
+        if prompt_tokens > 0.8 * NUM_CTX:
+            limit = max(20000, int(limit * 0.75))
+            print(f"  Kontext fast voll: Verlauf wird ab jetzt auf {limit} Zeichen gekürzt", flush=True)
+        if not calls and answer.get("done_reason") == "length":
+            # A cut-off answer holds no complete tool call -- it is not "done".
+            messages.append({"role": "user", "content": "<hinweis>Deine Antwort wurde nach "
+                             f"{NUM_PREDICT} Token abgeschnitten, der Werkzeugaufruf ist unvollständig und wurde "
+                             "nicht ausgeführt. Teile die Datei in kleinere Dateien auf oder schreibe sie in "
+                             "mehreren Schritten (write_file, dann replace).</hinweis>"})
+            continue
         if not calls:  # plain answer without a tool = done
             tools.summary = tools.summary or reply.strip()[:2000]
             break

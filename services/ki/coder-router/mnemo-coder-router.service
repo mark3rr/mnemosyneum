@@ -1,0 +1,14 @@
+# Mnemosyneum: coding-model router (ADR-0173). Picks qwen3-coder:30b or qwen2.5-coder:32b
+# by rules for the model name "coder-auto" (scripts/rag/coder_router.py). Listens on 127.0.0.1:11438.
+# Installed by hand: cp to /etc/systemd/system/, systemctl enable --now mnemo-coder-router.service
+[Unit]
+Description=Mnemosyneum: Coding-Modell-Router (Regeln)
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 -u /Mnemosyneum/scripts/rag/coder_router.py
+Restart=on-failure
+User=root
+
+[Install]
+WantedBy=multi-user.target

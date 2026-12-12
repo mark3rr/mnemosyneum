@@ -25,6 +25,13 @@
 #            and not the Internet. For finding and talking to devices such as an
 #            ESP32 (flashing was removed with the page "ESP flashen", ADR-0169).
 # The autonomy mode does not widen anything.
+#
+# Own project instead of a repository copy (MNEMO_AGENT_PROJEKT=<name>, 2026-12-12):
+#   the agent works in /srv/mnemo-ki/ausgabe/<name> -- a folder only for that
+#   project, which may be served read-only (e.g. by Caddy). Its own git history
+#   records every run; no patch, nothing touches /Mnemosyneum. Files the agent
+#   cannot fetch itself (no network) are put there beforehand.
+# MNEMO_AGENT_SCHRITTE=<n> raises the step limit for larger briefs (default 40).
 # =============================================================================
 set -euo pipefail
 
@@ -36,6 +43,11 @@ OUT="$REPO/generated/agent"
 RUNTIME_MAX="2h"   # a run that hangs is stopped by systemd
 MEMORY_MAX="4G"    # the model runs in Ollama; the agent itself needs little
 STUFE="${MNEMO_AGENT_STUFE:-sandbox}"
+PROJEKT="${MNEMO_AGENT_PROJEKT:-}"
+SCHRITTE="${MNEMO_AGENT_SCHRITTE:-40}"
+case "$PROJEKT" in ""|[a-z0-9]*) ;; *) echo "lokal.sh: ungültiger Projektname" >&2; exit 1 ;; esac
+case "$PROJEKT" in */*|*..*) echo "lokal.sh: ungültiger Projektname" >&2; exit 1 ;; esac
+[[ "$SCHRITTE" =~ ^[0-9]+$ ]] || { echo "lokal.sh: MNEMO_AGENT_SCHRITTE muss eine Zahl sein" >&2; exit 1; }
 case "$STUFE" in sandbox|netz) ;; *) echo "lokal.sh: unbekannte Stufe '$STUFE' (sandbox|netz)" >&2; exit 1 ;; esac
 
 die() { echo "lokal.sh: $*" >&2; exit 1; }
@@ -142,29 +154,41 @@ fi
 BRIEF="${1:?Aufgabendatei fehlt}"; MODE="${2:-supervised}"
 [ -f "$BRIEF" ] || die "Aufgabendatei $BRIEF fehlt"
 TS="$(date +%Y%m%d-%H%M%S)"
-WS="$BASE/arbeit-$TS"
 mkdir -p "$OUT"
 install_code
-
-# 1. Fresh copy of the committed state as its own small repo
-HEAD_SHA="$(git -C "$REPO" rev-parse --short HEAD)"
-install -d -o "$AGENT_USER" -g "$AGENT_USER" -m 0700 "$WS"
-git -C "$REPO" archive HEAD | tar -x -C "$WS"
 install -o "$AGENT_USER" -g "$AGENT_USER" -m 0600 "$BRIEF" "$BASE/auftrag-$TS.md"
-chown -R "$AGENT_USER:$AGENT_USER" "$WS"
-sandbox --working-directory="$WS" bash -c \
-  'git init -q -b main && git add -A && git commit -q -m "Basis '"$HEAD_SHA"'"'
+
+if [ -n "$PROJEKT" ]; then
+  # 1. (project) The project folder, created on first use, with its own history.
+  WS="$BASE/ausgabe/$PROJEKT"
+  HEAD_SHA="projekt-$PROJEKT"
+  install -d -o "$AGENT_USER" -g "$AGENT_USER" -m 0755 "$BASE/ausgabe" "$WS"
+  chown -R "$AGENT_USER:$AGENT_USER" "$WS"
+  sandbox --working-directory="$WS" bash -c \
+    '[ -d .git ] || git init -q -b main; git add -A; git commit -q --allow-empty -m "Stand vor Lauf '"$TS"'"'
+else
+  # 1. Fresh copy of the committed state as its own small repo
+  WS="$BASE/arbeit-$TS"
+  HEAD_SHA="$(git -C "$REPO" rev-parse --short HEAD)"
+  install -d -o "$AGENT_USER" -g "$AGENT_USER" -m 0700 "$WS"
+  git -C "$REPO" archive HEAD | tar -x -C "$WS"
+  chown -R "$AGENT_USER:$AGENT_USER" "$WS"
+  sandbox --working-directory="$WS" bash -c \
+    'git init -q -b main && git add -A && git commit -q -m "Basis '"$HEAD_SHA"'"'
+fi
 
 # 2./3. Gate and agent
 SOCK="$BASE/ollama-$TS.sock"; start_gate "$SOCK"
 echo "lokal.sh: Agent startet in $WS (Basis $HEAD_SHA, Modus $MODE, Stufe $STUFE)"
 set +e
 sandbox --working-directory="$WS" python3 "$BASE/bin/lokal_agent.py" \
-  --brief "$BASE/auftrag-$TS.md" --workspace "$WS" --socket "$SOCK" | tee "$OUT/lokal-$TS.log"
+  --brief "$BASE/auftrag-$TS.md" --workspace "$WS" --socket "$SOCK" --max-steps "$SCHRITTE" | tee "$OUT/lokal-$TS.log"
 RC=${PIPESTATUS[0]}
 set -e
 
-# 4. Result as a patch for review -- never applied automatically
+# 4. Result as a patch for review -- never applied automatically.
+#    Project mode: the result already is the project folder; the patch only documents the run.
+if [ -n "$PROJEKT" ]; then echo "lokal.sh: Ergebnis im Projektordner $WS"; fi
 sandbox --working-directory="$WS" git format-patch --stdout HEAD~1..HEAD > "$OUT/lokal-$TS.patch" 2>/dev/null || true
 if [ -s "$OUT/lokal-$TS.patch" ]; then
   echo "lokal.sh: Änderungen zur Prüfung: $OUT/lokal-$TS.patch"

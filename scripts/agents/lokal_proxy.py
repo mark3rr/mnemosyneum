@@ -11,6 +11,10 @@ knowledge), Home Assistant, the Job API and Ollama's own admin endpoints
 (pull/delete models). The gate lets exactly one request type through:
 POST /api/chat. Everything else gets 403.
 
+Target: the coding instance on the second GPU when it exists (CODER_ZIEL in
+/etc/mnemosyneum/coder-router.env, written by the installer, ADR-0173), else the
+single Ollama on 11434. Coding work then does not compete with the chat model.
+
 Usage: lokal_proxy.py SOCKET_PATH OWNER_UID
 """
 import os
@@ -19,7 +23,22 @@ import socketserver
 import sys
 import threading
 
-OLLAMA = ("127.0.0.1", 11434)
+CODER_ENV = "/etc/mnemosyneum/coder-router.env"
+
+
+def _ollama_ziel() -> tuple[str, int]:
+    """host:port from CODER_ZIEL (e.g. 127.0.0.1:11437); 127.0.0.1:11434 without it."""
+    try:
+        for zeile in open(CODER_ENV, encoding="utf-8"):
+            if zeile.startswith("CODER_ZIEL="):
+                host, _, port = zeile.split("=", 1)[1].strip().rpartition(":")
+                return host or "127.0.0.1", int(port)
+    except (OSError, ValueError):
+        pass
+    return "127.0.0.1", 11434
+
+
+OLLAMA = _ollama_ziel()
 ALLOWED = b"POST /api/chat "
 
 

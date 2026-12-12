@@ -127,6 +127,12 @@ http://127.0.0.1:5999 {
 		on_demand
 	}
 
+	# Local additions of this server only (not in git): services/system/proxy/lokal/*.caddy,
+	# mounted at /etc/caddy/lokal. Used for agent projects with their own password, e.g. the
+	# CSR editor test of 2026-12-12 under /csr/ (basic_auth hash lives there, not here).
+	# A glob without matches is fine, so a fresh installation needs no such file.
+	import /etc/caddy/lokal/*.caddy
+
 	handle /downloads/root.crt {
 		root * /data/caddy/pki/authorities/local
 		rewrite * /root.crt

@@ -18,6 +18,7 @@
 // no text) for "iphone" and "watch" and shows a local notification "Neue Nachricht –
 // von X"; the watch mirrors it while the phone is locked. Asked when the app becomes
 // active, every 30 s while it is open, and in the background refresh (MnemoApp.swift).
+// Also announces open reminder proposals (GET /v1/erinnerungen/hinweis, count only).
 // Used by: ContentView.swift (tab), MnemoApp.swift (notifications).
 // =============================================================================
 import SwiftUI
@@ -142,6 +143,29 @@ final class NachrichtenHinweis: NSObject, UNUserNotificationCenterDelegate {
             guard bekannt != nil else { continue }
             anzeigen(von: neueste.name, an: adresse)
         }
+        await erinnerungenPruefen()
+    }
+
+    /// Open reminder proposals (GET /v1/erinnerungen/hinweis, key only: a count and the
+    /// newest id, no titles). One notification per newest id; also on the first run, so
+    /// a proposal already waiting is announced once.
+    private func erinnerungenPruefen() async {
+        struct Antwort: Decodable { let offen: Int; let neueste: String? }
+        guard let daten = try? await NachrichtenClient.anfrage("GET", "/v1/erinnerungen/hinweis", token: nil),
+              let antwort = try? JSONDecoder().decode(Antwort.self, from: daten),
+              let neueste = antwort.neueste, antwort.offen > 0 else { return }
+        let schluessel = "mitteilung_letzter_vorschlag"
+        guard UserDefaults.standard.string(forKey: schluessel) != neueste else { return }
+        UserDefaults.standard.set(neueste, forKey: schluessel)
+        let inhalt = UNMutableNotificationContent()
+        inhalt.title = mnemoT("Erinnerungen bestätigen", "Confirm reminders")
+        // Only the count: titles and lists stay behind Face ID.
+        inhalt.body = antwort.offen == 1
+            ? mnemoT("1 Vorschlag wartet auf dein Ja oder Nein", "1 proposal waits for your yes or no")
+            : mnemoT("\(antwort.offen) Vorschläge warten auf dein Ja oder Nein", "\(antwort.offen) proposals wait for your yes or no")
+        inhalt.sound = .default
+        inhalt.threadIdentifier = "erinnerungen"
+        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "erinnerungen-" + neueste, content: inhalt, trigger: nil))
     }
 
     private func anzeigen(von name: String, an adresse: String) {

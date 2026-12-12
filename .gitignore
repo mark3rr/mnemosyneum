@@ -335,3 +335,6 @@ apps/apple/MnemoMac/Generated/
 config/mnemo/nachrichten/
 config/mnemo/dateilinks/
 services/ki/jupyter/arbeit/
+
+# Local Caddy snippets of this server (passwords hashes, agent projects) -- see Caddyfile ":443".
+services/system/proxy/lokal/

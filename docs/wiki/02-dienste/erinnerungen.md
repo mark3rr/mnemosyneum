@@ -1,0 +1,58 @@
+# Geteilte Erinnerungen
+
+Erinnerungslisten vom iPhone – auch mit anderen geteilte, etwa eine
+Einkaufsliste – im Chat abfragen und ergänzen lassen. Geschrieben wird nur
+nach deinem „Ja“.
+
+---
+
+## Ziel
+
+Nach diesem Artikel fragst du im Chat, was auf einer Liste steht, lässt das
+Modell etwas ergänzen und bestätigst die Änderung auf dem iPhone.
+
+---
+
+## Voraussetzungen
+
+- Die Mnemosyneum-App auf dem iPhone ist installiert und verbunden.
+- Geteilte Listen erreichen Home Assistant nicht (CalDAV liefert sie nicht).
+  Deshalb übernimmt das iPhone das Abgleichen.
+
+---
+
+## Schritt-für-Schritt-Anleitung
+
+1. **Listen wählen:** In der App Tab **„Nachrichten“** → mit Face ID entsperren
+   → Abschnitt **„Erinnerungen“**. Beim ersten Mal den Zugriff auf Erinnerungen
+   erlauben und die gewünschten Listen auswählen.
+2. **Abgleich:** Ab dann schickt die App die gewählten Listen automatisch an
+   den Server – beim Öffnen, wenn sich eine Liste ändert, und regelmäßig im
+   Hintergrund. Mit **„Jetzt abgleichen“** geht es sofort.
+3. **Im Chat fragen:** In Open WebUI zum Beispiel: „Was steht auf meiner Liste
+   Einkaufen?“
+4. **Ergänzen lassen:** „Setz Milch auf die Liste Einkaufen.“ Das Modell legt
+   nur einen **Vorschlag** an; du bekommst eine Push-Nachricht.
+5. **Bestätigen:** In der App (entsperrt) im Abschnitt „Erinnerungen“ den
+   Vorschlag mit **„Ja“** übernehmen oder mit **„Nein“** verwerfen. Erst nach
+   „Ja“ steht der Eintrag in der Liste – auch bei allen, mit denen sie geteilt ist.
+
+---
+
+## Gut zu wissen
+
+- **Nur deine Auswahl:** Die App liest nur die Listen, die du gewählt hast.
+- **Hochladen ohne Entsperren, Schreiben nur mit Ja:** Das Hochladen läuft im
+  Hintergrund ohne Face ID. Vorschläge ansehen und bestätigen geht nur entsperrt.
+- **Geteilte Listen enthalten Einträge anderer Personen.** Sie liegen danach auch
+  auf deinem Server (`config/mnemo/erinnerungen/`, nicht in Git).
+- **Wie oft im Hintergrund** abgeglichen wird, bestimmt iOS – meist mehrmals am
+  Tag. Beim Öffnen der App ist der Stand sofort aktuell.
+
+---
+
+## Mehr dazu
+
+- [Nachrichten](nachrichten.md)
+- [Werkzeuge im Chat](chat-werkzeuge.md)
+- Technik: ADR-0173

@@ -50,6 +50,9 @@ If you open this wiki for the first time, read
 - [Smart bulbs](02-dienste/smarte-leuchtmittel.md) – which bulbs work locally in HA and which don't
 - [Logo & SVG](02-dienste/logo-svg.md) – describe a logo, draw it locally, SVG with colour and detail sliders
 - [Open WebUI](02-dienste/open-webui.md) – chat interface for the AI
+- [Tools in the chat](02-dienste/chat-werkzeuge.md) – open your own files, calendars and lists, web search, run code, pick the coding model automatically
+- [Messages](02-dienste/nachrichten.md) – write from the iPhone and Mac apps to models and devices, with Face ID/Touch ID
+- [Shared reminders](02-dienste/erinnerungen.md) – ask about and add to shared lists in the chat, written only after "yes"
 - [Ollama](02-dienste/ollama.md) – the AI models themselves
 - [External LLM](02-dienste/externes-llm.md) – optionally an external OpenAI-compatible model via API key (local stays the default)
 - [Coding assistant (local)](02-dienste/coding-assistent.md) – Mnemo-Coder in the chat and in VS Code

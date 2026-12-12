@@ -1338,8 +1338,18 @@ class Handler(BaseHTTPRequestHandler):
         POST /erinnerungen/listen  {name, eintraege} the app's copy of one list
         POST /erinnerungen/vorschlagen {liste, titel, aktion}  a proposed change (not applied yet)
         GET  /erinnerungen/offen                    proposals waiting for the owner's answer
-        POST /erinnerungen/ergebnis/<id> {ok}       the app reports the answer"""
+        POST /erinnerungen/ergebnis/<id> {ok}       the app reports the answer
+        GET  /erinnerungen/hinweis                  {offen, neueste}: count and newest id of the open
+                                                    proposals, administrator key only, no session"""
         get, post = self.command == "GET", self.command == "POST"
+        if route == "/erinnerungen/hinweis" and get:
+            # For the native app's local notification in the background, where Face ID cannot be
+            # asked: only a count and an id -- no title, no list name (they stay behind the unlock).
+            if not _is_admin(self.client_id):
+                return self._error(403, "forbidden", t("nur mit Verwalter-Schlüssel", "administrator key only"))
+            offen = erinnerungen.offene_aenderungen()
+            neueste = max(offen, key=lambda e: e.get("zeit", 0))["id"] if offen else None
+            return self._json_response(200, {"offen": len(offen), "neueste": neueste}, cache=False)
         token = (self.headers.get("X-Nachrichten-Sitzung") or "").strip()
         # Automatic upload (2026-12-12, owner's wish): the app may send a list snapshot in the
         # background without Face ID, with its administrator key. Only the upload -- reading

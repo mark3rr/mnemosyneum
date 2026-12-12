@@ -7,9 +7,11 @@ keine Einstellungen, kein Servercode.
 
 ## Installieren
 
-1. Zip bauen: `apps/octoprint-theme/build.sh` → liegt im Dashboard unter
-   `/download/octoprint-mnemosyneum-theme.zip`.
-2. Zip herunterladen.
+1. Zip holen – fertig im Git unter `dist/octoprint-mnemosyneum-theme.zip`
+   ([direkt herunterladen](https://github.com/Mark3rr/mnemosyneum/raw/main/apps/octoprint-theme/dist/octoprint-mnemosyneum-theme.zip)),
+   oder im Dashboard unter `/download/octoprint-mnemosyneum-theme.zip`.
+2. Nach Änderungen am Plugin neu bauen: `apps/octoprint-theme/build.sh` (schreibt beide Stellen;
+   `dist/` mit committen).
 3. OctoPrint → Einstellungen (Schraubenschlüssel) → **Plugin Manager** → **Get More** →
    **„… from an uploaded file“** → Zip wählen → **Install**.
 4. OctoPrint neu starten (fragt danach selbst) und die Seite neu laden.

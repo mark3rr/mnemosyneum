@@ -1,0 +1,10 @@
+# Restarts unhealthy containers labelled mnemo.autoheal=true (see mnemosyneum-autoheal.sh).
+# Started by mnemosyneum-autoheal.timer every minute.
+[Unit]
+Description=Mnemosyneum: ungesunde Container mit Autoheal-Label neu starten
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/Mnemosyneum/services/system/autoheal/mnemosyneum-autoheal.sh

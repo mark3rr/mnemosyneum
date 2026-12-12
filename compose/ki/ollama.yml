@@ -89,9 +89,21 @@ services:
     image: python:3.12-alpine@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89
     container_name: ollama-zaehler
     restart: unless-stopped
+    # Restarted by mnemosyneum-autoheal.timer when unhealthy -- also after a plain
+    # "docker restart" of its instance, which depends_on below does not see.
+    labels:
+      mnemo.autoheal: "true"
     network_mode: "service:ollama"
+    # The counter lives in ollama's network namespace. When ollama restarts, the
+    # namespace is new and the counter keeps the old, dead one: the published port
+    # stops answering (Docker does mark the counter unhealthy) (2026-12-12, coder
+    # test run 2: RemoteDisconnected on 11437). restart: true makes compose restart
+    # the counter with it -- restart ollama with "docker compose restart", not
+    # with plain "docker restart", which does not know about this dependency.
     depends_on:
-      - ollama
+      ollama:
+        condition: service_started
+        restart: true
     command: ["python", "-u", "/app/ollama_zaehler.py"]
     environment:
       - ZIEL=127.0.0.1:11435
@@ -154,9 +166,21 @@ services:
     image: python:3.12-alpine@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89
     container_name: ollama-coder-zaehler
     restart: unless-stopped
+    # Restarted by mnemosyneum-autoheal.timer when unhealthy -- also after a plain
+    # "docker restart" of its instance, which depends_on below does not see.
+    labels:
+      mnemo.autoheal: "true"
     network_mode: "service:ollama-coder"
+    # The counter lives in ollama-coder's network namespace. When ollama-coder restarts, the
+    # namespace is new and the counter keeps the old, dead one: the published port
+    # stops answering (Docker does mark the counter unhealthy) (2026-12-12, coder
+    # test run 2: RemoteDisconnected on 11437). restart: true makes compose restart
+    # the counter with it -- restart ollama-coder with "docker compose restart", not
+    # with plain "docker restart", which does not know about this dependency.
     depends_on:
-      - ollama-coder
+      ollama-coder:
+        condition: service_started
+        restart: true
     command: ["python", "-u", "/app/ollama_zaehler.py"]
     environment:
       - ZIEL=127.0.0.1:11435

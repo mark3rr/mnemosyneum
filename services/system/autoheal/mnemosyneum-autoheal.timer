@@ -1,0 +1,13 @@
+# Every minute, starting 3 minutes after boot (containers need time to become healthy).
+# See mnemosyneum-autoheal.service.
+[Unit]
+Description=Mnemosyneum: Autoheal-Prüfung jede Minute
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=60s
+AccuracySec=10s
+Unit=mnemosyneum-autoheal.service
+
+[Install]
+WantedBy=timers.target

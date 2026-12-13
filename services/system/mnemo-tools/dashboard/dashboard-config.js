@@ -308,8 +308,8 @@ window.DASHBOARD_CONFIG = {
       // local coding agent; services/system/mnemo-tools/csr-editor/, served at /csr-editor/.
       name: "CSR-Editor",
       app: "/csr-editor/",
-      description: "Zertifikatsanfrage lesen, bearbeiten, neu signieren",
-      description_en: "Read, edit and re-sign certificate requests",
+      description: "openssl-req-Befehl zerlegen · CSR und Schlüssel erzeugen",
+      description_en: "Split an openssl req command · create CSR and key",
       name_en: "CSR editor",
       icon: "📜",
       local: "https://mnemosyneum.local:1443/csr-editor/",

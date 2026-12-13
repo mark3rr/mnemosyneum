@@ -2,26 +2,32 @@
 
 🇬🇧 **English** · 🇩🇪 [Deutsch](../../../wiki/02-dienste/csr-editor.md)
 
-Read, check, edit and re-sign a certificate signing request (CSR) in the
-browser – no server in between: the private key never leaves your device.
+Split an `openssl req` command as you would type it on the command line in the browser,
+edit the fields and download the CSR as PEM (Base64) and optionally the private key –
+without a server: the key never leaves your device.
 
 ---
 
 ## Goal
 
-After this article you can split a CSR (fields, alternative names, key,
-signature), change it and download it as a new PEM file – with a new key or
-your existing one.
+After this article you turn an openssl command into a finished CSR, even if you change
+names, alternative names or the key type first.
 
 ---
 
 ## Requirements
 
 - You are on the home network or connected via VPN.
-- A CSR in PEM format (starts with `-----BEGIN CERTIFICATE REQUEST-----`).
-- For "existing key": the private key as PKCS#8 PEM
-  (`-----BEGIN PRIVATE KEY-----`). Older formats are converted with
-  `openssl pkcs8 -topk8 -nocrypt -in old.key -out new.key`.
+- An `openssl req` command, e.g.
+
+  ```bash
+  openssl req -new -newkey rsa:2048 -nodes -keyout server.key -out server.csr \
+    -subj "/C=DE/ST=Sachsen/L=Dresden/O=Firma GmbH/OU=IT/CN=www.example.de/emailAddress=admin@example.de" \
+    -addext "subjectAltName=DNS:www.example.de,DNS:example.de,IP:192.0.2.10"
+  ```
+
+- For an existing key (`-key file.key`): the key as PKCS#8 PEM (`BEGIN PRIVATE KEY`).
+  Older formats are converted with `openssl pkcs8 -topk8 -nocrypt -in old.key -out new.key`.
 
 ---
 
@@ -29,59 +35,52 @@ your existing one.
 
 1. Open the **"CSR editor"** tile on the dashboard (group System) or go to
    `https://mnemosyneum.fritz.box:1443/csr-editor/`.
-2. Paste the CSR into the top field and click **"Aufteilen"** (split). Shown are:
-   whether the signature is valid, key type and size, algorithm, the subject
-   fields and the alternative names (DNS, IP, e-mail).
-3. Change fields: empty fields are left out, OU may hold several values
-   (comma-separated), umlauts work. Maintain alternative names with
-   **"SAN hinzufügen"** (add) and **"Entfernen"** (remove).
-4. **Choose the mode:**
-   - **New key:** pick the type (RSA 2048/3072/4096, EC P-256/P-384).
-   - **Existing key:** paste the private key. The page checks whether it
-     matches the CSR ("Schlüssel passt zum CSR").
-5. Click **"Erzeugen"** (create) and download the new CSR – with a new key also
-   the key.
+2. Paste the command into the top field – multi-line with `\` is fine – and click
+   **"Zerlegen"** (split). The fields C, ST, L, O, OU, CN, e-mail, the alternative names
+   and the key type are filled in.
+3. Change fields: empty fields are left out, separate several OU with commas. Maintain
+   alternative names with **"SAN hinzufügen"** (add) and **"Entfernen"** (remove). You
+   can switch the key type (RSA 2048/3072/4096, EC P-256/P-384).
+4. With `-key`, **"Vorhandener Schlüssel"** (existing key) is selected: paste the key.
+5. **"CSR erzeugen"** (create) – the CSR appears under "Ergebnis". **"CSR herunterladen"**
+   saves it under the name from `-out`, **"Schlüssel herunterladen"** the new key under
+   the name from `-keyout`.
 
 ---
 
 ## Verification
 
 ```bash
-openssl req -in new.csr -noout -verify -subject
+openssl req -in server.csr -noout -verify -subject
+openssl req -in server.csr -noout -pubkey | diff - <(openssl pkey -in server.key -pubout) && echo matches
 ```
 
-reports `verify OK` and the subject as you entered it.
+reports `verify OK`, your subject and `matches`.
 
 ---
 
 ## Common problems
 
-- **"Fehler beim Parsen: Invalid CSR"** (or "… Failed to parse CSR"): the
-  BEGIN/END line is missing, the text is cut off, or it is a certificate rather
-  than a request (`BEGIN CERTIFICATE`).
-- **"Bitte laden Sie zuerst einen CSR mit "Aufteilen"" (split a CSR first):** a
-  CSR must be split before "Erzeugen" – even if you only want to create a new one.
-- **"passt nicht" (does not match) with an existing key** (instead of
-  "Schlüssel passt zum CSR"): the key belongs to a
-  different CSR. Compare `openssl req -in old.csr -noout -pubkey` with
-  `openssl pkey -in old.key -pubout`.
-- **"Fehler beim Importieren des Schlüssels: Invalid private key PEM":** the key is
-  not PKCS#8 (`BEGIN RSA PRIVATE KEY`, `BEGIN EC PRIVATE KEY`) – convert it first
-  (see prerequisites).
-- **The downloaded key is unencrypted.** Store it safely, do not e-mail it; if
-  needed encrypt it with `openssl pkcs8 -topk8 -v2 aes-256-cbc`.
+- **"Der Befehl muss mit openssl req beginnen"** or similar: e.g. an `openssl x509`
+  command was pasted.
+- **Message naming an option, e.g. `-config`:** that option is not supported. Supported
+  are `-new -newkey -pkeyopt -key -keyout -out -subj -addext -nodes -noenc
+  -sha256/384/512 -utf8 -batch`.
+- **Message naming `-newkey` or `-subj`:** one of the two is missing in the command.
+- **Other `-addext` values** (e.g. `keyUsage`) are not applied; signing is always SHA-256.
+- **"Schlüssel ungültig" (key invalid):** the pasted key is not PKCS#8 – convert it first.
+- **The downloaded key is unencrypted.** Store it safely, do not e-mail it.
 
 ---
 
 ## Undo
 
-Not applicable, because the page stores nothing on the server. Delete downloaded
-files; the original CSR stays unchanged.
+Not applicable, because the page stores nothing on the server. Delete downloaded files.
 
 ---
 
 ## Further reading
 
-- [Local agent](../06-mnemo/lokaler-agent.md) – the editor was built by the local
-  coding agent against fixed acceptance tests
+- [Local agent](../06-mnemo/lokaler-agent.md) – the page was built by the local coding
+  agent against fixed acceptance tests
 - Technical: `services/system/mnemo-tools/csr-editor/LIESMICH.md`, ADR-0141

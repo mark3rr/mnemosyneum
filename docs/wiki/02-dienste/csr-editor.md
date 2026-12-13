@@ -2,25 +2,32 @@
 
 🇩🇪 **Deutsch** · 🇬🇧 [English](../../en/wiki/02-dienste/csr-editor.md)
 
-Eine Zertifikatsanfrage (CSR) im Browser lesen, prüfen, bearbeiten und neu
-signieren – ohne Server dazwischen: der private Schlüssel verlässt dein Gerät nie.
+Einen `openssl req`-Befehl, wie du ihn in die Kommandozeile schreiben würdest, im
+Browser zerlegen, die Felder bearbeiten und den CSR als PEM (Base64) und optional den
+privaten Schlüssel herunterladen – ohne Server: der Schlüssel verlässt dein Gerät nie.
 
 ---
 
 ## Ziel
 
-Nach diesem Artikel kannst du einen CSR aufteilen (Felder, alternative Namen,
-Schlüssel, Signatur), ihn ändern und als neue PEM-Datei herunterladen – mit einem
-neuen Schlüssel oder deinem vorhandenen.
+Nach diesem Artikel machst du aus einem openssl-Befehl einen fertigen CSR, auch wenn du
+vorher Namen, alternative Namen oder den Schlüsseltyp änderst.
 
 ---
 
 ## Voraussetzungen
 
 - Du bist im Heimnetz oder per VPN verbunden.
-- Ein CSR im PEM-Format (beginnt mit `-----BEGIN CERTIFICATE REQUEST-----`).
-- Für „vorhandenen Schlüssel“: der private Schlüssel als PKCS#8-PEM
-  (`-----BEGIN PRIVATE KEY-----`). Ältere Formate wandelt
+- Ein `openssl req`-Befehl, z. B.
+
+  ```bash
+  openssl req -new -newkey rsa:2048 -nodes -keyout server.key -out server.csr \
+    -subj "/C=DE/ST=Sachsen/L=Dresden/O=Firma GmbH/OU=IT/CN=www.example.de/emailAddress=admin@example.de" \
+    -addext "subjectAltName=DNS:www.example.de,DNS:example.de,IP:192.0.2.10"
+  ```
+
+- Für einen vorhandenen Schlüssel (`-key datei.key`): den Schlüssel als PKCS#8-PEM
+  (`BEGIN PRIVATE KEY`). Ältere Formate wandelt
   `openssl pkcs8 -topk8 -nocrypt -in alt.key -out neu.key` um.
 
 ---
@@ -29,58 +36,54 @@ neuen Schlüssel oder deinem vorhandenen.
 
 1. Im Dashboard die Kachel **„CSR-Editor“** öffnen (Gruppe System) oder
    `https://mnemosyneum.fritz.box:1443/csr-editor/` aufrufen.
-2. Den CSR in das obere Feld einfügen und **„Aufteilen“** klicken. Angezeigt
-   werden: ob die Signatur gültig ist, Schlüsseltyp und -länge, Algorithmus,
-   die Subjekt-Felder und die alternativen Namen (DNS, IP, E-Mail).
-3. Felder ändern: leere Felder fallen weg, OU darf mehrere Werte haben
-   (durch Komma getrennt), Umlaute gehen. Alternative Namen mit
-   **„SAN hinzufügen“** bzw. **„Entfernen“** pflegen.
-4. **Modus wählen:**
-   - **Neuer Schlüssel:** Typ wählen (RSA 2048/3072/4096, EC P-256/P-384).
-   - **Vorhandener Schlüssel:** den privaten Schlüssel einfügen. Die Seite
-     prüft, ob er zum CSR passt („Schlüssel passt zum CSR“).
-5. **„Erzeugen“** klicken und den neuen CSR herunterladen, bei neuem
-   Schlüssel auch den Schlüssel.
+2. Den Befehl in das obere Feld einfügen – auch mehrzeilig mit `\` – und
+   **„Zerlegen“** klicken. Die Felder C, ST, L, O, OU, CN, E-Mail, die alternativen
+   Namen und der Schlüsseltyp werden ausgefüllt.
+3. Felder ändern: leere Felder fallen weg, mehrere OU mit Komma trennen. Alternative
+   Namen mit **„SAN hinzufügen“** bzw. **„Entfernen“** pflegen. Den Schlüsseltyp kannst
+   du umstellen (RSA 2048/3072/4096, EC P-256/P-384).
+4. Bei `-key` ist **„Vorhandener Schlüssel“** gewählt: den Schlüssel einfügen.
+5. **„CSR erzeugen“** – der CSR steht unter „Ergebnis“. **„CSR herunterladen“** speichert
+   ihn unter dem Namen aus `-out`, **„Schlüssel herunterladen“** den neuen Schlüssel unter
+   dem Namen aus `-keyout`.
 
 ---
 
 ## Erfolgskontrolle
 
 ```bash
-openssl req -in neu.csr -noout -verify -subject
+openssl req -in server.csr -noout -verify -subject
+openssl req -in server.csr -noout -pubkey | diff - <(openssl pkey -in server.key -pubout) && echo passt
 ```
 
-meldet `verify OK` und das Subjekt so, wie du es eingegeben hast.
+meldet `verify OK`, dein Subjekt und `passt`.
 
 ---
 
 ## Typische Fehler
 
-- **„Fehler beim Parsen: Invalid CSR“** (oder „… Failed to parse CSR“): Es fehlt
-  die BEGIN-/END-Zeile, der Text ist abgeschnitten, oder es ist ein Zertifikat
-  statt einer Anfrage (`BEGIN CERTIFICATE`).
-- **„Bitte laden Sie zuerst einen CSR mit "Aufteilen"“:** Vor „Erzeugen“ muss ein
-  CSR aufgeteilt sein – auch wenn du nur einen neuen erstellen willst.
-- **„passt nicht“ beim vorhandenen Schlüssel** (statt „Schlüssel passt zum CSR“): Der Schlüssel gehört zu einem
-  anderen CSR. Mit `openssl req -in alt.csr -noout -pubkey` und
-  `openssl pkey -in alt.key -pubout` vergleichen.
-- **„Fehler beim Importieren des Schlüssels: Invalid private key PEM“:** Der
-  Schlüssel ist nicht PKCS#8 (`BEGIN RSA PRIVATE KEY`, `BEGIN EC PRIVATE KEY`) –
-  erst umwandeln (siehe Voraussetzungen).
-- **Der heruntergeladene Schlüssel ist unverschlüsselt.** Sicher ablegen, nicht
-  mailen; bei Bedarf mit `openssl pkcs8 -topk8 -v2 aes-256-cbc` verschlüsseln.
+- **„Der Befehl muss mit openssl req beginnen“** o. ä.: Es wurde z. B. ein
+  `openssl x509`-Befehl eingefügt.
+- **Meldung mit einem Optionsnamen, z. B. `-config`:** Diese Option wird nicht
+  unterstützt. Unterstützt sind `-new -newkey -pkeyopt -key -keyout -out -subj -addext
+  -nodes -noenc -sha256/384/512 -utf8 -batch`.
+- **Meldung mit `-newkey` oder `-subj`:** Einer der beiden Teile fehlt im Befehl.
+- **Andere `-addext`-Werte** (z. B. `keyUsage`) werden nicht übernommen; signiert wird
+  immer mit SHA-256.
+- **„Schlüssel ungültig“:** Der eingefügte Schlüssel ist nicht PKCS#8 – erst umwandeln.
+- **Der heruntergeladene Schlüssel ist unverschlüsselt.** Sicher ablegen, nicht mailen.
 
 ---
 
 ## Rückgängig machen
 
-Entfällt, weil die Seite nichts auf dem Server speichert. Heruntergeladene
-Dateien einfach löschen; der ursprüngliche CSR bleibt unverändert.
+Entfällt, weil die Seite nichts auf dem Server speichert. Heruntergeladene Dateien
+einfach löschen.
 
 ---
 
 ## Weiterführende Artikel
 
-- [Lokaler Agent](../06-mnemo/lokaler-agent.md) — der Editor wurde vom lokalen
+- [Lokaler Agent](../06-mnemo/lokaler-agent.md) — die Seite wurde vom lokalen
   Coding-Agenten gegen eine feste Abnahme gebaut
 - Technisch: `services/system/mnemo-tools/csr-editor/LIESMICH.md`, ADR-0141

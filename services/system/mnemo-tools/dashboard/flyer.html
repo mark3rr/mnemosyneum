@@ -275,6 +275,185 @@
     .diagram .t { fill: #111; } .diagram .box, .diagram .server, .diagram .accent { fill: #fff; }
   }
 </style>
+<script>
+/* ===========================================================================
+   English version (2026-12-13, "alles zweisprachig"): German stays the source
+   text in the markup; this dictionary replaces whole text nodes and the
+   attributes aria-label/title/alt when the language is English. Language: the
+   same setting as the dashboard (localStorage "mnemoLang", ADR-0136), else the
+   browser language. Inline on purpose: the webspace copy of the flyer is a
+   single file (scripts/install/publish-webspace.py).
+   =========================================================================== */
+(function () {
+  "use strict";
+  var lang;
+  try { lang = localStorage.getItem("mnemoLang"); } catch (e) { lang = null; }
+  if (lang !== "de" && lang !== "en") lang = /^de\b/i.test(navigator.language || "") ? "de" : "en";
+  window.flyerLang = lang;
+  window.flyerT = function (de, en) { return lang === "en" ? en : de; };
+  // The switch names the OTHER language.
+  document.addEventListener("DOMContentLoaded", function () {
+    var b = document.getElementById("btn-lang"), l = document.getElementById("lang-label");
+    if (l) l.textContent = lang === "en" ? "DE" : "EN";
+    if (b) b.title = lang === "en" ? "Deutsch" : "English";
+  });
+  if (lang !== "en") return;
+  document.documentElement.lang = "en";
+  var EN = {
+ "Mnemosyneum · Flyer": "Mnemosyneum · Flyer",
+ "Zum Inhalt springen": "Skip to content",
+ "Barrierefreiheit": "Accessibility",
+ "Seite vorlesen": "Read page aloud",
+ "Vorlesen": "Read aloud",
+ "Animationen anhalten": "Pause animations",
+ "Animation aus": "Animation off",
+ "Schrift vergrößern": "Larger text",
+ "Schrift": "Text size",
+ "Hoher Kontrast": "High contrast",
+ "Kontrast": "Contrast",
+ "Lokal, dokumentiert, portabel.": "Local, documented, portable.",
+ "lokal · dokumentiert · portabel": "local · documented · portable",
+ "Dein eigenes digitales Gedächtnis – auf einem Server bei dir zu Hause. Chatten mit lokaler KI über dein Wissen, Fotos, Musik, Filme, Passwörter und Smart Home, alles unter einer Oberfläche und ohne Cloud-Zwang.": "Your own digital memory – on a server in your home. Chat with local AI about your knowledge, photos, music, films, passwords and smart home, all under one interface and without being forced into a cloud.",
+ "Was drin ist": "What's inside",
+ "KI-Chat mit Quellen": "AI chat with sources",
+ "Lokale Modelle (Ollama, Open WebUI) antworten aus deiner Wissensbasis, mit Original-Links.": "Local models (Ollama, Open WebUI) answer from your knowledge base, with links to the originals.",
+ "Externes Modell anbinden": "Connect an external model",
+ "Optional lässt sich ein externes KI-Modell per API-Key einbinden (OpenAI-kompatibel, z. B. OpenAI, OpenRouter, Mistral) – für Wissens-Chat, Nemo und Open WebUI. Lokal bleibt Standard, extern nur zuschaltbar.": "Optionally connect an external AI model with an API key (OpenAI-compatible, e.g. OpenAI, OpenRouter, Mistral) – for knowledge chat, Nemo and Open WebUI. Local stays the default; external is only an add-on.",
+ "Coding-Assistent": "Coding assistant",
+ "Lokales Coding-Modell im Chat und in VS Code – mit Autovervollständigung, offline.": "Local coding model in the chat and in VS Code – with autocompletion, offline.",
+ "Projektwerkstatt": "Project workshop",
+ "Wunsch eingeben: Claude plant einmal, das lokale Coding-Modell baut Teil für Teil gegen Abnahmetests – veröffentlicht wird erst, wenn alles grün ist. Push bei Fertig, Rückfrage oder Fehler.": "Enter a wish: Claude plans once, the local coding model builds part by part against acceptance tests – published only when everything is green. Push notification when done, when a hint is needed or on errors.",
+ "Wissen sammeln": "Collect knowledge",
+ "Webseiten, Videos, Podcasts, Recherchen und Chat-Exporte werden durchsuchbares Wissen.": "Web pages, videos, podcasts, research and chat exports become searchable knowledge.",
+ "Fotos & Medien": "Photos & media",
+ "Immich, Navidrome, Jellyfin – deine Mediathek auf eigener Hardware; Music Assistant spielt die Musik auf allen Lautsprechern im Haus.": "Immich, Navidrome, Jellyfin – your media library on your own hardware; Music Assistant plays the music on every speaker in the house.",
+ "Smart Home": "Smart home",
+ "Home Assistant, Zigbee2MQTT & Matter, lokale Sprachsteuerung ohne Cloud – mit eigenem Weckwort „Nemo“, per App, Apple Watch oder Sprach-Satellit. Eigene ESP-Geräte schreibt der lokale Agent, geflasht wird erst nach deiner Freigabe.": "Home Assistant, Zigbee2MQTT & Matter, local voice control without a cloud – with its own wake word “Nemo”, via app, Apple Watch or voice satellite. The local agent writes your own ESP devices; they are flashed only after your approval.",
+ "Bilder, Logos & SVG": "Images, logos & SVG",
+ "Lokale Bilderzeugung: Fotos im Chat per Text umgestalten („im Stil der 90er“), Logos aus einer Beschreibung oder deiner Skizze, per Text ändern („Eis in Rosa“), jeder Stand im Verlauf – und als saubere Vektorgrafik mit Farb- und Detailregler. Im Chat und im Browser.": "Local image generation: restyle photos in the chat by text (“90s style”), logos from a description or your sketch, changed by text (“ice cream in pink”), every state in the history – and as a clean vector graphic with colour and detail sliders. In the chat and in the browser.",
+ "Viele Sprachen": "Many languages",
+ "Versteht, schreibt und spricht neben Deutsch weitere Sprachen – Sprachpakete mit eigener Stimme und eigenem Sprachassistenten je Sprache, frei nachinstallierbar, alles lokal.": "Understands, writes and speaks more languages besides German – language packs with their own voice and voice assistant per language, installable any time, all local.",
+ "Websites aus Flyern": "Websites from flyers",
+ "Ein Agent macht aus einem Flyer eine kleine Website – Produkte und Preise, Karte, Impressum und Datenschutz, in Farben und Schrift des Flyers. Geschützter Testmodus, Freischalten, Upload auf den Webspace, Pflege im Editor.": "An agent turns a flyer into a small website – products and prices, map, imprint and privacy policy, in the flyer's colours and fonts. Protected test mode, go-live, upload to your webspace, editing in the editor.",
+ "3D aus Fotos": "3D from photos",
+ "Aus Fotos eines Gegenstands ein 3D-Modell: schnell per KI aus einem Bild oder genau per Photogrammetrie aus vielen – lokal, mit 3D-Vorschau und Download.": "A 3D model from photos of an object: fast by AI from one picture or precisely by photogrammetry from many – local, with 3D preview and download.",
+ "Privat bleibt privat": "Private stays private",
+ "Vaultwarden für Passwörter, private Inhalte sieht nur der Eigentümer.": "Vaultwarden for passwords; only the owner sees private content.",
+ "Als App": "As an app",
+ "Installierbare Web-App mit Live-Telemetrie, Jobs, Backups und Push-Mitteilungen, Kacheln frei in aufklappbare Gruppen sortierbar – dazu native Apps für iPhone und Apple Watch.": "Installable web app with live telemetry, jobs, backups and push notifications, tiles freely sorted into collapsible groups – plus native apps for iPhone and Apple Watch.",
+ "Nachtschicht": "Night shift",
+ "Nachts, wenn niemand ihn braucht, pflegt der Server dein Wissen, prüft die Suche und schreibt einen Wochenbericht.": "At night, when nobody needs it, the server tends your knowledge, checks the search and writes a weekly report.",
+ "Webspace anbinden": "Connect a webspace",
+ "Bei Bedarf: den eigenen Webspace per SFTP, FTP oder WebDAV verbinden – sichern und Seiten veröffentlichen, mit Vorschau und „Rückgängig“.": "If needed: connect your own webspace via SFTP, FTP or WebDAV – back up and publish pages, with preview and “undo”.",
+ "So hängt alles zusammen": "How it fits together",
+ "Schaubild: iPhone und Apple Watch verbinden sich unterwegs über ein dauerhaft aktives VPN; zu Hause sind alle Geräte direkt im Heimnetz, der Mac und das iPhone über WLAN, der Sprach-Satellit per LAN am Router. Der Router führt zum Mnemosyneum-Server. Dort verteilt ein HTTPS-Proxy auf KI-Chat, Wissen, Fotos und Medien, Smart Home, Passwörter und Wiki; die Daten liegen auf den eigenen Platten, ein verschlüsseltes Backup geht optional auf einen Webspace.": "Diagram: on the road, iPhone and Apple Watch connect through an always-on VPN; at home all devices are directly on the home network, the Mac and the iPhone via Wi-Fi, the voice satellite via LAN at the router. The router leads to the Mnemosyneum server. There an HTTPS proxy distributes to AI chat, knowledge, photos and media, smart home, passwords and wiki; the data lives on your own disks, an encrypted backup optionally goes to a webspace.",
+ "Satellit": "Satellite",
+ "unterwegs immer verbunden": "always connected on the road",
+ "WLAN": "Wi-Fi",
+ "Router · VPN-Server": "Router · VPN server",
+ "HTTPS-Proxy · App · Nachrichten": "HTTPS proxy · app · messages",
+ "KI-Chat": "AI chat",
+ "Ollama · Werkstatt": "Ollama · workshop",
+ "Wissen": "Knowledge",
+ "Qdrant · Websuche": "Qdrant · web search",
+ "Passwörter": "Passwords",
+ "Wiki & Doku": "Wiki & docs",
+ "eigene Platten · optional OpenMediaVault": "your own disks · optional OpenMediaVault",
+ "LOKAL · DOKUMENTIERT · PORTABEL": "LOCAL · DOCUMENTED · PORTABLE",
+ "optional · verschlüsselt (rclone)": "optional · encrypted (rclone)",
+ "Zu Hause verbinden sich die Geräte direkt über das WLAN. Unterwegs hält ein": "At home the devices connect directly over Wi-Fi. On the road an",
+ "dauerhaft aktives VPN": "always-on VPN",
+ "(WireGuard oder IPSec über deinen Router – Profil per": "(WireGuard or IPSec through your router – profile via the",
+ "Generator": "generator",
+ ", „immer außer im Heim-WLAN“) die Verbindung – Dashboard, App, Fotos-Backup und Sprachbefehle funktionieren überall so, als wärst du daheim. Von außen ist der Server nicht offen erreichbar.": ", “always except on home Wi-Fi”) keeps the connection – dashboard, app, photo backup and voice commands work everywhere as if you were at home. The server is not openly reachable from outside.",
+ "Prinzipien": "Principles",
+ "läuft komplett lokal": "runs completely locally",
+ "alles kann, nichts muss": "everything optional",
+ "jede Entscheidung dokumentiert": "every decision documented",
+ "Installer mit Probelauf": "installer with dry run",
+ "deine Daten bleiben bei dir": "your data stays with you",
+ "Mindestvoraussetzungen": "Minimum requirements",
+ "Betriebssystem": "Operating system",
+ "Debian 12 „Bookworm“, 64 Bit (x86_64) · OpenMediaVault 7 wird auf Wunsch mitinstalliert": "Debian 12 “Bookworm”, 64-bit (x86_64) · OpenMediaVault 7 is installed too if you want",
+ "Prozessor": "Processor",
+ "4 Kerne (empfohlen: 6+ Kerne, z. B. Ryzen 5)": "4 cores (recommended: 6+ cores, e.g. Ryzen 5)",
+ "Arbeitsspeicher": "Memory",
+ "16 GB (empfohlen: 32 GB)": "16 GB (recommended: 32 GB)",
+ "Systemplatte": "System disk",
+ "SSD mit mind. 60 GB frei für Programme und KI-Modelle": "SSD with at least 60 GB free for programs and AI models",
+ "Datenplatten": "Data disks",
+ "Platz für Fotos, Musik, Filme und Wissen – Ordner „Archive“, „Private“, „Public“ (auch auf einer Platte möglich)": "Space for photos, music, films and knowledge – folders “Archive”, “Private”, “Public” (one disk works too)",
+ "Grafikkarte": "Graphics card",
+ "optional: NVIDIA mit 6 GB+ VRAM für schnelle KI · ohne GPU läuft die KI auf dem Prozessor (langsamer)": "optional: NVIDIA with 6 GB+ VRAM for fast AI · without a GPU the AI runs on the processor (slower)",
+ "Netzwerk": "Network",
+ "Kabel-LAN, feste IP-Adresse im Router, Internet während der Installation": "wired LAN, fixed IP address in the router, internet during installation",
+ "Zugang": "Access",
+ "root bzw. sudo per SSH": "root or sudo via SSH",
+ "Schritt für Schritt": "Step by step",
+ "Debian 12 installieren": "Install Debian 12",
+ "Minimal-Installation mit SSH-Server. Im Router dem Server eine feste IP-Adresse geben.": "Minimal installation with SSH server. Give the server a fixed IP address in the router.",
+ "Mnemosyneum holen": "Get Mnemosyneum",
+ "Updates später einfach mit": "Update later simply with",
+ ". Alternativ das Paket unten herunterladen und entpacken.": ". Alternatively download and unpack the package below.",
+ "Paket auf den Server holen": "Get the package onto the server",
+ "Unten herunterladen, kopieren und entpacken:": "Download below, copy and unpack:",
+ "Voraussetzungen prüfen": "Check the requirements",
+ "Rot = muss behoben werden, Gelb = Hinweis.": "Red = must be fixed, yellow = note.",
+ "Probelauf": "Dry run",
+ "Zeigt nur, was passieren würde – ändert nichts.": "Only shows what would happen – changes nothing.",
+ "Installieren": "Install",
+ "Gleicher Befehl ohne": "Same command without",
+ ". Mit": ". With",
+ "kommt OpenMediaVault (NAS-Oberfläche, Platten, SMB-Freigaben) gleich mit – Oberfläche danach unter": "OpenMediaVault (NAS interface, disks, SMB shares) comes along – interface afterwards at",
+ ". Dauert je nach Internet 30–90 Minuten. Jede Phase ist wiederholbar.": ". Takes 30–90 minutes depending on your internet. Every phase can be repeated.",
+ "Zertifikat vertrauen": "Trust the certificate",
+ "Auf jedem Gerät": "On every device open",
+ "öffnen und als vertrauenswürdig installieren.": "and install it as trusted.",
+ "Dashboard öffnen": "Open the dashboard",
+ "– am iPhone „Teilen → Zum Home-Bildschirm“ für die App.": "– on the iPhone “Share → Add to Home Screen” for the app.",
+ "Unterwegs verbinden (Always-on-VPN)": "Connect on the road (always-on VPN)",
+ "(im Router einrichten, QR-Code in die WireGuard-App, „Bei Bedarf“ an)": "(set up in the router, QR code into the WireGuard app, “On Demand” on)",
+ "oder IPSec": "or IPSec",
+ "mit dem": "with the",
+ "Profil-Generator": "profile generator",
+ ": Modus „immer, außer im Heim-WLAN“ – unterwegs automatisch verbunden, zu Hause automatisch getrennt. Dort auch: iOS-Automationen (Heim-WLAN → VPN aus usw.).": ": mode “always, except on home Wi-Fi” – connected automatically on the road, disconnected automatically at home. Also there: iOS automations (home Wi-Fi → VPN off etc.).",
+ "Konten anlegen": "Create accounts",
+ "Open WebUI (erstes Konto = Admin), danach": "Open WebUI (first account = admin), then",
+ "; Home Assistant unter": "; Home Assistant at",
+ "; Vaultwarden.": "; Vaultwarden.",
+ "Loslegen": "Get started",
+ "Wissen hinzufügen, Fotos per Immich-App sichern, eigene Kacheln in": "Add knowledge, back up photos with the Immich app, your own tiles in",
+ ". Hilfe: Wiki im Dashboard.": ". Help: the wiki on the dashboard.",
+ "Installationspaket herunterladen": "Download the installation package",
+ "wird geladen …": "loading …",
+ "Unterstützen": "Support",
+ "Mnemosyneum ist kostenlos und quelloffen (AGPL-3.0). Wenn es dir nützt, freue ich mich über eine Spende.": "Mnemosyneum is free and open source (AGPL-3.0). If it is useful to you, I am happy about a donation.",
+ "MNEMOSYNEUM · LOKAL · DOKUMENTIERT · PORTABEL": "MNEMOSYNEUM · LOCAL · DOCUMENTED · PORTABLE",
+ "ENTWICKELT MIT CLAUDE CODE (ANTHROPIC)": "BUILT WITH CLAUDE CODE (ANTHROPIC)"
+};
+  function norm(t) { return t.replace(/\s+/g, " ").trim(); }
+  function uebersetzen() {
+    document.title = EN[document.title] || document.title;
+    var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null), n, liste = [];
+    while ((n = w.nextNode())) liste.push(n);
+    liste.forEach(function (t) {
+      var p = t.parentNode && t.parentNode.nodeName;
+      if (p === "SCRIPT" || p === "STYLE") return;
+      var k = norm(t.nodeValue);
+      if (k && EN[k] !== undefined) {
+        var vorn = /^\s/.test(t.nodeValue) ? " " : "", hinten = /\s$/.test(t.nodeValue) ? " " : "";
+        t.nodeValue = vorn + EN[k] + hinten;
+      }
+    });
+    document.querySelectorAll("[aria-label],[title],[alt]").forEach(function (e) {
+      ["aria-label", "title", "alt"].forEach(function (a) {
+        var v = e.getAttribute(a); if (v && EN[norm(v)] !== undefined) e.setAttribute(a, EN[norm(v)]);
+      });
+    });
+  }
+  document.addEventListener("DOMContentLoaded", uebersetzen);
+})();
+</script>
 </head>
 <body>
 <a class="skip" href="#inhalt">Zum Inhalt springen</a>
@@ -289,6 +468,9 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg><span>Animation aus</span></button>
   <button type="button" id="btn-large" aria-pressed="false" title="Schrift vergrößern">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18l5-12 5 12M6 14h6M16 10h6M19 7v6"/></svg><span>Schrift</span></button>
+  <!-- Language switch DE/EN (same stored choice as the dashboard, ADR-0136) -->
+  <button type="button" id="btn-lang" title="English" onclick="try{localStorage.setItem('mnemoLang', window.flyerLang==='en'?'de':'en')}catch(e){}location.reload()">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span id="lang-label">EN</span></button>
   <button type="button" id="btn-contrast" aria-pressed="false" title="Hoher Kontrast">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4v16a8 8 0 0 0 0-16z" fill="currentColor"/></svg><span>Kontrast</span></button>
 </nav>
@@ -534,9 +716,9 @@ mv mnemosyneum-*/ /Mnemosyneum &amp;&amp; cd /Mnemosyneum</pre></li>
     });
   }
   // Animation is off if the system requests it OR the user chose it
-  bindToggle("btn-still", "still", "still", "Animationen angehalten", "Animationen an", systemReduced || load("still"));
-  bindToggle("btn-large", "large", "large", "Große Schrift an", "Große Schrift aus", load("large"));
-  bindToggle("btn-contrast", "contrast", "contrast", "Hoher Kontrast an", "Hoher Kontrast aus", load("contrast"));
+  bindToggle("btn-still", "still", "still", flyerT("Animationen angehalten", "Animations paused"), flyerT("Animationen an", "Animations on"), systemReduced || load("still"));
+  bindToggle("btn-large", "large", "large", flyerT("Große Schrift an", "Large text on"), flyerT("Große Schrift aus", "Large text off"), load("large"));
+  bindToggle("btn-contrast", "contrast", "contrast", flyerT("Hoher Kontrast an", "High contrast on"), flyerT("Hoher Kontrast aus", "High contrast off"), load("contrast"));
   function still() { return root.classList.contains("still"); }
 
   // ===========================================================================
@@ -550,7 +732,12 @@ mv mnemosyneum-*/ /Mnemosyneum &amp;&amp; cd /Mnemosyneum</pre></li>
   // 3. Typewriter line: types the sentences one after another, deletes them again.
   //    With "Animation aus" the first sentence stays fixed.
   // ===========================================================================
-  var LINES = [
+  var LINES = window.flyerLang === "en" ? [
+    "local · documented · portable",
+    "node mnemosyneum · ready to install",
+    "ai · knowledge · photos · music · smart home",
+    "no cloud · your data stays with you"
+  ] : [
     "lokal · dokumentiert · portabel",
     "node mnemosyneum · bereit zur installation",
     "ki · wissen · fotos · musik · smart home",
@@ -652,21 +839,21 @@ mv mnemosyneum-*/ /Mnemosyneum &amp;&amp; cd /Mnemosyneum</pre></li>
     // Text of an element, code blocks replaced by a short notice
     function speakable(el) {
       var c = el.cloneNode(true);
-      Array.prototype.forEach.call(c.querySelectorAll("pre"), function (p) { p.textContent = " Befehl siehe Bildschirm. "; });
+      Array.prototype.forEach.call(c.querySelectorAll("pre"), function (p) { p.textContent = flyerT(" Befehl siehe Bildschirm. ", " Command see screen. "); });
       Array.prototype.forEach.call(c.querySelectorAll("[aria-hidden=true], .sr-only"), function (x) { x.remove(); });
       return c.textContent.replace(/\s+/g, " ").replace(/·/g, ",").trim();
     }
     // Build the order of the pieces to read aloud
     function buildQueue() {
       var q = [], main = document.getElementById("inhalt");
-      q.push({ el: main.querySelector("h1"), text: "Mnemosyneum. Lokal, dokumentiert, portabel." });
+      q.push({ el: main.querySelector("h1"), text: flyerT("Mnemosyneum. Lokal, dokumentiert, portabel.", "Mnemosyneum. Local, documented, portable.") });
       main.querySelectorAll(".lead, h2.label, .card, .diagram, .diagram-note, .principles, .req tr, .steps li, .dl")
         .forEach(function (el, i) {
           var text;
           if (el.classList.contains("diagram")) text = el.getAttribute("aria-label");
-          else if (el.matches(".steps li")) text = "Schritt " + (Array.prototype.indexOf.call(el.parentNode.children, el) + 1) + ": " + speakable(el);
+          else if (el.matches(".steps li")) text = flyerT("Schritt ", "Step ") + (Array.prototype.indexOf.call(el.parentNode.children, el) + 1) + ": " + speakable(el);
           else if (el.matches(".req tr")) text = speakable(el.querySelector("th")) + ": " + speakable(el.querySelector("td"));
-          else if (el.classList.contains("dl")) text = "Unten findest du den Knopf zum Herunterladen des Installationspakets.";
+          else if (el.classList.contains("dl")) text = flyerT("Unten findest du den Knopf zum Herunterladen des Installationspakets.", "Below you find the button to download the installation package.");
           else text = speakable(el);
           if (text) q.push({ el: el, text: text });
         });
@@ -675,8 +862,10 @@ mv mnemosyneum-*/ /Mnemosyneum &amp;&amp; cd /Mnemosyneum</pre></li>
     // Choose a German voice (the list loads late in some browsers)
     function germanVoice() {
       var v = synth.getVoices();
-      return v.find(function (x) { return /^de(-|_|$)/i.test(x.lang) && /premium|enhanced|neural/i.test(x.name); })
-          || v.find(function (x) { return /^de(-|_|$)/i.test(x.lang); }) || null;
+      // A voice of the page language (German or English), the best quality first.
+      var sprache = window.flyerLang === "en" ? /^en(-|_|$)/i : /^de(-|_|$)/i;
+      return v.find(function (x) { return sprache.test(x.lang) && /premium|enhanced|neural/i.test(x.name); })
+          || v.find(function (x) { return sprache.test(x.lang); }) || null;
     }
     function highlight(el) {
       if (current) current.classList.remove("reading");
@@ -686,26 +875,26 @@ mv mnemosyneum-*/ /Mnemosyneum &amp;&amp; cd /Mnemosyneum</pre></li>
     function next() {
       if (!reading) return;
       var item = queue.shift();
-      if (!item) return stop("Vorlesen beendet");
+      if (!item) return stop(flyerT("Vorlesen beendet", "Reading finished"));
       highlight(item.el);
       var u = new SpeechSynthesisUtterance(item.text);
-      u.lang = "de-DE"; u.rate = 1; var v = germanVoice(); if (v) u.voice = v;
+      u.lang = flyerT("de-DE", "en-US"); u.rate = 1; var v = germanVoice(); if (v) u.voice = v;
       u.onend = next; u.onerror = function () { stop(); };
       synth.speak(u);
     }
     function start() {
       synth.cancel(); queue = buildQueue(); reading = true;
       readBtn.setAttribute("aria-pressed", "true");
-      readBtn.querySelector("span").textContent = "Stopp";
+      readBtn.querySelector("span").textContent = flyerT("Stopp", "Stop");
       next();
     }
     function stop(msg) {
       reading = false; synth.cancel(); highlight(null);
       readBtn.setAttribute("aria-pressed", "false");
-      readBtn.querySelector("span").textContent = "Vorlesen";
+      readBtn.querySelector("span").textContent = flyerT("Vorlesen", "Read aloud");
       if (msg) status.textContent = msg;
     }
-    readBtn.addEventListener("click", function () { reading ? stop("Vorlesen gestoppt") : start(); });
+    readBtn.addEventListener("click", function () { reading ? stop(flyerT("Vorlesen gestoppt", "Reading stopped")) : start(); });
     window.addEventListener("pagehide", function () { stop(); });   // don't keep talking when leaving
   }
 
@@ -729,7 +918,7 @@ mv mnemosyneum-*/ /Mnemosyneum &amp;&amp; cd /Mnemosyneum</pre></li>
         document.getElementById("repo-url").textContent = rel.repo_url;
         document.getElementById("schritt-git").hidden = false;
         var r = document.createElement("a");
-        r.className = "btn"; r.href = rel.repo_url; r.rel = "noopener"; r.textContent = "Auf GitHub ansehen";
+        r.className = "btn"; r.href = rel.repo_url; r.rel = "noopener"; r.textContent = flyerT("Auf GitHub ansehen", "View on GitHub");
         a.parentNode.insertBefore(r, a);
       }
       var sp = rel.spenden || {}, wege = document.getElementById("spenden-wege");
@@ -739,12 +928,12 @@ mv mnemosyneum-*/ /Mnemosyneum &amp;&amp; cd /Mnemosyneum</pre></li>
         wege.appendChild(b);
       }
       if (sp.github_sponsors) spendeKnopf("https://github.com/sponsors/" + encodeURIComponent(sp.github_sponsors), "GitHub Sponsors");
-      if (sp.paypal) spendeKnopf("https://paypal.me/" + encodeURIComponent(sp.paypal), "Per PayPal spenden");
+      if (sp.paypal) spendeKnopf("https://paypal.me/" + encodeURIComponent(sp.paypal), flyerT("Per PayPal spenden", "Donate via PayPal"));
       if (wege.children.length) document.getElementById("spenden").hidden = false;
     })
     .catch(function () {
       document.getElementById("meta").textContent =
-        "Noch kein Paket bereitgestellt (scripts/install/build-release.sh --publish).";
+        flyerT("Noch kein Paket bereitgestellt (scripts/install/build-release.sh --publish).", "No package published yet (scripts/install/build-release.sh --publish).");
     });
 })();
 </script>

@@ -38,6 +38,10 @@ hint when needed and open the result.
    cases. Write a short hint (what is wrong, where) and click **"Mit Hinweis weiter"**.
 5. When everything is green: **"Ergebnis öffnen"** (open result) or **ZIP**.
 
+**Notifications:** you get a push notification on your phone (and watch) when a project is
+done, when it waits for your hint and when planning, acceptance or the run fail. A tap opens
+the workshop.
+
 ---
 
 ## Verification

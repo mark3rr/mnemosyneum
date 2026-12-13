@@ -313,6 +313,8 @@
     <!-- ADR-0121: external LLM optionally via API key (OpenAI-compatible) -->
     <div class="card rise"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/><rect x="10" y="10" width="4" height="4"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/></svg><b>Externes Modell anbinden</b><span>Optional lässt sich ein externes KI-Modell per API-Key einbinden (OpenAI-kompatibel, z. B. OpenAI, OpenRouter, Mistral) – für Wissens-Chat, Nemo und Open WebUI. Lokal bleibt Standard, extern nur zuschaltbar.</span></div>
     <div class="card rise"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/></svg><b>Coding-Assistent</b><span>Lokales Coding-Modell im Chat und in VS Code – mit Autovervollständigung, offline.</span></div>
+    <!-- ADR-0175: project workshop (tools icon = dashboard tile) -->
+    <div class="card rise"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5a4 4 0 0 0 5 5l-8.5 8.5a2.1 2.1 0 0 1-3-3z"/><path d="M14.5 6.5 17 4l3 3-2.5 2.5"/><path d="m4 4 5 5M4 4l2-1 1 2"/></svg><b>Projektwerkstatt</b><span>Wunsch eingeben: Claude plant einmal, das lokale Coding-Modell baut Teil für Teil gegen Abnahmetests – veröffentlicht wird erst, wenn alles grün ist. Push bei Fertig, Rückfrage oder Fehler.</span></div>
     <div class="card rise"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 3 3V4z"/><path d="M15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-3 3V4z"/></svg><b>Wissen sammeln</b><span>Webseiten, Videos, Podcasts, Recherchen und Chat-Exporte werden durchsuchbares Wissen.</span></div>
     <div class="card rise"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-8 8"/></svg><b>Fotos &amp; Medien</b><span>Immich, Navidrome, Jellyfin – deine Mediathek auf eigener Hardware; Music Assistant spielt die Musik auf allen Lautsprechern im Haus.</span></div>
     <div class="card rise"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg><b>Smart Home</b><span>Home Assistant, Zigbee2MQTT &amp; Matter, lokale Sprachsteuerung ohne Cloud – mit eigenem Weckwort „Nemo“, per App, Apple Watch oder Sprach-Satellit. Eigene ESP-Geräte schreibt der lokale Agent, geflasht wird erst nach deiner Freigabe.</span></div>
@@ -404,7 +406,7 @@
 
       <!-- Services, row 1 (column centers x = 72 / 180 / 288) -->
       <rect class="box" x="22" y="326" width="100" height="56" rx="10"/>
-      <text class="t" x="72" y="350">KI-Chat</text><text class="s" x="72" y="365">Ollama · Code</text>
+      <text class="t" x="72" y="350">KI-Chat</text><text class="s" x="72" y="365">Ollama · Werkstatt</text>
       <rect class="box" x="130" y="326" width="100" height="56" rx="10"/>
       <text class="t" x="180" y="350">Wissen</text><text class="s" x="180" y="365">Qdrant · Websuche</text>
       <rect class="box" x="238" y="326" width="100" height="56" rx="10"/>

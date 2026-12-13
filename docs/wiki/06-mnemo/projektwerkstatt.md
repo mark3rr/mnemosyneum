@@ -40,6 +40,10 @@ den Fortschritt verfolgen, bei Bedarf einen Hinweis geben und das Ergebnis öffn
    **„Mit Hinweis weiter“**.
 5. Wenn alles grün ist: **„Ergebnis öffnen“** bzw. **ZIP**.
 
+**Mitteilungen:** Du bekommst eine Push-Mitteilung aufs Handy (und die Uhr), wenn ein
+Projekt fertig ist, wenn es auf deinen Hinweis wartet und wenn Planung, Abnahme oder der
+Lauf scheitern. Ein Tipp darauf öffnet die Werkstatt.
+
 ---
 
 ## Erfolgskontrolle

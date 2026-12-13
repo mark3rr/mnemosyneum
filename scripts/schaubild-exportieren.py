@@ -94,6 +94,7 @@ ENGLISCH = {
     "MediaWiki": "MediaWiki",
     "MNEMOSYNEUM · SERVER": "MNEMOSYNEUM · SERVER",
     "Ollama · Code": "Ollama · code",
+    "Ollama · Werkstatt": "Ollama · workshop",
     "optional · verschlüsselt (rclone)": "optional · encrypted (rclone)",
     "Passwörter": "Passwords",
     "Qdrant · Websuche": "Qdrant · web search",

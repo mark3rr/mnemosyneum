@@ -25,6 +25,8 @@
 # under /srv/mnemo-ki/werkstatt-claude/ -- no shell, no network tools, nothing else to write.
 # Budget per project (werkstatt.json "budget", defaults below); when the review budget is
 # used up, the run waits for a hint from the owner (page /werkstatt).
+# Push (web push to the owner's devices): project done, waiting for a hint, planning or
+# acceptance failed, unexpected error.
 # State: generated/werkstatt/<projekt>/status.json (read by the Job API / tile later),
 #        review requests and hints next to it.
 # =============================================================================
@@ -76,6 +78,19 @@ def speichern(projekt: str, z: dict) -> None:
 def log(z: dict, text: str) -> None:
     print(text, flush=True)
     z.setdefault("protokoll", []).append(f"{time.strftime('%H:%M:%S')} {text}")
+
+
+def melden(z: dict, titel: str, text: str, dringend: bool = False) -> None:
+    """Push to the owner's devices (web push, scripts/jobs/push_notify.py) for the moments
+    that need attention or end a project: done, waiting for a hint, failed. Never breaks the run."""
+    try:
+        sys.path.insert(0, str(REPO / "scripts" / "jobs"))
+        import push_notify
+        ergebnis = push_notify.send_all(titel[:80], text[:180], url="/werkstatt",
+                                        tag=f"werkstatt-{z.get('projekt', '')}", urgency="high" if dringend else "normal")
+        log(z, f"Push: {titel} ({ergebnis.get('sent', 0)} Gerät(e))")
+    except Exception as exc:  # noqa: BLE001 -- no push setup on this installation
+        log(z, f"Push nicht gesendet: {exc.__class__.__name__}")
 
 
 # --- Acceptance tests ------------------------------------------------------------------
@@ -331,6 +346,8 @@ def teile_abarbeiten(projekt: str, z: dict) -> int:
                 tz["stand"] = "wartet auf Review"
                 tz["auto"] = 0
                 z["phase"] = f"wartet auf Review: Teil {teil['name']}"
+                melden(z, f"Werkstatt „{projekt}“ wartet auf dich",
+                       f"Teil {teil['name']} steckt fest -- bitte einen kurzen Hinweis geben.", dringend=True)
                 z["claude_review_anfragen"] = z.get("claude_review_anfragen", 0) + 1
                 log(z, f"Teil {teil['name']}: festgefahren -- Review-Anfrage {anfrage.name}")
                 speichern(projekt, z)
@@ -339,6 +356,10 @@ def teile_abarbeiten(projekt: str, z: dict) -> int:
     z["phase"] = "fertig"
     rc, _, gruen, rot = abnahme_lauf(ordner)
     log(z, f"Gesamte Abnahme: {len(gruen)} grün, {len(rot)} rot")
+    if rot:
+        melden(z, f"Werkstatt „{projekt}“: Abnahme nicht grün", f"{len(gruen)} grün, {len(rot)} rot -- nicht veröffentlicht.", dringend=True)
+    else:
+        melden(z, f"Werkstatt „{projekt}“ fertig", f"Alle {len(gruen)} Tests grün -- Ergebnis und ZIP auf der Seite.")
     z["ergebnis"] = {"gruen": len(gruen), "rot": len(rot),
                      "veroeffentlicht": str(AGENT_BASIS / "veroeffentlicht" / projekt) if not rot else ""}
     speichern(projekt, z)
@@ -361,6 +382,7 @@ def main() -> int:
     if befehl == "planen":
         if not planen(projekt, z):
             z["phase"] = "Planung gescheitert -- Protokoll ansehen"
+            melden(z, f"Werkstatt „{projekt}“: Planung gescheitert", "Claude konnte keine prüfbare Abnahme liefern -- Wunsch genauer fassen.", dringend=True)
             speichern(projekt, z)
             return 4
         projekt_anlegen(projekt, json.loads((ABNAHME_WURZEL / projekt / "werkstatt.json").read_text()))
@@ -371,6 +393,7 @@ def main() -> int:
         speichern(projekt, z)
         if not abnahme_pruefen(projekt, z):
             z["phase"] = "Abnahme nicht in Ordnung -- zurück an den Planer"
+            melden(z, f"Werkstatt „{projekt}“: Abnahme nicht in Ordnung", "Die Prüfung der Abnahme ist fehlgeschlagen -- Protokoll ansehen.", dringend=True)
             speichern(projekt, z)
             return 4
         projekt_anlegen(projekt, plan)
@@ -382,5 +405,20 @@ def main() -> int:
     return teile_abarbeiten(projekt, z)
 
 
+def main_mit_meldung() -> int:
+    """main(), but an unexpected error still reaches the owner (and the status page)."""
+    try:
+        return main()
+    except Exception as exc:  # noqa: BLE001
+        projekt = sys.argv[2] if len(sys.argv) > 2 else "?"
+        z = laden(projekt) if re.fullmatch(r"[a-z0-9][a-z0-9-]{1,40}", projekt) else {"projekt": projekt}
+        z["phase"] = f"Fehler: {exc.__class__.__name__} -- Protokoll ansehen"
+        log(z, f"Abbruch: {exc!r}")
+        melden(z, f"Werkstatt „{projekt}“: Fehler", f"{exc.__class__.__name__}: {exc}"[:180], dringend=True)
+        if z.get("projekt") != "?":
+            speichern(projekt, z)
+        raise
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main_mit_meldung())

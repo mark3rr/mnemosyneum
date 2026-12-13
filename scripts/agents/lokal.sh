@@ -33,6 +33,8 @@
 #   cannot fetch itself (no network) are put there beforehand.
 # MNEMO_AGENT_SCHRITTE=<n> raises the step limit for larger briefs (default 40).
 # MNEMO_AGENT_MODELL=<name> picks another model of the coding instance (e.g. qwen2.5-coder:32b).
+# MNEMO_AGENT_OLLAMA=<port> sends the gate to another Ollama on 127.0.0.1 for this run
+#   (e.g. a temporary instance on both GPUs for a larger model; lokal_proxy.py).
 # MNEMO_AGENT_KONTEXT=<tokens> sets num_ctx (default 32768; qwen2.5-coder:32b on the L4: 8192 fully on the GPU, 12288 with 4 % on the CPU).
 #   After a project run, lokal.sh itself runs the project's tests in the sandbox
 #   (test/*.test.mjs|js with node, or "npm test" if package.json has one) and

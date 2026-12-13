@@ -27,7 +27,15 @@ CODER_ENV = "/etc/mnemosyneum/coder-router.env"
 
 
 def _ollama_ziel() -> tuple[str, int]:
-    """host:port from CODER_ZIEL (e.g. 127.0.0.1:11437); 127.0.0.1:11434 without it."""
+    """host:port from CODER_ZIEL (e.g. 127.0.0.1:11437); 127.0.0.1:11434 without it.
+
+    MNEMO_AGENT_OLLAMA=<port> (set by the caller of lokal.sh, inherited by this gate)
+    points at another local instance for one run -- e.g. a temporary instance that
+    spans both GPUs for a larger planning/review model (2026-12-13). Only a port on
+    127.0.0.1 is accepted, so the gate can never be aimed at another machine."""
+    port = os.environ.get("MNEMO_AGENT_OLLAMA", "")
+    if port.isdigit() and 1024 <= int(port) <= 65535:
+        return "127.0.0.1", int(port)
     try:
         for zeile in open(CODER_ENV, encoding="utf-8"):
             if zeile.startswith("CODER_ZIEL="):

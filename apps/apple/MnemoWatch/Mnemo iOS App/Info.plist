@@ -44,6 +44,8 @@
 			</dict>
 		</dict>
 	</dict>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Für die Karte: deinen aktuellen Standort anzeigen und als Ort speichern (ADR-0177). Die Position bleibt auf dem Gerät und deinem Server.</string>
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>de.mnemosyneum.Mnemo.dienst</string>

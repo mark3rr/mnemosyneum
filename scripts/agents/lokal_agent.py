@@ -131,11 +131,16 @@ class UnixHTTPConnection(http.client.HTTPConnection):
         self.sock.connect(self.socket_path)
 
 
-def chat(sock_path: str, model: str, messages: list, num_ctx: int = NUM_CTX) -> dict:
-    """One model turn. Returns Ollama's answer (message plus token counts)."""
-    body = json.dumps({"model": model, "messages": messages, "stream": False,
-                       "options": {"num_ctx": num_ctx, "temperature": 0.2,
-                                   "num_predict": min(NUM_PREDICT, num_ctx // 3)}})
+def chat(sock_path: str, model: str, messages: list, num_ctx: int = NUM_CTX, keep_alive: str = "") -> dict:
+    """One model turn. Returns Ollama's answer (message plus token counts).
+    keep_alive (e.g. "1m"): on the chat GPU the coder model should not stay loaded
+    after the run, so the chat model gets its memory back quickly (Projektwerkstatt)."""
+    anfrage = {"model": model, "messages": messages, "stream": False,
+               "options": {"num_ctx": num_ctx, "temperature": 0.2,
+                           "num_predict": min(NUM_PREDICT, num_ctx // 3)}}
+    if keep_alive:
+        anfrage["keep_alive"] = keep_alive
+    body = json.dumps(anfrage)
     conn = UnixHTTPConnection(sock_path)
     conn.request("POST", "/api/chat", body, {"Content-Type": "application/json", "Connection": "close"})
     resp = conn.getresponse()
@@ -364,6 +369,7 @@ def main() -> int:
     ap.add_argument("--max-steps", type=int, default=MAX_STEPS)
     ap.add_argument("--projekt", default="", help="own project folder instead of a repository copy")
     ap.add_argument("--abnahme", default="", help="the client's acceptance test (lokal.sh, project mode)")
+    ap.add_argument("--keep-alive", default="", help="Ollama keep_alive per request, e.g. 1m (lokal.sh MNEMO_AGENT_HALTEN)")
     ap.add_argument("--abnahme-muster", default="", help="partial brief: node --test-name-pattern for finish")
     a = ap.parse_args()
 
@@ -385,7 +391,7 @@ def main() -> int:
         answer = None
         for versuch in range(CHAT_RETRIES + 1):
             try:
-                answer = chat(a.socket, a.model, messages, num_ctx)
+                answer = chat(a.socket, a.model, messages, num_ctx, a.keep_alive)
                 break
             except (OSError, RuntimeError, ValueError) as exc:  # timeout, gate gone, bad JSON
                 print(f"--- Schritt {step}: Modell antwortet nicht ({exc.__class__.__name__}: {exc}), "

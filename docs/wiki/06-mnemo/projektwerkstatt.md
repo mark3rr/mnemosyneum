@@ -34,6 +34,10 @@ den Fortschritt verfolgen, bei Bedarf einen Hinweis geben und das Ergebnis öffn
      Teilaufträge.
    - **Abnahme prüfen:** automatisch, ohne Referenzlösung.
    - **Teil 1, 2, …:** der lokale Coder baut; rote Tests gehen automatisch an ihn zurück.
+     Unabhängige Teile laufen gleichzeitig auf beiden Grafikkarten (GPU 0 nur, solange kein
+     Chat-Modell geladen ist).
+   - **Optik:** Bei Webseiten prüft ein letzter Teil das Aussehen nach festen Regeln
+     (dunkler Mnemosyneum-Stil, Karten, Akzentfarben, Handybreite).
    - **Steckt er fest**, schaut Claude kurz drüber und gibt einen Hinweis (höchstens drei Mal).
 4. Ist das Review-Budget aufgebraucht, zeigt die Karte **„wartet auf Review“** mit den
    roten Fällen. Schreib einen kurzen Hinweis (was ist falsch, wo) und klicke
@@ -60,7 +64,8 @@ lädt die Seite.
 - **„Abnahme nicht in Ordnung“ / „Planung gescheitert“:** Claude konnte keine prüfbare
   Abnahme schreiben (auch nicht nach einer Reparatur). Wunsch genauer fassen: Beispiel
   mit Ein- und Ausgabe angeben.
-- **Ergebnis sieht schlicht aus:** Die Tests prüfen die Funktion, nicht die Optik.
+- **Chat kurz langsamer:** Läuft ein Teil auf GPU 0 und du chattest, wartet der Chat bis
+  zum Ende des aktuellen Coder-Schritts (bis etwa eine Minute).
 - **Dauer:** typisch 30–90 Minuten; jeder Coder-Lauf kann bis zu 20 Minuten brauchen.
 
 ---

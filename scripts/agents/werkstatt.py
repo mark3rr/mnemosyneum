@@ -25,6 +25,8 @@
 # under /srv/mnemo-ki/werkstatt-claude/ -- no shell, no network tools, nothing else to write.
 # Budget per project (werkstatt.json "budget", defaults below); when the review budget is
 # used up, the run waits for a hint from the owner (page /werkstatt).
+# Look check: a project with a web page also gets abnahme/_optik/optik.test.mjs (fixed style
+# rules in Chromium) and a last part "optik" -- the functional tests never checked the look.
 # Push (web push to the owner's devices): project done, waiting for a hint, planning or
 # acceptance failed, unexpected error.
 # State: generated/werkstatt/<projekt>/status.json (read by the Job API / tile later),
@@ -33,8 +35,10 @@
 import json
 import os
 import re
+import hashlib
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -50,6 +54,14 @@ CLAUDE_ORDNER = AGENT_BASIS / "werkstatt-claude"
 CLAUDE_ZEIT = 1800         # seconds per Claude call
 BUDGET = {"planer": 2, "review": 3}   # Claude calls per project (planning incl. one repair)
 BEISPIEL = "subnetz"       # a finished project whose acceptance serves as the pattern
+# Two GPUs (2026-12-13): GPU 1 (coding instance, 127.0.0.1:11437 via CODER_ZIEL) is always a
+# slot; GPU 0 (chat instance, 11434) only when its free memory holds the coder model, i.e.
+# no chat model is loaded -- and the coder lets go of it one minute after its last turn.
+GPU0_PORT = 11434
+GPU0_FREI_MB = 20800       # qwen3-coder:30b with 32k context needs ~20.5 GB
+GPU0_HALTEN = "1m"
+_sperre = threading.RLock()  # status and log are shared by the part threads
+_review_sperre = threading.Lock()  # one Claude review at a time (shared budget), without blocking the log
 
 SANDBOX = ["systemd-run", "--quiet", "--collect", "--wait", "--pipe", "-p", "User=mnemo-ki", "-p", "Group=mnemo-ki",
            "-p", "PrivateNetwork=yes", "-p", "PrivateTmp=yes", "-p", "PrivateDevices=yes", "-p", "ProtectSystem=strict",
@@ -69,6 +81,11 @@ def laden(projekt: str) -> dict:
 
 
 def speichern(projekt: str, z: dict) -> None:
+    with _sperre:
+        _speichern(projekt, z)
+
+
+def _speichern(projekt: str, z: dict) -> None:
     p = zustand_pfad(projekt)
     p.parent.mkdir(parents=True, exist_ok=True)
     z["aktualisiert"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
@@ -76,8 +93,9 @@ def speichern(projekt: str, z: dict) -> None:
 
 
 def log(z: dict, text: str) -> None:
-    print(text, flush=True)
-    z.setdefault("protokoll", []).append(f"{time.strftime('%H:%M:%S')} {text}")
+    with _sperre:
+        print(text, flush=True)
+        z.setdefault("protokoll", []).append(f"{time.strftime('%H:%M:%S')} {text}")
 
 
 def melden(z: dict, titel: str, text: str, dringend: bool = False) -> None:
@@ -100,6 +118,14 @@ def abnahme_lauf(arbeitsordner: Path, muster: str = "") -> tuple:
     subprocess.run(["rm", "-rf", str(probe)], check=False)
     subprocess.run(["cp", "-r", str(arbeitsordner), str(probe)], check=True)
     subprocess.run(["rm", "-rf", str(probe / ".git")], check=False)
+    # The acceptance always comes from the repository (the main project has no abnahme/,
+    # a part copy might have a changed one): "<projekt>--<teil>" -> <projekt>.
+    quelle = ABNAHME_WURZEL / arbeitsordner.name.split("--")[0]
+    if (quelle / "abnahme.test.mjs").exists():
+        (probe / "abnahme").mkdir(exist_ok=True)
+        for f in quelle.glob("*"):
+            if f.suffix in (".md", ".mjs"):
+                subprocess.run(["cp", str(f), str(probe / "abnahme" / f.name)], check=True)
     subprocess.run(["chown", "-R", "mnemo-ki:mnemo-ki", str(probe)], check=True)
     cmd = ["timeout", "600", "node", "--experimental-global-webcrypto", "--test"]
     if muster:
@@ -131,7 +157,7 @@ def abnahme_pruefen(projekt: str, z: dict) -> bool:
     subprocess.run(["rm", "-rf", str(leer)], check=False)
     (leer / "abnahme").mkdir(parents=True)
     for f in quelle.glob("*"):
-        if f.name in ("VERTRAG.md", "abnahme.test.mjs"):
+        if f.suffix in (".md", ".mjs"):
             subprocess.run(["cp", str(f), str(leer / "abnahme" / f.name)], check=True)
     syntax = subprocess.run(["node", "--check", str(quelle / "abnahme.test.mjs")], capture_output=True, text=True)
     if syntax.returncode:
@@ -165,6 +191,12 @@ def abnahme_pruefen(projekt: str, z: dict) -> bool:
 def projekt_anlegen(projekt: str, plan: dict) -> Path:
     ordner = AGENT_BASIS / "ausgabe" / projekt
     ordner.mkdir(parents=True, exist_ok=True)
+    # Shared scaffold BEFORE any part runs: every .js is an ES module. Lesson of 2026-12-13
+    # ("farben"): one part wrote CommonJS, a parallel part then added package.json with
+    # "type": "module" and broke it. Files no part owns are set here, not by a part.
+    paket = ordner / "package.json"
+    if not paket.exists():
+        paket.write_text('{\n  "type": "module"\n}\n')
     for name in plan.get("vendor", []):          # prepared bundles/examples, e.g. "pkijs"
         subprocess.run(["cp", "-r", str(VENDOR_QUELLE / name) + "/.", str(ordner / "vendor")], check=False)
     subprocess.run(["chown", "-R", "mnemo-ki:mnemo-ki", str(ordner)], check=True)
@@ -172,9 +204,15 @@ def projekt_anlegen(projekt: str, plan: dict) -> Path:
 
 
 # --- One coder run -----------------------------------------------------------------------
-def coder(projekt: str, auftrag: Path, muster: str) -> str:
-    umgebung = dict(os.environ, MNEMO_AGENT_PROJEKT=projekt, MNEMO_AGENT_SCHRITTE=str(SCHRITTE),
-                    MNEMO_AGENT_ABNAHME_MUSTER=muster)
+def coder(projekt: str, auftrag: Path, muster: str, kopie: str = "", gpu: int = 1) -> str:
+    """One lokal.sh run. With `kopie`, the part works in its own copy of the project and is not
+    published by itself; gpu=0 sends the gate to the chat instance and releases it quickly."""
+    umgebung = dict(os.environ, MNEMO_AGENT_PROJEKT=kopie or projekt, MNEMO_AGENT_SCHRITTE=str(SCHRITTE),
+                    MNEMO_AGENT_ABNAHME_MUSTER=muster, MNEMO_AGENT_ABNAHME_VON=projekt)
+    if kopie:
+        umgebung["MNEMO_AGENT_NICHT_VEROEFFENTLICHEN"] = "1"
+    if gpu == 0:
+        umgebung.update(MNEMO_AGENT_OLLAMA=str(GPU0_PORT), MNEMO_AGENT_HALTEN=GPU0_HALTEN)
     r = subprocess.run([str(REPO / "scripts" / "agents" / "lokal.sh"), str(auftrag), "supervised"],
                        cwd=REPO, env=umgebung, capture_output=True, text=True)
     return r.stdout + r.stderr
@@ -182,6 +220,48 @@ def coder(projekt: str, auftrag: Path, muster: str) -> str:
 
 def teil_gruen(ausgabe: str) -> bool:
     return bool(re.search(r"^Teilauftrag \(.*\): grün$", ausgabe, re.M))
+
+
+# --- Look check for web pages ------------------------------------------------------------
+OPTIK_QUELLE = ABNAHME_WURZEL / "_optik" / "optik.test.mjs"
+OPTIK_AUFTRAG = """# Teil optik: Aussehen im Mnemosyneum-Stil
+
+Die Funktion ist fertig und grün – ändere NUR `style.css` und in `index.html` höchstens
+`class`-Attribute, umschließende `<section>`/`<div>` und den `<meta name="viewport">`.
+IDs, Namen und Texte der Elemente bleiben unverändert (die Funktionstests prüfen sie weiter).
+
+ZIEL: die Fälle „Optik:“ grün (`abnahme/optik.test.mjs`, feste Regeln):
+
+    node --experimental-global-webcrypto --test --test-name-pattern="^Optik:" abnahme/abnahme.test.mjs
+
+Stil: Hintergrund `#060912`; Abschnitte als Karten (`background: rgba(16,24,44,.72)`,
+`border: 1px solid rgba(120,160,255,.18)`, `border-radius: 14px`, `padding: 16px`);
+Text `#e6ecff`, gedämpft `#8593b8`; Akzent Cyan `#48e0ff`, Violett `#9b7bff`
+(Überschrift mit Farbverlauf und `background-clip: text`, Knöpfe mit Rand/Verlauf in den
+Akzentfarben, Radius 8px); Eingabefelder dunkel `#0b1222` mit Linie; Schrift `system-ui,
+sans-serif`, Werte in Monospace; Fehler `#fb7185`. Unter 600px alles untereinander, nichts
+breiter als der Bildschirm (`max-width: 100%`, `box-sizing: border-box`).
+"""
+
+
+def optik_ergaenzen(projekt: str, z: dict) -> None:
+    """A project with a web page gets the look check: the test file next to its acceptance,
+    imported by abnahme.test.mjs, and a last part "optik" after all other parts."""
+    d = ABNAHME_WURZEL / projekt
+    test_datei = d / "abnahme.test.mjs"
+    if not test_datei.exists() or "index.html" not in test_datei.read_text() or not OPTIK_QUELLE.exists():
+        return
+    subprocess.run(["cp", str(OPTIK_QUELLE), str(d / "optik.test.mjs")], check=True)
+    if 'import "./optik.test.mjs"' not in test_datei.read_text():
+        with test_datei.open("a") as f:
+            f.write('\n// Look check of the Projektwerkstatt (ADR-0175), added by werkstatt.py\nimport "./optik.test.mjs";\n')
+    plan = json.loads((d / "werkstatt.json").read_text())
+    if not any(t["name"] == "optik" for t in plan["teile"]):
+        plan["teile"].append({"name": "optik", "muster": "^Optik:", "auftrag": "teil-optik.md",
+                              "nach": [t["name"] for t in plan["teile"]]})
+        (d / "werkstatt.json").write_text(json.dumps(plan, ensure_ascii=False, indent=2))
+        (d / "teil-optik.md").write_text(OPTIK_AUFTRAG)
+        log(z, "Optik-Prüfung ergänzt (Teil optik)")
 
 
 # --- Claude as planner and reviewer -----------------------------------------------------
@@ -222,9 +302,14 @@ Projekt: VERTRAG.md, abnahme.test.mjs, werkstatt.json, teil-*.md). Schreibe in D
    - Webseiten-Tests wie im Beispiel (playwright-core unter /opt/mnemosyneum-node, Chromium
      /usr/bin/chromium, eigener node:http-Server auf 127.0.0.1);
    - Testnamen beginnen mit dem Präfix ihres Teils, z. B. „Rechnen: …“, „Oberfläche: …“.
-3. werkstatt.json – {"titel", "vendor": [], "teile": [{"name","muster","auftrag"}]}; muster ist
-   ein regulärer Ausdruck wie "^Rechnen:" und trifft GENAU die Fälle dieses Teils (jeder Fall
-   gehört zu genau einem Teil); Teile in Reihenfolge, Oberfläche zuletzt; 2–4 Teile.
+3. werkstatt.json – {"titel", "vendor": [], "teile": [{"name","muster","auftrag","nach"}]}; muster
+   ist ein regulärer Ausdruck wie "^Rechnen:" und trifft GENAU die Fälle dieses Teils (jeder Fall
+   gehört zu genau einem Teil); "nach" = Liste der Teile, deren Dateien dieser Teil braucht.
+   Teile ohne gegenseitige Abhängigkeit ("nach": []) laufen gleichzeitig auf zwei GPUs – schneide
+   die Teile deshalb möglichst unabhängig (eigene Dateien, keine gemeinsam geänderte Datei);
+   die Oberfläche kommt zuletzt und nennt alle Teile, die sie benutzt. 2–4 Teile.
+   Alle .js-Dateien sind ES-Module (`export`); die Werkstatt legt package.json mit
+   "type": "module" vorab an – kein Teil soll gemeinsame Dateien wie package.json ändern.
 4. teil-1.md … – je Teil ein kurzer Auftrag: Ziel-Befehl mit --test-name-pattern, Dateien,
    kleine Schritte, Hinweise auf Fallen. Kein fertiger Code.
 
@@ -262,6 +347,7 @@ def planen(projekt: str, z: dict) -> bool:
         if not (ziel / "abnahme.test.mjs").exists() or not (ziel / "werkstatt.json").exists():
             log(z, "Planer hat abnahme.test.mjs oder werkstatt.json nicht geliefert")
             return False
+        optik_ergaenzen(projekt, z)
         z["phase"] = "Abnahme prüfen"
         speichern(projekt, z)
         anfang = len(z.get("protokoll", []))
@@ -272,13 +358,13 @@ def planen(projekt: str, z: dict) -> bool:
                    + befund + "\nKorrigiere die Dateien.")
 
 
-def review(projekt: str, teil: str, rot_text: str, z: dict) -> str:
+def review(projekt: str, teil: str, rot_text: str, z: dict, projektordner: Path = None) -> str:
     """Claude looks at the stuck part; returns the hint text ('' if no budget/answer)."""
     nr = z.get("claude_review_aufrufe", 0) + 1
     ordner = CLAUDE_ORDNER / f"review-{projekt}-{nr}"
     subprocess.run(["rm", "-rf", str(ordner)], check=False)
     ordner.mkdir(parents=True)
-    subprocess.run(["cp", "-r", str(AGENT_BASIS / "ausgabe" / projekt), str(ordner / "projekt")], check=True)
+    subprocess.run(["cp", "-r", str(projektordner or AGENT_BASIS / "ausgabe" / projekt), str(ordner / "projekt")], check=True)
     subprocess.run(["rm", "-rf", str(ordner / "projekt" / ".git"), str(ordner / "projekt" / "vendor")], check=False)
     (ordner / "REVIEW.md").write_text(f"# Review: {projekt}, Teil {teil}\n\n{rot_text}\n")
     if not claude(ordner, REVIEW_AUFTRAG, z, "review"):
@@ -290,76 +376,207 @@ def review(projekt: str, teil: str, rot_text: str, z: dict) -> str:
 
 
 # --- Flow ------------------------------------------------------------------------------
-def teile_abarbeiten(projekt: str, z: dict) -> int:
+# --- Parts, in parallel where the plan allows it --------------------------------------
+def gpu0_frei() -> bool:
+    """True when the chat GPU has room for the coder model (no chat model loaded)."""
+    r = subprocess.run(["nvidia-smi", "--id=0", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+                       capture_output=True, text=True)
+    try:
+        return int(r.stdout.strip()) >= GPU0_FREI_MB
+    except ValueError:
+        return False
+
+
+def _abbild(ordner: Path) -> dict:
+    """sha256 of every project file (without .git and abnahme/) -- to find a part's own changes."""
+    ergebnis = {}
+    for f in ordner.rglob("*"):
+        rel = f.relative_to(ordner).as_posix()
+        if f.is_file() and not f.is_symlink() and not rel.startswith((".git/", "abnahme/")):
+            ergebnis[rel] = hashlib.sha256(f.read_bytes()).hexdigest()
+    return ergebnis
+
+
+def kopie_anlegen(projekt: str, teil: str) -> tuple:
+    """Fresh copy of the current project for one part; returns (name, snapshot)."""
+    name = f"{projekt}--{teil}"
+    haupt, ziel = AGENT_BASIS / "ausgabe" / projekt, AGENT_BASIS / "ausgabe" / name
+    subprocess.run(["rm", "-rf", str(ziel)], check=False)
+    subprocess.run(["rsync", "-a", "--no-links", "--exclude", ".git", f"{haupt}/", f"{ziel}/"], check=True)
+    subprocess.run(["chown", "-R", "mnemo-ki:mnemo-ki", str(ziel)], check=True)
+    return name, _abbild(ziel)
+
+
+def zurueckfuehren(projekt: str, kopie: str, vorher: dict) -> list:
+    """Applies the part's own changes to the main project. Returns conflicting paths (another
+    part changed the same file meanwhile) -- then nothing is applied."""
+    haupt, quelle = AGENT_BASIS / "ausgabe" / projekt, AGENT_BASIS / "ausgabe" / kopie
+    with _sperre:
+        nachher, jetzt = _abbild(quelle), _abbild(haupt)
+        geaendert = [r for r, h in nachher.items() if vorher.get(r) != h]
+        geloescht = [r for r in vorher if r not in nachher]
+        konflikt = [r for r in geaendert + geloescht if jetzt.get(r) != vorher.get(r)]
+        if konflikt:
+            return konflikt
+        for r in geaendert:
+            (haupt / r).parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run(["cp", str(quelle / r), str(haupt / r)], check=True)
+        for r in geloescht:
+            (haupt / r).unlink(missing_ok=True)
+        subprocess.run(["chown", "-R", "mnemo-ki:mnemo-ki", str(haupt)], check=True)
+    return []
+
+
+def teil_bauen(projekt: str, teil: dict, gpu: int, z: dict) -> str:
+    """Builds one part until green ('grün'), or 'review' when it waits for the owner."""
     quelle = ABNAHME_WURZEL / projekt
-    plan = json.loads((quelle / "werkstatt.json").read_text())
-    ordner = AGENT_BASIS / "ausgabe" / projekt
     zdir = ZUSTAND_WURZEL / projekt
-    for i, teil in enumerate(plan["teile"]):
-        tz = z.setdefault("teile", {}).setdefault(teil["name"], {"stand": "offen", "laeufe": 0})
-        if tz["stand"] == "grün":
-            continue
-        auftrag = quelle / teil["auftrag"]
-        hinweis = zdir / f"hinweis-{teil['name']}.md"
-        while True:
-            text = auftrag.read_text()
-            if tz.get("rueckmeldung"):
-                text += "\n\n## Prüfung von außen nach dem letzten Lauf\n\n" + tz["rueckmeldung"]
-            if hinweis.exists():
-                text += "\n\n## Hinweis des Reviewers\n\n" + hinweis.read_text()
-            brief = zdir / f"brief-{teil['name']}-{tz['laeufe'] + 1}.md"
-            brief.write_text(text)
+    tz = z["teile"][teil["name"]]
+    auftrag = quelle / teil["auftrag"]
+    hinweis = zdir / f"hinweis-{teil['name']}.md"
+    while True:
+        kopie, vorher = kopie_anlegen(projekt, teil["name"])
+        ordner = AGENT_BASIS / "ausgabe" / kopie
+        text = auftrag.read_text()
+        if tz.get("rueckmeldung"):
+            text += "\n\n## Prüfung von außen nach dem letzten Lauf\n\n" + tz["rueckmeldung"]
+        if hinweis.exists():
+            text += "\n\n## Hinweis des Reviewers\n\n" + hinweis.read_text()
+        with _sperre:
             tz["laeufe"] += 1
             tz["stand"] = "läuft"
-            z["phase"] = f"Teil {i + 1}/{len(plan['teile'])}: {teil['name']} (Lauf {tz['laeufe']})"
+            tz["gpu"] = gpu
+            brief = zdir / f"brief-{teil['name']}-{tz['laeufe']}.md"
+            brief.write_text(text)
             speichern(projekt, z)
-            t = time.time()
-            aus = coder(projekt, brief, teil["muster"])
-            (zdir / f"lauf-{teil['name']}-{tz['laeufe']}.log").write_text(aus)
-            if teil_gruen(aus):
+        t = time.time()
+        aus = coder(projekt, brief, teil["muster"], kopie=kopie, gpu=gpu)
+        (zdir / f"lauf-{teil['name']}-{tz['laeufe']}.log").write_text(aus)
+        if teil_gruen(aus):
+            konflikt = zurueckfuehren(projekt, kopie, vorher)
+            if konflikt:
+                log(z, f"Teil {teil['name']}: grün, aber {', '.join(konflikt[:5])} hat ein anderer Teil "
+                       f"inzwischen geändert -- neuer Lauf auf dem aktuellen Stand")
+                continue
+            with _sperre:
                 tz["stand"] = "grün"
                 tz.pop("rueckmeldung", None)
-                log(z, f"Teil {teil['name']}: grün nach {tz['laeufe']} Lauf/Läufen ({time.time() - t:.0f}s)")
+            log(z, f"Teil {teil['name']}: grün nach {tz['laeufe']} Lauf/Läufen auf GPU {gpu} ({time.time() - t:.0f}s)")
+            speichern(projekt, z)
+            return "grün"
+        # Same scope as lokal.sh's check: this part's cases AND those of parts already green
+        # (a part may break them, e.g. by a shared file) -- otherwise the coder and the
+        # reviewer see "nothing red" while lokal.sh says not green.
+        plan_teile = json.loads((quelle / "werkstatt.json").read_text())["teile"]
+        muster = [teil["muster"]] + [t["muster"] for t in plan_teile if z["teile"].get(t["name"], {}).get("stand") == "grün"]
+        _, aus_voll, gruen_alle, rot_alle = abnahme_lauf(ordner)
+        gruen = [n for n in gruen_alle if any(re.search(m, n) for m in muster)]
+        rot = [(n, e) for n, e in rot_alle if any(re.search(m, n) for m in muster)]
+        rueck = "\n".join(f"- {n}: {e[:200]}" for n, e in rot[:FEHLER_ZEILEN])
+        log(z, f"Teil {teil['name']}: Lauf {tz['laeufe']} auf GPU {gpu} nicht grün ({len(gruen)} grün, {len(rot)} rot)")
+        # Stuck: same failures as before, or the automatic rounds are used up -> reviewer.
+        gleich = tz.get("rueckmeldung") == rueck
+        tz["rueckmeldung"] = rueck
+        tz["auto"] = tz.get("auto", 0) + 1
+        if gleich or tz["auto"] > AUTO_RUNDEN:
+            with _review_sperre:
+                hinweis_text = review(projekt, teil["name"], fehlerbloecke(aus_voll), z, ordner)
+            if hinweis_text:
+                hinweis.write_text(hinweis_text)
+                tz["auto"] = 0
+                log(z, f"Teil {teil['name']}: Hinweis des Reviewers erhalten, weiter")
                 speichern(projekt, z)
-                break
-            _, _, gruen, rot = abnahme_lauf(ordner, teil["muster"])
-            rueck = "\n".join(f"- {n}: {e[:200]}" for n, e in rot[:FEHLER_ZEILEN])
-            log(z, f"Teil {teil['name']}: Lauf {tz['laeufe']} nicht grün ({len(gruen)} grün, {len(rot)} rot)")
-            # Stuck: same failures as before, or the automatic rounds are used up -> reviewer.
-            gleich = tz.get("rueckmeldung") == rueck
-            tz["rueckmeldung"] = rueck
-            auto = tz.get("auto", 0) + 1
-            tz["auto"] = auto
-            if gleich or auto > AUTO_RUNDEN:
-                _, aus_voll, _, _ = abnahme_lauf(ordner, teil["muster"])
-                text = review(projekt, teil["name"], fehlerbloecke(aus_voll), z)
-                if text:
-                    hinweis.write_text(text)
-                    tz["auto"] = 0
-                    log(z, f"Teil {teil['name']}: Hinweis des Reviewers erhalten, weiter")
-                    speichern(projekt, z)
-                    continue
-                anfrage = zdir / f"review-{teil['name']}-{tz['laeufe']}.md"
-                anfrage.write_text(f"# Review-Anfrage: {projekt}, Teil {teil['name']}\n\n"
-                                   f"Rote Fälle:\n{rueck}\n\nProjektordner: {ordner}\n"
-                                   f"Antwort (kurzer Hinweis mit Datei/Zeile, keinen Code schreiben): {hinweis}\n")
+                continue
+            anfrage = zdir / f"review-{teil['name']}-{tz['laeufe']}.md"
+            anfrage.write_text(f"# Review-Anfrage: {projekt}, Teil {teil['name']}\n\n"
+                               f"Rote Fälle:\n{rueck}\n\nProjektordner: {ordner}\n"
+                               f"Antwort (kurzer Hinweis mit Datei/Zeile, keinen Code schreiben): {hinweis}\n")
+            with _sperre:
                 tz["stand"] = "wartet auf Review"
                 tz["auto"] = 0
-                z["phase"] = f"wartet auf Review: Teil {teil['name']}"
-                melden(z, f"Werkstatt „{projekt}“ wartet auf dich",
-                       f"Teil {teil['name']} steckt fest -- bitte einen kurzen Hinweis geben.", dringend=True)
                 z["claude_review_anfragen"] = z.get("claude_review_anfragen", 0) + 1
-                log(z, f"Teil {teil['name']}: festgefahren -- Review-Anfrage {anfrage.name}")
+            melden(z, f"Werkstatt „{projekt}“ wartet auf dich",
+                   f"Teil {teil['name']} steckt fest -- bitte einen kurzen Hinweis geben.", dringend=True)
+            log(z, f"Teil {teil['name']}: festgefahren -- Review-Anfrage {anfrage.name}")
+            speichern(projekt, z)
+            return "review"
+        speichern(projekt, z)
+
+
+def _teil_thread(projekt: str, teil: dict, gpu: int, z: dict, ergebnis: dict) -> None:
+    """Thread body: an unexpected error stops this part (and is reported), not the others."""
+    try:
+        ergebnis[teil["name"]] = teil_bauen(projekt, teil, gpu, z)
+    except Exception as exc:  # noqa: BLE001
+        ergebnis[teil["name"]] = "fehler"
+        with _sperre:
+            z["teile"][teil["name"]]["stand"] = "Fehler"
+        log(z, f"Teil {teil['name']}: Abbruch {exc!r}")
+        melden(z, f"Werkstatt „{projekt}“: Fehler in Teil {teil['name']}", f"{exc.__class__.__name__}: {exc}"[:180], dringend=True)
+
+
+def teile_abarbeiten(projekt: str, z: dict) -> int:
+    """Runs the parts: a part starts when the parts it depends on ("nach", default: all
+    earlier parts) are green and a GPU is free -- so independent parts run on both GPUs."""
+    plan = json.loads((ABNAHME_WURZEL / projekt / "werkstatt.json").read_text())
+    teile = plan["teile"]
+    namen = [t["name"] for t in teile]
+    for i, t in enumerate(teile):
+        z.setdefault("teile", {}).setdefault(t["name"], {"stand": "offen", "laeufe": 0})
+        t.setdefault("nach", namen[:i])
+    laufend = {}    # part name -> (thread, gpu)
+    ergebnis = {}
+    while True:
+        for name, (th, _) in list(laufend.items()):
+            if not th.is_alive():
+                del laufend[name]
+        offen = [t for t in teile if z["teile"][t["name"]]["stand"] in ("offen", "läuft") and t["name"] not in laufend
+                 and t["name"] not in ergebnis]
+        bereit = [t for t in offen if all(z["teile"][n]["stand"] == "grün" for n in t["nach"])]
+        wartet = any(v == "review" for v in ergebnis.values())
+        for t in bereit if not wartet else []:
+            belegt = {g for _, g in laufend.values()}
+            gpu = 1 if 1 not in belegt else (0 if 0 not in belegt and gpu0_frei() else None)
+            if gpu is None:
+                break
+            th = threading.Thread(target=_teil_thread, args=(projekt, t, gpu, z, ergebnis), daemon=True)
+            laufend[t["name"]] = (th, gpu)
+            th.start()
+            time.sleep(5)   # lokal.sh run ids and the GPU-0 check need a moment
+        with _sperre:
+            z["phase"] = ("läuft: " + ", ".join(f"{n} (GPU {g})" for n, (_, g) in laufend.items())) if laufend else z.get("phase", "")
+            speichern(projekt, z)
+        if not laufend:
+            if all(z["teile"][n]["stand"] == "grün" for n in namen):
+                break
+            if wartet or not bereit:
+                warten = [n for n in namen if z["teile"][n]["stand"] == "wartet auf Review"]
+                z["phase"] = f"wartet auf Review: Teil {', '.join(warten)}" if warten else "angehalten -- Protokoll ansehen"
                 speichern(projekt, z)
                 return 3
-            speichern(projekt, z)
+        time.sleep(10)
+    return abschliessen(projekt, z)
+
+
+def abschliessen(projekt: str, z: dict) -> int:
+    """Whole acceptance on the main project; publish like lokal.sh does (green only, without
+    .git, abnahme/ and symlinks, plus a ZIP)."""
+    ordner = AGENT_BASIS / "ausgabe" / projekt
     z["phase"] = "fertig"
     rc, _, gruen, rot = abnahme_lauf(ordner)
     log(z, f"Gesamte Abnahme: {len(gruen)} grün, {len(rot)} rot")
-    if rot:
-        melden(z, f"Werkstatt „{projekt}“: Abnahme nicht grün", f"{len(gruen)} grün, {len(rot)} rot -- nicht veröffentlicht.", dringend=True)
-    else:
+    if not rot:
+        live = AGENT_BASIS / "veroeffentlicht" / projekt
+        live.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["rsync", "-a", "--no-links", "--delete", "--exclude", ".git", "--exclude", "abnahme",
+                        "--exclude", f"{projekt}.zip", f"{ordner}/", f"{live}/"], check=True)
+        subprocess.run(["python3", "-c", "import os,sys,zipfile;n=sys.argv[1];z=zipfile.ZipFile(n+'.zip.tmp','w',zipfile.ZIP_DEFLATED)\n"
+                        "for r,d,fs in os.walk('.'):\n d.sort()\n for f in sorted(fs):\n  p=os.path.normpath(os.path.join(r,f))\n"
+                        "  if not p.startswith(n+'.zip'): z.write(p,os.path.join(n,p))\nz.close();os.replace(n+'.zip.tmp',n+'.zip')", projekt],
+                       cwd=live, check=True)
         melden(z, f"Werkstatt „{projekt}“ fertig", f"Alle {len(gruen)} Tests grün -- Ergebnis und ZIP auf der Seite.")
+    else:
+        melden(z, f"Werkstatt „{projekt}“: Abnahme nicht grün", f"{len(gruen)} grün, {len(rot)} rot -- nicht veröffentlicht.", dringend=True)
     z["ergebnis"] = {"gruen": len(gruen), "rot": len(rot),
                      "veroeffentlicht": str(AGENT_BASIS / "veroeffentlicht" / projekt) if not rot else ""}
     speichern(projekt, z)
@@ -388,6 +605,7 @@ def main() -> int:
         projekt_anlegen(projekt, json.loads((ABNAHME_WURZEL / projekt / "werkstatt.json").read_text()))
         return teile_abarbeiten(projekt, z)
     if befehl == "start":
+        optik_ergaenzen(projekt, z)
         plan = json.loads((ABNAHME_WURZEL / projekt / "werkstatt.json").read_text())
         z["phase"] = "Abnahme prüfen"
         speichern(projekt, z)

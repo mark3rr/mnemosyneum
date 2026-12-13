@@ -16,7 +16,8 @@
 
   Flow shown here: a wish -> Claude plans once (contract, acceptance tests, parts)
   -> automatic check of the acceptance -> the local coder builds part by part,
-  failing tests go back to it automatically -> when stuck, Claude reviews (budget)
+  failing tests go back to it automatically; independent parts run at the same time on
+  both GPUs (GPU 0 only while no chat model is loaded) -> when stuck, Claude reviews (budget)
   -> when the review budget is used up, the owner writes a hint here.
   Result: /werkstatt-ergebnis/<name>/ (only after all tests are green) and a ZIP.
 
@@ -113,10 +114,11 @@
     var teile = z.teile || {};
     if (Object.keys(teile).length) {
       var t = el("table"); var kopf = el("tr");
-      [T("Teil", "Part"), T("Stand", "State"), T("Läufe", "Runs")].forEach(function (s) { kopf.appendChild(el("th", "", s)); });
+      [T("Teil", "Part"), T("Stand", "State"), T("Läufe", "Runs"), "GPU"].forEach(function (s) { kopf.appendChild(el("th", "", s)); });
       t.appendChild(kopf);
       Object.keys(teile).forEach(function (n) {
         var r = el("tr"); r.appendChild(el("td", "", n)); r.appendChild(el("td", "", teile[n].stand)); r.appendChild(el("td", "", String(teile[n].laeufe || 0)));
+        r.appendChild(el("td", "", teile[n].gpu == null ? "–" : String(teile[n].gpu)));
         t.appendChild(r);
       });
       k.appendChild(t);

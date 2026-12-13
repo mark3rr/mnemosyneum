@@ -1,0 +1,37 @@
+{
+  "titel": "Farben: Umrechnen (HEX/RGB/HSL) und Kontrast (WCAG 2.x)",
+  "vendor": [],
+  "teile": [
+    {
+      "name": "umrechnen",
+      "muster": "^Umrechnen:",
+      "auftrag": "teil-1.md",
+      "nach": []
+    },
+    {
+      "name": "kontrast",
+      "muster": "^Kontrast:",
+      "auftrag": "teil-2.md",
+      "nach": []
+    },
+    {
+      "name": "oberflaeche",
+      "muster": "^Oberfläche:",
+      "auftrag": "teil-3.md",
+      "nach": [
+        "umrechnen",
+        "kontrast"
+      ]
+    },
+    {
+      "name": "optik",
+      "muster": "^Optik:",
+      "auftrag": "teil-optik.md",
+      "nach": [
+        "umrechnen",
+        "kontrast",
+        "oberflaeche"
+      ]
+    }
+  ]
+}

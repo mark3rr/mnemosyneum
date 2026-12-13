@@ -67,6 +67,16 @@ SCHRITTE="${MNEMO_AGENT_SCHRITTE:-40}"
 MODELL="${MNEMO_AGENT_MODELL:-}"
 [[ -z "$MODELL" || "$MODELL" =~ ^[a-z0-9._:-]+$ ]] || { echo "lokal.sh: ungültiger Modellname" >&2; exit 1; }
 KONTEXT="${MNEMO_AGENT_KONTEXT:-}"
+# Parallel parts of the Projektwerkstatt (2026-12-13): a part runs in its own copy
+# "<projekt>--<teil>" with the acceptance of the project (MNEMO_AGENT_ABNAHME_VON),
+# is not published by itself (MNEMO_AGENT_NICHT_VEROEFFENTLICHEN=1), and on the chat
+# GPU releases the model quickly (MNEMO_AGENT_HALTEN, Ollama keep_alive, e.g. "1m").
+ABNAHME_VON="${MNEMO_AGENT_ABNAHME_VON:-${MNEMO_AGENT_PROJEKT:-}}"
+NICHT_VEROEFFENTLICHEN="${MNEMO_AGENT_NICHT_VEROEFFENTLICHEN:-0}"
+HALTEN="${MNEMO_AGENT_HALTEN:-}"
+[[ -z "$HALTEN" || "$HALTEN" =~ ^[0-9]+[smh]$ ]] || { echo "lokal.sh: MNEMO_AGENT_HALTEN wie 1m" >&2; exit 1; }
+case "$ABNAHME_VON" in ""|[a-z0-9]*) ;; *) echo "lokal.sh: ungültiger Abnahme-Name" >&2; exit 1 ;; esac
+case "$ABNAHME_VON" in */*|*..*) echo "lokal.sh: ungültiger Abnahme-Name" >&2; exit 1 ;; esac
 [[ -z "$KONTEXT" || "$KONTEXT" =~ ^[0-9]+$ ]] || { echo "lokal.sh: MNEMO_AGENT_KONTEXT muss eine Zahl sein" >&2; exit 1; }
 ABNAHME=""   # set in project mode when the client gave acceptance tests
 # Partial brief: finish only needs the acceptance tests whose name matches this
@@ -180,7 +190,7 @@ fi
 # --- One brief ---------------------------------------------------------------
 BRIEF="${1:?Aufgabendatei fehlt}"; MODE="${2:-supervised}"
 [ -f "$BRIEF" ] || die "Aufgabendatei $BRIEF fehlt"
-TS="$(date +%Y%m%d-%H%M%S)"
+TS="$(date +%Y%m%d-%H%M%S)-$$"   # with the PID: parallel runs may start in the same second
 mkdir -p "$OUT"
 install_code
 install -o "$AGENT_USER" -g "$AGENT_USER" -m 0600 "$BRIEF" "$BASE/auftrag-$TS.md"
@@ -193,11 +203,11 @@ if [ -n "$PROJEKT" ]; then
   chown -R "$AGENT_USER:$AGENT_USER" "$WS"
   # Acceptance tests: the root-owned copy is the one that counts.
   ABNAHME=""
-  if [ -f "$REPO/scripts/agents/abnahme/$PROJEKT/abnahme.test.mjs" ]; then
+  if [ -f "$REPO/scripts/agents/abnahme/$ABNAHME_VON/abnahme.test.mjs" ]; then
     install -d -o root -g root -m 0755 "$BASE/abnahme" "$BASE/abnahme/$PROJEKT"
-    install -o root -g root -m 0644 "$REPO/scripts/agents/abnahme/$PROJEKT"/* "$BASE/abnahme/$PROJEKT/"
+    install -o root -g root -m 0644 "$REPO/scripts/agents/abnahme/$ABNAHME_VON"/* "$BASE/abnahme/$PROJEKT/"
     install -d -o "$AGENT_USER" -g "$AGENT_USER" -m 0755 "$WS/abnahme"
-    install -o "$AGENT_USER" -g "$AGENT_USER" -m 0644 "$REPO/scripts/agents/abnahme/$PROJEKT"/* "$WS/abnahme/"
+    install -o "$AGENT_USER" -g "$AGENT_USER" -m 0644 "$REPO/scripts/agents/abnahme/$ABNAHME_VON"/* "$WS/abnahme/"
     ABNAHME="$BASE/abnahme/$PROJEKT/abnahme.test.mjs"
   fi
   sandbox --working-directory="$WS" bash -c \
@@ -241,7 +251,7 @@ echo "lokal.sh: Agent startet in $WS (Basis $HEAD_SHA, Modus $MODE, Stufe $STUFE
 set +e
 sandbox --working-directory="$WS" python3 "$BASE/bin/lokal_agent.py" \
   --brief "$BASE/auftrag-$TS.md" --workspace "$WS" --socket "$SOCK" --max-steps "$SCHRITTE" \
-  ${PROJEKT:+--projekt "$PROJEKT"} ${ABNAHME:+--abnahme "$ABNAHME"} ${MUSTER:+--abnahme-muster "$MUSTER"} ${MODELL:+--model "$MODELL"} ${KONTEXT:+--num-ctx "$KONTEXT"} | tee "$OUT/lokal-$TS.log"
+  ${PROJEKT:+--projekt "$PROJEKT"} ${ABNAHME:+--abnahme "$ABNAHME"} ${MUSTER:+--abnahme-muster "$MUSTER"} ${MODELL:+--model "$MODELL"} ${KONTEXT:+--num-ctx "$KONTEXT"} ${HALTEN:+--keep-alive "$HALTEN"} | tee "$OUT/lokal-$TS.log"
 RC=${PIPESTATUS[0]}
 set -e
 
@@ -264,9 +274,12 @@ if [ -n "$PROJEKT" ]; then
     # Fresh root-owned copy right before the check: /srv/mnemo-ki belongs to the agent
     # user, so during the run it could have renamed or replaced $BASE/abnahme (the files
     # are read-only, the directory entry is not). The check must use the client's version.
-    rm -rf "$BASE/abnahme"
+    # Only this run's folder: a parallel run uses $BASE/abnahme/<its name>. The parent is
+    # recreated only if it is not a root-owned real directory (tampered).
+    if [ -L "$BASE/abnahme" ] || [ "$(stat -c %u "$BASE/abnahme" 2>/dev/null)" != 0 ]; then rm -rf "$BASE/abnahme"; fi
+    rm -rf "$BASE/abnahme/$PROJEKT"
     install -d -o root -g root -m 0755 "$BASE/abnahme" "$BASE/abnahme/$PROJEKT"
-    install -o root -g root -m 0644 "$REPO/scripts/agents/abnahme/$PROJEKT"/* "$BASE/abnahme/$PROJEKT/"
+    install -o root -g root -m 0644 "$REPO/scripts/agents/abnahme/$ABNAHME_VON"/* "$BASE/abnahme/$PROJEKT/"
   fi
   {
     echo "=== Prüfung durch lokal.sh (nicht durch das Modell) ==="
@@ -309,7 +322,9 @@ if [ -n "$PROJEKT" ]; then
     echo "Tests: $([ "$TEST_RC" = 0 ] && echo bestanden || echo FEHLGESCHLAGEN)"
   } 2>&1 | tee -a "$OUT/lokal-$TS.log"
   TEST_RC=$(tail -1 "$OUT/lokal-$TS.log" | grep -q bestanden && echo 0 || echo 1)
-  if [ "$RC" != 0 ]; then
+  if [ "$NICHT_VEROEFFENTLICHEN" = 1 ]; then
+    echo "lokal.sh: Teil-Lauf -- Veröffentlichung macht die Projektwerkstatt" | tee -a "$OUT/lokal-$TS.log"
+  elif [ "$RC" != 0 ]; then
     echo "lokal.sh: Lauf nicht regulär beendet (rc=$RC) -- nichts veröffentlicht" | tee -a "$OUT/lokal-$TS.log"
   elif [ "$TEST_RC" = 0 ]; then
     install -d -m 0755 "$BASE/veroeffentlicht" "$LIVE"

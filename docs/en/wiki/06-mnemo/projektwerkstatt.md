@@ -33,6 +33,10 @@ hint when needed and open the result.
    - **Claude plans** (one call): contract, acceptance tests with a real oracle, parts.
    - **Checking the acceptance:** automatic, without a reference solution.
    - **Part 1, 2, …:** the local coder builds; red tests go back to it automatically.
+     Independent parts run at the same time on both GPUs (GPU 0 only while no chat model
+     is loaded).
+   - **Look:** for web pages a last part checks the look against fixed rules (dark
+     Mnemosyneum style, cards, accent colours, phone width).
    - **If it gets stuck**, Claude takes a short look and gives a hint (at most three times).
 4. When the review budget is used up, the card shows **"wartet auf Review"** with the red
    cases. Write a short hint (what is wrong, where) and click **"Mit Hinweis weiter"**.
@@ -58,7 +62,8 @@ loads the page.
 - **"Abnahme nicht in Ordnung" / "Planung gescheitert":** Claude could not write
   checkable acceptance tests (not even after one repair). Make the wish more precise:
   give an example with input and output.
-- **The result looks plain:** the tests check function, not looks.
+- **Chat briefly slower:** while a part runs on GPU 0 and you chat, the chat waits until the
+  current coder step ends (up to about a minute).
 - **Duration:** typically 30–90 minutes; each coder run can take up to 20 minutes.
 
 ---

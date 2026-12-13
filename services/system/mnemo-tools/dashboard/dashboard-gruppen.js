@@ -22,7 +22,7 @@
   var ZU_KEY = "mnemoGruppenZu";
   // A suggestion to start from (any tile not found is simply left out).
   var VORSCHLAG = [
-    { name: "KI & Wissen", kacheln: ["Open WebUI", "Coding-Assistent", "Wissen hinzufügen", "Wissenskarte", "Chat-Import", "Externes LLM", "Wiki"] },
+    { name: "KI & Wissen", kacheln: ["Open WebUI", "Coding-Assistent", "Projektwerkstatt", "Wissen hinzufügen", "Wissenskarte", "Chat-Import", "Externes LLM", "Wiki"] },
     { name: "Kreativ", kacheln: ["Logo & SVG", "3D aus Fotos", "Webprojekte"] },
     { name: "Medien", kacheln: ["Immich", "Navidrome", "Music Assistant", "Jellyfin", "iCloud"] },
     { name: "Zuhause", kacheln: ["Home Assistant", "Kameras", "Weckwort aufnehmen", "OctoPrint"] },

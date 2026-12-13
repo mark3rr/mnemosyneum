@@ -125,6 +125,8 @@ Wenn du dieses Wiki zum ersten Mal aufschlägst: lies zuerst
   umrissene Änderung in Auftrag geben
 - [Lokaler Agent](06-mnemo/lokaler-agent.md) — Aufträge kostenlos und
   abgeschottet auf der eigenen Grafikkarte erledigen lassen
+- [Projektwerkstatt](06-mnemo/projektwerkstatt.md) — Wunsch eingeben: Claude plant,
+  das lokale Modell baut, bis alle Tests grün sind
 - [Status überwachen](06-mnemo/status-ueberwachen.md) — nachsehen, wie
   weit ein Auftrag ist
 - [Logs lesen](06-mnemo/logs-lesen.md) — genau verfolgen, was ein

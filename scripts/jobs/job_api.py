@@ -149,6 +149,10 @@ WEBFLYER_UI_FILE = Path(__file__).resolve().parent / "static" / "webflyer_ui.htm
 LOGO_UI_FILE = Path(__file__).resolve().parent / "static" / "logo_ui.html"  # ADR-0153
 SPRACHEN_UI_FILE = Path(__file__).resolve().parent / "static" / "sprachen_ui.html"  # ADR-0157
 MAC_UI_FILE = Path(__file__).resolve().parent / "static" / "mac_ui.html"  # ADR-0172
+WERKSTATT_UI_FILE = Path(__file__).resolve().parent / "static" / "werkstatt_ui.html"  # ADR-0175
+WERKSTATT_SKRIPT = REPO_ROOT / "scripts" / "agents" / "werkstatt.py"                 # ADR-0175
+WERKSTATT_ZUSTAND = REPO_ROOT / "generated" / "werkstatt"
+WERKSTATT_NAME_RE = re.compile(r"[a-z0-9][a-z0-9-]{1,40}")
 _sprach_auftraege: dict = {}   # ADR-0157: running installs {code: "läuft" | "fehler: …" | hint}
 BACKUP_UI_FILE = Path(__file__).resolve().parent / "static" / "backup_ui.html"
 NACHTSCHICHT_UI_FILE = Path(__file__).resolve().parent / "static" / "nachtschicht_ui.html"  # ADR-0107
@@ -814,6 +818,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._serve_html(SPRACHEN_UI_FILE)
             if bare == "/mac":  # ADR-0172: Mac agent (page keyless, actions with key)
                 return self._serve_html(MAC_UI_FILE)
+            if bare == "/werkstatt":  # ADR-0175: project workshop (page keyless, data and actions with key)
+                return self._serve_html(WERKSTATT_UI_FILE)
             if bare.startswith("/datei/"):  # ADR-0173: original file from the chat, short-lived token
                 return self._handle_datei_link(bare[len("/datei/"):])
             if bare == "/vendor/model-viewer.min.js":  # ADR-0119: 3D preview, embedded locally
@@ -919,7 +925,8 @@ class Handler(BaseHTTPRequestHandler):
             or route == "/webflyer" or re.fullmatch(r"/webflyer/[0-9a-f]{16}", route) is not None  # ADR-0142
             or route == "/logo" or re.fullmatch(r"/logo/[0-9a-f]{12}(?:/vorlage|/skizze|/version/\d+)?", route) is not None  # ADR-0153/0158
             or route == "/sprachen"  # ADR-0157: the page polls while a voice downloads
-            or route in ("/mac", "/mac/melden"))  # ADR-0172: the Mac app reports every 30 s, the page polls
+            or route in ("/mac", "/mac/melden")
+            or route == "/werkstatt" or (route.startswith("/werkstatt/") and WERKSTATT_NAME_RE.fullmatch(route[len("/werkstatt/"):]) is not None))  # ADR-0175: page polls  # ADR-0172: the Mac app reports every 30 s, the page polls
         # ADR-0119: 3D photos arrive as many single uploads in a row
         is_status_poll = is_status_poll or (self.command == "POST" and re.fullmatch(r"/3d/[0-9a-f]{32}/foto", route) is not None)
         if not (is_import_poll or is_backup_read or is_status_poll) and not _check_rate_limit(self.client_id):
@@ -955,6 +962,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._handle_webflyer(route)
         if route == "/logo" or route.startswith("/logo/"):
             return self._handle_logo(route)
+        if route == "/werkstatt" or route.startswith("/werkstatt/"):
+            return self._handle_werkstatt(route)
         if route == "/sprachen" or route.startswith("/sprachen/"):
             return self._handle_sprachen(route)
         if route == "/mac" or route.startswith("/mac/"):
@@ -1421,6 +1430,91 @@ class Handler(BaseHTTPRequestHandler):
         except sprachpakete.SprachFehler as exc:
             return self._error(400, "sprachen", str(exc))
         return self._error(404, "not_found", t(f"unbekannter Sprachen-Endpunkt {self.command} {route}", f"unknown languages endpoint {self.command} {route}"))
+
+    def _handle_werkstatt(self, route: str):
+        """ADR-0175 -- project workshop (tile "Projektwerkstatt", page /werkstatt), administrators only:
+        GET  /werkstatt                      -> projects with their status
+        POST /werkstatt {name, wunsch}       -> new project: Claude plans, the local coder builds
+        GET  /werkstatt/<name>               -> status, log, open review request
+        POST /werkstatt/<name>/hinweis {text}-> the owner's hint for a stuck part, then continue
+        POST /werkstatt/<name>/weiter        -> continue without a new hint
+        Runs as a transient unit "werkstatt-<name>" (scripts/agents/werkstatt.py); one at a time,
+        the coder and the GPU are shared."""
+        if not _is_admin(self.client_id):
+            return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
+        get, post = self.command == "GET", self.command == "POST"
+
+        def laeuft() -> str:
+            r = subprocess.run(["systemctl", "list-units", "--plain", "--no-legend", "werkstatt-*.service"],
+                               capture_output=True, text=True)
+            return r.stdout.split()[0].removeprefix("werkstatt-").removesuffix(".service") if r.stdout.strip() else ""
+
+        def starten(name: str, befehl: str):
+            if laeuft():
+                return self._error(409, "busy", t(f"Die Werkstatt arbeitet gerade an „{laeuft()}“", f"the workshop is busy with “{laeuft()}”"))
+            subprocess.run(["systemctl", "reset-failed", f"werkstatt-{name}.service"], capture_output=True)
+            r = subprocess.run(["systemd-run", f"--unit=werkstatt-{name}", "--collect", "-p", f"WorkingDirectory={REPO_ROOT}",
+                                "/usr/bin/python3", "-u", str(WERKSTATT_SKRIPT), befehl, name], capture_output=True, text=True)
+            if r.returncode:
+                return self._error(500, "start_failed", r.stderr.strip()[-300:])
+            return self._json_response(202, {"name": name, "gestartet": befehl}, cache=False)
+
+        def zustand(name: str) -> dict:
+            d = WERKSTATT_ZUSTAND / name
+            try:
+                z = json.loads((d / "status.json").read_text())
+            except (OSError, ValueError):
+                z = {"projekt": name, "phase": "wartet auf Start"}
+            z["laeuft"] = laeuft() == name
+            anfragen = sorted(d.glob("review-*.md"), key=lambda f: f.stat().st_mtime)
+            if anfragen and "wartet auf Review" in z.get("phase", ""):
+                z["review_anfrage"] = anfragen[-1].read_text()[:4000]
+            erg = Path("/srv/mnemo-ki/veroeffentlicht") / name
+            z["ergebnis_url"] = f"/werkstatt-ergebnis/{name}/" if (erg / "index.html").exists() else ""
+            z["zip_url"] = f"/werkstatt-ergebnis/{name}/{name}.zip" if (erg / f"{name}.zip").exists() else ""
+            try:
+                z["wunsch"] = (d / "wunsch.md").read_text()[:2000]
+            except OSError:
+                pass
+            return z
+
+        if route == "/werkstatt" and get:
+            namen = sorted((p.name for p in WERKSTATT_ZUSTAND.glob("*") if p.is_dir()), reverse=True) if WERKSTATT_ZUSTAND.exists() else []
+            return self._json_response(200, {"projekte": [zustand(n) for n in namen], "laeuft": laeuft()}, cache=False)
+        if route == "/werkstatt" and post:
+            b = self._read_json()
+            name, wunsch = str(b.get("name", "")).strip().lower(), str(b.get("wunsch", "")).strip()
+            if not WERKSTATT_NAME_RE.fullmatch(name):
+                return self._error(400, "bad_request", t("Name: Kleinbuchstaben, Ziffern, Bindestrich (2–41 Zeichen)", "name: lower-case letters, digits, hyphen"))
+            if len(wunsch) < 20 or len(wunsch) > 8000:
+                return self._error(400, "bad_request", t("Bitte den Wunsch in 20 bis 8000 Zeichen beschreiben", "describe the wish in 20 to 8000 characters"))
+            d = WERKSTATT_ZUSTAND / name
+            if d.exists():
+                return self._error(409, "exists", t("Ein Projekt mit diesem Namen gibt es schon", "a project with this name exists"))
+            d.mkdir(parents=True)
+            (d / "wunsch.md").write_text(wunsch + "\n")
+            return starten(name, "planen")
+        m = re.fullmatch(r"/werkstatt/([a-z0-9][a-z0-9-]{1,40})(?:/(hinweis|weiter))?", route)
+        if not m:
+            return self._error(404, "not_found", t("unbekannter Werkstatt-Endpunkt", "unknown workshop endpoint"))
+        name, aktion = m.group(1), m.group(2)
+        if not (WERKSTATT_ZUSTAND / name).is_dir():
+            return self._error(404, "not_found", t("unbekanntes Projekt", "unknown project"))
+        if aktion is None and get:
+            return self._json_response(200, zustand(name), cache=False)
+        if aktion == "hinweis" and post:
+            text = str(self._read_json().get("text", "")).strip()
+            if not text:
+                return self._error(400, "bad_request", t("Hinweis fehlt", "hint missing"))
+            z = zustand(name)
+            teil = next((n for n, tz in z.get("teile", {}).items() if tz.get("stand") == "wartet auf Review"), "")
+            if not teil:
+                return self._error(409, "not_waiting", t("Kein Teil wartet auf einen Hinweis", "no part waits for a hint"))
+            (WERKSTATT_ZUSTAND / name / f"hinweis-{teil}.md").write_text(text[:4000] + "\n")
+            return starten(name, "weiter")
+        if aktion == "weiter" and post:
+            return starten(name, "weiter")
+        return self._error(405, "method", t("Methode nicht erlaubt", "method not allowed"))
 
     def _handle_logo(self, route: str):
         """ADR-0153 -- logo & SVG (tile "Logo & SVG", page /logo):

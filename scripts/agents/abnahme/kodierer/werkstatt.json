@@ -1,0 +1,9 @@
+{
+  "titel": "Text-Kodierer (Base64, Base64URL, Hex, URL-Kodierung)",
+  "vendor": [],
+  "teile": [
+    { "name": "kodieren", "muster": "^Kodieren:", "auftrag": "teil-1.md" },
+    { "name": "dekodieren", "muster": "^Dekodieren:", "auftrag": "teil-2.md" },
+    { "name": "oberflaeche", "muster": "^Oberfläche:", "auftrag": "teil-3.md" }
+  ]
+}

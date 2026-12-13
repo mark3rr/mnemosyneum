@@ -304,6 +304,19 @@ window.DASHBOARD_CONFIG = {
       port: "https://mnemosyneum.fritz.box:9443/mac",
     },
     {
+      // ADR-0175: project workshop -- Claude plans once, the local coder builds part by
+      // part against acceptance tests; page from the Job API (/werkstatt), behind the key.
+      name: "Projektwerkstatt",
+      app: "/werkstatt",
+      description: "Wunsch → Claude plant, lokales Modell baut",
+      description_en: "Wish → Claude plans, local model builds",
+      name_en: "Project workshop",
+      icon: "🛠️",
+      local: "https://mnemosyneum.local:1443/werkstatt",
+      vpn: "https://mnemosyneum.fritz.box:1443/werkstatt",
+      port: "https://mnemosyneum.fritz.box:1443/werkstatt",
+    },
+    {
       // 2026-12-13 (ADR-0141 addendum): CSR editor, pure browser page built by the
       // local coding agent; services/system/mnemo-tools/csr-editor/, served at /csr-editor/.
       name: "CSR-Editor",

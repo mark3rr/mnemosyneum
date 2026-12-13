@@ -1,0 +1,9 @@
+{
+  "titel": "Subnetzrechner IPv4/IPv6",
+  "vendor": [],
+  "teile": [
+    { "name": "ipv4", "muster": "^IPv4:", "auftrag": "teil-1.md" },
+    { "name": "ipv6", "muster": "^IPv6:", "auftrag": "teil-2.md" },
+    { "name": "oberflaeche", "muster": "^Oberfläche:", "auftrag": "teil-3.md" }
+  ]
+}

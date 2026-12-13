@@ -157,6 +157,7 @@ enum DienstIcon {
         ("esphome", "chip"),
         ("logo|svg|vektor", "pen"),
         ("\\bcsr\\b|zertifikat|certificate", "cert"),
+        ("werkstatt|workshop", "tools"),
         ("mac-agent|^mac$", "laptop"),
         ("^sprachen$|^languages$", "lang"),
         ("externes llm|externes modell|\\bllm\\b", "chip"),

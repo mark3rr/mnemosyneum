@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-en="Project workshop · Mnemosyneum">Projektwerkstatt · Mnemosyneum</title>
+<!-- Language switch DE/EN (ADR-0136); the fallback keeps the page German if the helper cannot load -->
+<script src="/mnemo-i18n.js"></script>
+<script>window.mnemoT = window.mnemoT || function (de) { return de; }; window.mnemoLang = window.mnemoLang || "de";</script>
+<!--
+  =============================================================================
+  Projektwerkstatt (ADR-0175)
+  =============================================================================
+  Served by the Job API (scripts/jobs/job_api.py) under /werkstatt; tile
+  "Projektwerkstatt". Engine: scripts/agents/werkstatt.py.
+
+  Flow shown here: a wish -> Claude plans once (contract, acceptance tests, parts)
+  -> automatic check of the acceptance -> the local coder builds part by part,
+  failing tests go back to it automatically -> when stuck, Claude reviews (budget)
+  -> when the review budget is used up, the owner writes a hint here.
+  Result: /werkstatt-ergebnis/<name>/ (only after all tests are green) and a ZIP.
+
+  Data paths (administrator key): GET/POST /v1/werkstatt, GET /v1/werkstatt/<name>,
+  POST /v1/werkstatt/<name>/hinweis {text}, POST /v1/werkstatt/<name>/weiter
+  =============================================================================
+-->
+<style>
+  :root { --bg:#060912; --fg:#e6ecff; --muted:#8593b8; --card:#101a30; --border:#2a3858; --accent:#48e0ff; --accent-fg:#04121a; --violett:#9b7bff; --danger:#fb7185; --ok:#4ade80; --warn:#fbbf24; }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; padding: 16px 16px 72px; max-width: 900px; background: var(--bg); color: var(--fg);
+         font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+  h1 { font-size: 1.3rem; margin: 8px 0 4px; } h2 { font-size: 1.05rem; margin: 0 0 10px; }
+  .sub { color: var(--muted); font-size: .85rem; line-height: 1.45; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  label { display: block; font-size: .8rem; color: var(--muted); margin: 8px 0 4px; }
+  input, textarea { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: #0a1222; color: var(--fg); font: inherit; }
+  textarea { min-height: 120px; resize: vertical; }
+  button { padding: 8px 12px; border-radius: 8px; border: 0; background: var(--accent); color: var(--accent-fg); font-weight: 600; cursor: pointer; font: inherit; }
+  button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--border); }
+  button:disabled { opacity: .5; cursor: default; }
+  .knoepfe { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
+  .chip { display: inline-block; font-size: .78rem; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+  .chip.ok { color: var(--ok); border-color: rgba(74,222,128,.45); } .chip.warn { color: var(--warn); border-color: rgba(251,191,36,.45); }
+  .chip.err { color: var(--danger); border-color: rgba(251,113,133,.45); } .chip.run { color: var(--accent); border-color: rgba(72,224,255,.45); }
+  table { width: 100%; border-collapse: collapse; font-size: .85rem; margin-top: 8px; }
+  td, th { text-align: left; padding: 6px 4px; border-top: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; }
+  pre { white-space: pre-wrap; word-break: break-word; font-size: .76rem; color: var(--muted); margin: 6px 0 0; max-height: 220px; overflow: auto; }
+  .projekt h2 { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .meldung { font-size: .85rem; margin-top: 8px; } .meldung.err { color: var(--danger); } .meldung.ok { color: var(--ok); }
+  a { color: var(--accent); }
+  details summary { cursor: pointer; color: var(--muted); font-size: .82rem; margin-top: 8px; }
+</style>
+<link rel="stylesheet" href="/theme.css">
+</head>
+<body>
+  <h1 data-en="Project workshop">Projektwerkstatt</h1>
+  <p class="sub" data-en="Describe a small tool or web page. Claude plans once (contract, acceptance tests, parts), the local coding model builds it part by part on the second GPU, failing tests go back to it automatically. Claude only helps again when it gets stuck. Published only when every test is green. Works best for things with a checkable result (calculators, converters, generators).">Beschreibe ein kleines Werkzeug oder eine Webseite. Claude plant einmal (Vertrag, Abnahmetests, Teile), das lokale Coding-Modell baut Teil für Teil auf der zweiten GPU, rote Tests gehen automatisch an es zurück. Claude hilft nur noch, wenn es feststeckt. Veröffentlicht wird erst, wenn alle Tests grün sind. Am besten geeignet für Dinge mit prüfbarem Ergebnis (Rechner, Umwandler, Generatoren).</p>
+
+  <div class="card">
+    <label for="apiKey" data-en="API key (administrator)">API-Schlüssel (Verwalter)</label>
+    <input type="password" id="apiKey" autocomplete="off">
+  </div>
+
+  <div class="card">
+    <h2 data-en="New project">Neues Projekt</h2>
+    <label for="name" data-en="Name (lower-case letters, digits, hyphen)">Name (Kleinbuchstaben, Ziffern, Bindestrich)</label>
+    <input id="name" placeholder="z. B. base64-wandler">
+    <label for="wunsch" data-en="Your wish -- what goes in, what comes out, an example">Dein Wunsch – was geht hinein, was kommt heraus, ein Beispiel</label>
+    <textarea id="wunsch" placeholder="Eine Webseite, die …"></textarea>
+    <div class="knoepfe">
+      <button id="starten" data-en="Plan and build">Planen und bauen lassen</button>
+      <span class="sub" id="belegt"></span>
+    </div>
+    <div class="meldung" id="neuMeldung"></div>
+  </div>
+
+  <div id="liste"></div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var T = function (de, en) { return window.mnemoLang === "en" ? en : de; };
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  var key = $("apiKey");
+  key.value = lsGet("mnemoJobApiKey") || "";
+  key.addEventListener("change", function () { lsSet("mnemoJobApiKey", key.value.trim()); laden(); });
+
+  function api(method, path, body) {
+    return fetch("/v1/" + path, { method: method, headers: { "X-Mnemo-Api-Key": key.value.trim(), "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (d) {
+        if (!r.ok) throw new Error((d.error && d.error.message) || ("HTTP " + r.status));
+        return d;
+      });
+    });
+  }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+  // Phase -> chip colour: green done, yellow waiting for the owner, red failed, cyan running.
+  function chip(z) {
+    var p = z.phase || "";
+    var c = /fertig/.test(p) && z.ergebnis && !z.ergebnis.rot ? "ok" : /wartet/.test(p) ? "warn" : /gescheitert|nicht in Ordnung/.test(p) ? "err" : z.laeuft ? "run" : "";
+    return el("span", "chip " + c, p || "–");
+  }
+
+  function projektKarte(z) {
+    var k = el("div", "card projekt");
+    var h = el("h2"); h.appendChild(el("span", "", z.projekt)); h.appendChild(chip(z)); k.appendChild(h);
+    if (z.wunsch) { var d = el("details"); d.appendChild(el("summary", "", T("Wunsch", "Wish"))); d.appendChild(el("pre", "", z.wunsch)); k.appendChild(d); }
+    var teile = z.teile || {};
+    if (Object.keys(teile).length) {
+      var t = el("table"); var kopf = el("tr");
+      [T("Teil", "Part"), T("Stand", "State"), T("Läufe", "Runs")].forEach(function (s) { kopf.appendChild(el("th", "", s)); });
+      t.appendChild(kopf);
+      Object.keys(teile).forEach(function (n) {
+        var r = el("tr"); r.appendChild(el("td", "", n)); r.appendChild(el("td", "", teile[n].stand)); r.appendChild(el("td", "", String(teile[n].laeufe || 0)));
+        t.appendChild(r);
+      });
+      k.appendChild(t);
+    }
+    var claude = (z.claude_planer_aufrufe || 0) + (z.claude_review_aufrufe || 0);
+    k.appendChild(el("p", "sub", T("Claude-Aufrufe: ", "Claude calls: ") + claude + "  (" + T("Planer ", "planner ") + (z.claude_planer_aufrufe || 0) +
+      ", Review " + (z.claude_review_aufrufe || 0) + ")" + (z.ergebnis ? "  ·  " + T("Abnahme: ", "Acceptance: ") + z.ergebnis.gruen + " " + T("grün", "green") + ", " + z.ergebnis.rot + " " + T("rot", "red") : "")));
+    var knoepfe = el("div", "knoepfe");
+    if (z.ergebnis_url) { var a = el("a", "", T("Ergebnis öffnen", "Open result")); a.href = z.ergebnis_url; a.target = "_blank"; knoepfe.appendChild(a); }
+    if (z.zip_url) { var zz = el("a", "", "ZIP"); zz.href = z.zip_url; knoepfe.appendChild(zz); }
+    k.appendChild(knoepfe);
+    if (z.review_anfrage) {
+      k.appendChild(el("p", "sub", T("Das lokale Modell steckt fest und das Review-Budget ist aufgebraucht. Ein kurzer Hinweis von dir (was falsch ist, wo) – dann geht es weiter:",
+        "The local model is stuck and the review budget is used up. A short hint from you (what is wrong, where) and it continues:")));
+      k.appendChild(el("pre", "", z.review_anfrage));
+      var ta = el("textarea"); ta.placeholder = T("Hinweis …", "Hint …"); k.appendChild(ta);
+      var kn = el("div", "knoepfe"); var b = el("button", "", T("Mit Hinweis weiter", "Continue with hint"));
+      var m = el("div", "meldung");
+      b.addEventListener("click", function () {
+        b.disabled = true;
+        api("POST", "werkstatt/" + z.projekt + "/hinweis", { text: ta.value }).then(function () { m.className = "meldung ok"; m.textContent = T("Weiter geht's.", "Continuing."); laden(); })
+          .catch(function (e) { m.className = "meldung err"; m.textContent = e.message; b.disabled = false; });
+      });
+      kn.appendChild(b); k.appendChild(kn); k.appendChild(m);
+    }
+    if (z.protokoll && z.protokoll.length) {
+      var d2 = el("details"); d2.appendChild(el("summary", "", T("Protokoll", "Log")));
+      d2.appendChild(el("pre", "", z.protokoll.slice(-40).join("\n"))); k.appendChild(d2);
+    }
+    return k;
+  }
+
+  function laden() {
+    if (!key.value.trim()) { $("liste").textContent = ""; return; }
+    api("GET", "werkstatt").then(function (d) {
+      $("belegt").textContent = d.laeuft ? T("Die Werkstatt arbeitet gerade an „", "The workshop is busy with “") + d.laeuft + T("“.", "”.") : "";
+      $("starten").disabled = !!d.laeuft;
+      var l = $("liste"); l.textContent = "";
+      d.projekte.forEach(function (z) { l.appendChild(projektKarte(z)); });
+    }).catch(function (e) { $("liste").textContent = e.message; });
+  }
+
+  $("starten").addEventListener("click", function () {
+    var m = $("neuMeldung");
+    api("POST", "werkstatt", { name: $("name").value.trim().toLowerCase(), wunsch: $("wunsch").value })
+      .then(function () { m.className = "meldung ok"; m.textContent = T("Gestartet – Claude plant jetzt.", "Started – Claude is planning now."); $("wunsch").value = ""; laden(); })
+      .catch(function (e) { m.className = "meldung err"; m.textContent = e.message; });
+  });
+
+  laden();
+  setInterval(laden, 15000);
+})();
+</script>
+</body>
+</html>

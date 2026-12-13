@@ -97,6 +97,13 @@ http://127.0.0.1:5999 {
 		root * /srv/mnemo-tools/csr-editor
 		file_server
 	}
+	# Projektwerkstatt (ADR-0175): published results of the local coder -- only states whose
+	# acceptance tests were all green (scripts/agents/lokal.sh copies them without .git and
+	# symlinks). Pure static pages; Heimnetz/VPN only like the rest.
+	handle_path /werkstatt-ergebnis/* {
+		root * /srv/mnemo-ki-veroeffentlicht
+		file_server
+	}
 	# Wake-Word-Aufnahmeseite (generated/wakeword/recorder.py auf dem Host,
 	# Port 5071): Familie spricht "Nemo" per Handy/Browser ein, die Clips
 	# landen als 16-kHz-WAV im Training. HTTPS noetig fuers Mikrofon -> laeuft
@@ -117,7 +124,7 @@ http://127.0.0.1:5999 {
 	# Die Job-Seite heisst hier /jobs, weil "/" das Dashboard ist.
 	# /3d + /vendor/*: Seite "3D aus Fotos" und ihre lokal eingebundene
 	# 3D-Vorschau <model-viewer> (ADR-0119).
-	@jobapi path /v1/* /theme.css /jobs /wissen /import /gesundheit /icloud /backup /nachtschicht /kameras /3d /alarme /externes-llm /webflyer /logo /sprachen /mac /datei/* /vendor/* /health/strava/callback
+	@jobapi path /v1/* /theme.css /jobs /wissen /import /gesundheit /icloud /backup /nachtschicht /kameras /3d /alarme /externes-llm /webflyer /logo /sprachen /mac /werkstatt /datei/* /vendor/* /health/strava/callback
 	handle @jobapi {
 		reverse_proxy host.docker.internal:5070
 	}
@@ -179,6 +186,13 @@ http://127.0.0.1:5999 {
 	redir /csr-editor /csr-editor/ 308
 	handle_path /csr-editor/* {
 		root * /srv/mnemo-tools/csr-editor
+		file_server
+	}
+	# Projektwerkstatt (ADR-0175): published results of the local coder -- only states whose
+	# acceptance tests were all green (scripts/agents/lokal.sh copies them without .git and
+	# symlinks). Pure static pages; Heimnetz/VPN only like the rest.
+	handle_path /werkstatt-ergebnis/* {
+		root * /srv/mnemo-ki-veroeffentlicht
 		file_server
 	}
 

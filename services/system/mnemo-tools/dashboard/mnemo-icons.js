@@ -32,6 +32,7 @@
     globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
     code: '<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>',
     shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
+    tools: '<path d="M14.5 6.5a4 4 0 0 0 5 5l-8.5 8.5a2.1 2.1 0 0 1-3-3z"/><path d="M14.5 6.5 17 4l3 3-2.5 2.5"/><path d="m4 4 5 5M4 4l2-1 1 2"/>',
     cert: '<path d="M6 3h9l4 4v8"/><path d="M6 3v18h7"/><path d="M14 3v5h5"/><circle cx="17" cy="17" r="3"/><path d="m15.5 19.5-1 2.5 2.5-1 2.5 1-1-2.5"/>',
     printer: '<path d="M7 8V3h10v5"/><rect x="3" y="8" width="18" height="9" rx="2"/><path d="M7 14h10v7H7z"/>',
     moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/><path d="M16 4v3M14.5 5.5h3"/>',
@@ -59,7 +60,8 @@
     var n = (name || "").toLowerCase();
     var key = /3d aus|3d-modell/.test(n) ? "cube" : /esphome/.test(n) ? "chip" :
       /logo|svg|vektor/.test(n) ? "pen" :  // ADR-0153
-      /\bcsr\b|zertifikat|certificate/.test(n) ? "cert" :  // CSR editor (ADR-0141 addendum)
+      /\bcsr\b|zertifikat|certificate/.test(n) ? "cert" :
+      /werkstatt|workshop/.test(n) ? "tools" :  // ADR-0175  // CSR editor (ADR-0141 addendum)
       /mac-agent|^mac$/.test(n) ? "laptop" :  // ADR-0172
       /^sprachen$|^languages$/.test(n) ? "lang" :  // ADR-0157 (exact: "Sprache" occurs in other names)
       /externes llm|externes modell|\bllm\b/.test(n) ? "chip" :

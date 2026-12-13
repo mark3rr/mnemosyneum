@@ -32,6 +32,8 @@
 #   records every run; no patch, nothing touches /Mnemosyneum. Files the agent
 #   cannot fetch itself (no network) are put there beforehand.
 # MNEMO_AGENT_SCHRITTE=<n> raises the step limit for larger briefs (default 40).
+# MNEMO_AGENT_MODELL=<name> picks another model of the coding instance (e.g. qwen2.5-coder:32b).
+# MNEMO_AGENT_KONTEXT=<tokens> sets num_ctx (default 32768; qwen2.5-coder:32b on the L4: 8192 fully on the GPU, 12288 with 4 % on the CPU).
 #   After a project run, lokal.sh itself runs the project's tests in the sandbox
 #   (test/*.test.mjs|js with node, or "npm test" if package.json has one) and
 #   writes the result into the log -- instead of trusting the model's summary.
@@ -39,6 +41,12 @@
 #   only with MNEMO_AGENT_OHNE_TESTS=1), without .git, to
 #   /srv/mnemo-ki/veroeffentlicht/<name>; that copy is what Caddy serves, so
 #   visitors never see half-finished intermediate states.
+# Acceptance tests from the client (scripts/agents/abnahme/<name>/, 2026-12-12):
+#   copied root-owned to /srv/mnemo-ki/abnahme/<name> (the agent cannot change
+#   them) and, for reading, to <project>/abnahme/. The agent's finish and the
+#   check below run that root-owned abnahme.test.mjs; publishing needs it green.
+#   Node runs with --experimental-global-webcrypto (Node 18: globalThis.crypto
+#   as in the browser). The published folder also gets <name>.zip.
 # =============================================================================
 set -euo pipefail
 
@@ -52,6 +60,16 @@ MEMORY_MAX="4G"    # the model runs in Ollama; the agent itself needs little
 STUFE="${MNEMO_AGENT_STUFE:-sandbox}"
 PROJEKT="${MNEMO_AGENT_PROJEKT:-}"
 SCHRITTE="${MNEMO_AGENT_SCHRITTE:-40}"
+# Model override (default in lokal_agent.py: qwen3-coder:30b). Only names of models the
+# coding instance already has; the gate passes /api/chat only, nothing is pulled.
+MODELL="${MNEMO_AGENT_MODELL:-}"
+[[ -z "$MODELL" || "$MODELL" =~ ^[a-z0-9._:-]+$ ]] || { echo "lokal.sh: ungültiger Modellname" >&2; exit 1; }
+KONTEXT="${MNEMO_AGENT_KONTEXT:-}"
+[[ -z "$KONTEXT" || "$KONTEXT" =~ ^[0-9]+$ ]] || { echo "lokal.sh: MNEMO_AGENT_KONTEXT muss eine Zahl sein" >&2; exit 1; }
+ABNAHME=""   # set in project mode when the client gave acceptance tests
+# Partial brief: finish only needs the acceptance tests whose name matches this
+# (node --test-name-pattern); publishing still needs ALL of them green.
+MUSTER="${MNEMO_AGENT_ABNAHME_MUSTER:-}"; MUSTER_TEIL=""
 case "$PROJEKT" in ""|[a-z0-9]*) ;; *) echo "lokal.sh: ungültiger Projektname" >&2; exit 1 ;; esac
 case "$PROJEKT" in */*|*..*) echo "lokal.sh: ungültiger Projektname" >&2; exit 1 ;; esac
 [[ "$SCHRITTE" =~ ^[0-9]+$ ]] || { echo "lokal.sh: MNEMO_AGENT_SCHRITTE muss eine Zahl sein" >&2; exit 1; }
@@ -171,8 +189,39 @@ if [ -n "$PROJEKT" ]; then
   HEAD_SHA="projekt-$PROJEKT"
   install -d -o "$AGENT_USER" -g "$AGENT_USER" -m 0755 "$BASE/ausgabe" "$WS"
   chown -R "$AGENT_USER:$AGENT_USER" "$WS"
+  # Acceptance tests: the root-owned copy is the one that counts.
+  ABNAHME=""
+  if [ -f "$REPO/scripts/agents/abnahme/$PROJEKT/abnahme.test.mjs" ]; then
+    install -d -o root -g root -m 0755 "$BASE/abnahme" "$BASE/abnahme/$PROJEKT"
+    install -o root -g root -m 0644 "$REPO/scripts/agents/abnahme/$PROJEKT"/* "$BASE/abnahme/$PROJEKT/"
+    install -d -o "$AGENT_USER" -g "$AGENT_USER" -m 0755 "$WS/abnahme"
+    install -o "$AGENT_USER" -g "$AGENT_USER" -m 0644 "$REPO/scripts/agents/abnahme/$PROJEKT"/* "$WS/abnahme/"
+    ABNAHME="$BASE/abnahme/$PROJEKT/abnahme.test.mjs"
+  fi
   sandbox --working-directory="$WS" bash -c \
     '[ -d .git ] || git init -q -b main; git add -A; git commit -q --allow-empty -m "Stand vor Lauf '"$TS"'"'
+  # Partial brief: acceptance cases that are green BEFORE the run must stay green.
+  # Lauf 8 (2026-12-13) had pattern "Modus A" only, and the model broke parseCsr on the
+  # way (6/6 -> 1/6) while finish only looked at Modus A. So the pattern given to finish
+  # and to the check below is widened by the exact names of the cases already passing.
+  if [ -n "$ABNAHME" ] && [ -n "$MUSTER" ]; then
+    GRUEN=$(sandbox --working-directory="$WS" timeout 300 node --experimental-global-webcrypto --test \
+              --test-reporter=tap "$ABNAHME" 2>/dev/null | python3 -c '
+import re, sys
+names = [m.group(1).strip() for m in (re.match(r"^ok \d+ - (.*?)( # .*)?$", l.rstrip("\n")) for l in sys.stdin)
+         if m and not re.match(r" # (SKIP|TODO)", m.group(2) or "", re.I)]
+esc = lambda s: re.sub(r"([\\^$.*+?()\[\]{}|/])", r"\\\1", s)
+print("|".join("^" + esc(n) + "$" for n in names))
+print("\n".join(names), file=sys.stderr)' 2>"$OUT/gruen-$TS.txt"; exit 0)
+    if [ -n "$GRUEN" ]; then
+      MUSTER_TEIL="$MUSTER"; MUSTER="(?:$MUSTER)|$GRUEN"
+      echo "lokal.sh: schon grün und mitgeprüft: $(wc -l < "$OUT/gruen-$TS.txt") Abnahmefälle"
+      { echo; echo "## Schon grün -- muss grün bleiben"; echo
+        echo "Diese Abnahmefälle bestehen schon. finish wird erst angenommen, wenn sie weiter grün sind:"
+        sed 's/^/- /' "$OUT/gruen-$TS.txt"; } >> "$BASE/auftrag-$TS.md"
+    fi
+    rm -f "$OUT/gruen-$TS.txt"
+  fi
 else
   # 1. Fresh copy of the committed state as its own small repo
   WS="$BASE/arbeit-$TS"
@@ -190,7 +239,7 @@ echo "lokal.sh: Agent startet in $WS (Basis $HEAD_SHA, Modus $MODE, Stufe $STUFE
 set +e
 sandbox --working-directory="$WS" python3 "$BASE/bin/lokal_agent.py" \
   --brief "$BASE/auftrag-$TS.md" --workspace "$WS" --socket "$SOCK" --max-steps "$SCHRITTE" \
-  ${PROJEKT:+--projekt "$PROJEKT"} | tee "$OUT/lokal-$TS.log"
+  ${PROJEKT:+--projekt "$PROJEKT"} ${ABNAHME:+--abnahme "$ABNAHME"} ${MUSTER:+--abnahme-muster "$MUSTER"} ${MODELL:+--model "$MODELL"} ${KONTEXT:+--num-ctx "$KONTEXT"} | tee "$OUT/lokal-$TS.log"
 RC=${PIPESTATUS[0]}
 set -e
 
@@ -209,8 +258,30 @@ fi
 if [ -n "$PROJEKT" ]; then
   LIVE="$BASE/veroeffentlicht/$PROJEKT"
   TEST_RC=0
+  if [ -n "$ABNAHME" ]; then
+    # Fresh root-owned copy right before the check: /srv/mnemo-ki belongs to the agent
+    # user, so during the run it could have renamed or replaced $BASE/abnahme (the files
+    # are read-only, the directory entry is not). The check must use the client's version.
+    rm -rf "$BASE/abnahme"
+    install -d -o root -g root -m 0755 "$BASE/abnahme" "$BASE/abnahme/$PROJEKT"
+    install -o root -g root -m 0644 "$REPO/scripts/agents/abnahme/$PROJEKT"/* "$BASE/abnahme/$PROJEKT/"
+  fi
   {
     echo "=== Prüfung durch lokal.sh (nicht durch das Modell) ==="
+    if [ -n "$ABNAHME" ]; then
+      # The client's acceptance tests decide; node:test sets the exit code.
+      echo "--- Abnahme: node --test ${ABNAHME}"
+      sandbox --working-directory="$WS" timeout 300 node --experimental-global-webcrypto --test "$ABNAHME" 2>&1 || TEST_RC=1
+      if [ -n "$MUSTER" ]; then
+        # Partial brief: report its own part separately (informational, publishing needs all).
+        if sandbox --working-directory="$WS" timeout 300 node --experimental-global-webcrypto --test \
+             --test-name-pattern="$MUSTER" "$ABNAHME" >/dev/null 2>&1; then
+          echo "Teilauftrag (${MUSTER_TEIL:-$MUSTER}, dazu schon Grünes): grün"
+        else
+          echo "Teilauftrag (${MUSTER_TEIL:-$MUSTER}, dazu schon Grünes): NICHT grün"
+        fi
+      fi
+    fi
     shopt -s nullglob
     tests=("$WS"/test/*.test.mjs "$WS"/test/*.test.js)
     if [ ${#tests[@]} -gt 0 ]; then
@@ -218,7 +289,7 @@ if [ -n "$PROJEKT" ]; then
         echo "--- node ${t#"$WS"/}"
         # Exit code AND output: the agent's own test of 2026-12-12 printed "✗ Fehler ..."
         # but exited with 0, and the broken state was published.
-        aus=$(sandbox --working-directory="$WS" timeout 300 node "$t" 2>&1) || TEST_RC=1
+        aus=$(sandbox --working-directory="$WS" timeout 300 node --experimental-global-webcrypto "$t" 2>&1) || TEST_RC=1
         printf '%s\n' "$aus"
         if printf '%s\n' "$aus" | grep -qE '✗|❌|FAIL|not ok|AssertionError|Error:'; then
           echo "(Fehlermeldung in der Ausgabe -- zählt als fehlgeschlagen)"; TEST_RC=1
@@ -229,7 +300,9 @@ if [ -n "$PROJEKT" ]; then
       sandbox --working-directory="$WS" timeout 300 npm test --silent || TEST_RC=1
     else
       # Without tests nothing proves the result -- not published unless explicitly allowed.
-      if [ "${MNEMO_AGENT_OHNE_TESTS:-0}" = 1 ]; then echo "keine Tests gefunden (erlaubt)"; else echo "keine Tests gefunden"; TEST_RC=1; fi
+      # The acceptance test (if any) is the proof; otherwise none is allowed only on request.
+      if [ -n "$ABNAHME" ]; then echo "keine eigenen Tests (Abnahme zählt)"
+      elif [ "${MNEMO_AGENT_OHNE_TESTS:-0}" = 1 ]; then echo "keine Tests gefunden (erlaubt)"; else echo "keine Tests gefunden"; TEST_RC=1; fi
     fi
     echo "Tests: $([ "$TEST_RC" = 0 ] && echo bestanden || echo FEHLGESCHLAGEN)"
   } 2>&1 | tee -a "$OUT/lokal-$TS.log"
@@ -240,8 +313,22 @@ if [ -n "$PROJEKT" ]; then
     install -d -m 0755 "$BASE/veroeffentlicht" "$LIVE"
     # --no-links: the agent writes this folder; a symlink in it (e.g. to
     # /etc/caddy/lokal with the basic_auth hash) would be followed by Caddy.
-    rsync -a --no-links --delete --exclude .git "$WS/" "$LIVE/"
-    echo "lokal.sh: veröffentlicht nach $LIVE" | tee -a "$OUT/lokal-$TS.log"
+    rsync -a --no-links --delete --exclude .git --exclude abnahme --exclude "$PROJEKT.zip" "$WS/" "$LIVE/"
+    # The whole published project as one download, built here rather than by the model.
+    (cd "$LIVE" && python3 - "$PROJEKT" <<'PY'
+import os, sys, zipfile
+name = sys.argv[1]
+with zipfile.ZipFile(f"{name}.zip.tmp", "w", zipfile.ZIP_DEFLATED) as z:
+    for root, dirs, files in os.walk("."):
+        dirs.sort()
+        for f in sorted(files):
+            p = os.path.normpath(os.path.join(root, f))
+            if not p.startswith(name + ".zip"):
+                z.write(p, os.path.join(name, p))
+os.replace(f"{name}.zip.tmp", f"{name}.zip")
+PY
+    )
+    echo "lokal.sh: veröffentlicht nach $LIVE (mit $PROJEKT.zip)" | tee -a "$OUT/lokal-$TS.log"
   else
     echo "lokal.sh: Tests nicht grün -- nichts veröffentlicht, $LIVE bleibt beim alten Stand" | tee -a "$OUT/lokal-$TS.log"
     [ "$RC" = 0 ] && RC=1

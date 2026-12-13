@@ -1050,6 +1050,17 @@ phase_ai() {
   # read-only through a local snippet (services/system/proxy/lokal/, not in git).
   run install -d -o mnemo-ki -g mnemo-ki -m 0755 /srv/mnemo-ki/ausgabe
   run install -d -m 0755 /srv/mnemo-ki/veroeffentlicht
+  # Browser automation for the client's UI acceptance tests (scripts/agents/abnahme/,
+  # imported by absolute path; the sandbox has no network). Root-owned under /opt so the
+  # agent cannot change it. playwright-core 1.61.0 is the last release for Node 18
+  # (1.62 needs Node 20); it drives the system chromium, no browser download.
+  if command -v npm >/dev/null && command -v chromium >/dev/null; then
+    run install -d -m 0755 /opt/mnemosyneum-node
+    [ -f /opt/mnemosyneum-node/package.json ] || run sh -c 'printf "{\"name\":\"mnemosyneum-node-werkzeuge\",\"private\":true}\n" > /opt/mnemosyneum-node/package.json'
+    run sh -c 'cd /opt/mnemosyneum-node && npm install --silent --no-audit --no-fund playwright-core@1.61.0'
+  else
+    info "übersprungen: playwright-core für UI-Abnahmen (npm oder chromium fehlt)"
+  fi
   run install -d -m 0755 "$REPO/services/system/proxy/lokal"
 
   # Webflyer agent (ADR-0142): customer flyers are third-party data -> own user,

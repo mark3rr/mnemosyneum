@@ -56,6 +56,7 @@ If you open this wiki for the first time, read
 - [Ollama](02-dienste/ollama.md) – the AI models themselves
 - [External LLM](02-dienste/externes-llm.md) – optionally an external OpenAI-compatible model via API key (local stays the default)
 - [Coding assistant (local)](02-dienste/coding-assistent.md) – Mnemo-Coder in the chat and in VS Code
+- [CSR editor](02-dienste/csr-editor.md) – read, edit and re-sign certificate requests in the browser
 - [n8n](02-dienste/n8n.md) – background automation
 - [Qdrant](02-dienste/qdrant.md) – the knowledge database
 - [Immich](02-dienste/immich.md) – your photo and video library

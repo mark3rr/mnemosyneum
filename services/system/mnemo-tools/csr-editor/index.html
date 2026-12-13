@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<!-- =============================================================================
+     CSR-Editor -- Zertifikatsanfrage (CSR) lesen, bearbeiten, neu erzeugen
+     -----------------------------------------------------------------------------
+     Rein im Browser (WebCrypto + PKI.js aus vendor/), kein Backend; der private
+     Schlüssel verlässt den Browser nie. Ausgeliefert vom Proxy unter /csr-editor/
+     (services/system/proxy/Caddyfile). Gebaut vom lokalen Coding-Agenten gegen die
+     Abnahme scripts/agents/abnahme/csr-editor/ (ADR-0141, Nachtrag 2026-12-13);
+     Herkunft und Aktualisierung: LIESMICH.md.
+     ============================================================================= -->
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CSR Editor</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>CSR Editor</h1>
+        
+        <div class="input-section">
+            <label for="csr-eingabe">CSR (PEM):</label>
+            <textarea id="csr-eingabe" rows="10" placeholder="Fügen Sie hier Ihren CSR ein..."></textarea>
+            <button id="aufteilen">Aufteilen</button>
+        </div>
+
+        <div id="fehler" class="error-message"></div>
+
+        <div id="felder-section" class="hidden">
+            <h2>CSR Informationen</h2>
+            
+            <div class="info-row">
+                <label for="info-signatur">Signatur:</label>
+                <span id="info-signatur">-</span>
+            </div>
+            
+            <div class="info-row">
+                <label for="info-schluessel">Schlüssel:</label>
+                <span id="info-schluessel">-</span>
+            </div>
+            
+            <div class="info-row">
+                <label for="info-algorithmus">Algorithmus:</label>
+                <span id="info-algorithmus">-</span>
+            </div>
+
+            <h2>Subjekt</h2>
+            
+            <div class="form-row">
+                <label for="feld-C">C (Country):</label>
+                <input type="text" id="feld-C">
+            </div>
+            
+            <div class="form-row">
+                <label for="feld-ST">ST (State):</label>
+                <input type="text" id="feld-ST">
+            </div>
+            
+            <div class="form-row">
+                <label for="feld-L">L (Locality):</label>
+                <input type="text" id="feld-L">
+            </div>
+            
+            <div class="form-row">
+                <label for="feld-O">O (Organization):</label>
+                <input type="text" id="feld-O">
+            </div>
+            
+            <div class="form-row">
+                <label for="feld-OU">OU (Organizational Unit):</label>
+                <input type="text" id="feld-OU">
+            </div>
+            
+            <div class="form-row">
+                <label for="feld-CN">CN (Common Name):</label>
+                <input type="text" id="feld-CN">
+            </div>
+            
+            <div class="form-row">
+                <label for="feld-emailAddress">Email:</label>
+                <input type="text" id="feld-emailAddress">
+            </div>
+
+            <h2>Subject Alternative Names</h2>
+            <div id="sans"></div>
+            <button id="san-hinzufuegen">SAN hinzufügen</button>
+
+            <h2>Modus</h2>
+            
+            <div class="radio-group">
+                <label><input type="radio" name="modus" value="neu" checked> Modus A (neuer Schlüssel)</label>
+                <label><input type="radio" name="modus" value="vorhanden"> Modus B (vorhandener Schlüssel)</label>
+            </div>
+
+            <div id="schluessel-neu" class="modus-section">
+                <h3>Neuer Schlüssel</h3>
+                <label for="schluessel-typ">Schlüsseltyp:</label>
+                <select id="schluessel-typ">
+                    <option value="RSA-2048">RSA 2048</option>
+                    <option value="RSA-3072">RSA 3072</option>
+                    <option value="RSA-4096">RSA 4096</option>
+                    <option value="EC-P-256">EC P-256</option>
+                    <option value="EC-P-384">EC P-384</option>
+                </select>
+            </div>
+
+            <div id="schluessel-vorhanden" class="modus-section hidden">
+                <h3>Vorhandener Schlüssel</h3>
+                <label for="schluessel-eingabe">Schlüssel (PEM):</label>
+                <textarea id="schluessel-eingabe" rows="5" placeholder="Fügen Sie hier Ihren privaten Schlüssel ein..."></textarea>
+                <div id="schluessel-status"></div>
+            </div>
+
+            <button id="erzeugen">Erzeugen</button>
+            
+            <h2>Ergebnis</h2>
+            <pre id="ergebnis"></pre>
+            <a id="download-csr" download="csr.pem" class="hidden">CSR herunterladen</a>
+            <a id="download-key" download="key.pem" class="hidden">Schlüssel herunterladen</a>
+        </div>
+    </div>
+
+    <script type="module" src="ui.js"></script>
+</body>
+</html>

@@ -70,6 +70,30 @@ Ergebnis prüfen und übernehmen, und du weißt, was er darf und was nicht.
 
 ---
 
+## Eigenes Projekt mit Abnahme (Webseiten, Werkzeuge)
+
+Für ein eigenständiges Projekt statt einer Änderung am Repo (z. B. den
+[CSR-Editor](../02-dienste/csr-editor.md)):
+
+1. **Abnahme schreiben** (das macht der Auftraggeber, nicht der Agent):
+   `scripts/agents/abnahme/<projekt>/abnahme.test.mjs` (node:test, echte Prüfungen,
+   gern mit zufälligen Testdaten) und `VERTRAG.md` (Exporte, Datenformen, Fallen).
+   Browser-Tests gehen mit `playwright-core` unter `/opt/mnemosyneum-node`.
+2. **Hilfen bereitlegen:** Bibliotheken kann der Agent nicht laden (kein Netz).
+   Fertige Bündel und **lauffähige Beispiele** gehören nach
+   `/srv/mnemo-ki/ausgabe/<projekt>/vendor/` – sie entscheiden, ob er rät oder trifft.
+3. **In Teilaufträgen starten**, je Teil eine eigene Datei:
+   `MNEMO_AGENT_PROJEKT=<projekt> MNEMO_AGENT_ABNAHME_MUSTER="<Teil>" scripts/agents/lokal.sh auftrag.md supervised`
+   Schon grüne Abnahmefälle werden automatisch mitgeprüft.
+4. **Ergebnis:** Nur wenn die ganze Abnahme grün ist, kopiert `lokal.sh` den Stand
+   (ohne `.git`, ohne Verknüpfungen, mit ZIP) nach
+   `/srv/mnemo-ki/veroeffentlicht/<projekt>/`.
+
+Weitere Schalter: `MNEMO_AGENT_SCHRITTE` (Schrittlimit), `MNEMO_AGENT_MODELL`,
+`MNEMO_AGENT_KONTEXT` (Kontextgröße). Das Modell läuft auf der zweiten GPU.
+
+---
+
 ## Erfolgskontrolle
 
 `scripts/agents/lokal.sh --check` meldet `0 Fehler`, und ein kleiner Auftrag
@@ -82,6 +106,11 @@ endet mit „Änderungen zur Prüfung: …patch“.
 - **„Benutzer mnemo-ki fehlt“:** Installer ausführen (Phase KI).
 - **Er findet sich nicht zurecht oder dreht sich im Kreis:** Nach 40
   Schritten bricht er ab. Auftrag kleiner und genauer formulieren.
+- **Er gibt feste Beispielwerte zurück oder meldet „alle Tests grün“, obwohl sie
+  rot sind:** passiert bei zu großen Aufträgen. Kleiner schneiden, Abnahme mit
+  zufälligen Testdaten; `finish` und `lokal.sh` prüfen selbst.
+- **Er schreibt fertige Dateien neu und macht Grünes kaputt:** eine Datei je
+  Teilfunktion; das Umschreiben ganzer Dateien wird einmal abgelehnt.
 - **Das Ergebnis ist umständlich:** Ein lokales 30B-Modell macht mehr Fehler
   als ein großes Cloud-Modell. Patches immer lesen, nicht blind übernehmen.
 

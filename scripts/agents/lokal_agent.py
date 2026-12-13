@@ -21,6 +21,7 @@ import http.client
 import ipaddress
 import json
 import os
+import difflib
 import re
 import socket
 import subprocess
@@ -30,11 +31,16 @@ from pathlib import Path
 
 # --- Configuration -----------------------------------------------------------
 MODEL = "qwen3-coder:30b"
-NUM_CTX = 32768            # the chat model's window on the 24-GB L4 (ADR-0138)
+NUM_CTX = 32768            # default window; --num-ctx for bigger models (ADR-0138)
+# On the 24-GB L4 (KV cache q8_0): qwen3-coder:30b fits 32768. qwen2.5-coder:32b,
+# measured 2026-12-12 with "ollama ps": 8192 = 100 % GPU, 11.6 tok/s; 10240 = 3 % CPU;
+# 12288 = 4 % CPU, 7.9 tok/s. Above 8192 layers spill to the CPU and it slows down.
 MAX_STEPS = 40             # hard limit of model turns per brief
 RUN_TIMEOUT = 180          # seconds per shell command
 MAX_RESULT_CHARS = 6000    # tool output fed back to the model per call
-MAX_HISTORY_CHARS = 80000  # above this, old tool results are shortened
+COPY_HINT = ("Zum Übernehmen von vorhandenem Code nicht abtippen, sondern kopieren: "
+             "run mit cp, sed -n 'A,Bp' datei > neu oder git show REV:datei > neu")
+MAX_HISTORY_CHARS = 80000  # at NUM_CTX 32768; scaled with --num-ctx (~2.4 characters per token)
 REPEAT_LIMIT = 3           # identical tool call this often in a row -> nudge, then stop
 SAME_FAILURE_LIMIT = 3     # the same failing run output this often -> nudge to fix the code
 # Cap per answer. Without it qwen3-coder once generated endlessly (2026-12-12, CSR editor
@@ -57,6 +63,11 @@ nicht schon im Ordner liegt (z. B. unter vendor/), musst du selbst schreiben --
 npm install, pip install und CDN-Links gehen nicht. Der Ordner kann direkt als
 Webseite ausgeliefert werden: nur relative Pfade, keine Geheimnisse ablegen.
 Kommentare im Code auf Englisch, jede Datei mit kurzem Kopfkommentar.
+Liegt ein Ordner abnahme/ im Projekt, lies ZUERST abnahme/VERTRAG.md und
+abnahme/abnahme.test.mjs (und ein Kurzblatt dort): sie legen fest, was fertig
+heißt. Du kannst sie nicht ändern; geprüft wird die Originalfassung. Selbst
+ausführen: run: node --experimental-global-webcrypto --test abnahme/abnahme.test.mjs
+Arbeite Test für Test ab und führe die Abnahme nach jeder Änderung aus.
 Bibliotheken: Rate keine Klassen- oder Funktionsnamen. Sieh nach, was ein Modul
 wirklich exportiert, z. B. run: node -e "import('./vendor/x.mjs').then(m => console.log(Object.keys(m).join(' ')))".
 Tests: schreibe sie mit node:test und node:assert (import test from 'node:test')
@@ -77,15 +88,18 @@ Werkzeuge:
 - list_dir(path): Verzeichnis auflisten.
 - read_file(path, start, lines): Datei lesen; start/lines optional (Zeilennummer ab 1).
 - search(pattern, path): Text suchen (grep -rn, Regex); path optional.
-- write_file(path, content): Datei komplett schreiben (neu oder ersetzen).
+- write_file(path, content): Datei komplett schreiben -- für NEUE Dateien. Bestehende
+  größere Dateien änderst du mit replace; ein Neuschreiben wird abgelehnt, wenn es
+  Exporte verliert oder den Großteil der Datei ersetzt.
 - replace(path, old, new): genau eine Textstelle ersetzen; old muss exakt einmal vorkommen.
 - run(command): Shell-Befehl im Repository ausführen (z. B. Tests, python3 -c ...).
 - scan_netz(ports): (nur Stufe „netz“) Heimnetz nach offenen TCP-Ports
   durchsuchen, ports kommagetrennt, z. B. "6053,80".
 - finish(summary): Auftrag beenden. summary = kurze deutsche Zusammenfassung
   für den Commit und den Bericht (was geändert, was getestet).
-  Im eigenen Projektordner führt finish vorher test/*.test.mjs selbst aus und
-  lehnt bei roten Tests ab -- behaupte keinen Erfolg, den die Tests nicht zeigen.
+  Im eigenen Projektordner führt finish vorher die Abnahme (abnahme/) und
+  test/*.test.mjs selbst aus und lehnt bei roten Tests ab -- behaupte keinen
+  Erfolg, den die Tests nicht zeigen.
 
 Netzwerk (nur in der Stufe „netz“, sonst gibt es keins): Geräte im Heimnetz
 findest du mit dem Werkzeug scan_netz(ports), z. B. ports="6053,80" für
@@ -95,6 +109,8 @@ Internet sind gesperrt.
 Arbeitsweise: erst lesen und verstehen, dann gezielt ändern, dann prüfen
 (Syntax, Tests). Erfinde keine Dateien oder Funktionen, die du nicht gesehen
 hast. Wenn etwas nicht geht, sag es in finish ehrlich.
+Code, den es schon gibt (andere Datei, älterer git-Stand), übernimmst du mit
+run per cp oder git show REV:datei > neu -- nie aus dem Gedächtnis abtippen.
 Schreibe große Dateien lieber in mehreren kleineren Dateien als in einer
 riesigen: ältere Dateiinhalte werden aus deinem Gedächtnis gekürzt, lies sie
 bei Bedarf mit read_file neu."""
@@ -115,10 +131,11 @@ class UnixHTTPConnection(http.client.HTTPConnection):
         self.sock.connect(self.socket_path)
 
 
-def chat(sock_path: str, model: str, messages: list) -> dict:
+def chat(sock_path: str, model: str, messages: list, num_ctx: int = NUM_CTX) -> dict:
     """One model turn. Returns Ollama's answer (message plus token counts)."""
     body = json.dumps({"model": model, "messages": messages, "stream": False,
-                       "options": {"num_ctx": NUM_CTX, "temperature": 0.2, "num_predict": NUM_PREDICT}})
+                       "options": {"num_ctx": num_ctx, "temperature": 0.2,
+                                   "num_predict": min(NUM_PREDICT, num_ctx // 3)}})
     conn = UnixHTTPConnection(sock_path)
     conn.request("POST", "/api/chat", body, {"Content-Type": "application/json", "Connection": "close"})
     resp = conn.getresponse()
@@ -132,24 +149,60 @@ def chat(sock_path: str, model: str, messages: list) -> dict:
 # Failure marks in test output -- the same list lokal.sh checks after the run.
 FAIL_MARKS = re.compile(r"✗|❌|FAIL|not ok|AssertionError|Error:")
 FINISH_REJECT_LIMIT = 2    # finish refused this often because of red tests, then accepted
+REWRITE_MIN_LINES = 60     # write_file over an existing file this long ...
+REWRITE_MAX_SHARE = 0.5    # ... that changes more than this share of its lines is refused once
+EXPORT_RE = re.compile(r"export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|const|let|var|class)\s+([A-Za-z_$][\w$]*)"
+                       r"|export\s*\{([^}]*)\}")
+
+
+def exports(js: str) -> set[str]:
+    """Names a JS module exports (named exports, export {a, b as c} incl. re-exports)."""
+    names = set()
+    for m in EXPORT_RE.finditer(js):
+        if m.group(1):
+            names.add(m.group(1))
+        else:
+            for teil in m.group(2).split(","):
+                teil = teil.strip()
+                if teil:
+                    names.add(teil.split(" as ")[-1].strip())
+    return names
 
 
 class Tools:
-    def __init__(self, workspace: Path, projekt: bool = False):
+    def __init__(self, workspace: Path, projekt: bool = False, abnahme: str = "", muster: str = ""):
         self.ws = workspace.resolve()
         self.summary = None
         self.projekt = projekt
+        self.abnahme = abnahme        # the client's acceptance test (root-owned, outside the project)
+        self.muster = muster          # partial brief: only acceptance tests whose name matches
         self.finish_rejected = 0
+        self.rewrite_warned: set[str] = set()   # files whose big rewrite was refused once
 
     def own_tests(self) -> tuple[bool, str]:
-        """Runs test/*.test.mjs|js like lokal.sh does after the run: exit code AND marks."""
+        """Runs the acceptance test and test/*.test.mjs|js like lokal.sh does after the run."""
         files = sorted(p for pat in ("*.test.mjs", "*.test.js") for p in (self.ws / "test").glob(pat))
-        if not files:
+        if not files and not self.abnahme:
             return False, "keine Tests unter test/*.test.mjs gefunden"
         ok, report = True, []
+        if self.abnahme:
+            try:
+                muster = [f"--test-name-pattern={self.muster}"] if self.muster else []
+                r = subprocess.run(["node", "--experimental-global-webcrypto", "--test", *muster, self.abnahme], cwd=self.ws,
+                                   capture_output=True, text=True, timeout=RUN_TIMEOUT)
+                out, rc = r.stdout + r.stderr, r.returncode
+            except subprocess.TimeoutExpired:
+                out, rc = f"Zeitlimit {RUN_TIMEOUT}s", 124
+            ok &= rc == 0
+            # Only the failing tests: the passing ones would fill the history.
+            failing = [b for b in re.split(r"\n(?=(?:not )?ok \d+ )", out) if b.startswith("not ok")]
+            report.append(f"--- Abnahme (abnahme/abnahme.test.mjs{', nur: ' + self.muster if self.muster else ''}): exit {rc}"
+                          + (f", {len(failing)} fehlgeschlagen:\n" + "\n".join(x[:700] for x in failing[:6]) if rc else ", alle bestanden")
+                          + ("" if failing or not rc else "\n" + out[-1500:]))
         for f in files:
             try:
-                r = subprocess.run(["node", str(f)], cwd=self.ws, capture_output=True, text=True, timeout=RUN_TIMEOUT)
+                r = subprocess.run(["node", "--experimental-global-webcrypto", str(f)], cwd=self.ws,
+                                   capture_output=True, text=True, timeout=RUN_TIMEOUT)
                 out, rc = r.stdout + r.stderr, r.returncode
             except subprocess.TimeoutExpired:
                 out, rc = f"Zeitlimit {RUN_TIMEOUT}s", 124
@@ -172,7 +225,8 @@ class Tools:
         text = self._path(path).read_text(errors="replace").splitlines()
         a = max(1, int(start or 1)); b = a - 1 + int(lines or 400)
         return "\n".join(f"{i}\t{l}" for i, l in enumerate(text[a - 1:b], a)) + (
-            f"\n[... {len(text) - b} weitere Zeilen]" if len(text) > b else "")
+            f"\n[... {len(text) - b} weitere Zeilen; mit start={b + 1} weiterlesen. {COPY_HINT}]"
+            if len(text) > b else "")
 
     def search(self, pattern, path="."):
         r = subprocess.run(["grep", "-rnI", "--exclude-dir=.git", "-E", pattern, str(self._path(path))],
@@ -181,9 +235,40 @@ class Tools:
 
     def write_file(self, path, content):
         f = self._path(path)
+        if self.projekt and f.is_file():
+            einwand = self._umschreiben_pruefen(path, f.read_text(errors="replace"), content)
+            if einwand:
+                return einwand
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(content if content.endswith("\n") else content + "\n")
         return f"geschrieben: {path} ({len(content)} Zeichen)"
+
+    def _umschreiben_pruefen(self, path, alt: str, neu: str) -> "str | None":
+        """Guards green code against whole-file rewrites (project mode).
+
+        Lauf 8b/8c (2026-12-13): for a small fix the model rewrote csr.js with
+        write_file (a 187-line diff), and each time the other, already green half
+        broke. Two checks: exports that exist now must still exist (or be
+        re-exported), and a large existing file is not rewritten mostly anew
+        without one explicit second attempt."""
+        weg = sorted(exports(alt) - exports(neu)) if "export *" not in neu else []
+        if weg:
+            return (f"ABGELEHNT, nichts geschrieben: {path} würde die Exporte {', '.join(weg)} verlieren. "
+                    "Ändere bestehenden Code mit replace, oder lege neuen Code in eine eigene Datei "
+                    "und exportiere ihn zusätzlich.")
+        a, n = alt.splitlines(), neu.splitlines()
+        # Only rewrites of similar size: shrinking to re-exports (exports kept, checked above)
+        # is the wanted split into one file per part.
+        if len(a) >= REWRITE_MIN_LINES and len(n) >= len(a) // 2 and path not in self.rewrite_warned:
+            gleich = sum(b.size for b in difflib.SequenceMatcher(None, a, n, autojunk=False).get_matching_blocks())
+            if gleich < len(a) * (1 - REWRITE_MAX_SHARE):
+                self.rewrite_warned.add(path)
+                return (f"ABGELEHNT, nichts geschrieben: {path} hat {len(a)} Zeilen, davon blieben nur {gleich} "
+                        "unverändert. Ganze Dateien neu zu schreiben macht schon grüne Teile kaputt. "
+                        "Ändere gezielt mit replace (eine Stelle pro Aufruf) oder lege die neue Teilfunktion "
+                        "in eine eigene Datei. Wenn das Neuschreiben wirklich nötig ist, rufe write_file "
+                        "für diese Datei noch einmal auf.")
+        return None
 
     def replace(self, path, old, new):
         f = self._path(path)
@@ -275,11 +360,14 @@ def main() -> int:
     ap.add_argument("--workspace", required=True)
     ap.add_argument("--socket", required=True)
     ap.add_argument("--model", default=MODEL)
+    ap.add_argument("--num-ctx", type=int, default=NUM_CTX, help="context window in tokens")
     ap.add_argument("--max-steps", type=int, default=MAX_STEPS)
     ap.add_argument("--projekt", default="", help="own project folder instead of a repository copy")
+    ap.add_argument("--abnahme", default="", help="the client's acceptance test (lokal.sh, project mode)")
+    ap.add_argument("--abnahme-muster", default="", help="partial brief: node --test-name-pattern for finish")
     a = ap.parse_args()
 
-    tools = Tools(Path(a.workspace), projekt=bool(a.projekt))
+    tools = Tools(Path(a.workspace), projekt=bool(a.projekt), abnahme=a.abnahme, muster=a.abnahme_muster)
     intro = INTRO_PROJEKT.format(name=a.projekt) if a.projekt else INTRO_REPO
     messages = [{"role": "system", "content": SYSTEM_PROMPT.format(intro=intro)},
                 {"role": "user", "content": Path(a.brief).read_text()}]
@@ -289,14 +377,15 @@ def main() -> int:
     # never fired. Here: the same failing run output again and again.
     failures: dict[str, int] = {}
     writes: dict[str, int] = {}
-    limit = MAX_HISTORY_CHARS
+    num_ctx = max(4096, a.num_ctx)
+    limit = int(MAX_HISTORY_CHARS * num_ctx / NUM_CTX)
     for step in range(1, a.max_steps + 1):
         _shrink(messages, limit)
         t = time.time()
         answer = None
         for versuch in range(CHAT_RETRIES + 1):
             try:
-                answer = chat(a.socket, a.model, messages)
+                answer = chat(a.socket, a.model, messages, num_ctx)
                 break
             except (OSError, RuntimeError, ValueError) as exc:  # timeout, gate gone, bad JSON
                 print(f"--- Schritt {step}: Modell antwortet nicht ({exc.__class__.__name__}: {exc}), "
@@ -314,9 +403,9 @@ def main() -> int:
         # shortened harder from now on (characters are only a rough measure).
         prompt_tokens = answer.get("prompt_eval_count") or 0
         print(f"--- Schritt {step} ({time.time() - t:.1f}s, {len(calls)} Werkzeug(e), "
-              f"Kontext {prompt_tokens}/{NUM_CTX}, Antwort {answer.get('eval_count') or 0} Token)", flush=True)
-        if prompt_tokens > 0.8 * NUM_CTX:
-            limit = max(20000, int(limit * 0.75))
+              f"Kontext {prompt_tokens}/{num_ctx}, Antwort {answer.get('eval_count') or 0} Token)", flush=True)
+        if prompt_tokens > 0.8 * num_ctx:
+            limit = max(int(20000 * num_ctx / NUM_CTX), int(limit * 0.75))
             print(f"  Kontext fast voll: Verlauf wird ab jetzt auf {limit} Zeichen gekürzt", flush=True)
         if not calls and answer.get("done_reason") == "length":
             # A cut-off answer holds no complete tool call -- it is not "done". Keep
@@ -366,7 +455,10 @@ def main() -> int:
                             "nicht den Test.</hinweis>")
                     print(f"  gleicher Fehler {failures[key]}x -- Hinweis ans Modell", flush=True)
             if len(out) > MAX_RESULT_CHARS:
-                out = out[:MAX_RESULT_CHARS] + f"\n[... {len(out) - MAX_RESULT_CHARS} Zeichen abgeschnitten]"
+                # Lauf 8d (2026-12-13): the model viewed `git show` output cut off here and
+                # then retyped two files from memory (7x write_file), losing details.
+                out = out[:MAX_RESULT_CHARS] + (f"\n[... {len(out) - MAX_RESULT_CHARS} Zeichen abgeschnitten. "
+                                                f"{COPY_HINT}]")
             results.append(f'<tool_result name="{name}">\n{out}\n</tool_result>')
         messages.append({"role": "user", "content": "\n".join(results)})
         if tools.summary:

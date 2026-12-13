@@ -65,6 +65,30 @@ result, and you know what it may and may not do.
 
 ---
 
+## Own project with acceptance tests (web pages, tools)
+
+For a self-contained project instead of a change to the repository (e.g. the
+[CSR editor](../02-dienste/csr-editor.md)):
+
+1. **Write the acceptance tests** (the client does this, not the agent):
+   `scripts/agents/abnahme/<project>/abnahme.test.mjs` (node:test, real checks,
+   ideally with random test data) and `VERTRAG.md` (exports, data shapes, pitfalls).
+   Browser tests work with `playwright-core` under `/opt/mnemosyneum-node`.
+2. **Provide help:** the agent cannot download libraries (no network). Ready-made
+   bundles and **runnable examples** go into `/srv/mnemo-ki/ausgabe/<project>/vendor/`
+   – they decide whether it guesses or gets it right.
+3. **Start in partial briefs**, one file per part:
+   `MNEMO_AGENT_PROJEKT=<project> MNEMO_AGENT_ABNAHME_MUSTER="<part>" scripts/agents/lokal.sh brief.md supervised`
+   Acceptance cases that are already green are checked along automatically.
+4. **Result:** only when the whole acceptance is green does `lokal.sh` copy the
+   state (without `.git`, without symlinks, with a ZIP) to
+   `/srv/mnemo-ki/veroeffentlicht/<project>/`.
+
+More switches: `MNEMO_AGENT_SCHRITTE` (step limit), `MNEMO_AGENT_MODELL`,
+`MNEMO_AGENT_KONTEXT` (context size). The model runs on the second GPU.
+
+---
+
 ## Verification
 
 `scripts/agents/lokal.sh --check` reports `0 Fehler`, and a small brief ends
@@ -77,6 +101,11 @@ with "Änderungen zur Prüfung: …patch".
 - **"Benutzer mnemo-ki fehlt":** run the installer (AI phase).
 - **It gets lost or goes in circles:** it stops after 40 steps. Make the brief
   smaller and more precise.
+- **It returns fixed sample values or reports "all tests green" although they are
+  red:** happens with briefs that are too big. Cut them smaller, use acceptance
+  tests with random data; `finish` and `lokal.sh` check by themselves.
+- **It rewrites finished files and breaks what was green:** one file per part; a
+  rewrite of a whole file is refused once.
 - **The result is clumsy:** a local 30B model makes more mistakes than a large
   cloud model. Always read patches, never apply them blindly.
 

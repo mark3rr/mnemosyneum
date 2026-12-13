@@ -304,6 +304,19 @@ window.DASHBOARD_CONFIG = {
       port: "https://mnemosyneum.fritz.box:9443/mac",
     },
     {
+      // 2026-12-13 (ADR-0141 addendum): CSR editor, pure browser page built by the
+      // local coding agent; services/system/mnemo-tools/csr-editor/, served at /csr-editor/.
+      name: "CSR-Editor",
+      app: "/csr-editor/",
+      description: "Zertifikatsanfrage lesen, bearbeiten, neu signieren",
+      description_en: "Read, edit and re-sign certificate requests",
+      name_en: "CSR editor",
+      icon: "📜",
+      local: "https://mnemosyneum.local:1443/csr-editor/",
+      vpn: "https://mnemosyneum.fritz.box:1443/csr-editor/",
+      port: "https://mnemosyneum.fritz.box:1443/csr-editor/",
+    },
+    {
       // ADR-0153: describe a logo -> picture from the local image model ->
       // SVG with sliders for colours and detail (actions behind the API key, admins only).
       name: "Logo & SVG",

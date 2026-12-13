@@ -88,6 +88,15 @@ http://127.0.0.1:5999 {
 		root * /srv/mnemo-tools/vpn-profil
 		file_server
 	}
+	# CSR-Editor (2026-12-13, ADR-0141 Nachtrag): reine Browser-Seite, die Kryptografie
+	# laeuft per WebCrypto im Browser, der Schluessel verlaesst das Geraet nie -- daher
+	# wie /vpn-profil/ ohne eigene Anmeldung, nur Heimnetz/VPN. /csr-editor ohne
+	# Schraegstrich wuerde relative Skriptpfade brechen, daher die Umleitung.
+	redir /csr-editor /csr-editor/ 308
+	handle_path /csr-editor/* {
+		root * /srv/mnemo-tools/csr-editor
+		file_server
+	}
 	# Wake-Word-Aufnahmeseite (generated/wakeword/recorder.py auf dem Host,
 	# Port 5071): Familie spricht "Nemo" per Handy/Browser ein, die Clips
 	# landen als 16-kHz-WAV im Training. HTTPS noetig fuers Mikrofon -> laeuft
@@ -161,6 +170,15 @@ http://127.0.0.1:5999 {
 	# Siehe docs/wiki/04-betrieb/vpn-zugriff.md.
 	handle_path /vpn-profil/* {
 		root * /srv/mnemo-tools/vpn-profil
+		file_server
+	}
+	# CSR-Editor (2026-12-13, ADR-0141 Nachtrag): reine Browser-Seite, die Kryptografie
+	# laeuft per WebCrypto im Browser, der Schluessel verlaesst das Geraet nie -- daher
+	# wie /vpn-profil/ ohne eigene Anmeldung, nur Heimnetz/VPN. /csr-editor ohne
+	# Schraegstrich wuerde relative Skriptpfade brechen, daher die Umleitung.
+	redir /csr-editor /csr-editor/ 308
+	handle_path /csr-editor/* {
+		root * /srv/mnemo-tools/csr-editor
 		file_server
 	}
 

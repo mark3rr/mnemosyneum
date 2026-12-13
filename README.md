@@ -37,7 +37,7 @@ reasoning.
 | Languages | Understands, writes and speaks more languages: installable language packs with their own voice and voice-assistant pipeline per language |
 | Websites | Webflyer agent: a small website from a flyer (products, map, imprint, privacy policy), protected test mode, publish to a webspace, WYSIWYG editing with own logo, pictures and code blocks |
 | Media | Immich (photos/videos), Navidrome (music), Jellyfin (movies), Music Assistant, 3D models from photos |
-| Security | Vaultwarden (passwords), local TLS certificate authority (Caddy), third-party data strictly isolated |
+| Security | Vaultwarden (passwords), local TLS certificate authority (Caddy), third-party data strictly isolated, network scan of your own LAN (find devices, non-destructive weakness checks) |
 | Smart home | Home Assistant, Zigbee2MQTT, Mosquitto, Matter, local voice control with its own wake word, ESP devices flashed only after approval |
 | Documentation | MediaWiki, published automatically from `docs/wiki/` (German and English) |
 | Apps & browser tools | Dashboard with live system load and collapsible tile groups (also as a phone app with push), native iPhone, Apple Watch and Mac apps (Mac agent with its window), project workshop (Claude plans, the local coding model builds against acceptance tests), chat import, backup manager, iCloud sync, CSR editor in the browser (split an openssl req command, create CSR and key), [OctoPrint theme in the Mnemosyneum look](https://github.com/Mark3rr/mnemosyneum/raw/main/apps/octoprint-theme/dist/octoprint-mnemosyneum-theme.zip) (zip for the plugin manager) |

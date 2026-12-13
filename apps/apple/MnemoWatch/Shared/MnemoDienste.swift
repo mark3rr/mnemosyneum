@@ -158,6 +158,7 @@ enum DienstIcon {
         ("logo|svg|vektor", "pen"),
         ("\\bcsr\\b|zertifikat|certificate", "cert"),
         ("werkstatt|workshop", "tools"),
+        ("netzwerk-scan|netzscan|network scan", "radar"),
         ("mac-agent|^mac$", "laptop"),
         ("^sprachen$|^languages$", "lang"),
         ("externes llm|externes modell|\\bllm\\b", "chip"),

@@ -57,10 +57,22 @@ BEISPIEL = "subnetz"       # a finished project whose acceptance serves as the p
 # Two GPUs (2026-12-13): GPU 1 (coding instance, 127.0.0.1:11437 via CODER_ZIEL) is always a
 # slot; GPU 0 (chat instance, 11434) only when its free memory holds the coder model, i.e.
 # no chat model is loaded -- and the coder lets go of it one minute after its last turn.
+# GPU 1 (coding instance, default gate target) is always a slot. GPU 0 (chat instance) only
+# when its VRAM holds the coder model, i.e. no chat model is loaded. The CPU is a THIRD slot
+# for a further independent part when both GPUs are taken -- it is 5-10x slower (measured
+# 2026-12-13: 13.6 tok/s) and uses all cores, so it is gated on free RAM and load, runs in
+# its own on-demand Ollama (no GPU) and is torn down at the end.
 GPU0_PORT = 11434
 GPU0_FREI_MB = 20800       # qwen3-coder:30b with 32k context needs ~20.5 GB
-GPU0_HALTEN = "1m"
+GPU_HALTEN = "1m"          # free the GPU 0 / CPU model shortly after a run
+CPU_PORT = 11440
+CPU_CONTAINER = "ollama-werkstatt-cpu"
+CPU_RAM_FREI_MB = 24000    # free RAM the coder model needs on the CPU, plus headroom
+CPU_LAST_PRO_KERN = 0.6    # 1-min load per core below this, so the server stays responsive
+CODER_FALLBACK_BILD = "ollama/ollama@sha256:0ff452f6a4c3c5bb4ab063a1db190b261d5834741a519189ed5301d50e4434d1"
+SLOT_NAME = {1: "GPU 1", 0: "GPU 0", -1: "CPU"}
 _sperre = threading.RLock()  # status and log are shared by the part threads
+_cpu_sperre = threading.Lock()
 _review_sperre = threading.Lock()  # one Claude review at a time (shared budget), without blocking the log
 
 SANDBOX = ["systemd-run", "--quiet", "--collect", "--wait", "--pipe", "-p", "User=mnemo-ki", "-p", "Group=mnemo-ki",
@@ -212,7 +224,9 @@ def coder(projekt: str, auftrag: Path, muster: str, kopie: str = "", gpu: int = 
     if kopie:
         umgebung["MNEMO_AGENT_NICHT_VEROEFFENTLICHEN"] = "1"
     if gpu == 0:
-        umgebung.update(MNEMO_AGENT_OLLAMA=str(GPU0_PORT), MNEMO_AGENT_HALTEN=GPU0_HALTEN)
+        umgebung.update(MNEMO_AGENT_OLLAMA=str(GPU0_PORT), MNEMO_AGENT_HALTEN=GPU_HALTEN)
+    elif gpu == -1:
+        umgebung.update(MNEMO_AGENT_OLLAMA=str(CPU_PORT), MNEMO_AGENT_HALTEN=GPU_HALTEN)
     r = subprocess.run([str(REPO / "scripts" / "agents" / "lokal.sh"), str(auftrag), "supervised"],
                        cwd=REPO, env=umgebung, capture_output=True, text=True)
     return r.stdout + r.stderr
@@ -377,14 +391,81 @@ def review(projekt: str, teil: str, rot_text: str, z: dict, projektordner: Path 
 
 # --- Flow ------------------------------------------------------------------------------
 # --- Parts, in parallel where the plan allows it --------------------------------------
-def gpu0_frei() -> bool:
-    """True when the chat GPU has room for the coder model (no chat model loaded)."""
-    r = subprocess.run(["nvidia-smi", "--id=0", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+def slot_name(g) -> str:
+    return SLOT_NAME.get(g, str(g))
+
+
+def gpu_frei_mb(idx: int) -> int:
+    r = subprocess.run(["nvidia-smi", "--id=%d" % idx, "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
                        capture_output=True, text=True)
     try:
-        return int(r.stdout.strip()) >= GPU0_FREI_MB
+        return int(r.stdout.strip())
     except ValueError:
-        return False
+        return 0
+
+
+def ram_frei_mb() -> int:
+    try:
+        for zeile in open("/proc/meminfo"):
+            if zeile.startswith("MemAvailable:"):
+                return int(zeile.split()[1]) // 1024
+    except OSError:
+        pass
+    return 0
+
+
+def cpu_frei() -> bool:
+    """Enough free RAM for the coder model and the server not already busy."""
+    try:
+        last = os.getloadavg()[0] / (os.cpu_count() or 1)
+    except OSError:
+        last = 1.0
+    return ram_frei_mb() >= CPU_RAM_FREI_MB and last < CPU_LAST_PRO_KERN
+
+
+def cpu_instanz(an: bool, z: dict) -> bool:
+    """Starts/stops the on-demand CPU Ollama (no GPU). Returns True when it serves."""
+    with _cpu_sperre:
+        if not an:
+            subprocess.run(["docker", "rm", "-f", CPU_CONTAINER], capture_output=True)
+            return False
+        laeuft = subprocess.run(["docker", "inspect", "-f", "{{.State.Running}}", CPU_CONTAINER],
+                                capture_output=True, text=True).stdout.strip() == "true"
+        if laeuft:
+            return True
+        bild = subprocess.run(["docker", "inspect", "-f", "{{.Config.Image}}", "ollama-coder"],
+                              capture_output=True, text=True).stdout.strip() or CODER_FALLBACK_BILD
+        subprocess.run(["docker", "rm", "-f", CPU_CONTAINER], capture_output=True)
+        # No --gpus -> CPU only; same model store (shared like ollama / ollama-coder).
+        r = subprocess.run(["docker", "run", "-d", "--name", CPU_CONTAINER,
+                            "-e", "OLLAMA_HOST=0.0.0.0:11434", "-e", "CUDA_VISIBLE_DEVICES=",
+                            "-e", "OLLAMA_KEEP_ALIVE=" + GPU_HALTEN,
+                            "-v", "/Mnemosyneum/services/ki/ollama:/root/.ollama",
+                            "-p", "127.0.0.1:%d:11434" % CPU_PORT, bild], capture_output=True, text=True)
+        if r.returncode:
+            log(z, "CPU-Instanz startet nicht: " + r.stderr.strip()[-200:])
+            return False
+        for _ in range(30):
+            time.sleep(1)
+            if subprocess.run(["curl", "-s", "-m", "2", "http://127.0.0.1:%d/api/version" % CPU_PORT],
+                              capture_output=True).returncode == 0:
+                log(z, "CPU-Instanz bereit (dritter Bauplatz)")
+                return True
+        return True
+
+
+def slot_waehlen(belegt: set, offen_uebrig: int, z: dict) -> int:
+    """Picks a free build slot: GPU 1, then GPU 0 (no chat model), then the CPU -- the CPU only
+    when at least one more independent part still waits and RAM/load allow it."""
+    # GPU 1 is the coding instance; the coder model lives there, so it is always a slot
+    # (a run reuses the resident model). Only GPU 0 must be free of a chat model.
+    if 1 not in belegt:
+        return 1
+    if 0 not in belegt and gpu_frei_mb(0) >= GPU0_FREI_MB:
+        return 0
+    if -1 not in belegt and offen_uebrig > 0 and cpu_frei() and cpu_instanz(True, z):
+        return -1
+    return None
 
 
 def _abbild(ordner: Path) -> dict:
@@ -536,7 +617,9 @@ def teile_abarbeiten(projekt: str, z: dict) -> int:
         wartet = any(v == "review" for v in ergebnis.values())
         for t in bereit if not wartet else []:
             belegt = {g for _, g in laufend.values()}
-            gpu = 1 if 1 not in belegt else (0 if 0 not in belegt and gpu0_frei() else None)
+            # offen_uebrig: ready parts not yet running except this one -> only then is the CPU worth it.
+            offen_uebrig = len([x for x in bereit if x["name"] not in laufend and x["name"] != t["name"]])
+            gpu = slot_waehlen(belegt, offen_uebrig, z)
             if gpu is None:
                 break
             th = threading.Thread(target=_teil_thread, args=(projekt, t, gpu, z, ergebnis), daemon=True)
@@ -544,7 +627,7 @@ def teile_abarbeiten(projekt: str, z: dict) -> int:
             th.start()
             time.sleep(5)   # lokal.sh run ids and the GPU-0 check need a moment
         with _sperre:
-            z["phase"] = ("läuft: " + ", ".join(f"{n} (GPU {g})" for n, (_, g) in laufend.items())) if laufend else z.get("phase", "")
+            z["phase"] = ("läuft: " + ", ".join(f"{n} ({slot_name(g)})" for n, (_, g) in laufend.items())) if laufend else z.get("phase", "")
             speichern(projekt, z)
         if not laufend:
             if all(z["teile"][n]["stand"] == "grün" for n in namen):
@@ -553,8 +636,10 @@ def teile_abarbeiten(projekt: str, z: dict) -> int:
                 warten = [n for n in namen if z["teile"][n]["stand"] == "wartet auf Review"]
                 z["phase"] = f"wartet auf Review: Teil {', '.join(warten)}" if warten else "angehalten -- Protokoll ansehen"
                 speichern(projekt, z)
+                cpu_instanz(False, z)
                 return 3
         time.sleep(10)
+    cpu_instanz(False, z)
     return abschliessen(projekt, z)
 
 

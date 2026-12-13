@@ -36,6 +36,8 @@ den Fortschritt verfolgen, bei Bedarf einen Hinweis geben und das Ergebnis öffn
    - **Teil 1, 2, …:** der lokale Coder baut; rote Tests gehen automatisch an ihn zurück.
      Unabhängige Teile laufen gleichzeitig auf beiden Grafikkarten (GPU 0 nur, solange kein
      Chat-Modell geladen ist).
+     Gibt es mehr unabhängige Teile als Grafikkarten, kommt zusätzlich die CPU dazu (nur
+     bei genug freiem Arbeitsspeicher; langsamer).
    - **Optik:** Bei Webseiten prüft ein letzter Teil das Aussehen nach festen Regeln
      (dunkler Mnemosyneum-Stil, Karten, Akzentfarben, Handybreite).
    - **Steckt er fest**, schaut Claude kurz drüber und gibt einen Hinweis (höchstens drei Mal).

@@ -304,6 +304,19 @@ window.DASHBOARD_CONFIG = {
       port: "https://mnemosyneum.fritz.box:9443/mac",
     },
     {
+      // ADR-0176: network scan -- find/identify devices on your own subnets and run
+      // non-destructive checks; page from the Job API (/netzscan), behind the key.
+      name: "Netzwerk-Scan",
+      app: "/netzscan",
+      description: "Geräte finden · Schwachstellen prüfen",
+      description_en: "Find devices · check for weaknesses",
+      name_en: "Network scan",
+      icon: "🛡️",
+      local: "https://mnemosyneum.local:1443/netzscan",
+      vpn: "https://mnemosyneum.fritz.box:1443/netzscan",
+      port: "https://mnemosyneum.fritz.box:1443/netzscan",
+    },
+    {
       // ADR-0175: project workshop -- Claude plans once, the local coder builds part by
       // part against acceptance tests; page from the Job API (/werkstatt), behind the key.
       name: "Projektwerkstatt",

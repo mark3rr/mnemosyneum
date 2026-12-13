@@ -35,6 +35,8 @@ hint when needed and open the result.
    - **Part 1, 2, …:** the local coder builds; red tests go back to it automatically.
      Independent parts run at the same time on both GPUs (GPU 0 only while no chat model
      is loaded).
+     If there are more independent parts than GPUs, the CPU joins in too (only with enough
+     free RAM; slower).
    - **Look:** for web pages a last part checks the look against fixed rules (dark
      Mnemosyneum style, cards, accent colours, phone width).
    - **If it gets stuck**, Claude takes a short look and gives a hint (at most three times).

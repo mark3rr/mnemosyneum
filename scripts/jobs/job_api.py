@@ -153,6 +153,10 @@ WERKSTATT_UI_FILE = Path(__file__).resolve().parent / "static" / "werkstatt_ui.h
 WERKSTATT_SKRIPT = REPO_ROOT / "scripts" / "agents" / "werkstatt.py"                 # ADR-0175
 WERKSTATT_ZUSTAND = REPO_ROOT / "generated" / "werkstatt"
 WERKSTATT_NAME_RE = re.compile(r"[a-z0-9][a-z0-9-]{1,40}")
+NETZSCAN_UI_FILE = Path(__file__).resolve().parent / "static" / "netzscan_ui.html"  # ADR-0176
+NETZSCAN_SKRIPT = Path(__file__).resolve().parent / "netzscan.py"                   # ADR-0176
+NETZSCAN_ZUSTAND = REPO_ROOT / "generated" / "netzscan"
+NETZSCAN_ID_RE = re.compile(r"[0-9a-f]{8,32}")
 _sprach_auftraege: dict = {}   # ADR-0157: running installs {code: "läuft" | "fehler: …" | hint}
 BACKUP_UI_FILE = Path(__file__).resolve().parent / "static" / "backup_ui.html"
 NACHTSCHICHT_UI_FILE = Path(__file__).resolve().parent / "static" / "nachtschicht_ui.html"  # ADR-0107
@@ -820,6 +824,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._serve_html(MAC_UI_FILE)
             if bare == "/werkstatt":  # ADR-0175: project workshop (page keyless, data and actions with key)
                 return self._serve_html(WERKSTATT_UI_FILE)
+            if bare == "/netzscan":  # ADR-0176: network scan (page keyless, data and actions with key)
+                return self._serve_html(NETZSCAN_UI_FILE)
             if bare.startswith("/datei/"):  # ADR-0173: original file from the chat, short-lived token
                 return self._handle_datei_link(bare[len("/datei/"):])
             if bare == "/vendor/model-viewer.min.js":  # ADR-0119: 3D preview, embedded locally
@@ -926,7 +932,8 @@ class Handler(BaseHTTPRequestHandler):
             or route == "/logo" or re.fullmatch(r"/logo/[0-9a-f]{12}(?:/vorlage|/skizze|/version/\d+)?", route) is not None  # ADR-0153/0158
             or route == "/sprachen"  # ADR-0157: the page polls while a voice downloads
             or route in ("/mac", "/mac/melden")
-            or route == "/werkstatt" or (route.startswith("/werkstatt/") and WERKSTATT_NAME_RE.fullmatch(route[len("/werkstatt/"):]) is not None))  # ADR-0175: page polls  # ADR-0172: the Mac app reports every 30 s, the page polls
+            or route == "/werkstatt" or (route.startswith("/werkstatt/") and WERKSTATT_NAME_RE.fullmatch(route[len("/werkstatt/"):]) is not None)  # ADR-0175: page polls
+            or route == "/netzscan" or (route.startswith("/netzscan/") and NETZSCAN_ID_RE.fullmatch(route[len("/netzscan/"):]) is not None))  # ADR-0176: page polls  # ADR-0172: the Mac app reports every 30 s, the page polls
         # ADR-0119: 3D photos arrive as many single uploads in a row
         is_status_poll = is_status_poll or (self.command == "POST" and re.fullmatch(r"/3d/[0-9a-f]{32}/foto", route) is not None)
         if not (is_import_poll or is_backup_read or is_status_poll) and not _check_rate_limit(self.client_id):
@@ -964,6 +971,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._handle_logo(route)
         if route == "/werkstatt" or route.startswith("/werkstatt/"):
             return self._handle_werkstatt(route)
+        if route == "/netzscan" or route.startswith("/netzscan/"):
+            return self._handle_netzscan(route)
         if route == "/sprachen" or route.startswith("/sprachen/"):
             return self._handle_sprachen(route)
         if route == "/mac" or route.startswith("/mac/"):
@@ -1430,6 +1439,72 @@ class Handler(BaseHTTPRequestHandler):
         except sprachpakete.SprachFehler as exc:
             return self._error(400, "sprachen", str(exc))
         return self._error(404, "not_found", t(f"unbekannter Sprachen-Endpunkt {self.command} {route}", f"unknown languages endpoint {self.command} {route}"))
+
+    def _handle_netzscan(self, route: str):
+        """ADR-0176 -- network scan (tile "Netzwerk-Scan", page /netzscan), administrators only:
+        GET  /netzscan                  -> interfaces, check modules, scans (newest first)
+        POST /netzscan {interfaces[], pruefungen[], os} -> start a scan (transient unit)
+        GET  /netzscan/<id>             -> status and results
+        POST /netzscan/<id>/abbrechen   -> stop a running scan
+        The scan runs scripts/jobs/netzscan.py and only touches this server's own subnets."""
+        if not _is_admin(self.client_id):
+            return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
+        get, post = self.command == "GET", self.command == "POST"
+
+        def werkzeug(args):
+            r = subprocess.run(["python3", str(NETZSCAN_SKRIPT)] + args, cwd=str(REPO_ROOT),
+                               capture_output=True, text=True, timeout=60)
+            return json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else []
+
+        def laeuft() -> str:
+            r = subprocess.run(["systemctl", "list-units", "--plain", "--no-legend", "netzscan-*.service"],
+                               capture_output=True, text=True)
+            return r.stdout.split()[0].removeprefix("netzscan-").removesuffix(".service") if r.stdout.strip() else ""
+
+        def zustand(sid: str) -> dict:
+            try:
+                z = json.loads((NETZSCAN_ZUSTAND / sid / "status.json").read_text())
+            except (OSError, ValueError):
+                z = {"id": sid, "phase": "unbekannt"}
+            z["laeuft"] = laeuft() == sid
+            return z
+
+        if route == "/netzscan" and get:
+            scans = sorted((d.name for d in NETZSCAN_ZUSTAND.glob("*") if d.is_dir()), reverse=True) if NETZSCAN_ZUSTAND.exists() else []
+            return self._json_response(200, {"interfaces": werkzeug(["interfaces"]), "pruefungen": werkzeug(["pruefungen"]),
+                                             "scans": [zustand(s) for s in scans[:20]], "laeuft": laeuft()}, cache=False)
+        if route == "/netzscan" and post:
+            if laeuft():
+                return self._error(409, "busy", t(f"Es läuft bereits ein Scan ({laeuft()})", f"a scan is already running ({laeuft()})"))
+            b = self._read_json()
+            erlaubte = {i["cidr"] for i in werkzeug(["interfaces"])}
+            ausw = [c for c in (b.get("interfaces") or []) if c in erlaubte]      # only the server's own subnets
+            namen = {m["name"] for m in werkzeug(["pruefungen"])}
+            pruef = [n for n in (b.get("pruefungen") or []) if n in namen]
+            import secrets as _s
+            sid = _s.token_hex(8)
+            d = NETZSCAN_ZUSTAND / sid
+            d.mkdir(parents=True, exist_ok=True)
+            (d / "auftrag.json").write_text(json.dumps({"interfaces": ausw, "pruefungen": pruef,
+                                                        "os": bool(b.get("os", True))}, ensure_ascii=False))
+            subprocess.run(["systemctl", "reset-failed", f"netzscan-{sid}.service"], capture_output=True)
+            r = subprocess.run(["systemd-run", f"--unit=netzscan-{sid}", "--collect", "-p", f"WorkingDirectory={REPO_ROOT}",
+                                "/usr/bin/python3", "-u", str(NETZSCAN_SKRIPT), "start", sid], capture_output=True, text=True)
+            if r.returncode:
+                return self._error(500, "start_failed", r.stderr.strip()[-300:])
+            return self._json_response(202, {"id": sid}, cache=False)
+        m = re.fullmatch(r"/netzscan/([0-9a-f]{8,32})(?:/(abbrechen))?", route)
+        if not m:
+            return self._error(404, "not_found", t("unbekannter Scan-Endpunkt", "unknown scan endpoint"))
+        sid, aktion = m.group(1), m.group(2)
+        if not (NETZSCAN_ZUSTAND / sid).is_dir():
+            return self._error(404, "not_found", t("unbekannter Scan", "unknown scan"))
+        if aktion == "abbrechen" and post:
+            subprocess.run(["systemctl", "stop", f"netzscan-{sid}.service"], capture_output=True)
+            return self._json_response(200, {"gestoppt": sid}, cache=False)
+        if aktion is None and get:
+            return self._json_response(200, zustand(sid), cache=False)
+        return self._error(405, "method", t("Methode nicht erlaubt", "method not allowed"))
 
     def _handle_werkstatt(self, route: str):
         """ADR-0175 -- project workshop (tile "Projektwerkstatt", page /werkstatt), administrators only:

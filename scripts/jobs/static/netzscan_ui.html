@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-en="Network scan · Mnemosyneum">Netzwerk-Scan · Mnemosyneum</title>
+<script src="/mnemo-i18n.js"></script>
+<script>window.mnemoT = window.mnemoT || function (de) { return de; }; window.mnemoLang = window.mnemoLang || "de";</script>
+<!--
+  =============================================================================
+  Netzwerk-Scan (ADR-0176)
+  =============================================================================
+  Served by the Job API under /netzscan; tile "Netzwerk-Scan". Engine:
+  scripts/jobs/netzscan.py. Finds and identifies the devices on the server's OWN
+  subnets (never outside) and runs the selected non-destructive check modules.
+  Data paths (administrator key): GET/POST /v1/netzscan, GET /v1/netzscan/<id>,
+  POST /v1/netzscan/<id>/abbrechen.
+  =============================================================================
+-->
+<style>
+  :root { --bg:#060912; --fg:#e6ecff; --muted:#8593b8; --card:#101a30; --border:#2a3858; --accent:#48e0ff; --accent-fg:#04121a; --violett:#9b7bff; --danger:#fb7185; --ok:#4ade80; --warn:#fbbf24; }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; padding: 16px 16px 72px; max-width: 960px; background: var(--bg); color: var(--fg);
+         font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+  h1 { font-size: 1.3rem; margin: 8px 0 4px; } h2 { font-size: 1.05rem; margin: 0 0 10px; }
+  .sub { color: var(--muted); font-size: .85rem; line-height: 1.45; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  label { display: block; font-size: .8rem; color: var(--muted); margin: 8px 0 4px; }
+  label.opt { display: flex; gap: 8px; align-items: baseline; color: var(--fg); font-size: .9rem; margin: 6px 0; }
+  label.opt .d { color: var(--muted); font-size: .8rem; }
+  input[type=password] { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: #0a1222; color: var(--fg); font: inherit; }
+  button { padding: 8px 12px; border-radius: 8px; border: 0; background: var(--accent); color: var(--accent-fg); font-weight: 600; cursor: pointer; font: inherit; }
+  button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--border); }
+  button:disabled { opacity: .5; cursor: default; }
+  .knoepfe { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; align-items: center; }
+  .chip { display: inline-block; font-size: .78rem; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+  .chip.ok { color: var(--ok); border-color: rgba(74,222,128,.45); } .chip.run { color: var(--accent); border-color: rgba(72,224,255,.45); }
+  .chip.err { color: var(--danger); border-color: rgba(251,113,133,.45); }
+  table { width: 100%; border-collapse: collapse; font-size: .84rem; margin-top: 8px; }
+  td, th { text-align: left; padding: 6px 6px; border-top: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; }
+  .mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .befund { border-left: 3px solid var(--border); padding: 6px 10px; margin: 6px 0; border-radius: 0 8px 8px 0; background: #0a1222; }
+  .befund.kritisch { border-color: var(--danger); } .befund.warnung { border-color: var(--warn); } .befund.info { border-color: var(--accent); }
+  .befund b { font-weight: 600; } .befund .wo { color: var(--muted); font-size: .8rem; }
+  details summary { cursor: pointer; color: var(--muted); font-size: .82rem; margin-top: 8px; }
+  .warnbox { border: 1px solid rgba(251,191,36,.4); background: rgba(251,191,36,.08); border-radius: 8px; padding: 8px 10px; font-size: .82rem; margin-top: 8px; }
+  .meldung { font-size: .85rem; margin-top: 8px; } .meldung.err { color: var(--danger); } .meldung.ok { color: var(--ok); }
+</style>
+<link rel="stylesheet" href="/theme.css">
+</head>
+<body>
+  <h1 data-en="Network scan">Netzwerk-Scan</h1>
+  <p class="sub" data-en="Finds and identifies the devices on your own network over every interface, and runs the security checks you pick. Only your own subnets are scanned; the checks are non-destructive (no password guessing, no attacks).">Findet und identifiziert die Geräte in deinem Netz über alle Schnittstellen und führt die von dir gewählten Sicherheitsprüfungen durch. Gescannt werden nur deine eigenen Subnetze; die Prüfungen sind nicht zerstörend (kein Passwort-Raten, keine Angriffe).</p>
+
+  <div class="card">
+    <label for="apiKey" data-en="API key (administrator)">API-Schlüssel (Verwalter)</label>
+    <input type="password" id="apiKey" autocomplete="off">
+  </div>
+
+  <div class="card" id="neu">
+    <h2 data-en="New scan">Neuer Scan</h2>
+    <label data-en="Networks (your own subnets)">Netze (deine eigenen Subnetze)</label>
+    <div id="interfaces"></div>
+    <label data-en="Checks">Prüfungen</label>
+    <div id="pruefungen"></div>
+    <label class="opt"><input type="checkbox" id="os" checked> <span data-en="Guess the operating system (nmap -O)">Betriebssystem erraten (nmap -O)</span></label>
+    <div class="knoepfe">
+      <button id="starten" data-en="Start scan">Scan starten</button>
+      <span class="sub" id="belegt"></span>
+    </div>
+    <div class="meldung" id="neuMeldung"></div>
+  </div>
+
+  <div id="liste"></div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var T = function (de, en) { return window.mnemoLang === "en" ? en : de; };
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  var key = $("apiKey");
+  key.value = lsGet("mnemoJobApiKey") || "";
+  key.addEventListener("change", function () { lsSet("mnemoJobApiKey", key.value.trim()); laden(); });
+
+  function api(method, path, body) {
+    return fetch("/v1/" + path, { method: method, headers: { "X-Mnemo-Api-Key": key.value.trim(), "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (d) {
+        if (!r.ok) throw new Error((d.error && d.error.message) || ("HTTP " + r.status)); return d;
+      });
+    });
+  }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+  function optionen(d) {
+    var ib = $("interfaces"); ib.textContent = "";
+    (d.interfaces || []).forEach(function (i) {
+      var l = el("label", "opt");
+      var c = el("input"); c.type = "checkbox"; c.className = "iface"; c.value = i.cidr; c.checked = i.rolle === "heimnetz"; c.disabled = !i.scanbar;
+      l.appendChild(c);
+      l.appendChild(el("span", "", i.cidr + " (" + i.interface + ")"));
+      l.appendChild(el("span", "d", i.scanbar ? (i.rolle === "docker" ? " · " + T("Docker", "docker") : "") : " · " + T("zu groß zum Durchsuchen", "too large to sweep")));
+      ib.appendChild(l);
+    });
+    var pb = $("pruefungen"); pb.textContent = "";
+    (d.pruefungen || []).forEach(function (m) {
+      var l = el("label", "opt");
+      var c = el("input"); c.type = "checkbox"; c.className = "pruef"; c.value = m.name; c.checked = !!m.standard && !m.intrusiv;
+      l.appendChild(c);
+      l.appendChild(el("span", "", m.titel + (m.intrusiv ? " ⚠" : "")));
+      l.appendChild(el("span", "d", " – " + m.beschreibung));
+      pb.appendChild(l);
+    });
+    if ((d.pruefungen || []).some(function (m) { return m.intrusiv; }))
+      pb.appendChild(el("div", "warnbox", T("⚠ Mit „Bekannte Schwachstellen“ sendet nmap mehr Anfragen und der Scan dauert länger. Nur Abgleich, kein Angriff.", "⚠ With “Known weaknesses” nmap sends more probes and the scan takes longer. Lookup only, no attack.")));
+  }
+
+  function geraeteTabelle(z) {
+    var t = el("table"); var kopf = el("tr");
+    [T("IP", "IP"), T("Name / Hersteller", "Name / vendor"), T("Betriebssystem", "OS"), T("Offene Ports", "Open ports")].forEach(function (x) { kopf.appendChild(el("th", "", x)); });
+    t.appendChild(kopf);
+    (z.geraete || []).forEach(function (g) {
+      var r = el("tr");
+      r.appendChild(el("td", "mono", g.ip));
+      r.appendChild(el("td", "", g.name || g.vendor || "–"));
+      r.appendChild(el("td", "", g.os || "–"));
+      var ports = (g.ports || []).map(function (p) { return p.port + "/" + p.protokoll + (p.dienst ? " " + p.dienst : ""); }).join(", ");
+      r.appendChild(el("td", "", ports || "–"));
+      t.appendChild(r);
+    });
+    return t;
+  }
+
+  function scanKarte(z) {
+    var k = el("div", "card");
+    var h = el("h2"); h.appendChild(el("span", "", (z.start || z.id || "").replace("T", " ").slice(0, 19)));
+    var c = /fertig/.test(z.phase) ? "ok" : /Fehler/.test(z.phase) ? "err" : z.laeuft ? "run" : "";
+    h.appendChild(el("span", "chip " + c, z.phase || "–")); k.appendChild(h);
+    if (z.zusammenfassung) k.appendChild(el("p", "sub", z.zusammenfassung.geraete + " " + T("Geräte", "devices") + ", " + z.zusammenfassung.befunde + " " + T("Befunde", "findings")));
+    if (z.laeuft) { var ab = el("button", "secondary", T("Abbrechen", "Cancel")); ab.onclick = function () { api("POST", "netzscan/" + z.id + "/abbrechen").then(laden); }; k.appendChild(ab); }
+    var befunde = z.befunde || [];
+    ["kritisch", "warnung", "info"].forEach(function (stufe) {
+      befunde.filter(function (b) { return b.stufe === stufe; }).forEach(function (b) {
+        var d = el("div", "befund " + stufe);
+        d.appendChild(el("b", "", b.titel));
+        d.appendChild(el("div", "", b.detail || ""));
+        d.appendChild(el("div", "wo", (b.geraet || b.ip) + "  ·  " + b.ip));
+        k.appendChild(d);
+      });
+    });
+    if ((z.geraete || []).length) {
+      var det = el("details"); det.appendChild(el("summary", "", T("Geräte", "Devices") + " (" + z.geraete.length + ")"));
+      det.appendChild(geraeteTabelle(z)); k.appendChild(det);
+    }
+    return k;
+  }
+
+  function laden() {
+    if (!key.value.trim()) { $("liste").textContent = ""; return; }
+    api("GET", "netzscan").then(function (d) {
+      if (!$("interfaces").children.length) optionen(d);
+      $("belegt").textContent = d.laeuft ? T("Ein Scan läuft gerade.", "A scan is running.") : "";
+      $("starten").disabled = !!d.laeuft;
+      var l = $("liste"); l.textContent = "";
+      (d.scans || []).forEach(function (z) { l.appendChild(scanKarte(z)); });
+    }).catch(function (e) { $("liste").textContent = e.message; });
+  }
+
+  $("starten").addEventListener("click", function () {
+    var ifaces = [].slice.call(document.querySelectorAll(".iface:checked")).map(function (c) { return c.value; });
+    var pruef = [].slice.call(document.querySelectorAll(".pruef:checked")).map(function (c) { return c.value; });
+    var m = $("neuMeldung");
+    api("POST", "netzscan", { interfaces: ifaces, pruefungen: pruef, os: $("os").checked })
+      .then(function () { m.className = "meldung ok"; m.textContent = T("Scan gestartet.", "Scan started."); laden(); })
+      .catch(function (e) { m.className = "meldung err"; m.textContent = e.message; });
+  });
+
+  laden();
+  setInterval(laden, 8000);
+})();
+</script>
+</body>
+</html>

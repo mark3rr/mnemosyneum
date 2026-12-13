@@ -37,7 +37,7 @@ ist mit Begründung dokumentiert.
 | Sprachen | Versteht, schreibt und spricht weitere Sprachen: nachinstallierbare Sprachpakete mit eigener Stimme und Sprachassistent je Sprache |
 | Websites | Webflyer-Agent: kleine Website aus einem Flyer (Produkte, Karte, Impressum, Datenschutz), geschützter Testmodus, Veröffentlichen auf den Webspace, Pflege im WYSIWYG-Editor mit eigenem Logo, Bildern und Codeblöcken |
 | Medien | Immich (Fotos/Videos), Navidrome (Musik), Jellyfin (Videos), Music Assistant, 3D-Modelle aus Fotos |
-| Sicherheit | Vaultwarden (Passwörter), lokale TLS-Zertifizierungsstelle (Caddy), Daten Dritter strikt abgekapselt |
+| Sicherheit | Vaultwarden (Passwörter), lokale TLS-Zertifizierungsstelle (Caddy), Daten Dritter strikt abgekapselt, Netzwerk-Scan des eigenen Netzes (Geräte finden, nicht zerstörende Schwachstellenprüfung) |
 | Smart Home | Home Assistant, Zigbee2MQTT, Mosquitto, Matter, lokale Sprachsteuerung mit eigenem Weckwort, ESP-Geräte erst nach Freigabe geflasht |
 | Dokumentation | MediaWiki, automatisch aus `docs/wiki/` veröffentlicht (deutsch und englisch) |
 | Apps & Werkzeuge | Dashboard mit Live-Auslastung und aufklappbaren Kachel-Gruppen (auch als Handy-App mit Push), native Apps für iPhone, Apple Watch und Mac (Mac-Agent mit eigenem Fenster), Projektwerkstatt (Claude plant, das lokale Coding-Modell baut gegen Abnahmetests), Chat-Import, Backup-Manager, iCloud-Sync, CSR-Editor im Browser (openssl-req-Befehl zerlegen, CSR und Schlüssel erzeugen), [OctoPrint-Theme im Mnemosyneum-Look](https://github.com/Mark3rr/mnemosyneum/raw/main/apps/octoprint-theme/dist/octoprint-mnemosyneum-theme.zip) (Zip für den Plugin-Manager) |

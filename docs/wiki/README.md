@@ -39,6 +39,7 @@ Wenn du dieses Wiki zum ersten Mal aufschlägst: lies zuerst
 - [Dashboard: Container-Übersicht und Sprache](04-betrieb/dashboard-steuern-container.md) — welche Container laufen, Deutsch/Englisch umschalten
 - [VPN immer an (Always-on) und iOS-Automationen](04-betrieb/vpn-always-on.md) — Profil-Generator, WireGuard, Kurzbefehle
 - [Coding-Assistent (lokal)](02-dienste/coding-assistent.md) — Mnemo-Coder im Chat und in VS Code
+- [Netzwerk-Scan](02-dienste/netzwerk-scan.md) — Geräte im eigenen Netz finden und auf Schwachstellen prüfen
 - [CSR-Editor](02-dienste/csr-editor.md) — openssl-req-Befehl zerlegen, Felder bearbeiten, CSR und Schlüssel erzeugen
 - [Was ist das Mnemosyneum?](00-einstieg/was-ist-mnemosyneum.md) — die
   Idee in einfachen Worten

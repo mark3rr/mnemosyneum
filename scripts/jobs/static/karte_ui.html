@@ -59,6 +59,7 @@
     <button id="import" data-en="Import">Import</button>
     <input type="file" id="datei" accept=".gpx,.kml,.geojson,.json" style="display:none" multiple>
     <button id="gmaps-link" data-en="Google-Maps link">Google-Maps-Link</button>
+    <button id="standort" data-en="My location">Mein Standort</button>
     <button id="fotos" data-en="iCloud photos">iCloud-Fotos</button>
     <button id="export" data-en="Export GPX">GPX exportieren</button>
     <span id="status"></span>
@@ -290,6 +291,33 @@
       });
       status((d.fotos || []).length + " " + T("Fotos", "photos"));
     }).catch(function (e) { status(e.message); });
+  };
+
+  // --- Current position (browser geolocation) ---------------------------------
+  // Needs HTTPS (this page is) and the browser's permission, which it asks once.
+  var standortMarker = null, genauigkeitKreis = null;
+  $("standort").onclick = function () {
+    if (!navigator.geolocation || !window.isSecureContext) { status(T("Standort braucht HTTPS und Browser-Freigabe.", "location needs HTTPS and the browser's permission.")); return; }
+    status(T("Standort wird bestimmt …", "getting location …"));
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      var lat = +pos.coords.latitude.toFixed(6), lng = +pos.coords.longitude.toFixed(6), g = Math.round(pos.coords.accuracy || 0);
+      if (standortMarker) map.removeLayer(standortMarker);
+      if (genauigkeitKreis) map.removeLayer(genauigkeitKreis);
+      genauigkeitKreis = L.circle([lat, lng], { radius: Math.max(g, 10), color: "#48e0ff", weight: 1, fillColor: "#48e0ff", fillOpacity: .12 }).addTo(map);
+      standortMarker = L.circleMarker([lat, lng], { renderer: fotoRenderer, radius: 7, color: "#fff", weight: 2, fillColor: "#48e0ff", fillOpacity: 1 }).addTo(map);
+      var d = document.createElement("div");
+      d.innerHTML = "<b>" + T("Dein Standort", "Your location") + "</b><div class='z'>±" + g + " m</div><div class='akt'><button data-x=add>" + T("Als Ort hinzufügen", "Add as place") + "</button></div>";
+      d.querySelector("[data-x=add]").onclick = function () {
+        var name = prompt(T("Name des Ortes", "place name"), T("Mein Standort", "My location")); if (name === null) return;
+        var o = { id: id(), name: name, notiz: "±" + g + " m", lat: lat, lng: lng };
+        orte.push(o); zeichneOrt(o); speichern(); renderListen(); map.closePopup(); status(T("Standort gespeichert", "location saved"));
+      };
+      standortMarker.bindPopup(d).openPopup();
+      map.setView([lat, lng], Math.max(map.getZoom(), 16));
+      status("");
+    }, function (e) {
+      status(e.code === 1 ? T("Standort nicht freigegeben.", "location permission denied.") : T("Standort nicht verfügbar.", "location unavailable."));
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 });
   };
 
   // --- Export whole collection -------------------------------------------------

@@ -25,8 +25,12 @@ weißt, welche Prüfungen es gibt.
 ## Schritt-für-Schritt-Anleitung
 
 1. Kachel **„Netzwerk-Scan“** öffnen (Gruppe System), Schlüssel eintragen.
-2. **Netze wählen:** Das Heimnetz (z. B. `192.168.1.0/24`) ist vorausgewählt. Große
-   Netze (Docker) sind zu groß zum Durchsuchen und werden nur aus der Nachbartabelle gelesen.
+2. **Quellen wählen:** nach Quelle gruppiert.
+   - **IP-Netzwerk:** das Heimnetz (z. B. `192.168.1.0/24`) ist vorausgewählt; große
+     Netze (Docker) sind zu groß zum Durchsuchen.
+   - **Zigbee:** die gekoppelten zigbee2mqtt-Geräte (Hersteller, Modell, Typ). Keine IP,
+     daher keine Port-Prüfungen.
+   - **Bluetooth:** kommt noch (noch nicht wählbar).
 3. **Prüfungen wählen:**
    - **Riskante offene Dienste** – unverschlüsselte oder offene Dienste (Telnet, FTP, RDP,
      Datenbanken …).
@@ -63,11 +67,15 @@ Entfällt – ein Scan verändert nichts an den Geräten. Ergebnisse liegen priv
 
 ---
 
-## Eigene Prüfung hinzufügen
+## Eigene Prüfung oder Quelle hinzufügen
 
-Lege eine Datei in `scripts/jobs/netzscan_pruefungen/` an (Vorlage: `_VORLAGE.py`) mit
-`NAME`, `TITEL`, `BESCHREIBUNG` und `pruefe(host, lauf)`. Sie erscheint automatisch in der
-Auswahl. Nur lesende, nicht zerstörende Prüfungen.
+- **Prüfung:** eine Datei in `scripts/jobs/netzscan_pruefungen/` (Vorlage `_VORLAGE.py`) mit
+  `NAME`, `TITEL`, `BESCHREIBUNG`, `pruefe(host, lauf)`.
+- **Quelle** (neue Art von Netz, z. B. Bluetooth): eine Datei in
+  `scripts/jobs/netzscan_quellen/` (Vorlage `_VORLAGE.py`) mit `interfaces()` und
+  `finde(auswahl, z, melde)`.
+
+Beide erscheinen automatisch in der Auswahl. Nur lesende, nicht zerstörende Aktionen.
 
 ---
 

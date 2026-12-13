@@ -28,6 +28,7 @@
   label { display: block; font-size: .8rem; color: var(--muted); margin: 8px 0 4px; }
   label.opt { display: flex; gap: 8px; align-items: baseline; color: var(--fg); font-size: .9rem; margin: 6px 0; }
   label.opt .d { color: var(--muted); font-size: .8rem; }
+  .quelle { color: var(--accent); font-size: .78rem; letter-spacing: .04em; margin: 10px 0 2px; text-transform: uppercase; }
   input[type=password] { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: #0a1222; color: var(--fg); font: inherit; }
   button { padding: 8px 12px; border-radius: 8px; border: 0; background: var(--accent); color: var(--accent-fg); font-weight: 600; cursor: pointer; font: inherit; }
   button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--border); }
@@ -51,7 +52,7 @@
 </head>
 <body>
   <h1 data-en="Network scan">Netzwerk-Scan</h1>
-  <p class="sub" data-en="Finds and identifies the devices on your own network over every interface, and runs the security checks you pick. Only your own subnets are scanned; the checks are non-destructive (no password guessing, no attacks).">Findet und identifiziert die Geräte in deinem Netz über alle Schnittstellen und führt die von dir gewählten Sicherheitsprüfungen durch. Gescannt werden nur deine eigenen Subnetze; die Prüfungen sind nicht zerstörend (kein Passwort-Raten, keine Angriffe).</p>
+  <p class="sub" data-en="Finds and identifies the devices on your own network from several sources (IP network, Zigbee; Bluetooth is coming), and runs the security checks you pick. Only your own subnets are scanned; the checks are non-destructive (no password guessing, no attacks).">Findet und identifiziert die Geräte in deinem Netz über mehrere Quellen (IP-Netz, Zigbee; Bluetooth kommt noch) und führt die von dir gewählten Sicherheitsprüfungen durch. Gescannt werden nur deine eigenen Subnetze; die Prüfungen sind nicht zerstörend (kein Passwort-Raten, keine Angriffe).</p>
 
   <div class="card">
     <label for="apiKey" data-en="API key (administrator)">API-Schlüssel (Verwalter)</label>
@@ -97,13 +98,17 @@
 
   function optionen(d) {
     var ib = $("interfaces"); ib.textContent = "";
-    (d.interfaces || []).forEach(function (i) {
-      var l = el("label", "opt");
-      var c = el("input"); c.type = "checkbox"; c.className = "iface"; c.value = i.cidr; c.checked = i.rolle === "heimnetz"; c.disabled = !i.scanbar;
-      l.appendChild(c);
-      l.appendChild(el("span", "", i.cidr + " (" + i.interface + ")"));
-      l.appendChild(el("span", "d", i.scanbar ? (i.rolle === "docker" ? " · " + T("Docker", "docker") : "") : " · " + T("zu groß zum Durchsuchen", "too large to sweep")));
-      ib.appendChild(l);
+    var quellen = {};
+    (d.interfaces || []).forEach(function (i) { (quellen[i.quelle] = quellen[i.quelle] || { titel: i.quelle_titel || i.quelle, liste: [] }).liste.push(i); });
+    Object.keys(quellen).forEach(function (q) {
+      ib.appendChild(el("div", "quelle", quellen[q].titel));
+      quellen[q].liste.forEach(function (i) {
+        var l = el("label", "opt");
+        var c = el("input"); c.type = "checkbox"; c.className = "iface"; c.value = i.id; c.checked = !!i.standard; c.disabled = !i.scanbar;
+        l.appendChild(c);
+        l.appendChild(el("span", "", i.titel));
+        ib.appendChild(l);
+      });
     });
     var pb = $("pruefungen"); pb.textContent = "";
     (d.pruefungen || []).forEach(function (m) {
@@ -120,15 +125,16 @@
 
   function geraeteTabelle(z) {
     var t = el("table"); var kopf = el("tr");
-    [T("IP", "IP"), T("Name / Hersteller", "Name / vendor"), T("Betriebssystem", "OS"), T("Offene Ports", "Open ports")].forEach(function (x) { kopf.appendChild(el("th", "", x)); });
+    [T("Quelle", "Source"), T("Adresse", "Address"), T("Name / Hersteller", "Name / vendor"), T("OS / Modell", "OS / model"), T("Offene Ports", "Open ports")].forEach(function (x) { kopf.appendChild(el("th", "", x)); });
     t.appendChild(kopf);
     (z.geraete || []).forEach(function (g) {
       var r = el("tr");
-      r.appendChild(el("td", "mono", g.ip));
+      r.appendChild(el("td", "", g.quelle === "zigbee" ? "Zigbee" : g.quelle === "bluetooth" ? "Bluetooth" : "IP"));
+      r.appendChild(el("td", "mono", g.ip || g.id || "–"));
       r.appendChild(el("td", "", g.name || g.vendor || "–"));
-      r.appendChild(el("td", "", g.os || "–"));
+      r.appendChild(el("td", "", g.os || [g.modell, g.rolle].filter(Boolean).join(" · ") || "–"));
       var ports = (g.ports || []).map(function (p) { return p.port + "/" + p.protokoll + (p.dienst ? " " + p.dienst : ""); }).join(", ");
-      r.appendChild(el("td", "", ports || "–"));
+      r.appendChild(el("td", "", ports || (g.quelle === "zigbee" ? (g.strom || "–") : "–")));
       t.appendChild(r);
     });
     return t;

@@ -1477,8 +1477,8 @@ class Handler(BaseHTTPRequestHandler):
             if laeuft():
                 return self._error(409, "busy", t(f"Es läuft bereits ein Scan ({laeuft()})", f"a scan is already running ({laeuft()})"))
             b = self._read_json()
-            erlaubte = {i["cidr"] for i in werkzeug(["interfaces"])}
-            ausw = [c for c in (b.get("interfaces") or []) if c in erlaubte]      # only the server's own subnets
+            erlaubte = {i["id"] for i in werkzeug(["interfaces"]) if i.get("scanbar", True)}  # selectable sources only
+            ausw = [c for c in (b.get("interfaces") or []) if c in erlaubte]
             namen = {m["name"] for m in werkzeug(["pruefungen"])}
             pruef = [n for n in (b.get("pruefungen") or []) if n in namen]
             import secrets as _s

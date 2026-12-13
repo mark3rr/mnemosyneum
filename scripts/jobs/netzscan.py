@@ -46,36 +46,62 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 ZUSTAND = REPO / "generated" / "netzscan"
 PRUEFUNGEN_DIR = Path(__file__).resolve().parent / "netzscan_pruefungen"
-MAX_SWEEP_HOSTS = 1024     # subnets larger than this (e.g. docker /16) are not swept, only read from the ARP table
+QUELLEN_DIR = Path(__file__).resolve().parent / "netzscan_quellen"   # discovery sources (ip, zigbee, bluetooth ...)
 NMAP_TIMEOUT = 1800        # seconds for the identify nmap over all hosts
 MODUL_TIMEOUT = 600        # seconds per check module and host
 
 
-# --- Interfaces and the allowed target subnets ------------------------------------------
+# --- Discovery sources and the allowed target subnets -----------------------------------
+def quellen_laden() -> dict:
+    """Loads every netzscan_quellen/<name>.py with NAME/interfaces/finde (extensible)."""
+    import importlib.util as _il
+    quellen = {}
+    if not QUELLEN_DIR.is_dir():
+        return quellen
+    for datei in sorted(QUELLEN_DIR.glob("*.py")):
+        if datei.name.startswith("_"):
+            continue
+        spec = _il.spec_from_file_location("netzquelle_" + datei.stem, datei)
+        m = _il.module_from_spec(spec)
+        try:
+            spec.loader.exec_module(m)
+            if hasattr(m, "finde") and hasattr(m, "interfaces") and hasattr(m, "NAME"):
+                quellen[m.NAME] = m
+        except Exception as exc:  # noqa: BLE001 -- a broken source must not stop the scan
+            sys.stderr.write(f"[netzscan] Quelle {datei.name} nicht ladbar: {exc}\n")
+    return quellen
+
+
 def interfaces() -> list[dict]:
-    """Every directly connected global subnet of this server. 'rolle' marks the physical
-    home network vs. the local docker bridges; both are own subnets and may be scanned."""
+    """Every selectable entry of every source (IP subnets, Zigbee, Bluetooth ...),
+    each tagged with its source and the source's title."""
     out = []
-    for fam in ("-4", "-6"):
-        r = subprocess.run(["ip", "-o", fam, "addr", "show", "scope", "global"], capture_output=True, text=True)
-        for zeile in r.stdout.splitlines():
-            teile = zeile.split()
-            if len(teile) < 4:
-                continue
-            iface, cidr = teile[1], teile[3]
-            try:
-                netz = ipaddress.ip_network(cidr, strict=False)
-            except ValueError:
-                continue
-            docker = iface.startswith(("docker", "br-", "veth"))
-            out.append({"interface": iface, "cidr": str(netz), "version": netz.version,
-                        "hosts": netz.num_addresses, "rolle": "docker" if docker else "heimnetz",
-                        "scanbar": netz.num_addresses <= MAX_SWEEP_HOSTS})
+    for q in quellen_laden().values():
+        try:
+            for i in q.interfaces() or []:
+                i = dict(i)
+                i["quelle"] = q.NAME
+                i.setdefault("quelle_titel", getattr(q, "TITEL", q.NAME))
+                out.append(i)
+        except Exception as exc:  # noqa: BLE001
+            sys.stderr.write(f"[netzscan] interfaces() der Quelle {q.NAME}: {exc}\n")
     return out
 
 
-def erlaubte_netze() -> list:
-    return [ipaddress.ip_network(i["cidr"]) for i in interfaces()]
+def _eigene_netze() -> list:
+    """This server's own directly connected subnets, read straight from `ip addr`.
+    The security rail -- independent of the source plugins, so it cannot be weakened."""
+    netze = []
+    for fam in ("-4", "-6"):
+        r = subprocess.run(["ip", "-o", fam, "addr", "show", "scope", "global"], capture_output=True, text=True)
+        for zeile in r.stdout.splitlines():
+            t = zeile.split()
+            if len(t) >= 4:
+                try:
+                    netze.append(ipaddress.ip_network(t[3], strict=False))
+                except ValueError:
+                    pass
+    return netze
 
 
 def erlaubt(ip: str) -> bool:
@@ -83,7 +109,7 @@ def erlaubt(ip: str) -> bool:
         adr = ipaddress.ip_address(ip)
     except ValueError:
         return False
-    return any(adr in n for n in erlaubte_netze())
+    return any(adr in n for n in _eigene_netze())
 
 
 # --- Check modules (extensible) ---------------------------------------------------------
@@ -135,81 +161,42 @@ class Lauf:
             return None
 
 
-# --- Phase 1: discovery ------------------------------------------------------------------
-def _nmap_sweep(cidr: str) -> dict:
-    """nmap -sn (ARP for a local subnet, else ping). Returns ip -> {mac, vendor}."""
-    r = subprocess.run(["nmap", "-sn", "-n", "-oX", "-", "-T4", cidr], capture_output=True, text=True, timeout=600)
-    gefunden = {}
-    try:
-        wurzel = ET.fromstring(r.stdout)
-    except ET.ParseError:
-        return gefunden
-    for host in wurzel.findall("host"):
-        if (host.find("status") is not None) and host.find("status").get("state") != "up":
-            continue
-        ip = mac = vendor = ""
-        for adr in host.findall("address"):
-            if adr.get("addrtype") in ("ipv4", "ipv6"):
-                ip = adr.get("addr")
-            elif adr.get("addrtype") == "mac":
-                mac, vendor = adr.get("addr"), adr.get("vendor", "")
-        if ip:
-            gefunden[ip] = {"mac": mac, "vendor": vendor}
-    return gefunden
-
-
-def _ip_neigh() -> dict:
-    """The kernel's ARP/ND table -- devices this server already talked to (also in big subnets)."""
-    gefunden = {}
-    r = subprocess.run(["ip", "-o", "neigh"], capture_output=True, text=True)
-    for zeile in r.stdout.split("\n"):
-        t = zeile.split()
-        if len(t) >= 5 and t[0] not in ("", "FAILED") and "lladdr" in t and t[-1] not in ("FAILED", "INCOMPLETE"):
-            ip = t[0]
-            mac = t[t.index("lladdr") + 1]
-            if erlaubt(ip):
-                gefunden[ip] = {"mac": mac, "vendor": ""}
-    return gefunden
-
-
-def _mdns() -> dict:
-    """mDNS names and advertised services (avahi). ip -> {name, dienste[]}."""
-    namen = {}
-    r = subprocess.run(["avahi-browse", "-alrptk"], capture_output=True, text=True, timeout=25)
-    for zeile in r.stdout.split("\n"):
-        f = zeile.split(";")
-        if len(f) >= 9 and f[0] == "=":
-            ip, name, typ, port = f[7], f[3].replace("\\032", " "), f[4], f[8]
-            eintrag = namen.setdefault(ip, {"name": name, "dienste": []})
-            eintrag["dienste"].append(f"{typ}:{port}")
-    return namen
-
-
+# --- Phase 1: discovery (dispatch to the selected sources) ------------------------------
 def discovery(auswahl: list, z: dict) -> dict:
-    """Runs the sweeps on the chosen interfaces plus the ARP table and mDNS. Returns ip -> host."""
+    """auswahl = selected interface ids across all sources (empty = all). Calls each
+    source's finde() with the ids that belong to it and merges the hosts."""
+    quellen = quellen_laden()
+    gewaehlt = set(auswahl)
+    nach_quelle = {}
+    for i in interfaces():
+        if not auswahl or i["id"] in gewaehlt:
+            if i.get("scanbar", True):
+                nach_quelle.setdefault(i["quelle"], []).append(i["id"])
     hosts = {}
-    netze = [i for i in interfaces() if not auswahl or i["cidr"] in auswahl]
-    for i in netze:
-        if i["scanbar"]:
-            z["phase"] = f"Suche in {i['cidr']} ({i['interface']})"
-            _schreiben(z)
-            for ip, d in _nmap_sweep(i["cidr"]).items():
-                hosts.setdefault(ip, {"ip": ip}).update({k: v for k, v in d.items() if v})
-    z["phase"] = "ARP-/ND-Tabelle und mDNS"
-    _schreiben(z)
-    for ip, d in _ip_neigh().items():
-        if not auswahl or any(ipaddress.ip_address(ip) in ipaddress.ip_network(c) for c in auswahl):
-            hosts.setdefault(ip, {"ip": ip}).update({k: v for k, v in d.items() if v and not hosts.get(ip, {}).get(k)})
-    for ip, d in _mdns().items():
-        if ip in hosts or erlaubt(ip):
-            hosts.setdefault(ip, {"ip": ip}).update(d)
+
+    def melde(text):
+        z["phase"] = text
+        _schreiben(z)
+
+    for qname, ids in nach_quelle.items():
+        q = quellen.get(qname)
+        if not q:
+            continue
+        try:
+            gefunden = q.finde(ids, z, melde) or {}
+        except Exception as exc:  # noqa: BLE001
+            sys.stderr.write(f"[netzscan] Quelle {qname}: {exc}\n")
+            continue
+        for key, host in gefunden.items():
+            host.setdefault("quelle", qname)
+            hosts.setdefault(key, {}).update(host)
     return hosts
 
 
 # --- Phase 2: identify -------------------------------------------------------------------
 def identify(hosts: dict, os_erkennung: bool, z: dict) -> None:
     """One nmap -sV (+ -O) over all hosts; fills ports/services/os/hostname per host."""
-    ziele = [ip for ip in hosts if erlaubt(ip)]
+    ziele = [h["ip"] for h in hosts.values() if h.get("ip") and erlaubt(h["ip"])]
     if not ziele:
         return
     z["phase"] = f"Dienste und Betriebssysteme ({len(ziele)} Geräte)"
@@ -225,9 +212,9 @@ def identify(hosts: dict, os_erkennung: bool, z: dict) -> None:
         return
     for host in wurzel.findall("host"):
         ip = next((a.get("addr") for a in host.findall("address") if a.get("addrtype") in ("ipv4", "ipv6")), "")
-        if ip not in hosts:
+        h = next((x for x in hosts.values() if x.get("ip") == ip), None)
+        if h is None:
             continue
-        h = hosts[ip]
         hn = host.find("hostnames/hostname")
         if hn is not None and not h.get("name"):
             h["name"] = hn.get("name")
@@ -257,12 +244,12 @@ def pruefen(hosts: dict, gewaehlt: list, z: dict) -> None:
             continue
         z["phase"] = f"Prüfung: {getattr(m, 'TITEL', name)}"
         _schreiben(z)
-        for ip, h in list(hosts.items()):
-            if not erlaubt(ip):
+        for schluessel, h in list(hosts.items()):
+            if not (h.get("ip") and erlaubt(h["ip"])):
                 continue
             try:
                 for b in m.pruefe(h, lauf) or []:
-                    b.update({"ip": ip, "pruefung": name, "geraet": h.get("name") or h.get("vendor") or ip})
+                    b.update({"ip": h["ip"], "pruefung": name, "geraet": h.get("name") or h.get("vendor") or h["ip"]})
                     z["befunde"].append(b)
             except Exception as exc:  # noqa: BLE001
                 sys.stderr.write(f"[netzscan] {name} @ {ip}: {exc}\n")
@@ -298,7 +285,14 @@ def main(argv: list) -> int:
     try:
         hosts = discovery(auftrag.get("interfaces", []), z)
         identify(hosts, auftrag.get("os", True), z)
-        z["geraete"] = sorted(hosts.values(), key=lambda h: ipaddress.ip_address(h["ip"]).packed)
+        def _sort(h):
+            if h.get("ip"):
+                try:
+                    return (0, ipaddress.ip_address(h["ip"]).packed, b"")
+                except ValueError:
+                    return (0, b"", b"")
+            return (1, b"", (h.get("name") or h.get("id") or "").encode())
+        z["geraete"] = sorted(hosts.values(), key=_sort)
         _schreiben(z)
         pruefen(hosts, auftrag.get("pruefungen", []), z)
         z["phase"] = "fertig"

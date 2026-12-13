@@ -25,8 +25,11 @@ which checks are available.
 ## Step by step
 
 1. Open the **"Network scan"** tile (group System), enter your key.
-2. **Choose networks:** the home network (e.g. `192.168.1.0/24`) is pre-selected. Large
-   networks (docker) are too big to sweep and are only read from the neighbour table.
+2. **Choose sources:** grouped by source.
+   - **IP network:** the home network (e.g. `192.168.1.0/24`) is pre-selected; large
+     networks (docker) are too big to sweep.
+   - **Zigbee:** the paired zigbee2mqtt devices (vendor, model, type). No IP, so no port checks.
+   - **Bluetooth:** coming soon (not selectable yet).
 3. **Choose checks:**
    - **Risky open services** – unencrypted or exposed services (Telnet, FTP, RDP, databases …).
    - **TLS certificates** – expired, expiring soon, self-signed, outdated TLS versions.
@@ -61,11 +64,15 @@ Not applicable – a scan changes nothing on the devices. Results are private un
 
 ---
 
-## Add your own check
+## Add your own check or source
 
-Put a file in `scripts/jobs/netzscan_pruefungen/` (template: `_VORLAGE.py`) with `NAME`,
-`TITEL`, `BESCHREIBUNG` and `pruefe(host, lauf)`. It appears in the selection automatically.
-Read-only, non-destructive checks only.
+- **Check:** a file in `scripts/jobs/netzscan_pruefungen/` (template `_VORLAGE.py`) with
+  `NAME`, `TITEL`, `BESCHREIBUNG`, `pruefe(host, lauf)`.
+- **Source** (a new kind of network, e.g. Bluetooth): a file in
+  `scripts/jobs/netzscan_quellen/` (template `_VORLAGE.py`) with `interfaces()` and
+  `finde(auswahl, z, melde)`.
+
+Both appear in the selection automatically. Read-only, non-destructive only.
 
 ---
 

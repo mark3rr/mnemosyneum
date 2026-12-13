@@ -56,6 +56,7 @@ If you open this wiki for the first time, read
 - [Ollama](02-dienste/ollama.md) – the AI models themselves
 - [External LLM](02-dienste/externes-llm.md) – optionally an external OpenAI-compatible model via API key (local stays the default)
 - [Coding assistant (local)](02-dienste/coding-assistent.md) – Mnemo-Coder in the chat and in VS Code
+- [Map](02-dienste/karte.md) — places and routes, map/satellite, import/export (GPX, Komoot, photos)
 - [Network scan](02-dienste/netzwerk-scan.md) — find devices on your own network and check them for weaknesses
 - [CSR editor](02-dienste/csr-editor.md) – split an openssl req command, edit the fields, create CSR and key
 - [n8n](02-dienste/n8n.md) – background automation

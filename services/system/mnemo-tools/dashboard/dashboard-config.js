@@ -304,6 +304,18 @@ window.DASHBOARD_CONFIG = {
       port: "https://mnemosyneum.fritz.box:9443/mac",
     },
     {
+      // ADR-0177: map -- places, routes, photo locations; OSM/satellite tiles, local Leaflet.
+      name: "Karte",
+      app: "/karte",
+      description: "Orte & Routen · Karte/Satellit · GPX, Fotos",
+      description_en: "Places & routes · map/satellite · GPX, photos",
+      name_en: "Map",
+      icon: "🗺️",
+      local: "https://mnemosyneum.local:1443/karte",
+      vpn: "https://mnemosyneum.fritz.box:1443/karte",
+      port: "https://mnemosyneum.fritz.box:1443/karte",
+    },
+    {
       // ADR-0176: network scan -- find/identify devices on your own subnets and run
       // non-destructive checks; page from the Job API (/netzscan), behind the key.
       name: "Netzwerk-Scan",

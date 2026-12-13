@@ -338,3 +338,6 @@ services/ki/jupyter/arbeit/
 
 # Local Caddy snippets of this server (passwords hashes, agent projects) -- see Caddyfile ":443".
 services/system/proxy/lokal/
+
+# Karte: eigene Orte/Routen (ADR-0177), privat.
+config/mnemo/karte/

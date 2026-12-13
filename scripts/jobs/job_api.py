@@ -157,6 +157,10 @@ NETZSCAN_UI_FILE = Path(__file__).resolve().parent / "static" / "netzscan_ui.htm
 NETZSCAN_SKRIPT = Path(__file__).resolve().parent / "netzscan.py"                   # ADR-0176
 NETZSCAN_ZUSTAND = REPO_ROOT / "generated" / "netzscan"
 NETZSCAN_ID_RE = re.compile(r"[0-9a-f]{8,32}")
+KARTE_UI_FILE = Path(__file__).resolve().parent / "static" / "karte_ui.html"            # ADR-0177
+KARTE_DATEI = REPO_ROOT / "config" / "mnemo" / "karte" / "daten.json"                   # places/routes, private
+LEAFLET_DIR = Path(__file__).resolve().parent / "static" / "vendor" / "leaflet-1.9.4"   # map library, vendored
+UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _sprach_auftraege: dict = {}   # ADR-0157: running installs {code: "läuft" | "fehler: …" | hint}
 BACKUP_UI_FILE = Path(__file__).resolve().parent / "static" / "backup_ui.html"
 NACHTSCHICHT_UI_FILE = Path(__file__).resolve().parent / "static" / "nachtschicht_ui.html"  # ADR-0107
@@ -826,6 +830,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._serve_html(WERKSTATT_UI_FILE)
             if bare == "/netzscan":  # ADR-0176: network scan (page keyless, data and actions with key)
                 return self._serve_html(NETZSCAN_UI_FILE)
+            if bare == "/karte":  # ADR-0177: map (page keyless, data and photos with key)
+                return self._serve_html(KARTE_UI_FILE)
+            if bare.startswith("/vendor/leaflet-1.9.4/"):  # ADR-0177: vendored Leaflet (js/css/images)
+                return self._serve_leaflet(bare[len("/vendor/leaflet-1.9.4/"):])
             if bare.startswith("/datei/"):  # ADR-0173: original file from the chat, short-lived token
                 return self._handle_datei_link(bare[len("/datei/"):])
             if bare == "/vendor/model-viewer.min.js":  # ADR-0119: 3D preview, embedded locally
@@ -933,7 +941,8 @@ class Handler(BaseHTTPRequestHandler):
             or route == "/sprachen"  # ADR-0157: the page polls while a voice downloads
             or route in ("/mac", "/mac/melden")
             or route == "/werkstatt" or (route.startswith("/werkstatt/") and WERKSTATT_NAME_RE.fullmatch(route[len("/werkstatt/"):]) is not None)  # ADR-0175: page polls
-            or route == "/netzscan" or (route.startswith("/netzscan/") and NETZSCAN_ID_RE.fullmatch(route[len("/netzscan/"):]) is not None))  # ADR-0176: page polls  # ADR-0172: the Mac app reports every 30 s, the page polls
+            or route == "/netzscan" or (route.startswith("/netzscan/") and NETZSCAN_ID_RE.fullmatch(route[len("/netzscan/"):]) is not None)  # ADR-0176: page polls
+            or route == "/karte" or route.startswith("/karte/"))  # ADR-0177: the map loads many photo thumbnails  # ADR-0172: the Mac app reports every 30 s, the page polls
         # ADR-0119: 3D photos arrive as many single uploads in a row
         is_status_poll = is_status_poll or (self.command == "POST" and re.fullmatch(r"/3d/[0-9a-f]{32}/foto", route) is not None)
         if not (is_import_poll or is_backup_read or is_status_poll) and not _check_rate_limit(self.client_id):
@@ -973,6 +982,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._handle_werkstatt(route)
         if route == "/netzscan" or route.startswith("/netzscan/"):
             return self._handle_netzscan(route)
+        if route == "/karte" or route.startswith("/karte/"):
+            return self._handle_karte(route)
         if route == "/sprachen" or route.startswith("/sprachen/"):
             return self._handle_sprachen(route)
         if route == "/mac" or route.startswith("/mac/"):
@@ -1439,6 +1450,103 @@ class Handler(BaseHTTPRequestHandler):
         except sprachpakete.SprachFehler as exc:
             return self._error(400, "sprachen", str(exc))
         return self._error(404, "not_found", t(f"unbekannter Sprachen-Endpunkt {self.command} {route}", f"unknown languages endpoint {self.command} {route}"))
+
+    def _serve_leaflet(self, rel: str):
+        """Serves the vendored Leaflet files (no key); strictly inside the leaflet dir."""
+        typen = {".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml"}
+        ziel = (LEAFLET_DIR / rel).resolve()
+        if not str(ziel).startswith(str(LEAFLET_DIR.resolve()) + "/") or not ziel.is_file():
+            return self._error(404, "not_found", "unknown file")
+        return self._serve_static(ziel, typen.get(ziel.suffix, "application/octet-stream"))
+
+    # --- Immich photos with GPS (read-only), for the map ---------------------------------
+    def _immich_db(self, sql: str):
+        r = subprocess.run(["docker", "exec", "immich-postgres", "psql", "-U", "immich", "-d", "immich",
+                            "-tAF", "\x1f", "-c", sql], capture_output=True, text=True, timeout=30)
+        if r.returncode != 0:
+            return None
+        return [z.split("\x1f") for z in r.stdout.splitlines() if z]
+
+    def _immich_upload_dir(self):
+        r = subprocess.run(["docker", "inspect", "immich-server", "--format",
+                            '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Source}}{{end}}{{end}}'],
+                           capture_output=True, text=True)
+        return r.stdout.strip()
+
+    def _handle_karte(self, route: str):
+        """ADR-0177 -- map (tile "Karte", page /karte), administrators only:
+        GET  /karte                 -> saved places/routes + whether photos are available
+        POST /karte {orte, routen}  -> save the collection (private, config/mnemo/karte)
+        GET  /karte/fotos?seit=&bis=&limit= -> own photos with GPS (from Immich, read-only)
+        GET  /karte/foto/<uuid>[?gross=1]   -> the photo's thumbnail / preview from Immich
+        Places, routes and photo locations are private; everything is behind the key."""
+        if not _is_admin(self.client_id):
+            return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
+        get, post = self.command == "GET", self.command == "POST"
+
+        if route == "/karte" and get:
+            try:
+                daten = json.loads(KARTE_DATEI.read_text())
+            except (OSError, ValueError):
+                daten = {"orte": [], "routen": []}
+            immich = self._immich_db("select 1 from asset_exif where latitude is not null limit 1") is not None
+            return self._json_response(200, {"orte": daten.get("orte", []), "routen": daten.get("routen", []),
+                                             "fotos_verfuegbar": immich}, cache=False)
+        if route == "/karte" and post:
+            b = self._read_json()
+            orte, routen = b.get("orte", []), b.get("routen", [])
+            if not isinstance(orte, list) or not isinstance(routen, list):
+                return self._error(400, "bad_request", "orte und routen müssen Listen sein")
+            roh = json.dumps({"orte": orte, "routen": routen}, ensure_ascii=False)
+            if len(roh) > 8 * 1024 * 1024:
+                return self._error(413, "too_large", t("zu viele Daten (max. 8 MB)", "too much data (max 8 MB)"))
+            KARTE_DATEI.parent.mkdir(parents=True, exist_ok=True)
+            KARTE_DATEI.write_text(roh)
+            try:
+                os.chmod(KARTE_DATEI, 0o600)
+            except OSError:
+                pass
+            return self._json_response(200, {"gespeichert": True, "orte": len(orte), "routen": len(routen)}, cache=False)
+        if route == "/karte/fotos" and get:
+            q = parse_qs(urlparse(self.path).query)
+            bed = ["a.type='IMAGE'", "a.\"deletedAt\" is null", "a.visibility='timeline'", "e.latitude is not null"]
+            if q.get("seit"):
+                bed.append("e.\"dateTimeOriginal\" >= '%s'" % q["seit"][0].replace("'", "")[:10])
+            if q.get("bis"):
+                bed.append("e.\"dateTimeOriginal\" <= '%s 23:59'" % q["bis"][0].replace("'", "")[:10])
+            try:
+                limit = min(5000, max(1, int(q.get("limit", ["3000"])[0])))
+            except ValueError:
+                limit = 3000
+            sql = ("select a.id::text, e.latitude::text, e.longitude::text, "
+                   "coalesce(to_char(e.\"dateTimeOriginal\",'YYYY-MM-DD'),'') "
+                   "from asset a join asset_exif e on e.\"assetId\"=a.id where " + " and ".join(bed) +
+                   " order by e.\"dateTimeOriginal\" desc nulls last limit %d" % limit)
+            rows = self._immich_db(sql)
+            if rows is None:
+                return self._error(503, "immich", t("Immich nicht erreichbar", "Immich not reachable"))
+            fotos = [{"id": r[0], "lat": float(r[1]), "lng": float(r[2]), "zeit": r[3]} for r in rows if len(r) == 4]
+            return self._json_response(200, {"fotos": fotos}, cache=False)
+        m = re.fullmatch(r"/karte/foto/(" + UUID_RE.pattern + r")", route)
+        if m and get:
+            gross = parse_qs(urlparse(self.path).query).get("gross") == ["1"]
+            typ = "preview" if gross else "thumbnail"
+            rows = self._immich_db("select path from asset_file where \"assetId\"='%s' and type='%s' limit 1" % (m.group(1), typ))
+            if not rows:
+                return self._error(404, "not_found", "no thumbnail")
+            upload = self._immich_upload_dir()
+            innen = rows[0][0]            # e.g. /data/thumbs/<owner>/xx/yy/<id>_thumbnail.webp
+            if not upload or not innen.startswith("/data/"):
+                return self._error(404, "not_found", "no file")
+            host = os.path.realpath(os.path.join(upload, innen[len("/data/"):]))
+            if not host.startswith(os.path.realpath(upload) + "/") or not os.path.isfile(host):
+                return self._error(404, "not_found", "no file")
+            try:
+                data = open(host, "rb").read()
+            except OSError:
+                return self._error(404, "not_found", "no file")
+            return self._send_bytes(data, "image/webp" if host.endswith(".webp") else "image/jpeg")
+        return self._error(404, "not_found", t("unbekannter Karten-Endpunkt", "unknown map endpoint"))
 
     def _handle_netzscan(self, route: str):
         """ADR-0176 -- network scan (tile "Netzwerk-Scan", page /netzscan), administrators only:

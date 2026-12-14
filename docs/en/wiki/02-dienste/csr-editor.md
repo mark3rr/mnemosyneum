@@ -79,6 +79,14 @@ Not applicable, because the page stores nothing on the server. Delete downloaded
 
 ---
 
+## Download
+
+The link at the bottom of the page (or `/csr-editor/csr-editor.zip`) downloads the whole
+editor as a ZIP – to self-host or take along. Unpack and serve it (`python3 -m http.server`),
+since ES modules do not load over `file://`.
+
+---
+
 ## Further reading
 
 - [Local agent](../06-mnemo/lokaler-agent.md) – the page was built by the local coding

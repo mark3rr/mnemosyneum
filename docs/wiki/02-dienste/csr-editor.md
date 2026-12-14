@@ -82,6 +82,14 @@ einfach löschen.
 
 ---
 
+## Herunterladen
+
+Über den Link unten auf der Seite (oder `/csr-editor/csr-editor.zip`) lädst du den ganzen
+Editor als ZIP herunter – zum Selbst-Hosten oder Mitnehmen. Entpacken und ausliefern
+(`python3 -m http.server`), da ES-Module nicht über `file://` laden.
+
+---
+
 ## Weiterführende Artikel
 
 - [Lokaler Agent](../06-mnemo/lokaler-agent.md) — die Seite wurde vom lokalen

@@ -29,3 +29,10 @@ die einen fertigen CSR statt eines Befehls las. Ablauf und Lehren: ADR-0141 (Nac
 Nach einem neuen grünen Lauf (`MNEMO_AGENT_PROJEKT=openssl-req`) liegt der geprüfte Stand in
 `/srv/mnemo-ki/veroeffentlicht/openssl-req/`. Dateien von dort übernehmen, dann den
 Kopfkommentar und die viewport-Zeile in `index.html` wieder einsetzen.
+
+## Herunterladen
+
+`csr-editor.zip` (neben dieser Datei, Download-Link unten auf der Seite bzw.
+`/csr-editor/csr-editor.zip`) enthält den ganzen Editor zum Selbst-Hosten. Neu bauen nach
+Änderungen: `./build-zip.sh`. Entpacken und ausliefern (ES-Module laden nicht per `file://`):
+`cd csr-editor && python3 -m http.server`, dann `http://localhost:8000/`.

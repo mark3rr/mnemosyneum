@@ -997,6 +997,7 @@ struct EinstellungenView: View {
     @AppStorage(Anzeige.verlauf) private var zeigeVerlauf = true
     @AppStorage(Anzeige.gpu2) private var zeigeGPU2 = true
     @ObservedObject private var sync = MnemoSync.shared
+    @ObservedObject private var ankunft = Ankunft.shared   // Geofence (Ankunft.swift)
     @State private var basis = Einstellungen.basis
     @State private var token = Einstellungen.token
     @State private var pipeline = Einstellungen.pipeline
@@ -1055,6 +1056,24 @@ struct EinstellungenView: View {
             }
             NeonKnopf(titel: gespeichert ? "Gespeichert ✓" : "Speichern", symbol: "checkmark", aktion: speichern)
                 .padding(.top, 10)
+            // Karte: Ankunftsbenachrichtigungen (Geofence). Opt-in -- erst beim
+            // Einschalten wird "Standort: Immer" angefragt; ohne diese Berechtigung
+            // bleiben die Mitteilungen aus. Siehe Ankunft.swift.
+            Abschnitt(titel: "Karte")
+            Panel {
+                VStack(alignment: .leading, spacing: 8) {
+                    Toggle(isOn: Binding(get: { ankunft.aktiv },
+                                         set: { $0 ? ankunft.einschalten() : ankunft.ausschalten() })) {
+                        Text("Benachrichtigung bei Ankunft").foregroundStyle(M.fg)
+                    }
+                    .tint(M.cyan)
+                    Text("Meldet beim Erreichen eines gespeicherten Ortes (mit gesetzter Flagge). Für Hintergrund-Meldungen die Berechtigung „Standort: Immer“ geben; ohne sie bleibt es aus. Braucht den Job-API-Schlüssel.")
+                        .font(.system(size: 12)).foregroundStyle(M.muted)
+                    if !ankunft.status.isEmpty {
+                        Text(ankunft.status).font(.system(size: 12, design: .monospaced)).foregroundStyle(M.cyan)
+                    }
+                }
+            }
             Abschnitt(titel: "Apple Watch")
             Panel {
                 VStack(alignment: .leading, spacing: 10) {
@@ -1090,6 +1109,7 @@ struct EinstellungenView: View {
         Wissenskarte.schluessel = t(jobSchluessel)
         gespeichert = true
         MnemoSync.shared.senden()
+        Ankunft.shared.aktualisieren()   // Geofence mit neuem Schlüssel/Server auffrischen
         Task { await modell.aktionenLaden(); await modell.werteLaden() }
     }
 }

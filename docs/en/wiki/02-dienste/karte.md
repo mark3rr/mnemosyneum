@@ -40,8 +40,11 @@ pass them on to other apps.
 8. **My location:** shows your current position (the browser asks once) and saves it as a
    place if you want.
 9. **Notify on arrival:** tick it in a place's popup and pick a radius. While the map is open,
-   the device notifies you when you arrive (allow notifications once). A notification while
-   the app is closed comes with the next app version (background location).
+   the device notifies you when you arrive (allow notifications once). **Even while the app is
+   closed** the iPhone app can notify you if you turn it on: **Settings → Map → "Notify on
+   arrival"**. It is optional and off by default; turning it on asks for "Location: Always".
+   Without granting that permanently, background notifications stay off. Up to 20 flagged
+   places are monitored.
 10. **Add to knowledge:** writes your places and routes privately into the knowledge base so
     you can ask the chat about them ("which places do I have in …?"). Only for you, not in
     git/package. You get a notification when it is done.

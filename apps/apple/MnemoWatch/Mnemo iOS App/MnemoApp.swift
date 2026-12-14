@@ -16,6 +16,7 @@ struct MnemoApp: App {
         MnemoSync.shared.starten()              // Einstellungen an die Uhr schicken
         ErinnerungHochladen.shared.starten()    // geteilte Erinnerungslisten beobachten
         NachrichtenHinweis.shared.starten()     // Mitteilung bei neuen Nachrichten (Nachrichten.swift)
+        Ankunft.shared.starten()                // Geofence: Ankunftsbenachrichtigungen (opt-in, Ankunft.swift)
     }
     var body: some Scene {
         WindowGroup {

@@ -41,8 +41,11 @@ herein und gibst sie an andere Apps weiter.
    speichert sie auf Wunsch als Ort.
 9. **Bei Ankunft benachrichtigen:** im Popup eines Ortes anhaken und einen Radius wählen.
    Solange die Karte geöffnet ist, meldet dir das Gerät, wenn du ankommst (einmalig
-   Mitteilungen erlauben). Eine Meldung bei geschlossener App kommt mit der nächsten
-   App-Version (Hintergrund-Standort).
+   Mitteilungen erlauben). **Auch bei geschlossener App** meldet dich die iPhone-App, wenn
+   du es einschaltest: **Einstellungen → Karte → „Benachrichtigung bei Ankunft“**. Das ist
+   freiwillig und standardmäßig aus; beim Einschalten fragt das iPhone nach „Standort:
+   Immer“. Gibst du diese Berechtigung nicht dauerhaft, bleiben die Hintergrund-Meldungen
+   aus. Überwacht werden bis zu 20 Orte mit gesetzter Flagge.
 10. **Ins Wissen übernehmen:** schreibt deine Orte und Routen privat in die Wissensdatenbank,
     damit du den Chat danach fragen kannst („Welche Orte habe ich in …?“). Nur für dich,
     nicht in Git/Paket. Du bekommst eine Mitteilung, wenn es fertig ist.

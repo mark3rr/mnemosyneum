@@ -46,6 +46,8 @@
 	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Für die Karte: deinen aktuellen Standort anzeigen und als Ort speichern (ADR-0177). Die Position bleibt auf dem Gerät und deinem Server.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Nur wenn du Ankunftsbenachrichtigungen einschaltest: benachrichtigt dich beim Erreichen eines gespeicherten Ortes, auch wenn die App geschlossen ist (ADR-0177). Die Position bleibt auf dem Gerät und deinem Server.</string>
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>de.mnemosyneum.Mnemo.dienst</string>

@@ -87,9 +87,13 @@ einfach löschen.
 
 ## Herunterladen
 
-Über den Link unten auf der Seite (oder `/csr-editor/csr-editor.zip`) lädst du den ganzen
-Editor als ZIP herunter – zum Selbst-Hosten oder Mitnehmen. Entpacken und ausliefern
-(`python3 -m http.server`), da ES-Module nicht über `file://` laden.
+Unten auf der Seite gibt es zwei Download-Links:
+
+- **Einzeldatei** (`/csr-editor/csr-editor-standalone.html`): eine HTML-Datei mit allem
+  drin, die **per Doppelklick** läuft – offline, ohne Server, ohne Python.
+- **Quellpaket** (ZIP, `/csr-editor/csr-editor.zip`): eine Datei je Funktion zum
+  Selbst-Hosten; enthält auch die Einzeldatei. Muss ausgeliefert werden
+  (`python3 -m http.server`), da ES-Module nicht über `file://` laden.
 
 ---
 

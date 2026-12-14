@@ -84,9 +84,13 @@ Not applicable, because the page stores nothing on the server. Delete downloaded
 
 ## Download
 
-The link at the bottom of the page (or `/csr-editor/csr-editor.zip`) downloads the whole
-editor as a ZIP – to self-host or take along. Unpack and serve it (`python3 -m http.server`),
-since ES modules do not load over `file://`.
+Two links at the bottom of the page:
+
+- **Single file** (`/csr-editor/csr-editor-standalone.html`): one HTML file with everything
+  inside that runs by **double-click** – offline, no server, no Python.
+- **Source package** (ZIP, `/csr-editor/csr-editor.zip`): one file per function to
+  self-host; also contains the single-file version. It must be served
+  (`python3 -m http.server`), since ES modules do not load over `file://`.
 
 ---
 

@@ -32,7 +32,15 @@ Kopfkommentar und die viewport-Zeile in `index.html` wieder einsetzen.
 
 ## Herunterladen
 
-`csr-editor.zip` (neben dieser Datei, Download-Link unten auf der Seite bzw.
-`/csr-editor/csr-editor.zip`) enthält den ganzen Editor zum Selbst-Hosten. Neu bauen nach
-Änderungen: `./build-zip.sh`. Entpacken und ausliefern (ES-Module laden nicht per `file://`):
-`cd csr-editor && python3 -m http.server`, dann `http://localhost:8000/`.
+Zwei Varianten, beide als Download-Link unten auf der Seite:
+
+- **Einzeldatei** (`csr-editor-standalone.html`, `/csr-editor/csr-editor-standalone.html`):
+  eine einzige HTML-Datei mit allem drin, **läuft per Doppelklick**, komplett offline,
+  ohne Server und ohne Python. Erzeugt aus den echten Quelldateien von
+  `build-standalone.py`; die bettet jede Moduldatei als Blob-URL ein, weil Browser
+  ES-Module nicht per `file://` laden.
+- **Quellpaket** (`csr-editor.zip`, `/csr-editor/csr-editor.zip`): eine Datei je Funktion
+  zum Selbst-Hosten; enthält auch die Einzeldatei. Muss ausgeliefert werden:
+  `cd csr-editor && python3 -m http.server`, dann `http://localhost:8000/`.
+
+Neu bauen nach Änderungen: `./build-zip.sh` (baut zuerst die Einzeldatei, dann das ZIP).

@@ -62,6 +62,7 @@
     <button id="standort" data-en="My location">Mein Standort</button>
     <button id="fotos" data-en="iCloud photos">iCloud-Fotos</button>
     <button id="export" data-en="Export GPX">GPX exportieren</button>
+    <button id="wissen" data-en="Add to knowledge">Ins Wissen übernehmen</button>
     <span id="status"></span>
   </header>
   <div id="main">
@@ -147,10 +148,20 @@
   // --- Rendering --------------------------------------------------------------
   function ortPopup(p) {
     var d = document.createElement("div");
-    d.innerHTML = "<b></b><br><textarea rows=2 style='width:170px'></textarea><div class='akt'></div>";
+    d.innerHTML = "<b></b><br><textarea rows=2 style='width:170px'></textarea>" +
+      "<label class=fld style='margin-top:4px'><input type=checkbox class=benach> " + T("Bei Ankunft benachrichtigen", "notify on arrival") +
+      " <input type=number class=radius min=50 max=2000 step=50 style='width:62px'> m</label><div class='akt'></div>";
     d.querySelector("b").textContent = p.name;
     var ta = d.querySelector("textarea"); ta.value = p.notiz || ""; ta.placeholder = T("Notiz", "note");
     ta.addEventListener("change", function () { p.notiz = ta.value; speichern(); });
+    var cb = d.querySelector(".benach"), rad = d.querySelector(".radius");
+    cb.checked = !!p.benachrichtigen; rad.value = p.radius || 150;
+    function updBenach() {
+      p.benachrichtigen = cb.checked; p.radius = Math.max(50, Math.min(2000, +rad.value || 150));
+      if (p.benachrichtigen && "Notification" in window && Notification.permission === "default") Notification.requestPermission();
+      zeichneBenachKreis(p); speichern(); geofenceStart();
+    }
+    cb.addEventListener("change", updBenach); rad.addEventListener("change", updBenach);
     var akt = d.querySelector(".akt");
     akt.innerHTML = "<a target=_blank href='" + gmaps(p.lat, p.lng) + "'>Google</a>" +
       "<a target=_blank href='" + amaps(p.lat, p.lng, p.name) + "'>Apple</a>" +
@@ -159,7 +170,12 @@
     akt.querySelector("[data-x=weg]").onclick = function () { orte = orte.filter(function (o) { return o !== p; }); map.removeLayer(ebenen[p.id]); speichern(); renderListen(); };
     return d;
   }
-  function zeichneOrt(p) { var m = L.marker([p.lat, p.lng]).addTo(map); m.bindPopup(function () { return ortPopup(p); }); ebenen[p.id] = m; }
+  function zeichneOrt(p) { var m = L.marker([p.lat, p.lng]).addTo(map); m.bindPopup(function () { return ortPopup(p); }); ebenen[p.id] = m; zeichneBenachKreis(p); }
+  var benachKreise = {};
+  function zeichneBenachKreis(p) {
+    if (benachKreise[p.id]) { map.removeLayer(benachKreise[p.id]); delete benachKreise[p.id]; }
+    if (p.benachrichtigen) benachKreise[p.id] = L.circle([p.lat, p.lng], { radius: p.radius || 150, color: "#4ade80", weight: 1, fillColor: "#4ade80", fillOpacity: .08 }).addTo(map);
+  }
   function routePopup(rt) {
     var d = document.createElement("div");
     d.innerHTML = "<b></b><div class='akt'></div>"; d.querySelector("b").textContent = rt.name;
@@ -320,6 +336,43 @@
     }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 });
   };
 
+  // --- Geofence: notify on arrival while the page is open ---------------------
+  // Works while the map/app is open. A notification even when the app is closed needs the
+  // native app's background geofencing (iOS region monitoring) -- that is built separately.
+  var geofenceWatch = null, drinnen = {};
+  function meter(aLat, aLng, bLat, bLng) {
+    var r = 6371000, dLat = (bLat - aLat) * Math.PI / 180, dLng = (bLng - aLng) * Math.PI / 180;
+    var x = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(aLat * Math.PI / 180) * Math.cos(bLat * Math.PI / 180) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 2 * r * Math.asin(Math.sqrt(x));
+  }
+  function geofenceStart() {
+    var aktiv = orte.filter(function (p) { return p.benachrichtigen; });
+    if (!aktiv.length) { if (geofenceWatch !== null) { navigator.geolocation.clearWatch(geofenceWatch); geofenceWatch = null; } return; }
+    if (geofenceWatch !== null || !navigator.geolocation || !window.isSecureContext) return;
+    geofenceWatch = navigator.geolocation.watchPosition(function (pos) {
+      orte.forEach(function (p) {
+        if (!p.benachrichtigen) return;
+        var d = meter(pos.coords.latitude, pos.coords.longitude, p.lat, p.lng), r = p.radius || 150;
+        if (d <= r && !drinnen[p.id]) {
+          drinnen[p.id] = true;
+          var txt = T("Du bist angekommen: ", "You have arrived: ") + p.name;
+          if ("Notification" in window && Notification.permission === "granted") new Notification("Mnemosyneum – " + T("Ort erreicht", "place reached"), { body: txt });
+          else status("📍 " + txt);
+        } else if (d > r * 1.3) { drinnen[p.id] = false; }   // hysteresis: leave before it can fire again
+      });
+    }, function () {}, { enableHighAccuracy: true, maximumAge: 15000, timeout: 30000 });
+    status(T("Ankunfts-Benachrichtigung aktiv (solange die Seite offen ist)", "arrival notifications active (while this page is open)"));
+  }
+
+  // --- Add places/routes to the knowledge base (private) ----------------------
+  $("wissen").onclick = function () {
+    if (!orte.length && !routen.length) { status(T("nichts zu übernehmen", "nothing to add")); return; }
+    status(T("übernehme ins Wissen …", "adding to knowledge …"));
+    api("POST", "karte/wissen").then(function () {
+      status(T("läuft – du bekommst eine Mitteilung, wenn es fertig ist.", "running – you get a notification when done."));
+    }).catch(function (e) { status(e.message); });
+  };
+
   // --- Export whole collection -------------------------------------------------
   $("export").onclick = function () {
     if (!orte.length && !routen.length) { status(T("nichts zu exportieren", "nothing to export")); return; }
@@ -336,7 +389,7 @@
       var alle = []; orte.forEach(function (p) { alle.push([p.lat, p.lng]); }); routen.forEach(function (r) { alle = alle.concat(r.punkte); });
       if (alle.length) map.fitBounds(alle);
       $("fotos").style.display = d.fotos_verfuegbar ? "" : "none";
-      renderListen(); status("");
+      renderListen(); geofenceStart(); status("");
     }).catch(function (e) { status(e.message); });
   }
   laden();

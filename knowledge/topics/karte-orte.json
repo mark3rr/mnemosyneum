@@ -1,0 +1,19 @@
+{
+  "id": "karte-orte",
+  "name": "Orte & Routen (Karte)",
+  "description": "Gespeicherte Orte und Routen aus der Karte. PRIVAT -- nur für den Eigentümer.",
+  "category": "Domain",
+  "parent_topic": null,
+  "child_topics": [],
+  "active": true,
+  "tags": [
+    "karte",
+    "privat"
+  ],
+  "priority": "medium",
+  "version": 1,
+  "created": "2026-12-14T09:34:49+0100",
+  "owner": "admin",
+  "default_sammlung": "general",
+  "default_embedding_model": "sentence-transformers/all-MiniLM-L6-v2"
+}

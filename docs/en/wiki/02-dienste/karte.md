@@ -37,6 +37,14 @@ pass them on to other apps.
    thumbnail.
 7. **Export/share:** **"GPX exportieren"** for everything, or per place/route "Teilen" (GPX)
    and the links to Google Maps and Apple Maps.
+8. **My location:** shows your current position (the browser asks once) and saves it as a
+   place if you want.
+9. **Notify on arrival:** tick it in a place's popup and pick a radius. While the map is open,
+   the device notifies you when you arrive (allow notifications once). A notification while
+   the app is closed comes with the next app version (background location).
+10. **Add to knowledge:** writes your places and routes privately into the knowledge base so
+    you can ask the chat about them ("which places do I have in …?"). Only for you, not in
+    git/package. You get a notification when it is done.
 
 Places and routes are saved on your server automatically.
 

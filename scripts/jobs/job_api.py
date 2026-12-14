@@ -161,6 +161,8 @@ KARTE_UI_FILE = Path(__file__).resolve().parent / "static" / "karte_ui.html"    
 KARTE_DATEI = REPO_ROOT / "config" / "mnemo" / "karte" / "daten.json"                   # places/routes, private
 LEAFLET_DIR = Path(__file__).resolve().parent / "static" / "vendor" / "leaflet-1.9.4"   # map library, vendored
 UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+KARTE_WISSEN_SKRIPT = Path(__file__).resolve().parent / "karte_wissen.py"           # ADR-0177
+KARTE_WISSEN_STATUS = REPO_ROOT / "generated" / "karte" / "wissen-status.json"
 _sprach_auftraege: dict = {}   # ADR-0157: running installs {code: "läuft" | "fehler: …" | hint}
 BACKUP_UI_FILE = Path(__file__).resolve().parent / "static" / "backup_ui.html"
 NACHTSCHICHT_UI_FILE = Path(__file__).resolve().parent / "static" / "nachtschicht_ui.html"  # ADR-0107
@@ -1479,6 +1481,8 @@ class Handler(BaseHTTPRequestHandler):
         POST /karte {orte, routen}  -> save the collection (private, config/mnemo/karte)
         GET  /karte/fotos?seit=&bis=&limit= -> own photos with GPS (from Immich, read-only)
         GET  /karte/foto/<uuid>[?gross=1]   -> the photo's thumbnail / preview from Immich
+        POST /karte/wissen          -> put places/routes into the knowledge base (private)
+        GET  /karte/wissen          -> status of that sync
         Places, routes and photo locations are private; everything is behind the key."""
         if not _is_admin(self.client_id):
             return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
@@ -1527,6 +1531,23 @@ class Handler(BaseHTTPRequestHandler):
                 return self._error(503, "immich", t("Immich nicht erreichbar", "Immich not reachable"))
             fotos = [{"id": r[0], "lat": float(r[1]), "lng": float(r[2]), "zeit": r[3]} for r in rows if len(r) == 4]
             return self._json_response(200, {"fotos": fotos}, cache=False)
+        if route == "/karte/wissen" and post:
+            # Put the saved places/routes into the knowledge base (private), via karte_wissen.py.
+            if subprocess.run(["systemctl", "is-active", "--quiet", "karte-wissen.service"]).returncode == 0:
+                return self._error(409, "busy", t("läuft schon", "already running"))
+            subprocess.run(["systemctl", "reset-failed", "karte-wissen.service"], capture_output=True)
+            r = subprocess.run(["systemd-run", "--unit=karte-wissen", "--collect", "-p", f"WorkingDirectory={REPO_ROOT}",
+                                "/usr/bin/python3", "-u", str(KARTE_WISSEN_SKRIPT)], capture_output=True, text=True)
+            if r.returncode:
+                return self._error(500, "start_failed", r.stderr.strip()[-300:])
+            return self._json_response(202, {"gestartet": True}, cache=False)
+        if route == "/karte/wissen" and get:
+            try:
+                z = json.loads(KARTE_WISSEN_STATUS.read_text())
+            except (OSError, ValueError):
+                z = {"phase": "nie"}
+            z["laeuft"] = subprocess.run(["systemctl", "is-active", "--quiet", "karte-wissen.service"]).returncode == 0
+            return self._json_response(200, z, cache=False)
         m = re.fullmatch(r"/karte/foto/(" + UUID_RE.pattern + r")", route)
         if m and get:
             gross = parse_qs(urlparse(self.path).query).get("gross") == ["1"]

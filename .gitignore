@@ -341,3 +341,7 @@ services/system/proxy/lokal/
 
 # Karte: eigene Orte/Routen (ADR-0177), privat.
 config/mnemo/karte/
+
+# Karte-Wissen (ADR-0177): private Orte/Routen als Wissensobjekte + Dokumente, nie in Git.
+docs/privat/
+knowledge/general/karte-*.json

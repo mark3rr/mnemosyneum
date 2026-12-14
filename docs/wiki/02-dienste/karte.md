@@ -37,6 +37,15 @@ herein und gibst sie an andere Apps weiter.
    öffnet das Vorschaubild.
 7. **Exportieren/Teilen:** **„GPX exportieren“** für alles, oder je Ort/Route „Teilen“ (GPX)
    und die Links zu Google Maps bzw. Apple Karten.
+8. **Mein Standort:** zeigt deine aktuelle Position (Browser fragt einmal um Erlaubnis) und
+   speichert sie auf Wunsch als Ort.
+9. **Bei Ankunft benachrichtigen:** im Popup eines Ortes anhaken und einen Radius wählen.
+   Solange die Karte geöffnet ist, meldet dir das Gerät, wenn du ankommst (einmalig
+   Mitteilungen erlauben). Eine Meldung bei geschlossener App kommt mit der nächsten
+   App-Version (Hintergrund-Standort).
+10. **Ins Wissen übernehmen:** schreibt deine Orte und Routen privat in die Wissensdatenbank,
+    damit du den Chat danach fragen kannst („Welche Orte habe ich in …?“). Nur für dich,
+    nicht in Git/Paket. Du bekommst eine Mitteilung, wenn es fertig ist.
 
 Orte und Routen werden automatisch auf deinem Server gespeichert.
 

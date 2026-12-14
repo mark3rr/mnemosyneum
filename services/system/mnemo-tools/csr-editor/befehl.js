@@ -134,7 +134,8 @@ export function zerlegeBefehl(text) {
           } else {
             bits = parseInt(bitsStr, 10);
             if (bits !== 2048 && bits !== 3072 && bits !== 4096) {
-              throw new Error(bitsStr);
+              // Keep the offending length in the text so the user sees what failed.
+              throw new Error("Ungültige RSA-Länge: " + bitsStr + " (erlaubt: 2048, 3072, 4096).");
             }
           }
           result.schluessel = { art: "neu", type: "RSA", bits };
@@ -168,7 +169,8 @@ export function zerlegeBefehl(text) {
               curve = "P-384";
               break;
             default:
-              throw new Error(curveName);
+              // Keep the curve name in the text for a clear message.
+              throw new Error("Nicht unterstützte Kurve: " + curveName + " (erlaubt: P-256, P-384).");
           }
           if (result.schluessel.type === "EC") {
             result.schluessel.curve = curve;
@@ -283,7 +285,8 @@ export function zerlegeBefehl(text) {
         break;
         
       default:
-        throw new Error(option);
+        // Keep the unknown token in the text so the user sees which option is meant.
+        throw new Error("Unbekannte Option: " + option);
     }
     
     i++;
@@ -291,8 +294,13 @@ export function zerlegeBefehl(text) {
   
   if (!result.subject.C && !result.subject.ST && !result.subject.L && 
       !result.subject.O && !result.subject.CN && !result.subject.emailAddress &&
-      result.subject.OU.length === 0) {
-    throw new Error("-subj");
+      result.subject.OU.length === 0 && result.sans.length === 0) {
+    // No identity at all: neither a subject field nor a SAN. A SAN-only request
+    // (only -addext subjectAltName=..., no -subj) is valid, so we reach this only
+    // when BOTH are missing. The message names -subj (the usual fix) and the SAN
+    // alternative. (Contract: the message must contain "-subj".)
+    throw new Error('Es fehlt eine Identität: -subj (z. B. /CN=example.de) ' +
+      'oder ein -addext "subjectAltName=DNS:example.de".');
   }
   
   if (!result.schluessel) {

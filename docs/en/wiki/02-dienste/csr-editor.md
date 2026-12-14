@@ -66,7 +66,10 @@ reports `verify OK`, your subject and `matches`.
 - **Message naming an option, e.g. `-config`:** that option is not supported. Supported
   are `-new -newkey -pkeyopt -key -keyout -out -subj -addext -nodes -noenc
   -sha256/384/512 -utf8 -batch`.
-- **Message naming `-newkey` or `-subj`:** one of the two is missing in the command.
+- **Message "Es fehlt -newkey oder -key":** the key part is missing in the command.
+- **Message "Es fehlt eine Identität …":** the command has neither `-subj` nor an
+  `-addext "subjectAltName=…"`. A command **with only a SAN** (no `-subj`) is valid and
+  supported – the subject is then left empty.
 - **Other `-addext` values** (e.g. `keyUsage`) are not applied; signing is always SHA-256.
 - **"Schlüssel ungültig" (key invalid):** the pasted key is not PKCS#8 – convert it first.
 - **The downloaded key is unencrypted.** Store it safely, do not e-mail it.

@@ -67,7 +67,10 @@ meldet `verify OK`, dein Subjekt und `passt`.
 - **Meldung mit einem Optionsnamen, z. B. `-config`:** Diese Option wird nicht
   unterstützt. Unterstützt sind `-new -newkey -pkeyopt -key -keyout -out -subj -addext
   -nodes -noenc -sha256/384/512 -utf8 -batch`.
-- **Meldung mit `-newkey` oder `-subj`:** Einer der beiden Teile fehlt im Befehl.
+- **Meldung „Es fehlt -newkey oder -key“:** Der Schlüsselteil fehlt im Befehl.
+- **Meldung „Es fehlt eine Identität …“:** Der Befehl hat weder `-subj` noch einen
+  `-addext "subjectAltName=…"`. Ein Befehl **nur mit SAN** (ohne `-subj`) ist dagegen
+  gültig und wird unterstützt – das Subjekt bleibt dann leer.
 - **Andere `-addext`-Werte** (z. B. `keyUsage`) werden nicht übernommen; signiert wird
   immer mit SHA-256.
 - **„Schlüssel ungültig“:** Der eingefügte Schlüssel ist nicht PKCS#8 – erst umwandeln.

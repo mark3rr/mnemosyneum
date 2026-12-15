@@ -22,12 +22,14 @@
   var ZU_KEY = "mnemoGruppenZu";
   // A suggestion to start from (any tile not found is simply left out).
   var VORSCHLAG = [
-    { name: "KI & Wissen", kacheln: ["Open WebUI", "Coding-Assistent", "Projektwerkstatt", "Wissen hinzufügen", "Wissenskarte", "Chat-Import", "Externes LLM", "Wiki"] },
-    { name: "Kreativ", kacheln: ["Logo & SVG", "3D aus Fotos", "Webprojekte", "Karte"] },
-    { name: "Medien", kacheln: ["Immich", "Navidrome", "Music Assistant", "Jellyfin", "iCloud"] },
-    { name: "Zuhause", kacheln: ["Home Assistant", "Kameras", "Weckwort aufnehmen", "OctoPrint"] },
-    { name: "Gesundheit & Alltag", kacheln: ["Gesundheit", "Alarme", "Vaultwarden"] },
-    { name: "System", kacheln: ["Container", "Backup", "Nachtschicht", "CSR-Editor", "Sprint/Task starten", "n8n", "Sicherheit", "Netzwerk-Scan", "Sprachen", "Mac-Agent", "OpenMediaVault", "Pi-hole 1", "Pi-hole 2"] },
+    { name: "KI & Chat", kacheln: ["Open WebUI", "Coding-Assistent", "Externes LLM", "Projektwerkstatt"] },
+    { name: "Wissen", kacheln: ["Wissen hinzufügen", "Chat-Import", "Wissenskarte", "Wiki"] },
+    { name: "Erstellen", kacheln: ["Logo & SVG", "3D aus Fotos", "Webprojekte"] },
+    { name: "Medien", kacheln: ["Immich", "Jellyfin", "Navidrome", "Music Assistant", "iCloud"] },
+    { name: "Zuhause", kacheln: ["Home Assistant", "Kameras", "OctoPrint", "Weckwort aufnehmen"] },
+    { name: "Persönlich", kacheln: ["Gesundheit", "Karte", "Vaultwarden", "Alarme"] },
+    { name: "Sicherheit & Netz", kacheln: ["Netzwerk-Scan", "Sicherheit", "CSR-Editor", "Pi-hole 1", "Pi-hole 2"] },
+    { name: "System", kacheln: ["Container", "Backup", "OpenMediaVault", "Nachtschicht", "Sprint/Task starten", "n8n", "Sprachen", "Mac-Agent"] },
   ];
 
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }

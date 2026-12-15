@@ -33,11 +33,19 @@ struct MeldeAntwort: Decodable {
     struct Uebertragung: Decodable { let bereit: Bool; let benutzer: String; let ssh_gemeldet: Bool }
     struct Fotos: Decodable { let aktiv: Bool; let immich_url: String; let album: String }
     struct ICloud: Decodable { let ausschliessen: [String] }
+    // ADR-0178: reminder lists the Mac manages + the changes it should apply now.
+    struct Erinnerungen: Decodable {
+        struct Aenderung: Decodable { let id: String; let liste: String; let titel: String; let aktion: String }
+        let aktiv: Bool
+        let listen: [String]?
+        let offen: [Aenderung]?
+    }
     let auftraege: [Auftrag]
     let intervall: Int
     let uebertragung: Uebertragung?
     let fotos: Fotos?
     let icloud: ICloud?
+    let erinnerungen: Erinnerungen?
     let nachrichten: [Nachricht]?
 }
 
@@ -124,5 +132,11 @@ enum ServerAPI {
     /// A message from the app to the administrators (the server stores it as direction "mac").
     static func nachrichtSenden(_ text: String) async throws {
         _ = try await anfrage("/mac/nachricht", json: ["text": text])
+    }
+
+    /// ADR-0178: report the reminder sync -- current content of each managed list
+    /// (snapshots) and the result of every applied change.
+    static func erinnerungenMelden(listen: [[String: Any]], ergebnisse: [[String: Any]]) async throws {
+        _ = try await anfrage("/mac/erinnerungen", json: ["listen": listen, "ergebnisse": ergebnisse])
     }
 }

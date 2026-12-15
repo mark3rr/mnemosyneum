@@ -78,6 +78,7 @@ final class Agent: ObservableObject {
                     if let neu = a.nachrichten, !neu.isEmpty { nachrichten = Array((nachrichten + neu).suffix(5)) }
                     pause = UInt64(max(10, a.intervall))
                     if a.uebertragung?.ssh_gemeldet == false { try? await ServerAPI.sshMelden(try await SSHSchluessel.oeffentlich()) }
+                    await Erinnerungen.shared.verarbeiten(a.erinnerungen)   // ADR-0178: Erinnerungs-Sync (EventKit)
                     einreihen(a)
                 } catch {
                     verbunden = false; meldungFehler = error.localizedDescription

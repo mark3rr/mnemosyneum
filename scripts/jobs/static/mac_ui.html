@@ -95,6 +95,18 @@
     <p class="sub" id="fotoPlatz"></p>
   </div>
 
+  <!-- ADR-0178: reminder sync via the Mac (EventKit). Per-list routing: these lists
+       are handled by the Mac (autonomous), every other list stays with the iPhone bridge. -->
+  <div class="card">
+    <h2 data-en="Reminders">Erinnerungen</h2>
+    <p class="sub" data-en="The Mac keeps the named lists (e.g. &quot;KI-Aufgaben&quot;) in sync with your server via the Reminders app; iCloud then syncs them to iPhone and iPad. The agent can add and check off items on its own. Your other lists stay untouched (they keep using the iPhone bridge with Yes/No). Grant the Mac app &quot;Reminders: Full Access&quot; once.">Der Mac hält die genannten Listen (z. B. „KI-Aufgaben“) über die Erinnerungen-App mit deinem Server im Takt; iCloud synchronisiert sie dann auf iPhone und iPad. Der Agent darf darin selbst Einträge anlegen und abhaken. Deine anderen Listen bleiben unberührt (sie laufen weiter über die iPhone-Brücke mit Ja/Nein). In der Mac-App einmal „Erinnerungen: Voller Zugriff“ erlauben.</p>
+    <label class="haken" style="display:flex;gap:8px;align-items:center;color:var(--fg)"><input type="checkbox" id="erinnAktiv" style="width:auto"> <span data-en="Switched on">Eingeschaltet</span></label>
+    <label for="erinnListen" style="margin-top:8px" data-en="Lists the Mac manages (one per line)">Listen, die der Mac verwaltet (eine je Zeile)</label>
+    <textarea id="erinnListen" rows="2" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:#0a1222;color:var(--fg);font:inherit" placeholder="KI-Aufgaben"></textarea>
+    <div class="knoepfe"><button type="button" id="erinnSpeichern" class="secondary" data-en="Save">Speichern</button></div>
+    <p class="sub" id="erinnStatus"></p>
+  </div>
+
   <!-- Runs without anyone: the server queues these daily; the app runs them when the Mac is awake -->
   <div class="card">
     <h2 data-en="Automatic runs">Automatische Läufe</h2>
@@ -167,7 +179,7 @@
         b.onclick = function () { api("POST", "mac/auftrag", { werkzeug: w }).then(laden).catch(function (e) { alert(e.message); }); };
         box.appendChild(b);
       });
-      zielZeigen(d); fotosZeigen(d); zeitplanZeigen(d);
+      zielZeigen(d); fotosZeigen(d); erinnZeigen(d); zeitplanZeigen(d);
       var liste = $("auftraege"); liste.innerHTML = "";
       if (!d.auftraege.length) { liste.appendChild(el("span", "sub", T("Noch keine.", "None yet."))); }
       else {
@@ -245,6 +257,20 @@
   }
   var fotosGeladen = false;
 
+  // ADR-0178: reminder sync settings (filled once, so the poll does not overwrite typing).
+  var erinnGeladen = false;
+  function erinnZeigen(d) {
+    var e = d.erinnerungen || {}, z = (d.mac || {}).zustand || {};
+    if (!erinnGeladen) {
+      erinnGeladen = true;
+      $("erinnAktiv").checked = !!e.aktiv;
+      $("erinnListen").value = (e.listen || ["KI-Aufgaben"]).join("\n");
+    }
+    $("erinnStatus").textContent = z.erinnerungen
+      ? T("zuletzt abgeglichen: ", "last synced: ") + z.erinnerungen
+      : (e.aktiv ? T("eingeschaltet – wartet auf den Mac", "on – waiting for the Mac") : "");
+  }
+
   // One row per scheduled tool: hour select (or off) + last success.
   var zeitplanGeladen = false;
   function zeitplanZeigen(d) {
@@ -276,6 +302,11 @@
   $("fotosSpeichern").onclick = function () {
     api("POST", "mac/fotos", { aktiv: $("fotosAktiv").checked, immich_url: $("immichUrl").value, album: $("fotoAlbum").value })
       .then(function () { fotosGeladen = false; laden(); }).catch(function (e) { alert(e.message); });
+  };
+  $("erinnSpeichern").onclick = function () {
+    var listen = $("erinnListen").value.split("\n").map(function (z) { return z.trim(); }).filter(Boolean);
+    api("POST", "mac/erinnerungen-konfig", { aktiv: $("erinnAktiv").checked, listen: listen })
+      .then(function () { erinnGeladen = false; laden(); }).catch(function (e) { alert(e.message); });
   };
 
   $("ausschlussSpeichern").onclick = function () {

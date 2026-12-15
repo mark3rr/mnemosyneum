@@ -53,8 +53,25 @@ something and confirm the change on the iPhone.
 
 ---
 
+## Via the Mac (autonomous, no Yes/No)
+
+For individual lists the **Mac** can do the sync instead of the iPhone bridge
+(the Mac agent runs all the time anyway). The agent
+may then add and check off items in those lists **on its own** – without you
+tapping "Yes" each time – and iCloud brings them to iPhone and iPad.
+
+- **Turn on:** on the page **`/mac`** under "Erinnerungen", flip the switch and
+  enter the list(s) (default "KI-Aufgaben"). Grant the Mac app "Reminders: Full
+  Access" once.
+- **Per list:** a list chosen this way runs **only** via the Mac; all others keep
+  using the iPhone bridge with Yes/No – nothing is written twice.
+- **Isolation:** the Mac only touches the named list(s); your private lists stay
+  untouched. Everything is **off** by default.
+
+---
+
 ## More
 
 - [Messages](nachrichten.md)
 - [Tools in the chat](chat-werkzeuge.md)
-- Technical: ADR-0173
+- Technical: ADR-0173, ADR-0178

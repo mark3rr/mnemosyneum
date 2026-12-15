@@ -1252,9 +1252,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json_response(201, mac_agent.auftrag(str(self._read_json().get("werkzeug", "")), None, "mac-app"), cache=False)
             if route == "/mac/ssh" and post:
                 return self._json_response(200, mac_agent.ssh_melden(str(self._read_json().get("schluessel", ""))), cache=False)
+            if route == "/mac/erinnerungen" and post:
+                # ADR-0178: the Mac reports its reminder lists + applied changes (Mac key).
+                return self._json_response(200, mac_agent.erinnerungen_melden(self._read_json()), cache=False)
             # Everything else changes or shows the agent: administrators only (not the Mac's own key).
             if not _is_admin(self.client_id):
                 return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
+            if route == "/mac/erinnerungen-konfig" and post:
+                # ADR-0178: which lists the Mac manages + the on/off switch (administrators only).
+                b = self._read_json()
+                return self._json_response(200, erinnerungen.mac_konfig_setzen(bool(b.get("aktiv")), b.get("listen") or []), cache=False)
             if route == "/mac" and get:
                 return self._json_response(200, mac_agent.uebersicht(), cache=False)
             if route == "/mac/auftrag" and post:
@@ -1378,7 +1385,7 @@ class Handler(BaseHTTPRequestHandler):
             # asked: only a count and an id -- no title, no list name (they stay behind the unlock).
             if not _is_admin(self.client_id):
                 return self._error(403, "forbidden", t("nur mit Verwalter-Schlüssel", "administrator key only"))
-            offen = erinnerungen.offene_aenderungen()
+            offen = erinnerungen.offene_aenderungen("iphone")   # ADR-0178: Mac-managed lists don't notify here
             neueste = max(offen, key=lambda e: e.get("zeit", 0))["id"] if offen else None
             return self._json_response(200, {"offen": len(offen), "neueste": neueste}, cache=False)
         token = (self.headers.get("X-Nachrichten-Sitzung") or "").strip()
@@ -1398,7 +1405,8 @@ class Handler(BaseHTTPRequestHandler):
                 b = self._read_json()
                 return self._json_response(201, erinnerungen.vorschlagen(str(b.get("liste", "")), str(b.get("titel", "")), str(b.get("aktion", "hinzufuegen"))), cache=False)
             if route == "/erinnerungen/offen" and get:
-                return self._json_response(200, {"offen": erinnerungen.offene_aenderungen()}, cache=False)
+                # ADR-0178: the iPhone only sees changes for its lists; Mac lists go to the Mac.
+                return self._json_response(200, {"offen": erinnerungen.offene_aenderungen("iphone")}, cache=False)
             m = re.fullmatch(r"/erinnerungen/ergebnis/([0-9a-f]{12})", route)
             if m and post:
                 # Read the body once: a second read waits for bytes that never come, the app times

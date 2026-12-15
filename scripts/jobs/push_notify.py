@@ -286,8 +286,13 @@ def _erinnerung_events(seen: dict) -> list[tuple[str, dict]]:
     """Open proposals for the shared reminder lists (erinnerungen.py), one event each."""
     daten = _read_json(ERINNERUNGEN_FILE, {})
     out = []
+    # ADR-0178: lists the Mac manages are applied autonomously -- no "confirm with Ja"
+    # push for those (the app does not show them either).
+    mac_listen = set(daten.get("mac_listen", ["KI-Aufgaben"])) if isinstance(daten, dict) else set()
     for e in (daten.get("schreiben", []) if isinstance(daten, dict) else []):
         if not isinstance(e, dict) or e.get("status") != "offen":
+            continue
+        if e.get("liste") in mac_listen:
             continue
         key = f"erinnerung:{e.get('id')}"
         if seen.get(key) != "offen":

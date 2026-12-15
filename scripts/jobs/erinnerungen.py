@@ -26,6 +26,12 @@ DATEI = ORDNER / "listen.json"
 MAX_EINTRAEGE = 300
 MAX_TEXT = 300
 
+# ADR-0178: per-list routing. Lists in "mac_listen" are managed by the Mac agent
+# (EventKit, autonomous -- it applies changes without a "Ja"); every other list
+# stays with the iPhone bridge (ADR-0173, confirmed with Ja/Nein). So no reminder
+# is ever handled by both paths -> no double writes, no conflicts.
+MAC_LISTEN_STANDARD = ["KI-Aufgaben"]
+
 _lock = threading.Lock()
 
 
@@ -90,9 +96,45 @@ def vorschlagen(liste: str, titel: str, aktion: str = "hinzufuegen") -> dict:
     return eintrag
 
 
-def offene_aenderungen() -> list[dict]:
+def mac_konfig() -> dict:
+    """Which lists the Mac agent manages, and whether that path is switched on.
+    Default off, so nothing changes until the owner enables it (opt-in)."""
     with _lock:
-        return [e for e in _laden()["schreiben"] if e["status"] == "offen"]
+        d = _laden()
+        return {"aktiv": bool(d.get("mac_aktiv", False)),
+                "listen": list(d.get("mac_listen", MAC_LISTEN_STANDARD))}
+
+
+def mac_konfig_setzen(aktiv: bool, listen) -> dict:
+    """Administrator sets the Mac-managed lists (per-list routing) and the switch."""
+    sauber = []
+    for n in (listen or [])[:20]:
+        n = str(n or "").strip()[:80]
+        if n and n not in sauber:
+            sauber.append(n)
+    if not sauber:
+        sauber = list(MAC_LISTEN_STANDARD)
+    with _lock:
+        d = _laden()
+        d["mac_aktiv"] = bool(aktiv)
+        d["mac_listen"] = sauber
+        _speichern(d)
+    return {"aktiv": bool(aktiv), "listen": sauber}
+
+
+def offene_aenderungen(ziel: str = "alle") -> list[dict]:
+    """Open proposals. ziel routes them: "mac" = only Mac-managed lists (the Mac
+    applies them autonomously), "iphone" = every other list (the iPhone asks the
+    owner), "alle" = unfiltered."""
+    with _lock:
+        d = _laden()
+        maclisten = set(d.get("mac_listen", MAC_LISTEN_STANDARD))
+        offen = [e for e in d["schreiben"] if e["status"] == "offen"]
+    if ziel == "mac":
+        return [e for e in offen if e.get("liste") in maclisten]
+    if ziel == "iphone":
+        return [e for e in offen if e.get("liste") not in maclisten]
+    return offen
 
 
 def ergebnis(eintrag_id: str, ok: bool, grund: str = "") -> dict:

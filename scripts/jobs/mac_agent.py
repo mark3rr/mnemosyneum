@@ -33,6 +33,7 @@ import time
 from pathlib import Path
 
 from sprache import t  # ADR-0149: messages German/English
+import erinnerungen    # ADR-0178: the Mac is the autonomous executor for its reminder lists
 
 # --- Configuration -----------------------------------------------------------
 REPO = Path(__file__).resolve().parents[2]
@@ -142,8 +143,48 @@ def melden(bericht: dict) -> dict:
             # Photos: "" address = this server on port 2443 (Immich behind the proxy)
             "fotos": _fotos(daten),
             "icloud": _icloud(daten),
+            # ADR-0178: reminder lists the Mac manages + the changes it should apply now.
+            "erinnerungen": _erinnerungen_block(),
             # Messages from the administrators, delivered once (see _zustellen)
             "nachrichten": zugestellt}
+
+
+def _erinnerungen_block() -> dict:
+    """What the Mac app needs for the reminder sync on this poll: whether the path
+    is on, which lists it manages, and the pending changes for those lists. The Mac
+    reads the lists (EventKit), applies these changes and reports back via
+    POST /v1/mac/erinnerungen -- see erinnerungen_melden()."""
+    k = erinnerungen.mac_konfig()
+    if not k["aktiv"]:
+        return {"aktiv": False}
+    return {"aktiv": True, "listen": k["listen"],
+            "offen": [{"id": e["id"], "liste": e["liste"], "titel": e["titel"], "aktion": e["aktion"]}
+                      for e in erinnerungen.offene_aenderungen("mac")]}
+
+
+def erinnerungen_melden(bericht: dict) -> dict:
+    """The Mac app reports after its reminder sync: the current content of each
+    managed list (snapshot) and the result of every change it applied. We reuse the
+    shared store (erinnerungen.py), so the chat and the overview see one picture."""
+    n_listen = n_erg = 0
+    for l in (bericht.get("listen") or [])[:50]:
+        name = str(l.get("name", "")).strip()
+        if name:
+            erinnerungen.snapshot(name, l.get("eintraege") or [])
+            n_listen += 1
+    for e in (bericht.get("ergebnisse") or [])[:200]:
+        eid = str(e.get("id", ""))
+        if re.fullmatch(r"[0-9a-f]{12}", eid):
+            try:
+                erinnerungen.ergebnis(eid, bool(e.get("ok")), str(e.get("grund", "")))
+                n_erg += 1
+            except erinnerungen.ErinnerungFehler:
+                pass   # an unknown/already-answered change is simply skipped
+    with _lock:
+        daten = _laden()
+        daten.setdefault("mac", {}).setdefault("zustand", {})["erinnerungen"] = time.strftime("%H:%M")
+        _speichern(daten)
+    return {"listen": n_listen, "ergebnisse": n_erg}
 
 
 def ergebnis(auftrag_id: str, ok: bool, ausgabe: str) -> dict:
@@ -467,6 +508,7 @@ def uebersicht() -> dict:
                     "fingerabdruck": ssh.get("schluessel", "")[-24:]},
             "fotos": {**_fotos(daten), "platz_gb": immich_platz_gb()},
             "icloud": _icloud(daten),
+            "erinnerungen": erinnerungen.mac_konfig(),   # ADR-0178: per-list routing + switch
             "zeitplan": _zeitplan(daten), "zuletzt_ok": daten.get("zuletzt_ok") or {}}
 
 

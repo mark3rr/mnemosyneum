@@ -57,6 +57,9 @@ targets:
         INFOPLIST_KEY_LSUIElement: YES
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Mnemosyneum überträgt die Originale deiner Fotos-Mediathek in dein Immich auf dem eigenen Server."
+        # ADR-0178: nur wenn du den Erinnerungs-Sync auf /mac einschaltest -- der Mac
+        # gleicht die benannte Liste (Standard „KI-Aufgaben") mit deinem Server ab.
+        INFOPLIST_KEY_NSRemindersFullAccessUsageDescription: "Mnemosyneum gleicht die von dir freigegebene Erinnerungsliste (z. B. „KI-Aufgaben") mit deinem eigenen Server ab. Andere Listen bleiben unberührt."
         INFOPLIST_KEY_NSHumanReadableCopyright: "Mnemosyneum"
         ENABLE_HARDENED_RUNTIME: YES
         CODE_SIGN_ENTITLEMENTS: Resources/MnemoMac.entitlements

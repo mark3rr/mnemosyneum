@@ -51,8 +51,26 @@ Modell etwas ergänzen und bestätigst die Änderung auf dem iPhone.
 
 ---
 
+## Über den Mac (autonom, ohne Ja/Nein)
+
+Für einzelne Listen kann statt der iPhone-Brücke der **Mac** den Abgleich
+übernehmen (der Mac-Agent läuft ohnehin dauerhaft).
+Dann darf der Agent in diesen Listen **selbst** Einträge anlegen und abhaken –
+ohne dass du jedes Mal „Ja" tippst –, und iCloud bringt sie auf iPhone und iPad.
+
+- **Einschalten:** auf der Seite **`/mac`** unter „Erinnerungen" den Schalter
+  setzen und die Liste(n) eintragen (Standard „KI-Aufgaben"). Einmalig in der
+  Mac-App „Erinnerungen: Voller Zugriff" erlauben.
+- **Pro Liste getrennt:** Eine so gewählte Liste läuft **nur** über den Mac,
+  alle anderen weiter über die iPhone-Brücke mit Ja/Nein – nichts wird doppelt
+  geschrieben.
+- **Abkapselung:** Der Mac fasst nur die genannte(n) Liste(n) an; deine privaten
+  Listen bleiben unberührt. Standardmäßig ist alles **aus**.
+
+---
+
 ## Mehr dazu
 
 - [Nachrichten](nachrichten.md)
 - [Werkzeuge im Chat](chat-werkzeuge.md)
-- Technik: ADR-0173
+- Technik: ADR-0173, ADR-0178

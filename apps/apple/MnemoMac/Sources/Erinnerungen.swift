@@ -47,9 +47,13 @@ final class Erinnerungen {
                 snapshots.append(["name": name, "eintraege": eintraege])
             }
         }
-        // 3) Zurückmelden (nur wenn es etwas zu melden gibt).
-        if !snapshots.isEmpty || !ergebnisse.isEmpty {
-            try? await ServerAPI.erinnerungenMelden(listen: snapshots, ergebnisse: ergebnisse)
+        // 3) Alle Listennamen melden, damit die Seite /mac sie als Ein-Klick-
+        //    Häkchen anbietet (reines Lesen -- nichts wird synchronisiert, solange
+        //    der Eigentümer die Liste nicht anhakt).
+        let verfuegbar = verfuegbareListen()
+        // 4) Zurückmelden (sobald es etwas zu melden gibt -- auch nur die Listennamen).
+        if !snapshots.isEmpty || !ergebnisse.isEmpty || !verfuegbar.isEmpty {
+            try? await ServerAPI.erinnerungenMelden(listen: snapshots, ergebnisse: ergebnisse, verfuegbar: verfuegbar)
         }
         Zustand.setzen("erinnerungen", uhrzeit())
     }
@@ -69,6 +73,12 @@ final class Erinnerungen {
     // --- Listen (Kalender vom Typ Erinnerung) ------------------------------------
     private func kalender(_ name: String) -> EKCalendar? {
         speicher.calendars(for: .reminder).first { $0.title == name }
+    }
+
+    /// Namen aller Erinnerungslisten -- für die Ein-Klick-Auswahl auf /mac.
+    private func verfuegbareListen() -> [String] {
+        speicher.calendars(for: .reminder).map { $0.title }
+            .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
 
     /// Die verwaltete Liste finden oder (einmalig) in derselben Quelle wie die

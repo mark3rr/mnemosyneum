@@ -101,9 +101,13 @@
     <h2 data-en="Reminders">Erinnerungen</h2>
     <p class="sub" data-en="The Mac keeps the named lists (e.g. &quot;KI-Aufgaben&quot;) in sync with your server via the Reminders app; iCloud then syncs them to iPhone and iPad. The agent can add and check off items on its own. Your other lists stay untouched (they keep using the iPhone bridge with Yes/No). Grant the Mac app &quot;Reminders: Full Access&quot; once.">Der Mac hält die genannten Listen (z. B. „KI-Aufgaben“) über die Erinnerungen-App mit deinem Server im Takt; iCloud synchronisiert sie dann auf iPhone und iPad. Der Agent darf darin selbst Einträge anlegen und abhaken. Deine anderen Listen bleiben unberührt (sie laufen weiter über die iPhone-Brücke mit Ja/Nein). In der Mac-App einmal „Erinnerungen: Voller Zugriff“ erlauben.</p>
     <label class="haken" style="display:flex;gap:8px;align-items:center;color:var(--fg)"><input type="checkbox" id="erinnAktiv" style="width:auto"> <span data-en="Switched on">Eingeschaltet</span></label>
-    <label for="erinnListen" style="margin-top:8px" data-en="Lists the Mac manages (one per line)">Listen, die der Mac verwaltet (eine je Zeile)</label>
-    <textarea id="erinnListen" rows="2" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:#0a1222;color:var(--fg);font:inherit" placeholder="KI-Aufgaben"></textarea>
-    <div class="knoepfe"><button type="button" id="erinnSpeichern" class="secondary" data-en="Save">Speichern</button></div>
+    <!-- Deine Erinnerungslisten als Ein-Klick-Haekchen (der Mac meldet sie, sobald der Zugriff erlaubt ist). -->
+    <div id="erinnListenAuswahl" style="margin-top:8px"></div>
+    <label for="erinnListen" style="margin-top:10px;font-size:12px;color:var(--muted)" data-en="Add a list that is not shown yet (one per line)">Liste hinzufügen, die noch nicht erscheint (eine je Zeile)</label>
+    <div style="display:flex;gap:6px;align-items:flex-start">
+      <input id="erinnListen" type="text" style="flex:1;padding:6px 8px;border-radius:8px;border:1px solid var(--border);background:#0a1222;color:var(--fg);font:inherit" placeholder="KI-Aufgaben">
+      <button type="button" id="erinnSpeichern" class="secondary" data-en="Add">Hinzufügen</button>
+    </div>
     <p class="sub" id="erinnStatus"></p>
   </div>
 
@@ -258,14 +262,31 @@
   var fotosGeladen = false;
 
   // ADR-0178: reminder sync settings (filled once, so the poll does not overwrite typing).
-  var erinnGeladen = false;
   function erinnZeigen(d) {
     var e = d.erinnerungen || {}, z = (d.mac || {}).zustand || {};
-    if (!erinnGeladen) {
-      erinnGeladen = true;
-      $("erinnAktiv").checked = !!e.aktiv;
-      $("erinnListen").value = (e.listen || ["KI-Aufgaben"]).join("\n");
+    $("erinnAktiv").checked = !!e.aktiv;   // Master-Schalter (klick-getrieben, speichert sofort)
+
+    // Listen als Haekchen: die vom Mac gemeldeten, plus bereits gewaehlte, die
+    // (noch) nicht gemeldet wurden. Ein Klick speichert sofort.
+    var box = $("erinnListenAuswahl"); box.innerHTML = "";
+    var gewaehlt = e.listen || [], verf = e.verfuegbar || [];
+    function haken(name, hinweis) {
+      var lab = el("label", "haken");
+      lab.style.cssText = "display:flex;gap:8px;align-items:center;color:var(--fg);margin:3px 0" + (hinweis ? ";opacity:.75" : "");
+      var cb = el("input"); cb.type = "checkbox"; cb.style.width = "auto"; cb.value = name;
+      cb.checked = gewaehlt.indexOf(name) >= 0;
+      cb.onchange = erinnSpeichern;
+      lab.appendChild(cb); lab.appendChild(el("span", "", name + (hinweis ? " " + hinweis : "")));
+      box.appendChild(lab);
     }
+    verf.forEach(function (name) { haken(name, ""); });
+    gewaehlt.forEach(function (name) { if (verf.indexOf(name) < 0) haken(name, T("(noch nicht auf dem Mac)", "(not on the Mac yet)")); });
+    if (!verf.length && !gewaehlt.length) {
+      box.appendChild(el("p", "sub", e.aktiv
+        ? T("Nach dem Erlauben am Mac erscheinen hier deine Listen zum Anklicken.", "After allowing access on the Mac, your lists appear here to tick.")
+        : T("Zum Starten „Eingeschaltet“ anhaken.", "Tick „Eingeschaltet“ to start.")));
+    }
+
     $("erinnStatus").textContent = z.erinnerungen
       ? T("zuletzt abgeglichen: ", "last synced: ") + z.erinnerungen
       : (e.aktiv ? T("eingeschaltet – wartet auf den Mac", "on – waiting for the Mac") : "");
@@ -303,11 +324,19 @@
     api("POST", "mac/fotos", { aktiv: $("fotosAktiv").checked, immich_url: $("immichUrl").value, album: $("fotoAlbum").value })
       .then(function () { fotosGeladen = false; laden(); }).catch(function (e) { alert(e.message); });
   };
-  $("erinnSpeichern").onclick = function () {
-    var listen = $("erinnListen").value.split("\n").map(function (z) { return z.trim(); }).filter(Boolean);
+  // Speichert Master-Schalter + gewaehlte Listen (Haekchen) + evtl. ein manuell
+  // hinzugefuegtes Zusatzfeld. Wird von jedem Haken, vom Schalter und vom Knopf
+  // aufgerufen -- so reicht ein Klick.
+  function erinnSpeichern() {
+    var ausHaken = Array.prototype.map.call(
+      document.querySelectorAll("#erinnListenAuswahl input:checked"), function (c) { return c.value; });
+    var ausFeld = $("erinnListen").value.split("\n").map(function (z) { return z.trim(); }).filter(Boolean);
+    var listen = ausHaken.concat(ausFeld).filter(function (n, i, a) { return a.indexOf(n) === i; });
     api("POST", "mac/erinnerungen-konfig", { aktiv: $("erinnAktiv").checked, listen: listen })
-      .then(function () { erinnGeladen = false; laden(); }).catch(function (e) { alert(e.message); });
-  };
+      .then(function () { $("erinnListen").value = ""; laden(); }).catch(function (e) { alert(e.message); });
+  }
+  $("erinnAktiv").onchange = erinnSpeichern;
+  $("erinnSpeichern").onclick = erinnSpeichern;
 
   $("ausschlussSpeichern").onclick = function () {
     var liste = $("ausschluss").value.split("\n").map(function (z) { return z.trim(); }).filter(Boolean);

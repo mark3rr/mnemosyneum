@@ -97,23 +97,40 @@ def vorschlagen(liste: str, titel: str, aktion: str = "hinzufuegen") -> dict:
 
 
 def mac_konfig() -> dict:
-    """Which lists the Mac agent manages, and whether that path is switched on.
-    Default off, so nothing changes until the owner enables it (opt-in)."""
+    """Which lists the Mac agent manages, whether that path is switched on, and
+    the reminder lists the Mac has reported as available (so the page can show
+    them as checkboxes instead of a free-text field). Default off (opt-in)."""
     with _lock:
         d = _laden()
         return {"aktiv": bool(d.get("mac_aktiv", False)),
-                "listen": list(d.get("mac_listen", MAC_LISTEN_STANDARD))}
+                "listen": list(d.get("mac_listen", MAC_LISTEN_STANDARD)),
+                "verfuegbar": list(d.get("mac_verfuegbar", []))}
+
+
+def verfuegbare_setzen(liste) -> None:
+    """The Mac reports the names of its reminder lists (EventKit), so the page can
+    offer them as one-click checkboxes. Read access only -- no list is synced
+    until the owner picks it (mac_listen)."""
+    sauber = []
+    for n in (liste or [])[:100]:
+        n = str(n or "").strip()[:80]
+        if n and n not in sauber:
+            sauber.append(n)
+    with _lock:
+        d = _laden()
+        d["mac_verfuegbar"] = sauber
+        _speichern(d)
 
 
 def mac_konfig_setzen(aktiv: bool, listen) -> dict:
-    """Administrator sets the Mac-managed lists (per-list routing) and the switch."""
+    """Administrator sets the Mac-managed lists (per-list routing) and the switch.
+    An empty list is allowed: with the switch on but no list picked, the Mac only
+    reports its available lists (so they show as checkboxes) and syncs nothing yet."""
     sauber = []
     for n in (listen or [])[:20]:
         n = str(n or "").strip()[:80]
         if n and n not in sauber:
             sauber.append(n)
-    if not sauber:
-        sauber = list(MAC_LISTEN_STANDARD)
     with _lock:
         d = _laden()
         d["mac_aktiv"] = bool(aktiv)

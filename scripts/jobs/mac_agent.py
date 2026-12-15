@@ -180,6 +180,10 @@ def erinnerungen_melden(bericht: dict) -> dict:
                 n_erg += 1
             except erinnerungen.ErinnerungFehler:
                 pass   # an unknown/already-answered change is simply skipped
+    # The Mac also reports the names of all its reminder lists, so the page can
+    # offer them as one-click checkboxes (read-only -- nothing is synced until picked).
+    if "verfuegbar" in bericht:
+        erinnerungen.verfuegbare_setzen(bericht.get("verfuegbar") or [])
     with _lock:
         daten = _laden()
         daten.setdefault("mac", {}).setdefault("zustand", {})["erinnerungen"] = time.strftime("%H:%M")

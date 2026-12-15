@@ -142,8 +142,11 @@ enum ServerAPI {
     }
 
     /// ADR-0178: report the reminder sync -- current content of each managed list
-    /// (snapshots) and the result of every applied change.
-    static func erinnerungenMelden(listen: [[String: Any]], ergebnisse: [[String: Any]]) async throws {
-        _ = try await anfrage("/mac/erinnerungen", json: ["listen": listen, "ergebnisse": ergebnisse])
+    /// (snapshots), the result of every applied change, and the names of ALL
+    /// available reminder lists (so the page can offer them as one-click checkboxes).
+    static func erinnerungenMelden(listen: [[String: Any]], ergebnisse: [[String: Any]],
+                                   verfuegbar: [String]) async throws {
+        _ = try await anfrage("/mac/erinnerungen", json: ["listen": listen, "ergebnisse": ergebnisse,
+                                                          "verfuegbar": verfuegbar])
     }
 }

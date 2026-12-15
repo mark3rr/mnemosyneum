@@ -67,12 +67,21 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Mnemo
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        # Hochformat; auf dem iPad ebenso + Vollbild (kein Split View), passend
+        # zum hochformatigen Dashboard-Layout (ADR-0162, Nachtrag iPad).
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UIRequiresFullScreen: YES
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Mnemo spricht mit deinem Mnemosyneum-Server und Home Assistant im Heimnetz."
         INFOPLIST_KEY_NSFaceIDUsageDescription: "Mnemo öffnet deine Nachrichten erst nach Face ID."
         INFOPLIST_KEY_NSRemindersFullAccessUsageDescription: "Mnemo liest nur die Erinnerungslisten, die du freigibst, und ändert sie nur nach deinem Ja."
+        # Karte (ADR-0177): Standort anzeigen/als Ort speichern (Geolocation im App-Browser)
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Für die Karte: deinen aktuellen Standort anzeigen und als Ort speichern (ADR-0177). Die Position bleibt auf dem Gerät und deinem Server."
+        # Nur wenn Ankunftsbenachrichtigungen eingeschaltet sind: Hintergrund-Geofence (ADR-0177)
+        INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription: "Nur wenn du Ankunftsbenachrichtigungen einschaltest: benachrichtigt dich beim Erreichen eines gespeicherten Ortes, auch wenn die App geschlossen ist (ADR-0177). Die Position bleibt auf dem Gerät und deinem Server."
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: AGXJNP46KQ
         SWIFT_VERSION: "5.0"
-        TARGETED_DEVICE_FAMILY: "1"
+        # iPhone + iPad (ADR-0162, Nachtrag): App laeuft nativ auch auf dem iPad.
+        TARGETED_DEVICE_FAMILY: "1,2"

@@ -80,6 +80,7 @@ struct MenueMenue: View {
 
     var body: some View {
         Button("Fenster öffnen") { NSApp.activate(ignoringOtherApps: true); fensterOeffnen(id: HauptfensterID.wert) }
+        Button("Dashboard öffnen") { NSApp.activate(ignoringOtherApps: true); fensterOeffnen(id: DashboardFensterID.wert) }
         Button("Postfächer öffnen (Touch ID)") { FensterBefehl.fensterZeigen(entsperren: true) }
         Divider()
         Button("Beenden") { NSApp.terminate(nil) }
@@ -99,6 +100,7 @@ struct EinstellungenView: View {
     @AppStorage(FensterAnzeige.sprachmodell) private var zeigeSprachmodell = true
     @State private var server = Einstellungen.server
     @State private var appSchluessel = Einstellungen.appSchluessel
+    @State private var dashboard = Einstellungen.dashboard
     @State private var immichSchluessel = Einstellungen.immichSchluessel
     @State private var beiAnmeldung = SMAppService.mainApp.status == .enabled
     @State private var sshOeffentlich = ""
@@ -114,6 +116,9 @@ struct EinstellungenView: View {
             Section("Mnemosyneum") {
                 TextField("Server-Adresse", text: $server, prompt: Text("https://mnemosyneum.fritz.box:9443"))
                 SecureField("App-Schlüssel (Seite /mac → App einrichten)", text: $appSchluessel)
+                TextField("Dashboard-Adresse", text: $dashboard, prompt: Text("https://mnemosyneum.fritz.box:1443/"))
+                Text("Für „Dashboard öffnen“ im Menü. Standard: gleicher Host wie der Server, Port 1443.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Fotos nach Immich") {
                 SecureField("Eigener Immich-API-Schlüssel", text: $immichSchluessel)
@@ -136,6 +141,7 @@ struct EinstellungenView: View {
                 Button("Speichern") {
                     Einstellungen.server = server
                     Einstellungen.appSchluessel = appSchluessel
+                    Einstellungen.dashboard = dashboard.trimmingCharacters(in: .whitespaces)
                     Einstellungen.immichSchluessel = immichSchluessel
                     hinweis = "Gespeichert – die nächste Meldung nutzt die neuen Werte."
                 }

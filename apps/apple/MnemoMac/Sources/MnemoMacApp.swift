@@ -42,6 +42,13 @@ struct MnemoMacApp: App {
         .defaultSize(width: 360, height: 620)
         .windowResizability(.contentSize)
 
+        // Das Dashboard als eigenes Fenster (WKWebView, Dashboard.swift) -- damit es
+        // auch läuft, wenn der Browser am Mac die Seite nicht lädt (private CA).
+        Window("Dashboard", id: DashboardFensterID.wert) {
+            DashboardFenster()
+        }
+        .defaultSize(width: 980, height: 720)
+
         Settings {
             EinstellungenView()
                 .environmentObject(agent)

@@ -26,6 +26,24 @@ enum Einstellungen {
     /// Host name of the server -- also the SSH host for the file transfer.
     static var serverHost: String { URL(string: server)?.host ?? "" }
 
+    /// Adresse des Dashboards (ADR-0172-Nachtrag): in der Mac-App als eigenes
+    /// Fenster (Dashboard.swift). Der Server (`server`) zeigt auf die Job-API
+    /// (z. B. Port 9443); das Dashboard liegt am Proxy (Port 1443). Standard:
+    /// gleicher Host wie der Server, Port 1443 -- genau der Host, den der Agent
+    /// erreicht (umgeht so auch ein lokales DNS-/CA-Problem des Browsers). Frei
+    /// überschreibbar in den Einstellungen.
+    static var dashboard: String {
+        get {
+            let eigen = (standard.string(forKey: "dashboard") ?? "").trimmingCharacters(in: .whitespaces)
+            if !eigen.isEmpty { return eigen }
+            if let u = URL(string: server), let host = u.host {
+                return "\(u.scheme ?? "https")://\(host):1443/"
+            }
+            return "https://mnemosyneum.fritz.box:1443/"
+        }
+        set { standard.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "dashboard") }
+    }
+
     static var appSchluessel: String {
         get { Schluesselbund.lesen("app-schluessel") ?? "" }
         set { Schluesselbund.schreiben("app-schluessel", newValue.trimmingCharacters(in: .whitespacesAndNewlines)) }

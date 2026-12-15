@@ -59,7 +59,7 @@ final class MnemoVertrauen: NSObject, URLSessionDelegate {
     static let shared = MnemoVertrauen()
     lazy var session = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
 
-    private let wurzel: SecCertificate? = {
+    private static let wurzel: SecCertificate? = {
         guard let url = Bundle.main.url(forResource: "mnemo-root", withExtension: "cer"),
               let daten = try? Data(contentsOf: url) else { return nil }
         return SecCertificateCreateWithData(nil, daten as CFData)
@@ -67,6 +67,13 @@ final class MnemoVertrauen: NSObject, URLSessionDelegate {
 
     func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
                     completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        Self.pruefen(challenge, completionHandler)
+    }
+
+    /// Server-Trust gegen die eigene CA prüfen (System-CAs bleiben gültig). Auch
+    /// für WKWebView nutzbar (Dashboard.swift), nicht nur für URLSession.
+    static func pruefen(_ challenge: URLAuthenticationChallenge,
+                        _ completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
               let trust = challenge.protectionSpace.serverTrust else {
             return completionHandler(.performDefaultHandling, nil)

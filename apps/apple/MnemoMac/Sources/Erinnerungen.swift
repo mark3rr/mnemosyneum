@@ -14,8 +14,11 @@
 // Voller Zugriff" wird einmal angefragt (Nutzungstext in project.yml); ohne sie
 // passiert nichts.
 //
-// Nicht sandboxed (siehe project.yml/Entitlements), daher genügt für EventKit
-// der Nutzungstext -- keine Sandbox-Entitlement nötig.
+// Nicht sandboxed, aber Hardened Runtime: EventKit braucht daher das Entitlement
+// com.apple.security.personal-information.calendars (deckt Erinnerungen mit ab),
+// sonst verweigert macOS den Zugriff stumm -- so wie photos-library für Fotos
+// (Resources/MnemoMac.entitlements). Dazu der Nutzungstext in project.yml.
+// (Fund der MacBook-Sitzung, 2026-12-15.)
 // =============================================================================
 import Foundation
 import EventKit

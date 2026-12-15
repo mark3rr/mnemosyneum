@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Mnemosyneum macOS app (ADR-0172): no App Sandbox (rsync/ssh as child
-     processes), hardened runtime with Photos access for the tool fotos_sync. -->
+     processes), hardened runtime. Photos access for the tool fotos_sync; calendars
+     access for EventKit (ADR-0178, reminder sync); the calendars entitlement also
+     covers Reminders. Without it the hardened runtime refuses EventKit quietly. -->
 <plist version="1.0">
 <dict>
 	<key>com.apple.security.app-sandbox</key>
 	<false/>
 	<key>com.apple.security.personal-information.photos-library</key>
+	<true/>
+	<key>com.apple.security.personal-information.calendars</key>
 	<true/>
 </dict>
 </plist>

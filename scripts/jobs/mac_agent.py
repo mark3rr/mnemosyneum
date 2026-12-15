@@ -34,6 +34,7 @@ from pathlib import Path
 
 from sprache import t  # ADR-0149: messages German/English
 import erinnerungen    # ADR-0178: the Mac is the autonomous executor for its reminder lists
+import verlauf         # ADR-0179: shared limit for histories/messages, with clear
 
 # --- Configuration -----------------------------------------------------------
 REPO = Path(__file__).resolve().parents[2]
@@ -42,9 +43,9 @@ ZUSTAND = ORDNER / "zustand.json"
 CLIENT_ID = "mac-agent"            # one Mac for now; a new key replaces the old one
 ONLINE_SEKUNDEN = 120              # no report for this long -> shown as offline (app reports every ~30 s)
 AUFTRAG_TIMEOUT = 6 * 3600         # a job "laeuft" longer than this is shown as lost (Mac asleep, app quit)
-MAX_AUFTRAEGE = 200                # history kept on the page
+# Anzahl der behaltenen Auftrags-/Nachrichten-Einträge: jetzt eine gemeinsame,
+# einstellbare Grenze (verlauf.grenze(), ADR-0179) statt fester Zahlen hier.
 MAX_AUSGABE = 20_000               # characters of a tool's output that are stored
-MAX_NACHRICHTEN = 200              # message history kept in the state file
 MAX_NACHRICHTEN_TEXT = 2_000       # characters of one message
 
 # The tools the server may ask for. "aendert": the tool changes something on the
@@ -234,8 +235,8 @@ def _zeitplan_anlegen(daten: dict, werkzeuge: list) -> None:
             continue
         if any(a["werkzeug"] == werkzeug and a["status"] in ("wartet", "laeuft") for a in daten["auftraege"]):
             continue
-        daten["auftraege"] = (daten["auftraege"] + [{"id": secrets.token_hex(6), "werkzeug": werkzeug, "parameter": {},
-                                                    "status": "wartet", "angelegt": time.time(), "von": "zeitplan"}])[-MAX_AUFTRAEGE:]
+        daten["auftraege"] = verlauf.kappen(daten["auftraege"] + [{"id": secrets.token_hex(6), "werkzeug": werkzeug, "parameter": {},
+                                                    "status": "wartet", "angelegt": time.time(), "von": "zeitplan"}])
         gelaufen[werkzeug] = heute
 
 
@@ -466,7 +467,7 @@ def auftrag(werkzeug: str, parameter: dict | None = None, von: str = "") -> dict
                "status": "wartet", "angelegt": time.time(), "von": str(von)[:40]}
     with _lock:
         daten = _laden()
-        daten["auftraege"] = (daten["auftraege"] + [eintrag])[-MAX_AUFTRAEGE:]
+        daten["auftraege"] = verlauf.kappen(daten["auftraege"] + [eintrag])
         _speichern(daten)
     return eintrag
 
@@ -493,9 +494,31 @@ def nachricht(text: str, richtung: str) -> dict:
     with _lock:
         daten = _laden()
         daten.setdefault("nachrichten", []).append(eintrag)
-        daten["nachrichten"] = daten["nachrichten"][-MAX_NACHRICHTEN:]
+        daten["nachrichten"] = verlauf.kappen(daten["nachrichten"])
         _speichern(daten)
     return eintrag
+
+
+def nachrichten_leeren() -> dict:
+    """ADR-0179: den Mac-Nachrichtenkanal leeren (Verwalter, mit Rückfrage auf der Seite)."""
+    with _lock:
+        daten = _laden()
+        n = len(daten.get("nachrichten", []))
+        daten["nachrichten"] = []
+        _speichern(daten)
+    return {"entfernt": n}
+
+
+def auftraege_leeren() -> dict:
+    """ADR-0179: den Auftrags-Verlauf leeren -- laufende/wartende Aufträge bleiben,
+    nur die erledigten/fehlgeschlagenen werden entfernt."""
+    with _lock:
+        daten = _laden()
+        alle = daten.get("auftraege", [])
+        behalten = [a for a in alle if a.get("status") in ("wartet", "laeuft")]
+        daten["auftraege"] = behalten
+        _speichern(daten)
+    return {"entfernt": len(alle) - len(behalten)}
 
 
 def uebersicht() -> dict:
@@ -513,6 +536,7 @@ def uebersicht() -> dict:
             "fotos": {**_fotos(daten), "platz_gb": immich_platz_gb()},
             "icloud": _icloud(daten),
             "erinnerungen": erinnerungen.mac_konfig(),   # ADR-0178: per-list routing + switch
+            "verlauf_grenze": verlauf.grenze(),          # ADR-0179: shared limit for histories/messages
             "zeitplan": _zeitplan(daten), "zuletzt_ok": daten.get("zuletzt_ok") or {}}
 
 

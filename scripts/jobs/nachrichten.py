@@ -26,10 +26,13 @@ import time
 import urllib.request
 from pathlib import Path
 
+import verlauf  # ADR-0179: shared, configurable limit for histories/messages
+
 REPO = Path(__file__).resolve().parents[2]
 ORDNER = REPO / "config" / "mnemo" / "nachrichten"
 POSTFACH = ORDNER / "postfach.json"
-MAX_NACHRICHTEN = 500            # history kept per mailbox set
+# Anzahl der behaltenen Nachrichten: jetzt die gemeinsame, einstellbare Grenze
+# (verlauf.grenze(), ADR-0179) statt einer festen Zahl.
 MAX_TEXT = 4000                  # characters per message
 SITZUNG_LEERLAUF = 30 * 60       # seconds without activity -> the session ends
 
@@ -140,7 +143,7 @@ def _ablegen(eintrag: dict) -> None:
     with _lock:
         daten = _laden()
         daten["nachrichten"].append(eintrag)
-        daten["nachrichten"] = daten["nachrichten"][-MAX_NACHRICHTEN:]
+        daten["nachrichten"] = verlauf.kappen(daten["nachrichten"])
         _speichern(daten)
     if eintrag["an"] in PUSH_ADRESSEN:
         # In the background: the push service may take seconds, the sender should not wait.
@@ -156,6 +159,16 @@ def _push(eintrag: dict) -> None:
                              url="/", tag="nachrichten")
     except Exception:  # noqa: BLE001 -- no push setup on this installation
         pass
+
+
+def leeren() -> dict:
+    """ADR-0179: alle Postfach-Nachrichten löschen (Verwalter, mit Rückfrage auf der Seite)."""
+    with _lock:
+        daten = _laden()
+        n = len(daten.get("nachrichten", []))
+        daten["nachrichten"] = []
+        _speichern(daten)
+    return {"entfernt": n}
 
 
 def hinweis(adresse: str) -> dict:

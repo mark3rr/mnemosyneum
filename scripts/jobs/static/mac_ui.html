@@ -132,6 +132,23 @@
     <div id="auftraege"><span class="sub">…</span></div>
   </div>
 
+  <!-- ADR-0179: eine gemeinsame Obergrenze fuer Verlaeufe/Nachrichten + Leeren je Bereich -->
+  <div class="card">
+    <h2 data-en="History & messages">Verlauf & Nachrichten</h2>
+    <p class="sub" data-en="One shared limit for how many history and message entries are kept (everywhere). Clearing removes entries now (running jobs stay).">Eine gemeinsame Obergrenze, wie viele Verlaufs- und Nachrichten-Einträge behalten werden (überall gleich). „Leeren“ entfernt jetzt; laufende Aufträge bleiben.</p>
+    <label for="grenzeEingabe" style="margin-top:4px" data-en="Keep at most (entries)">Höchstens behalten (Einträge)</label>
+    <div style="display:flex;gap:6px;align-items:center">
+      <input id="grenzeEingabe" type="number" min="20" max="5000" step="10" style="width:110px;padding:6px 8px;border-radius:8px;border:1px solid var(--border);background:#0a1222;color:var(--fg);font:inherit">
+      <button type="button" id="grenzeSpeichern" class="secondary" data-en="Save">Speichern</button>
+    </div>
+    <div class="knoepfe" style="margin-top:10px">
+      <button type="button" id="leerenNachrichten" class="secondary" data-en="Clear Mac messages">Mac-Nachrichten leeren</button>
+      <button type="button" id="leerenAuftraege" class="secondary" data-en="Clear job history">Auftrags-Verlauf leeren</button>
+      <button type="button" id="leerenPostfach" class="secondary" data-en="Clear mailboxes">Postfächer leeren</button>
+    </div>
+    <p class="sub" id="leerenStatus"></p>
+  </div>
+
   <details class="card">
     <summary data-en="Set up the app (key)">App einrichten (Schlüssel)</summary>
     <p class="sub" data-en="Create a key and enter it in the Mac app under Settings, together with this server's address. The key may only talk to the Mac agent; a new key replaces the old one.">Schlüssel erzeugen und in der Mac-App unter Einstellungen zusammen mit der Adresse dieses Servers eintragen. Der Schlüssel darf nur mit dem Mac-Agenten sprechen; ein neuer Schlüssel ersetzt den alten.</p>
@@ -183,7 +200,7 @@
         b.onclick = function () { api("POST", "mac/auftrag", { werkzeug: w }).then(laden).catch(function (e) { alert(e.message); }); };
         box.appendChild(b);
       });
-      zielZeigen(d); fotosZeigen(d); erinnZeigen(d); zeitplanZeigen(d);
+      zielZeigen(d); fotosZeigen(d); erinnZeigen(d); grenzeZeigen(d); zeitplanZeigen(d);
       var liste = $("auftraege"); liste.innerHTML = "";
       if (!d.auftraege.length) { liste.appendChild(el("span", "sub", T("Noch keine.", "None yet."))); }
       else {
@@ -337,6 +354,26 @@
   }
   $("erinnAktiv").onchange = erinnSpeichern;
   $("erinnSpeichern").onclick = erinnSpeichern;
+
+  // ADR-0179: gemeinsame Grenze + Leeren (mit Rueckfrage).
+  var grenzeGeladen = false;
+  function grenzeZeigen(d) {
+    if (!grenzeGeladen) { grenzeGeladen = true; $("grenzeEingabe").value = d.verlauf_grenze || 500; }
+  }
+  $("grenzeSpeichern").onclick = function () {
+    api("POST", "mac/verlauf-grenze", { grenze: Number($("grenzeEingabe").value) })
+      .then(function (r) { grenzeGeladen = false; $("leerenStatus").textContent = T("Grenze gespeichert: ", "Limit saved: ") + r.grenze; laden(); })
+      .catch(function (e) { alert(e.message); });
+  };
+  function leeren(pfad, frage) {
+    if (!confirm(frage)) { return; }
+    api("POST", pfad, {})
+      .then(function (r) { $("leerenStatus").textContent = T("entfernt: ", "removed: ") + (r.entfernt || 0); laden(); })
+      .catch(function (e) { alert(e.message); });
+  }
+  $("leerenNachrichten").onclick = function () { leeren("mac/nachrichten/leeren", T("Alle Mac-Nachrichten wirklich löschen?", "Really delete all Mac messages?")); };
+  $("leerenAuftraege").onclick = function () { leeren("mac/auftraege/leeren", T("Auftrags-Verlauf wirklich leeren? Laufende Aufträge bleiben.", "Really clear the job history? Running jobs stay.")); };
+  $("leerenPostfach").onclick = function () { leeren("mac/postfach/leeren", T("Alle Postfach-Nachrichten wirklich löschen?", "Really delete all mailbox messages?")); };
 
   $("ausschlussSpeichern").onclick = function () {
     var liste = $("ausschluss").value.split("\n").map(function (z) { return z.trim(); }).filter(Boolean);

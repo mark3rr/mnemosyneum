@@ -74,6 +74,7 @@ import logo_manager  # ADR-0153: logo & SVG page (picture -> vector with sliders
 import mac_agent  # ADR-0172: Mac agent ("Nemo für den Mac"), tools run by the macOS app
 import nachrichten  # ADR-0173: message module (mailboxes, 30-minute sessions)
 import erinnerungen  # ADR-0173: shared reminder lists, changes only after the owner's yes on the phone
+import verlauf  # ADR-0179: shared, configurable limit for histories/messages, with clear
 
 # --- Configuration: paths, port, files ---------------------------------------
 REPO_ROOT = Path("/Mnemosyneum")
@@ -1262,6 +1263,18 @@ class Handler(BaseHTTPRequestHandler):
                 # ADR-0178: which lists the Mac manages + the on/off switch (administrators only).
                 b = self._read_json()
                 return self._json_response(200, erinnerungen.mac_konfig_setzen(bool(b.get("aktiv")), b.get("listen") or []), cache=False)
+            if route == "/mac/verlauf-grenze" and post:
+                # ADR-0179: shared limit for histories/messages (administrators only).
+                try:
+                    return self._json_response(200, {"grenze": verlauf.grenze_setzen(self._read_json().get("grenze"))}, cache=False)
+                except ValueError as exc:
+                    return self._error(400, "bad_request", str(exc))
+            if route == "/mac/nachrichten/leeren" and post:
+                return self._json_response(200, mac_agent.nachrichten_leeren(), cache=False)   # ADR-0179
+            if route == "/mac/auftraege/leeren" and post:
+                return self._json_response(200, mac_agent.auftraege_leeren(), cache=False)      # ADR-0179
+            if route == "/mac/postfach/leeren" and post:
+                return self._json_response(200, nachrichten.leeren(), cache=False)              # ADR-0179
             if route == "/mac" and get:
                 return self._json_response(200, mac_agent.uebersicht(), cache=False)
             if route == "/mac/auftrag" and post:

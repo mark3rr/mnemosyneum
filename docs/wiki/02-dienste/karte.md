@@ -38,7 +38,9 @@ herein und gibst sie an andere Apps weiter.
 7. **Exportieren/Teilen:** **„GPX exportieren“** für alles, oder je Ort/Route „Teilen“ (GPX)
    und die Links zu Google Maps bzw. Apple Karten.
 8. **Mein Standort:** zeigt deine aktuelle Position (Browser fragt einmal um Erlaubnis) und
-   speichert sie auf Wunsch als Ort.
+   speichert sie auf Wunsch als Ort. In der iPhone-App öffnet die Karte im Safari-Fenster –
+   erscheint keine Abfrage, steht die Freigabe meist unter **Einstellungen → Apps → Safari →
+   Standort** auf „Ablehnen"; dort auf „Fragen"/„Erlauben" stellen.
 9. **Bei Ankunft benachrichtigen:** im Popup eines Ortes anhaken und einen Radius wählen.
    Solange die Karte geöffnet ist, meldet dir das Gerät, wenn du ankommst (einmalig
    Mitteilungen erlauben). **Auch bei geschlossener App** meldet dich die iPhone-App, wenn

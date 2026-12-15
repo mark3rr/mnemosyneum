@@ -38,7 +38,9 @@ pass them on to other apps.
 7. **Export/share:** **"GPX exportieren"** for everything, or per place/route "Teilen" (GPX)
    and the links to Google Maps and Apple Maps.
 8. **My location:** shows your current position (the browser asks once) and saves it as a
-   place if you want.
+   place if you want. In the iPhone app the map opens in a Safari window – if no prompt
+   appears, the setting is usually at **Settings → Apps → Safari → Location** on "Deny"; set
+   it to "Ask"/"Allow".
 9. **Notify on arrival:** tick it in a place's popup and pick a radius. While the map is open,
    the device notifies you when you arrive (allow notifications once). **Even while the app is
    closed** the iPhone app can notify you if you turn it on: **Settings → Map → "Notify on

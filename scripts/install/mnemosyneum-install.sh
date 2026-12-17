@@ -8,8 +8,8 @@
 # secrets, configurations and data are NEVER overwritten.
 #
 #   sudo scripts/install/mnemosyneum-install.sh --check            # check only
-#   sudo scripts/install/mnemosyneum-install.sh --all --dry-run    # show what would happen
-#   sudo scripts/install/mnemosyneum-install.sh --all \
+#   Set all three paths for the preview. Check them, then repeat without --dry-run to install.
+#   sudo scripts/install/mnemosyneum-install.sh --all --dry-run \
 #        --archive /srv/disk1/Archive --private /srv/disk2/Private --public /srv/disk2/Public
 #   sudo scripts/install/mnemosyneum-install.sh --phase stacks     # single phase
 #   ... --all --with-omv [--omv-network]                          # incl. OpenMediaVault (NAS)

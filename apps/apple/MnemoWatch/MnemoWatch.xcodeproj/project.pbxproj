@@ -191,11 +191,11 @@
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					20281711F0013CAAA168CB58 = {
-						DevelopmentTeam = AGXJNP46KQ;
+						DevelopmentTeam = "";
 						ProvisioningStyle = Automatic;
 					};
 					DDA1C308D7DA769A3D44786A = {
-						DevelopmentTeam = AGXJNP46KQ;
+						DevelopmentTeam = "";
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -291,7 +291,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = AGXJNP46KQ;
+				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Mnemo iOS App/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Mnemo;
@@ -320,7 +320,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = AGXJNP46KQ;
+				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "MnemoWatch Watch App/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Mnemo;
@@ -341,7 +341,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = AGXJNP46KQ;
+				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "MnemoWatch Watch App/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Mnemo;
@@ -426,7 +426,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = AGXJNP46KQ;
+				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Mnemo iOS App/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Mnemo;

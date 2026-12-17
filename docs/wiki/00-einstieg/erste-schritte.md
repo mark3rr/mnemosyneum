@@ -1,5 +1,7 @@
 # Erste Schritte
 
+🇬🇧 [English](../../en/wiki/00-einstieg/erste-schritte.md) · 🇩🇪 **Deutsch**
+
 Der Einstiegspunkt für alle, die dieses Wiki zum ersten Mal öffnen — egal
 ob du selbst das Mnemosyneum aufgebaut hast oder es übernommen hast.
 
@@ -25,40 +27,26 @@ Keine besonderen Voraussetzungen. Dieser Artikel ist der Ausgangspunkt.
    | Ich möchte … | Lies weiter in … |
    |---|---|
    | verstehen, was das Mnemosyneum überhaupt ist | [Was ist das Mnemosyneum?](was-ist-mnemosyneum.md) |
-   | wissen, welche Programme/Dienste laufen | [Systemübersicht](../01-systemueberblick/systemuebersicht.md) |
+   | einen neuen Server einrichten | [Mnemosyneum installieren](installation.md) |
+   | einen Dienst finden oder Kacheln ordnen | [Dashboard-Suche und Gruppen](../04-betrieb/eigene-dashboard-kacheln.md) |
+   | sehen, welche Dienste laufen | [Container-Übersicht](../04-betrieb/dashboard-steuern-container.md) |
    | mit der KI chatten | [Open WebUI](../02-dienste/open-webui.md) |
    | Home Assistant öffnen oder ein Gerät steuern | [Home Assistant](../02-dienste/home-assistant.md) |
    | ein neues Dokument/Wissen hinzufügen | [Wissensquellen hinzufügen](../03-wissenssystem/wissensquellen-hinzufuegen.md) |
    | ein Backup einspielen, weil etwas kaputt ist | [Wiederherstellung](../04-betrieb/wiederherstellung.md) |
-   | einen Fachbegriff nachschlagen | [Glossar](../05-referenz/glossar.md) |
 
-2. **Am einfachsten: das Dashboard öffnen** --
-   `https://mnemo-start.local` im WLAN bzw.
-   `https://mnemosyneum.fritz.box:1443/` über VPN. Es zeigt live, ob alle
-   Container gesund sind, wie ausgelastet der Server ist, und verlinkt
-   alle Dienste. Ohne Dashboard: **Prüfe, ob der Server überhaupt läuft.** Öffne im Browser (im
-   Heimnetzwerk, nicht von unterwegs) `https://<IP-Adresse-des-Servers>/`
-   für den KI-Chat (Open WebUI, **mit** `https://` — seit Sprint 015 ist
-   der KI-Chat nur noch über diese gesicherte Adresse aus dem
-   Heimnetzwerk erreichbar, nicht mehr über Port `3000`, siehe
-   [Open WebUI](../02-dienste/open-webui.md)) oder
-   `http://<IP-Adresse-des-Servers>:8123` für Home Assistant. Kommt eine
-   Seite, läuft der Server. Kommt nichts, siehe
-   [Systemübersicht](../01-systemueberblick/systemuebersicht.md), Abschnitt
-   "Typische Fehler".
-3. **Wenn du technisch tiefer einsteigen willst** (Dateien ansehen,
-   Einstellungen ändern): Für alles, was über die reine Bedienung
-   hinausgeht, brauchst du Zugang zum Server selbst (per SSH oder direkt).
-   Das ist in [Docker](../01-systemueberblick/docker.md) und den
-   folgenden Artikeln beschrieben.
+2. **Öffne das Dashboard.** Ersetze in `https://<server-ip>:1443/` den
+   Platzhalter durch die IP-Adresse deines Servers. Zu Hause kannst du
+   auch `https://mnemo-start.local` verwenden, wenn dein Gerät den Namen erkennt.
+3. **Finde deinen ersten Dienst.** Gib oben bei **Dienste durchsuchen**
+   zum Beispiel **Fotos** ein. Tippe auf **Immich**, wenn der Fotodienst
+   eingerichtet ist. Mit **×** kehrst du zu allen Diensten zurück.
 
 ---
 
 ## Erfolgskontrolle
 
-Du weißt, welcher Artikel als Nächstes für dich relevant ist, und du
-konntest mindestens eine der beiden Oberflächen (Chat oder Home
-Assistant) im Browser öffnen.
+Du kannst das Dashboard und einen der eingerichteten Dienste im Browser öffnen.
 
 ---
 
@@ -68,8 +56,10 @@ Assistant) im Browser öffnen.
   im Router unter den verbundenen Geräten ("Mnemosyneum" als Gerätename).
   Alternativ, falls du direkten Zugriff auf den Server hast: der Befehl
   `hostname -I` zeigt sie an.
-- **"Die Seite lädt nicht."** Der Server ist entweder aus, oder die
-  Dienste sind gestoppt. Siehe [Systemübersicht](../01-systemueberblick/systemuebersicht.md).
+- **„Die Seite lädt nicht.“** Prüfe zuerst Adresse und Verbindung zum
+  Heimnetz. Öffne dort `https://<server-ip>/` für den KI-Chat oder
+  `http://<server-ip>:8123/` für Home Assistant, sofern eingerichtet.
+  Lädt ein Dienst, ist der Server erreichbar.
 - **"Ich bin von unterwegs, nicht im Heimnetz."** Das Mnemosyneum ist
   absichtlich nicht offen im Internet (Grundsatz "Local First", siehe
   [Was ist das Mnemosyneum?](was-ist-mnemosyneum.md)). Von unterwegs geht
@@ -89,5 +79,3 @@ Orientierung.
 
 - [Was ist das Mnemosyneum?](was-ist-mnemosyneum.md)
 - [Projektübersicht](projektuebersicht.md)
-- [Systemübersicht](../01-systemueberblick/systemuebersicht.md)
-- [Glossar](../05-referenz/glossar.md)

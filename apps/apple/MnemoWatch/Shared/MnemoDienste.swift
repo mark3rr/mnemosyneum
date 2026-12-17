@@ -1,28 +1,36 @@
 // =============================================================================
-// Mnemosyneum -- Dienste aus dashboard-config.js + Dienst-Icons
-// -----------------------------------------------------------------------------
-// Datei : Shared/MnemoDienste.swift   (iPhone- und Watch-App)
-// Zweck : Dienstliste live vom Server laden und jedem Dienst sein Linien-Icon
-//         zuordnen. Die Uhr zeigt dieselbe Liste; Antippen oeffnet den Dienst
-//         auf dem iPhone (MnemoSync.dienstAufIPhoneOeffnen).
+// Mnemosyneum -- dashboard services on iPhone and Apple Watch (ADR-0156/0163).
+// The two SwiftUI dashboards share the service loader, local search and icons.
+// MnemoKern supplies the session, theme and language. MnemoSync opens a service
+// selected on the watch on the paired iPhone.
 // =============================================================================
 import SwiftUI
 
-// --- 1. Dienste aus der Dashboard-Konfiguration ------------------------------
-// Laedt dieselben Dateien wie das Browser-Dashboard: dashboard-config.js
-// (Kern-Kacheln) und optional dashboard-custom.js (Kacheln dieser Installation,
-// haengt per services.push(...) an; fehlt sie, geht es ohne weiter).
-// Adresse: bevorzugt "port" (volle Adresse, WLAN und VPN), sonst "url" mit
-// {host} -> Host der Telemetrie-Adresse (Einstellungen), sonst "app" (Pfad auf
-// dem Dashboard-Server). Bei englischer Systemsprache name_en/description_en.
+// --- 1. Read core and optional custom tiles from the web dashboard -------------
+// Prefer "port" (a full URL), then "url" with the telemetry host substituted
+// for {host}, then "app" (a path on the dashboard server).
 struct Dienst: Identifiable {
     var id: String { name }
     let name: String
     let beschreibung: String
     let icon: String
     let url: URL
-    /// Deutscher Name -- danach richten sich die Icon-Regeln (wie im Dashboard).
-    var iconName: String = ""
+    /// The German name is the key for both icon rules and group assignments.
+    let iconName: String
+    let searchText: String
+
+    static func normalized(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+    }
+
+    /// nil restores the original grouped view. An empty array means no match.
+    static func matches(in services: [Dienst], query: String) -> [Dienst]? {
+        let terms = normalized(query).split(whereSeparator: \.isWhitespace)
+        guard !terms.isEmpty else { return nil }
+        return services.filter { service in
+            terms.allSatisfy { service.searchText.contains($0) }
+        }
+    }
 }
 
 enum DiensteClient {
@@ -32,7 +40,6 @@ enum DiensteClient {
         return c.url
     }
     private static var customURL: URL? { konfigURL.flatMap { URL(string: "/dashboard-custom.js", relativeTo: $0)?.absoluteURL } }
-    private static let englisch = Locale.preferredLanguages.first?.hasPrefix("en") ?? false
 
     static func laden() async throws -> [Dienst] {
         guard let url = konfigURL else { throw HAFehler.ungueltigeAdresse }
@@ -98,10 +105,60 @@ enum DiensteClient {
             url = URL(string: pfad, relativeTo: basis)?.absoluteURL
         }
         guard let url else { return nil }
-        let beschreibung = feld("description", block) ?? ""
-        return Dienst(name: englisch ? (feld("name_en", block) ?? name) : name,
-                      beschreibung: englisch ? (feld("description_en", block) ?? beschreibung) : beschreibung,
-                      icon: feld("icon", block) ?? "", url: url, iconName: name)
+        // Index both languages once, independent of the current display language.
+        // Addresses and credentials are never part of the index.
+        let description = feld("description", block) ?? ""
+        let englishName = feld("name_en", block)
+        let englishDescription = feld("description_en", block)
+        let labels = [name, englishName, description, englishDescription].compactMap { $0 }
+        return Dienst(name: mnemoT(name, englishName), beschreibung: mnemoT(description, englishDescription),
+                      icon: feld("icon", block) ?? "", url: url, iconName: name,
+                      searchText: Dienst.normalized(labels.joined(separator: " ")))
+    }
+}
+
+// Both platforms search only the loaded list, including dashboard-custom.js.
+// Keep the field mounted while the results change so typing retains focus.
+struct ServiceSearchField: View {
+    @Binding var query: String
+    let resultCount: Int?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                #if os(iOS)
+                Image(systemName: "magnifyingglass").foregroundStyle(M.muted).accessibilityHidden(true)
+                TextField(mnemoT("Dienste suchen", "Search services"), text: $query)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                #else
+                TextField(mnemoT("Suchen", "Search"), text: $query)
+                    .accessibilityLabel(mnemoT("Dienste suchen", "Search services"))
+                #endif
+                if !query.isEmpty {
+                    Button { query = "" } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(M.cyan)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(mnemoT("Suche löschen", "Clear search"))
+                }
+            }
+            #if os(iOS)
+            .padding(.leading, 12)
+            .frame(minHeight: 46)
+            .background(M.panel, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(M.line2, lineWidth: 1))
+            #endif
+            if let count = resultCount {
+                Text(count == 0 ? mnemoT("Keine Treffer", "No matches") :
+                     mnemoT("\(count) Treffer", count == 1 ? "1 match" : "\(count) matches"))
+                    .font(.footnote).foregroundStyle(M.muted)
+            }
+        }
     }
 }
 

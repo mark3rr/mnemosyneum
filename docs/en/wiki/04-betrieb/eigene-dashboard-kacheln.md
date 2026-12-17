@@ -1,21 +1,34 @@
-# Custom dashboard tiles
+# Find services and organise dashboard tiles
 
 🇬🇧 **English** · 🇩🇪 [Deutsch](../../../wiki/04-betrieb/eigene-dashboard-kacheln.md)
 
 ## Goal
 
-Add your own tiles to the Mnemosyneum dashboard (mnemo-start or the Mnemosyneum
-app) for devices and services on your home network that aren't part of
-Mnemosyneum itself, e.g. Pi-hole, OctoPrint, router or NAS. The core tiles (chat,
-wiki, Immich, …) stay unchanged.
+Search for services, group your tiles and add devices such as a router,
+3D printer or NAS to the dashboard.
 
-## Requirements
+## Find a service
 
-- Access to the repository on the server (`/Mnemosyneum`), via SSH or a
-  Claude/mnemo job.
-- The device's address (ideally the fixed IP address from your router).
+1. Tap **Search services** at the top of the dashboard or press `/` in a browser.
+2. Type a name or part of a description. **Photos** finds Immich, for
+   example. Try **photos Immich** to narrow the results. Word order
+   doesn't matter. German words like **Fotos** work in English too.
+3. Open a tile. In a browser, press Enter to open a single match.
+   Clear the search with **×** or `Esc`.
 
-## Step by step
+Search runs on your device. It includes custom tiles and looks inside
+collapsed groups without opening them. The native iPhone and Apple Watch
+apps have a search field under **Services**. Interaction on physical
+Apple devices has not yet been verified.
+
+## Add your own tiles
+
+### Requirements
+
+- Access to the repository on the server (`/Mnemosyneum`).
+- The device's address. Replace the example address below with your own.
+
+### Step by step
 
 1. Open the file `services/system/mnemo-tools/dashboard/dashboard-custom.js` (if
    it's missing, the installer creates it from `dashboard-custom.example.js`; by
@@ -24,9 +37,10 @@ wiki, Immich, …) stay unchanged.
    ```js
    {
      name: "OctoPrint",
-     description: "3D printer",
+     description: "3D-Drucker",
+     description_en: "3D printer",
      icon: "🖨️",
-     url: "http://192.168.178.20/",
+     url: "https://printer.example/",
    },
    ```
    - `name` – title of the tile (required). If it contains "Pi-hole", "OctoPrint",
@@ -43,44 +57,40 @@ wiki, Immich, …) stay unchanged.
 3. Save. No restart needed: the dashboard loads the file fresh every time it
    opens. Reload the page or app once.
 
-**Tip:** use IP addresses instead of device names – names only resolve if your DNS
-knows them; with an IP the tile works on Wi-Fi and via VPN.
+**Tip:** Check that you can open the address over Wi-Fi and your VPN.
+If you use a device name, both networks must be able to resolve it.
 
-## Grouping tiles (collapsible)
+## Group tiles
 
-Since ADR-0156 all tiles, core tiles included, can be put freely into named
-groups that expand and collapse:
-
-1. On the dashboard, tap **Gruppen bearbeiten** (edit groups) next to "Dienste".
-2. **+ Gruppe** creates a group; set name, order (↑ ↓) and "offen" (expanded by
-   default), ✕ deletes it. **Vorschlag übernehmen** (use suggestion) fills in a
-   layout (AI & knowledge, creative, media, home, health & everyday, system)
-   that you can change freely.
-3. Below, every tile gets its group from a drop-down. Tiles without a group
-   appear under "Weitere" (more).
-4. **Speichern** (save; needs the administrator key of the job pages, usually
-   already stored in the app).
+1. Clear the search. On the web dashboard, tap **Edit groups** next to
+   **Services**. If the button says **Reload groups**, tap it to fetch
+   the saved layout again.
+2. Tap **+ Group** or start with the eight groups in **Use suggestion**.
+   Give each group a unique name. Repeated spaces count as one.
+3. Choose a group next to each tile. Renaming or moving a group (↑ ↓)
+   keeps its tiles together. Select **open** to expand a group by default.
+   **✕** removes a group and keeps its tiles available.
+4. Tap **Save** and enter the administrator key if prompted. Cancelling
+   the key prompt leaves your draft open. **Cancel** or `Esc` in the
+   editor discards it.
 
 The groups apply to all devices (stored in
-`config/mnemo/dashboard-gruppen.json`, not in the package). Each device
-remembers on its own which groups are open. Without groups the dashboard stays
-a plain grid as before. The groups appear wherever the dashboard runs: in the
-browser, in the web app and in the "Start" tab of the iPhone app.
+`config/mnemo/dashboard-gruppen.json`, outside the package). Each browser
+remembers which groups are open. Unassigned tiles appear under **More**.
+Without groups the dashboard shows all tiles in a grid.
 
 ## Verification
 
-- The new tile appears at the end of the "Dienste" (services) list.
-- Tapping it opens the device page in a new window.
+- Search for the new tile by name and open the device page.
+- Clear the search. Previously collapsed groups stay closed.
 
 ## Common problems
 
 - **No tile, dashboard without custom tiles:** typo in the file (missing comma,
   quotes). Check with
   `node -e "require('vm').runInNewContext(require('fs').readFileSync('dashboard-custom.js','utf8'),{window:{}})"`.
-- **Tile opens nothing / "server not found":** device name used instead of an IP
-  (see tip) or device switched off.
-- **Note on http:** devices usually run without HTTPS; the browser then shows "not
-  secure". That's uncritical on your home network.
+- **Server not found:** Check the address and whether the device is on.
+- **Not secure:** HTTP sends data unencrypted. Use HTTPS if your device supports it.
 
 ## Technical background
 

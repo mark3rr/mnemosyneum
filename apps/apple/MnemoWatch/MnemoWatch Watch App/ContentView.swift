@@ -1,17 +1,7 @@
 // =============================================================================
-// Mnemosyneum -- Apple-Watch-App: Oberflaeche + Clients
-// -----------------------------------------------------------------------------
-// Datei : ContentView.swift
-// Design: angelehnt an das Browser-Dashboard (mnemo-start): dunkler Grund,
-//         Cyan/Violett-Neon, Mono-Labels, Ring-Anzeigen -- auf Uhrgroesse
-//         reduziert (grosse Tippflaechen, eine Sache pro Seite).
-// Aufbau (in Leserichtung):
-//   1. Design-Tokens (Farben wie im Dashboard)
-//   2. Einstellungen (UserDefaults)
-//   3. Netzwerk: TLS-Vertrauen fuer die lokale Caddy-CA, HA-Client, Stats-Client
-//   4. Datenmodell der Ansicht
-//   5. Bausteine (Hintergrund, Panel, Label, Ring)
-//   6. Seiten: Status, Dienste, Fragen, Aktionen, Einstellungen
+// Mnemosyneum -- Apple Watch views (ADR-0156/0163).
+// The watch app uses the shared MnemoKern model and theme, MnemoDienste for
+// services and local search, and MnemoSync for opening links on the iPhone.
 // =============================================================================
 import SwiftUI
 import Security
@@ -274,12 +264,11 @@ struct FragenView: View {
     }
 }
 
-// Aktionen: HA-Szenen/-Skripte als Kacheln im Dashboard-Kartenstil.
-// Dienste: dieselbe Liste wie im iPhone-Dashboard (dashboard-config.js).
-// Antippen oeffnet den Dienst auf dem iPhone -- Web-Oberflaechen sind fuer die
-// Uhr zu gross. Zusaetzlich Handoff-Angebot, falls die iPhone-App zu ist.
+// The watch shows the same tiles as the phone. Tapping one offers Handoff
+// as well, so it remains accessible when the iPhone app is closed.
 struct DiensteView: View {
     @State private var dienste: [Dienst] = []
+    @State private var serviceQuery = ""
     @State private var gruppen: [DienstGruppe] = []     // ADR-0156/0163: same groups as the dashboard
     @State private var laedt = false
     @State private var fehler = false
@@ -289,23 +278,29 @@ struct DiensteView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    MonoLabel(text: "Dienste")
+                    MonoLabel(text: mnemoT("Dienste", "Services"))
                     Spacer()
                     if laedt { ProgressView().scaleEffect(0.6).frame(height: 12) }
                     else {
                         Button { Task { await laden() } } label: {
                             Image(systemName: "arrow.clockwise").font(.system(size: 11)).foregroundStyle(M.muted)
                         }.buttonStyle(.plain)
+                        .accessibilityLabel(mnemoT("Dienste neu laden", "Reload services"))
                     }
                 }
                 if let m = meldung {
                     Text(m).font(.system(size: 11)).foregroundStyle(m.hasSuffix("✓") ? M.ok : M.warn)
                 }
                 if fehler && dienste.isEmpty {
-                    Text("Dienste nicht erreichbar.").font(.system(size: 11)).foregroundStyle(M.crit)
+                    Text(mnemoT("Dienste nicht erreichbar.", "Services unreachable."))
+                        .font(.footnote).foregroundStyle(M.crit)
                 }
-                if gruppen.isEmpty {
-                    ForEach(dienste) { d in
+                let matches = Dienst.matches(in: dienste, query: serviceQuery)
+                if !dienste.isEmpty {
+                    ServiceSearchField(query: $serviceQuery, resultCount: matches?.count)
+                }
+                if matches != nil || gruppen.isEmpty {
+                    ForEach(matches ?? dienste) { d in
                         Button { oeffnen(d) } label: { karte(d) }.buttonStyle(.plain)
                     }
                 } else {

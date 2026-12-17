@@ -1,5 +1,7 @@
 # Projektübersicht
 
+🇬🇧 [English](../../en/wiki/00-einstieg/projektuebersicht.md) · 🇩🇪 **Deutsch**
+
 Welche großen Bausteine das Mnemosyneum hat und wie sie zusammenhängen.
 
 ---
@@ -36,19 +38,20 @@ Die drei Bausteine, die zusammen "das Mnemosyneum" ergeben:
    und die Geräte, die daran angeschlossen sind (Zigbee-Funkgeräte über
    eine Zigbee2MQTT-Bridge).
 
-Alle drei laufen auf demselben Server, als unabhängige Programme
-("Container", siehe [Docker](../01-systemueberblick/docker.md)) — fällt
-eines aus, laufen die anderen trotzdem weiter.
+Die Dienste teilen sich einen Server. Viele laufen in eigenen
+Docker-Containern. Das Wissenssystem nutzt zum Beispiel die KI-Plattform,
+um Fragen zu deinen Dokumenten zu beantworten.
 
-**Wie das Projekt weiterentwickelt wird:** Änderungen am Mnemosyneum
-passieren in klar abgegrenzten Arbeitsschritten ("Sprints"). Jeder Sprint
-wird dokumentiert — größere Entscheidungen als "ADR" (Architecture
-Decision Record) in `docs/DECISIONS.md`, offene Folgeaufgaben in
-`docs/TODO.md`, die langfristige Richtung in `docs/ROADMAP.md`. Das sind
-Entwicklerdokumente (siehe [Was ist das Mnemosyneum?](was-ist-mnemosyneum.md)
-zur Abgrenzung Wiki/Developer Kit) — für dieses Wiki wichtig ist nur: das
-System verändert sich mit der Zeit, und dieses Wiki wird mit jedem Sprint
-mit aktualisiert.
+## So entsteht Mnemosyneum
+
+Der Entwickler arbeitet mit **Claude Code (Anthropic)** und **Codex (OpenAI)**
+an Code, Tests und Dokumentation. Beim *Vibe-Coding* beschreibt er, was sich
+ändern soll, trifft die Entscheidungen und erprobt das Ergebnis im Alltag.
+Zu jedem Arbeitsschritt („Sprint“) gehört auch die Aktualisierung der
+betroffenen Wiki-Artikel.
+
+Für den Betrieb der lokalen Dienste brauchst du bei keinem der beiden
+KI-Anbieter ein Konto.
 
 ---
 
@@ -79,6 +82,6 @@ nichts.
 
 ## Weiterführende Artikel
 
-- [Systemübersicht](../01-systemueberblick/systemuebersicht.md)
+- [Mnemosyneum installieren](installation.md)
+- [Erste Schritte](erste-schritte.md)
 - [Wissensquellen hinzufügen](../03-wissenssystem/wissensquellen-hinzufuegen.md)
-- [Glossar](../05-referenz/glossar.md)

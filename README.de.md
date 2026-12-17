@@ -6,25 +6,26 @@
   <img alt="License AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-48e0ff?style=flat-square&labelColor=060912">
   <img alt="Self-hosted" src="https://img.shields.io/badge/self--hosted-ohne%20Cloud-9b7bff?style=flat-square&labelColor=060912">
   <img alt="Debian 12/13" src="https://img.shields.io/badge/Debian-12%20%7C%2013-7aa6ff?style=flat-square&labelColor=060912">
-  <img alt="Vibe-coded with Claude" src="https://img.shields.io/badge/vibe--coded-Claude-48e0ff?style=flat-square&labelColor=060912">
+  <img alt="Vibe-coded mit Claude Code und Codex" src="https://img.shields.io/badge/vibe--coded-Claude%20Code%20%2B%20Codex-48e0ff?style=flat-square&labelColor=060912">
 </p>
 
 # Mnemosyneum
 
 🇬🇧 [English](README.md) · 🇩🇪 **Deutsch**
 
-**Eine lokale, dokumentierte und portable Wissens- und Heimserver-Plattform.**
-Fotos, Musik, Videos, Passwörter, Smart Home und eine eigene KI mit
-Wissensdatenbank – alles auf eigener Hardware, ohne Cloud-Zwang, jeder
-Schritt nachvollziehbar dokumentiert.
+**Dein Heimserver für Fotos, Musik, Smart Home und lokale KI.**
+Stell Fragen zu deinen Dokumenten und lies in den verlinkten Quellen nach.
+Du entscheidest, welche Dienste auf deiner Hardware laufen.
+
+[Installation](#installation) · [Erste Schritte](docs/wiki/00-einstieg/erste-schritte.md) · [Benutzer-Wiki](docs/wiki/README.md)
 
 > *Mnemosyne* ist in der griechischen Mythologie die Göttin der Erinnerung.
 
-**Vibe-coded mit Claude:** Mnemosyneum entsteht im Vibe-Coding mit
-[Claude Code](https://claude.com/claude-code) von Anthropic. Code,
-Dokumentation und Tests schreibt größtenteils die KI; Richtung, Entscheidungen
-und der Test im eigenen täglichen Betrieb kommen vom Menschen. Jede Änderung
-ist mit Begründung dokumentiert.
+**Vibe-Coding mit Claude Code und Codex.** Ich entwickle Mnemosyneum mit
+[Claude Code](https://claude.com/claude-code) von Anthropic und
+[Codex](https://openai.com/codex/) von OpenAI. Gemeinsam arbeiten wir an
+Code, Tests und Dokumentation. Ich entscheide, was ins Projekt kommt, und
+probiere die Änderungen im Alltag auf meinem Heimserver aus.
 
 ---
 
@@ -40,7 +41,7 @@ ist mit Begründung dokumentiert.
 | Sicherheit | Vaultwarden (Passwörter), lokale TLS-Zertifizierungsstelle (Caddy), Daten Dritter strikt abgekapselt, Netzwerk-Scan des eigenen Netzes (Geräte finden, nicht zerstörende Schwachstellenprüfung) |
 | Smart Home | Home Assistant, Zigbee2MQTT, Mosquitto, Matter, lokale Sprachsteuerung mit eigenem Weckwort, ESP-Geräte erst nach Freigabe geflasht |
 | Dokumentation | MediaWiki, automatisch aus `docs/wiki/` veröffentlicht (deutsch und englisch) |
-| Apps & Werkzeuge | Dashboard mit Live-Auslastung und aufklappbaren Kachel-Gruppen (auch als Handy-App mit Push), native Apps für iPhone, Apple Watch und Mac (Mac-Agent mit eigenem Fenster), Projektwerkstatt (Claude plant, das lokale Coding-Modell baut gegen Abnahmetests), Chat-Import, Backup-Manager, iCloud-Sync, CSR-Editor im Browser (openssl-req-Befehl zerlegen, CSR und Schlüssel erzeugen), [OctoPrint-Theme im Mnemosyneum-Look](https://github.com/Mark3rr/mnemosyneum/raw/main/apps/octoprint-theme/dist/octoprint-mnemosyneum-theme.zip) (Zip für den Plugin-Manager) |
+| Apps & Werkzeuge | Dashboard mit lokaler Dienstesuche, bearbeitbaren Kachelgruppen und Live-Auslastung (auch als Handy-App mit Push), native Apps für iPhone, Apple Watch und Mac (Mac-Agent mit eigenem Fenster und [optionalen MCP-Statusabfragen mit Lesezugriff](docs/wiki/04-betrieb/mac-mcp.md)), Projektwerkstatt (Claude plant, das lokale Coding-Modell baut gegen Abnahmetests), Chat-Import, Backup-Manager, iCloud-Sync, CSR-Editor im Browser (openssl-req-Befehl zerlegen, CSR und Schlüssel erzeugen), [OctoPrint-Theme im Mnemosyneum-Look](apps/octoprint-theme/dist/octoprint-mnemosyneum-theme.zip) (Zip für den Plugin-Manager) |
 
 ## So hängt alles zusammen
 
@@ -56,29 +57,36 @@ erreichbar.
 
 ## Installation
 
-Voraussetzungen: ein x86-64-Rechner mit **Debian 12 oder 13**, 16 GB RAM
-empfohlen, Datenplatten für Fotos/Medien; eine NVIDIA-Grafikkarte ist
-optional (ohne läuft die KI auf dem Prozessor, langsamer).
-OpenMediaVault für die Plattenverwaltung ist empfohlen, aber nicht nötig.
+Du brauchst einen frisch installierten Rechner mit **Debian 12 oder 13**
+(x86-64) und Internetzugang. Plane rund 60 GB für Programme und KI-Modelle
+ein, dazu Platz für deine Daten. Wir empfehlen 16 GB RAM. Eine NVIDIA-GPU
+und OpenMediaVault sind optional.
+
+**1. Projekt holen und Rechner prüfen.** Nutze die Git-Adresse des Projekts.
+Wenn du das Paket bereits nach `/Mnemosyneum` entpackt hast, starte bei `cd`.
 
 ```bash
 sudo apt install -y git
-sudo git clone https://github.com/Mark3rr/mnemosyneum /Mnemosyneum
+sudo git clone 'https://github.com/Mark3rr/mnemosyneum' /Mnemosyneum
 cd /Mnemosyneum
-sudo scripts/install/mnemosyneum-install.sh --check          # prüft nur
-sudo scripts/install/mnemosyneum-install.sh --all --dry-run  # zeigt, was passieren würde
-sudo scripts/install/mnemosyneum-install.sh --all \
-     --archive /srv/<platte1>/Archive \
-     --private /srv/<platte2>/Private \
-     --public  /srv/<platte2>/Public
+sudo scripts/install/mnemosyneum-install.sh --check
 ```
 
-Der Installer arbeitet in Phasen (Pakete, Docker, GPU, Speicher,
-Geheimnisse, Wiki, Dienste, KI-Modelle, Prüfung), fragt, welche Bausteine du
-möchtest, lässt sich jederzeit erneut ausführen und überschreibt nie vorhandene
-Daten oder Passwörter. Bausteine später ändern: `mnemo bausteine`.
-Schritt für Schritt erklärt:
-[docs/wiki/00-einstieg/installation.md](docs/wiki/00-einstieg/installation.md).
+**2. Probelauf starten.** Ersetze die drei Beispielpfade durch Verzeichnisse
+auf deinen eingebundenen Datenplatten. Alle drei können auf einer Platte liegen.
+
+```bash
+sudo scripts/install/mnemosyneum-install.sh --all --dry-run \
+     --archive /srv/disk1/Archive \
+     --private /srv/disk2/Private \
+     --public  /srv/disk2/Public
+```
+
+**3. Installieren.** Prüfe die Pfade und die Ausgabe. Führe dann denselben
+Befehl ohne `--dry-run` aus. Wähle im Installer deine Dienste aus.
+Später kannst du die Auswahl mit `mnemo bausteine` ändern.
+
+[Zur Anleitung mit OpenMediaVault, erster Anmeldung und Fehlerhilfe](docs/wiki/00-einstieg/installation.md)
 
 ---
 

@@ -24,6 +24,7 @@
   Static and without external dependencies (also works in the VPN
   without Internet). Live values: GET /api/stats (Caddy -> Job API
   /v1/stats, scripts/jobs/system_stats.py), every 2 s.
+  Service search uses only the configured tiles on this device (ADR-0156).
 -->
 <style>
   :root {
@@ -154,6 +155,38 @@
   .job .bar { height: 3px; border-radius: 3px; margin-top: 8px; background: linear-gradient(90deg, transparent, var(--cyan), transparent); background-size: 200% 100%; animation: scan 1.6s linear infinite; }
   @keyframes scan { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 
+  /* --- Local service search (ADR-0156) ---------------------------------- */
+  .service-search { margin: 0 0 18px; }
+  .search-field {
+    display: flex; align-items: center; gap: 12px; min-height: 48px;
+    padding: 0 14px; border: 1px solid var(--line2); border-radius: 14px;
+    background: var(--panel); color: var(--cyan);
+  }
+  .search-field:focus-within { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(72,224,255,.12); }
+  .search-field input {
+    flex: 1; min-width: 0; height: 46px; padding: 0; background: none;
+    color: var(--fg); border: 0; outline: none; font: 1rem var(--sans);
+    -webkit-appearance: none; appearance: none;
+  }
+  .search-field input::placeholder { color: #a4b3d3; }
+  .search-field input::-webkit-search-cancel-button { display: none; }
+  .search-field button {
+    min-width: 44px; height: 44px; margin-right: -10px; cursor: pointer;
+    color: var(--cyan); background: transparent; border: 0; border-radius: 10px; font-size: 1.4rem;
+  }
+  .search-field button:focus-visible, #service-results a:focus-visible { outline: 2px solid var(--cyan); }
+  .search-field kbd {
+    font: .85rem var(--mono); color: #a4b3d3; padding: 3px 8px;
+    border: 1px solid var(--line2); border-radius: 6px;
+  }
+  @media (pointer: coarse) { .search-field kbd { display: none; } }
+  #service-count:not(:empty) { margin: 12px 2px; color: #a4b3d3; font: .82rem/1.5 var(--sans); }
+  /* Grouping changes the grid asynchronously. Hide its whole region while
+     filtering and keep the original <details> nodes and their state intact. */
+  .grid[hidden] { display: none; }
+  #service-results a.card { opacity: 1; animation: none; transform: none; }
+  #service-results a.card .name, #service-results a.card .desc { overflow-wrap: anywhere; }
+
   /* --- service cards --------------------------------------------------- */
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
   /* Wide screens (Mac/PC): wider tiles, no hyphenation --
@@ -237,6 +270,21 @@
     <button type="button" id="net-warning-close" aria-label="Schließen" data-en-aria-label="Close">&times;</button>
   </div>
 
+  <div class="service-search" id="service-search" role="search" hidden>
+    <div class="search-field">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>
+      </svg>
+      <input id="service-query" type="search" autocomplete="off" spellcheck="false" autocapitalize="off"
+             aria-label="Dienste durchsuchen" data-en-aria-label="Search services" aria-keyshortcuts="/"
+             aria-controls="service-results" placeholder="Dienste durchsuchen" data-en-placeholder="Search services">
+      <kbd id="service-shortcut" aria-hidden="true">/</kbd>
+      <button id="service-clear" type="button" aria-label="Suche löschen" data-en-aria-label="Clear search" hidden>×</button>
+    </div>
+    <div id="service-count" role="status" aria-atomic="true"></div>
+    <div class="grid" id="service-results" hidden></div>
+  </div>
+
   <div class="ascii-kopf">
     <pre id="ascii" aria-hidden="true"></pre>
     <div class="netz" id="netz" aria-label="Netzwerk"></div>
@@ -281,9 +329,11 @@
     <div id="jobs"></div>
   </div>
 
-  <div class="section-title"><span class="label" data-en="Services">Dienste</span><span class="label" id="mode-indicator" style="letter-spacing:.08em;text-transform:none"></span></div>
-  <div class="grid" id="grid"></div>
-  <p id="empty" hidden data-en-html="No services entered in &lt;code&gt;dashboard-config.js&lt;/code&gt; yet.">Noch keine Dienste in <code>dashboard-config.js</code> eingetragen.</p>
+  <div id="service-library">
+    <div class="section-title"><span class="label" data-en="Services">Dienste</span><span class="label" id="mode-indicator" style="letter-spacing:.08em;text-transform:none"></span></div>
+    <div class="grid" id="grid"></div>
+    <p id="empty" hidden data-en-html="No services configured with a usable address.">Keine Dienste mit einer nutzbaren Adresse eingerichtet.</p>
+  </div>
 
   <footer data-en="MNEMOSYNEUM · LOCAL · DOCUMENTED · PORTABLE">MNEMOSYNEUM · LOKAL · DOKUMENTIERT · PORTABEL</footer>
 </div>
@@ -328,7 +378,11 @@ function mnemoMain() {
   var grid = $("grid");
   var services = cfg.services || [];
   var kacheln = [];   // ADR-0156: [{name, name_en, el}] for the tile groups
-  if (services.length === 0) $("empty").hidden = false;
+  // Match either language even when the user has switched the interface.
+  // Split after folding accents so "oberflache chat" also finds "Chat-Oberfläche".
+  function foldSearch(text) {
+    return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  }
   services.forEach(function (svc, i) {
     // ADR-0105: our own pages (Job API) run via the same origin as
     // the dashboard ("app": path) -- so they stay in the installed app.
@@ -351,11 +405,68 @@ function mnemoMain() {
     var d = document.createElement("div"); d.className = "desc"; d.textContent = mnemoT(svc.description || "", svc.description_en);
     txt.appendChild(n); txt.appendChild(d); a.appendChild(icon); a.appendChild(txt);
     grid.appendChild(a);
-    kacheln.push({ name: svc.name, name_en: svc.name_en, el: a });
+    kacheln.push({
+      name: svc.name, name_en: svc.name_en, el: a,
+      searchText: foldSearch([svc.name, svc.name_en, svc.description, svc.description_en].join(" "))
+    });
   });
+  if (kacheln.length) enableServiceSearch();
+  else $("empty").hidden = false;
   // ADR-0156: sort the cards into the groups chosen on "Gruppen bearbeiten"
   // (dashboard-gruppen.js; without groups the flat grid stays).
   if (window.mnemoGruppieren) window.mnemoGruppieren(kacheln, grid);
+
+  // Reuse the resolved links (including app, VPN and custom targets) without
+  // toggling any groups. A late reply from the groups API can safely redraw
+  // the library while the user is already typing into the search field.
+  function enableServiceSearch() {
+    var search = $("service-search"), input = $("service-query"), results = $("service-results");
+    var clear = $("service-clear"), count = $("service-count");
+    function filterServices() {
+      var query = foldSearch(input.value.trim());
+      clear.hidden = !input.value;
+      $("service-shortcut").hidden = !clear.hidden;
+      $("service-library").hidden = !!query;
+      results.hidden = !query;
+      results.replaceChildren();
+      if (!query) { count.textContent = ""; return; }
+      var terms = query.split(/\s+/);
+      kacheln.forEach(function (tile) {
+        if (terms.every(function (term) { return tile.searchText.includes(term); })) {
+          results.appendChild(tile.el.cloneNode(true));
+        }
+      });
+      var total = results.childElementCount;
+      count.textContent = total === 0 ? mnemoT("Kein Treffer. Versuche einen anderen Namen oder Suchbegriff.", "No matches. Try a different name or keyword.")
+        : total === 1 ? mnemoT("1 Treffer · Mit Enter öffnen", "1 match · Press Enter to open")
+        : total + mnemoT(" Treffer", " matches");
+    }
+
+    function clearSearch() {
+      input.value = "";
+      filterServices();
+      input.focus();
+    }
+    search.hidden = false;
+    input.addEventListener("input", filterServices);
+    clear.addEventListener("click", clearSearch);
+    document.addEventListener("keydown", function (event) {
+      if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey ||
+          $("gruppen-editor") || document.querySelector("#mnemo-more.open")) return;
+      if (event.key === "Escape" && search.contains(event.target) && input.value) {
+        event.preventDefault();
+        clearSearch();
+      } else if (event.key === "Enter" && event.target === input && results.childElementCount === 1) {
+        event.preventDefault();
+        results.firstElementChild.click();
+      } else if (event.key === "/" && !event.target.isContentEditable && !event.target.closest("input, textarea, select")) {
+        event.preventDefault();
+        input.focus();
+        input.select();
+      }
+    });
+    filterServices();
+  }
 
   // eduroam-like pattern (VPN is up, larger pages hang) -- only via VPN.
   if (viaVpn) {

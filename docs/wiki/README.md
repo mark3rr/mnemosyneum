@@ -1,6 +1,6 @@
 # Mnemosyneum – Benutzer-Wiki
 
-🇬🇧 [English](../en/wiki/README.md) · 🇩🇪 **Deutsch** — jeder Artikel gibt es auf Deutsch und Englisch.
+🇬🇧 [English](../en/wiki/README.md) · 🇩🇪 **Deutsch** — alle öffentlichen Artikel gibt es auf Deutsch und Englisch.
 
 Willkommen. Dieses Wiki erklärt, **wie** du das Mnemosyneum benutzt,
 pflegst und erweiterst — ohne dass du Quellcode lesen oder programmieren
@@ -8,8 +8,7 @@ können musst.
 
 Es richtet sich an:
 
-- Der Betreiber selbst, in ein paar Monaten oder Jahren, wenn Details in
-  Vergessenheit geraten sind
+- alle, die später eine Einstellung nachschlagen möchten
 - technisch interessierte Anwender ohne Linux-, Docker- oder
   Programmiererfahrung
 - zukünftige Administratoren dieses Systems
@@ -35,7 +34,7 @@ Wenn du dieses Wiki zum ersten Mal aufschlägst: lies zuerst
   was du vorhast
 - [Mnemosyneum installieren](00-einstieg/installation.md) — der Installer, Schritt für Schritt
 - [Installationspaket weitergeben](04-betrieb/installationspaket.md) — sauberes Paket ohne persönliche Daten, Flyer und Download
-- [Eigene Dashboard-Kacheln](04-betrieb/eigene-dashboard-kacheln.md) — Geräte im Heimnetz aufs Dashboard
+- [Dienste finden und Dashboard-Kacheln ordnen](04-betrieb/eigene-dashboard-kacheln.md) — suchen, Gruppen bearbeiten und Geräte hinzufügen
 - [Dashboard: Container-Übersicht und Sprache](04-betrieb/dashboard-steuern-container.md) — welche Container laufen, Deutsch/Englisch umschalten
 - [VPN immer an (Always-on) und iOS-Automationen](04-betrieb/vpn-always-on.md) — Profil-Generator, WireGuard, Kurzbefehle
 - [Coding-Assistent (lokal)](02-dienste/coding-assistent.md) — Mnemo-Coder im Chat und in VS Code
@@ -100,6 +99,7 @@ Wenn du dieses Wiki zum ersten Mal aufschlägst: lies zuerst
   Zertifikate, Download-Link, Fingerabdruck, typische Fehlerbilder
 - [Zertifikat auf iPhone/iPad installieren](04-betrieb/zertifikat-iphone-ipad.md)
 - [Zertifikat auf macOS installieren](04-betrieb/zertifikat-macos.md)
+- [Status auf dem Mac per MCP abfragen](04-betrieb/mac-mcp.md) — Serverauslastung und Alter der letzten Abgleiche
 - [Zertifikat auf Windows installieren](04-betrieb/zertifikat-windows.md)
 - [Von unterwegs auf Mnemosyneum zugreifen (VPN)](04-betrieb/vpn-zugriff.md)
   — WireGuard über die FRITZ!Box einrichten, automatisches Verbinden

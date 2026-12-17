@@ -17,11 +17,11 @@ Videos, Passwortverwaltung, Smart Home und dieses Wiki.
 
 ## Voraussetzungen
 
-- Ein Rechner mit **Debian 12** (frisch installiert, mit Internetzugang).
-  Debian 13 hat ein Tester in einer VM ebenfalls komplett installiert.
-  OpenMediaVault obendrauf ist empfohlen, um die Datenplatten bequem zu
-  verwalten, aber nicht nötig -- der Installer richtet es mit
-  `--with-omv` gleich mit ein (siehe unten).
+- Ein frisch installierter x86-64-Rechner mit **Debian 12 oder 13** und
+  Internetzugang. Debian 12 ist das Referenzsystem. Auf Debian 13 hat ein
+  Tester die Installation in einer virtuellen Maschine abgeschlossen.
+  Für die optionale Plattenverwaltung mit OpenMediaVault ergänze
+  `--with-omv` (siehe unten).
 - **16 GB Arbeitsspeicher** empfohlen, rund **60 GB frei** auf der
   Systemplatte für Programme und KI-Modelle (gemessen: 47 GB belegt nach
   einer Neuinstallation inkl. OpenMediaVault).
@@ -45,40 +45,40 @@ ruhen -- deshalb bleiben 16 GB die Empfehlung.
 
 ## Downloads
 
-| Was | Im Heimnetz (WLAN) | Über VPN |
-|---|---|---|
-| **Flyer** mit Mindestvoraussetzungen und Anleitung | [mnemo-start.fritz.box/flyer.html](https://mnemo-start.fritz.box/flyer.html) | [mnemosyneum.fritz.box:1443/flyer.html](https://mnemosyneum.fritz.box:1443/flyer.html) |
-| **Installationspaket** (neuester Stand) | [mnemosyneum-latest.tar.gz](https://mnemo-start.fritz.box/download/mnemosyneum-latest.tar.gz) | [mnemosyneum-latest.tar.gz](https://mnemosyneum.fritz.box:1443/download/mnemosyneum-latest.tar.gz) |
-| **Prüfsumme** (SHA-256) | [mnemosyneum-latest.tar.gz.sha256](https://mnemo-start.fritz.box/download/mnemosyneum-latest.tar.gz.sha256) | [.sha256](https://mnemosyneum.fritz.box:1443/download/mnemosyneum-latest.tar.gz.sha256) |
-
-Das Paket wird nach jeder Änderung automatisch neu gebaut. Was drin ist
-und was nicht: [Installationspaket weitergeben](../04-betrieb/installationspaket.md).
-Sauberes Git-Repository (nur Paketinhalt): auf dem Server unter
-`/Mnemosyneum/generated/release/mnemosyneum-clean`.
+Du kannst das Git-Repository oder das Installationspaket verwenden.
+Auf einem bestehenden Server findest du das Paket und die SHA-256-Prüfsumme
+unter `/flyer.html` im Dashboard. Vergleiche die Prüfsumme mit der Ausgabe
+von `sha256sum` für die heruntergeladene Datei.
+Siehe [Installationspaket weitergeben](../04-betrieb/installationspaket.md).
 
 ---
 
 ## Schritt-für-Schritt-Anleitung
 
-1. **Das saubere Installationspaket holen** (ohne persönliche Daten, siehe
-   [Downloads](#downloads) unten) und auf dem neuen Rechner entpacken:
+1. **Mnemosyneum holen.** Verwende für Git die Adresse des Projekt-Repositorys.
+   Wenn du das Paket schon nach `/Mnemosyneum` entpackt hast, starte bei `cd`.
+   ```bash
+   sudo apt install -y git
+   sudo git clone 'https://github.com/Mark3rr/mnemosyneum' /Mnemosyneum
+   cd /Mnemosyneum
    ```
-   cd /tmp && tar xzf mnemosyneum-latest.tar.gz
-   sudo mv mnemosyneum-*/ /Mnemosyneum && cd /Mnemosyneum
-   ```
-2. **Prüfen lassen, ob alles passt** (ändert nichts):
-   ```
+2. **Voraussetzungen prüfen.** Der Installer protokolliert die Prüfung.
+   ```bash
    sudo scripts/install/mnemosyneum-install.sh --check
    ```
-   Grüne Haken sind gut, gelbe Ausrufezeichen sind Hinweise, rote Kreuze
-   müssen behoben werden.
-3. **Probelauf** -- zeigt jeden Befehl, der ausgeführt würde, ohne etwas
-   zu verändern:
-   ```
+   Behebe rot markierte Fehler, bevor du fortfährst. Gelb bedeutet Warnung.
+3. **Probelauf starten.** Ersetze die drei Pfade unten durch Verzeichnisse auf
+   deinen eingebundenen Datenplatten. Nutze je Bereich einen eigenen Ordner.
+   Alle drei können auf einer Platte liegen. Wenn du OpenMediaVault installieren
+   möchtest, ergänze schon hier `--with-omv`.
+   ```bash
    sudo scripts/install/mnemosyneum-install.sh --all --dry-run \
-        --archive /srv/platte1/Archive --private /srv/platte2/Private --public /srv/platte2/Public
+        --archive /srv/disk1/Archive \
+        --private /srv/disk2/Private \
+        --public  /srv/disk2/Public
    ```
-4. **Installieren** (derselbe Befehl ohne `--dry-run`). Der Installer
+4. **Installieren.** Prüfe die Pfade und die Ausgabe des Probelaufs. Führe
+   denselben Befehl ohne `--dry-run` aus. Der Installer
    arbeitet die Phasen nacheinander ab: Grundpakete, Docker, Grafikkarte,
    Speicherorte, Passwörter und Schlüssel, Werkzeuge, Wiki, alle Dienste,
    Hintergrundaufgaben, KI-Modelle, Prüfung.
@@ -151,8 +151,9 @@ Die gewählten Speicherorte merkt sich der Installer in
   den Paketquellen `non-free` und `non-free-firmware` aktiviert sein
   (`/etc/apt/sources.list`).
 - **„Speicherorte fehlen":** `--archive`, `--private` und `--public` mit
-  absoluten Pfaden angeben (oder den Installer ohne `--yes` starten, dann
-  fragt er nach).
+  absoluten Pfaden angeben. Auf einem neuen Rechner braucht der Probelauf
+  alle drei Angaben. Nur eine interaktive Installation ohne `--yes` fragt
+  nach fehlenden Pfaden.
 - **Zigbee2MQTT wird übersprungen:** Kein Zigbee-USB-Stick gefunden --
   normal, wenn du keinen hast (nur ein Hinweis, keine Warnung).
 - **Zertifikat wird trotz Import nicht vertraut:** Bei Paketen vor dem
@@ -178,8 +179,9 @@ Die gewählten Speicherorte merkt sich der Installer in
 
 ## Rückgängig machen
 
-Dienste stoppen: je Stack `docker compose -p <projekt> -f <datei> down`
-(siehe [Docker](../01-systemueberblick/docker.md)). Deine Daten auf den
+Um einen Stack anzuhalten, verwende `docker compose down` mit demselben
+Projektnamen (`-p`) und denselben Compose-Dateien (`-f`) wie beim Start.
+Deine Daten auf den
 Datenplatten bleiben dabei erhalten. Systemd-Dienste:
 `systemctl disable --now mnemo-ask-api mnemo-job-api mnemo-tts-bridge`
 und die `mnemosyneum-*`-Timer.
@@ -189,9 +191,7 @@ und die `mnemosyneum-*`-Timer.
 ## Weiterführende Artikel
 
 - [Erste Schritte](erste-schritte.md) — was du nach der Installation tun kannst
-- [Hardware](../01-systemueberblick/hardware.md) — die Referenz-Hardware als Beispiel
 - [Wiederherstellung](../04-betrieb/wiederherstellung.md) — einzelne Dinge zurückholen
-- `docs/architecture/DISASTER-RECOVERY.md` — der ausführliche, manuelle Weg
 - ADR-0097 (Installer), ADR-0110 (Probelauf in einer frischen VM)
 
 ---
@@ -218,10 +218,14 @@ sudo scripts/install/test-in-vm.sh purge         # VM und Image löschen
 
 Mit `--with-omv` installiert der Installer **vor** Docker die NAS-Oberfläche
 OpenMediaVault nach der offiziellen Anleitung (Debian 12 → OMV 7,
-Debian 13 → OMV 8):
+Debian 13 → OMV 8). Ersetze die Beispielpfade und starte den Probelauf.
+Zum Installieren wiederholst du den Befehl ohne `--dry-run`.
 
 ```
-sudo scripts/install/mnemosyneum-install.sh --all --with-omv --archive … --private … --public …
+sudo scripts/install/mnemosyneum-install.sh --all --with-omv --dry-run \
+     --archive /srv/disk1/Archive \
+     --private /srv/disk2/Private \
+     --public  /srv/disk2/Public
 ```
 
 - Die OMV-Oberfläche liegt danach auf **Port 880**

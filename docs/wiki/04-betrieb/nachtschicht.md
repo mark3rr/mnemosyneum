@@ -66,6 +66,11 @@ Die Aufgaben im Überblick:
 
 ## Typische Fehler
 
+- **Die Suche ist geladen.** Das Suchmodell `bge-m3` kann bis zu
+  24 Stunden im Arbeitsspeicher bleiben. Meldet Ollama dafür null Byte
+  Grafikspeicher, darf die Nachtschicht weiterarbeiten. Bei einem
+  aktiven Chat oder einem laufenden Auftrag pausiert sie weiterhin
+  gemäß deinen Einstellungen.
 - **Es passiert nie etwas.** Häufig läuft ein Agent-Auftrag oder ein
   Chat war gerade aktiv – das ist Absicht. Grund steht im Status.
 - **Transkriptions-Eingang „übersprungen“.** Der Eingangsordner ist nicht

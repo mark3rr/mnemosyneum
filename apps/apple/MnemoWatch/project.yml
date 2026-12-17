@@ -40,7 +40,7 @@ targets:
         INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
-        DEVELOPMENT_TEAM: AGXJNP46KQ
+        DEVELOPMENT_TEAM: ""
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "4"
 
@@ -84,7 +84,7 @@ targets:
         INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription: "Nur wenn du Ankunftsbenachrichtigungen einschaltest: benachrichtigt dich beim Erreichen eines gespeicherten Ortes, auch wenn die App geschlossen ist (ADR-0177). Die Position bleibt auf dem Gerät und deinem Server."
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
-        DEVELOPMENT_TEAM: AGXJNP46KQ
+        DEVELOPMENT_TEAM: ""
         SWIFT_VERSION: "5.0"
         # iPhone + iPad (ADR-0162, Nachtrag): App laeuft nativ auch auf dem iPad.
         TARGETED_DEVICE_FAMILY: "1,2"

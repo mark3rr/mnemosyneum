@@ -4,9 +4,7 @@
   "description": "Allgemeinwissen IT",
   "category": "Domain",
   "parent_topic": null,
-  "child_topics": [
-    "sicherheit"
-  ],
+  "child_topics": [],
   "active": true,
   "tags": [
     "it"

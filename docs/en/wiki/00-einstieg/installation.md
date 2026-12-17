@@ -20,10 +20,10 @@ home and the wiki.
 
 ## Requirements
 
-- A machine with **Debian 12** (freshly installed, with internet access).
-  Debian 13 has also been installed successfully by a tester in a VM.
-  OpenMediaVault on top is recommended for comfortable disk management but not
-  required – the installer can set it up with `--with-omv` (see below).
+- A fresh **Debian 12 or 13** installation on an x86-64 machine with
+  internet access. Debian 12 is the reference system. A tester also
+  completed the installation on Debian 13 in a virtual machine.
+  To manage your disks with OpenMediaVault, add `--with-omv` (see below).
 - **16 GB RAM** recommended and about **60 GB free** on the system disk for
   programs and AI models (measured: 47 GB used after a fresh install including
   OpenMediaVault).
@@ -43,28 +43,40 @@ media services are idle – hence the 16 GB recommendation.
 
 ---
 
+## Downloads
+
+Use the Git repository or the installation archive. On an existing server,
+open `/flyer.html` on the dashboard for the download and SHA-256 checksum.
+Compare the checksum with the output of `sha256sum` for the file you downloaded.
+See [Sharing an installation package](../04-betrieb/installationspaket.md).
+
+---
+
 ## Step by step
 
-1. **Get Mnemosyneum** onto the new machine:
-   ```
+1. **Get Mnemosyneum.** For Git, use the project's repository URL.
+   If you already unpacked the archive into `/Mnemosyneum`, start at `cd`.
+   ```bash
    sudo apt install -y git
-   sudo git clone https://github.com/Mark3rr/mnemosyneum /Mnemosyneum
+   sudo git clone 'https://github.com/Mark3rr/mnemosyneum' /Mnemosyneum
    cd /Mnemosyneum
    ```
-   Updates later: `git pull` in `/Mnemosyneum`.
-2. **Check whether everything fits** (changes nothing):
-   ```
+2. **Check the requirements.** The installer records its checks in a log.
+   ```bash
    sudo scripts/install/mnemosyneum-install.sh --check
    ```
-   Green ticks are fine, yellow exclamation marks are hints, red crosses must
-   be fixed.
-3. **Dry run** – shows every command that would run, without changing
-   anything:
-   ```
+   Resolve errors in red before you continue. Yellow messages are warnings.
+3. **Preview the installation.** Replace all three paths below with directories
+   on your mounted disks. Use a separate directory for each purpose. They can
+   share a disk. Include `--with-omv` now if you plan to install OpenMediaVault.
+   ```bash
    sudo scripts/install/mnemosyneum-install.sh --all --dry-run \
-        --archive /srv/disk1/Archive --private /srv/disk2/Private --public /srv/disk2/Public
+        --archive /srv/disk1/Archive \
+        --private /srv/disk2/Private \
+        --public  /srv/disk2/Public
    ```
-4. **Install** (the same command without `--dry-run`). The installer works
+4. **Install.** Check the paths and the preview, then repeat the command
+   without `--dry-run`. The installer works
    through its phases: base packages, Docker, GPU, storage locations,
    passwords and keys, tools, wiki, all services, background jobs, AI models,
    verification.
@@ -130,8 +142,9 @@ storage locations in `/etc/mnemosyneum/install.conf`.
   NVIDIA driver needs `non-free` and `non-free-firmware` enabled in
   `/etc/apt/sources.list`.
 - **"Speicherorte fehlen" (storage locations missing):** pass `--archive`,
-  `--private` and `--public` with absolute paths (or start the installer
-  without `--yes`, then it asks).
+  `--private` and `--public` with absolute paths. On a fresh machine, a dry
+  run needs all three. Only an interactive installation without `--yes`
+  prompts for missing paths.
 - **Zigbee2MQTT is skipped:** no Zigbee USB stick found – normal if you don't
   have one (just a hint, not a warning).
 - **Certificate not trusted despite import:** packages before 2026-11-29 gave
@@ -155,10 +168,18 @@ storage locations in `/etc/mnemosyneum/install.conf`.
 
 ## Undo
 
-Stop services: `docker compose -p <project> -f <file> down` for each stack.
+To stop a stack, run `docker compose down` with the same project name
+(`-p`) and Compose files (`-f`) you used to start it.
 Your data on the data disks is kept. Systemd services:
 `systemctl disable --now mnemo-ask-api mnemo-job-api mnemo-tts-bridge` and
 the `mnemosyneum-*` timers.
+
+---
+
+## Further reading
+
+- [First steps](erste-schritte.md)
+- [Restore data](../04-betrieb/wiederherstellung.md)
 
 ---
 
@@ -166,10 +187,14 @@ the `mnemosyneum-*` timers.
 
 With `--with-omv` the installer sets up the NAS interface OpenMediaVault
 **before** Docker, following the official guide (Debian 12 → OMV 7,
-Debian 13 → OMV 8):
+Debian 13 → OMV 8). Replace the example paths and run the preview. To install,
+repeat the command without `--dry-run`.
 
 ```
-sudo scripts/install/mnemosyneum-install.sh --all --with-omv --archive … --private … --public …
+sudo scripts/install/mnemosyneum-install.sh --all --with-omv --dry-run \
+     --archive /srv/disk1/Archive \
+     --private /srv/disk2/Private \
+     --public  /srv/disk2/Public
 ```
 
 - The OMV interface then runs on **port 880** (`http://<server-ip>:880/`,

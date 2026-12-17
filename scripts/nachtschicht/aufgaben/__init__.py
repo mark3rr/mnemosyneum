@@ -19,8 +19,8 @@ import importlib
 
 # Default order: first customer orders (commitment to third parties), then
 # our own inbox, then the long cleanup jobs, finally the reports.
-# Security check before the weekly report: its embeddings load bge-m3, which
-# the night shift then sees as a "foreign" model for a few minutes.
+# Keep the security check ahead of the weekly report. A resident CPU
+# search model no longer interrupts the queue (ADR-0107).
 REIHENFOLGE = ["dienst_auftraege", "transkription_eingang", "wissen_aufwerten", "rag_pruefung",
                "wissenskarte", "sicherheitscheck", "wochenbericht"]
 

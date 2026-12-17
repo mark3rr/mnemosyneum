@@ -1,6 +1,6 @@
 // Mnemosyneum -- dashboard: named, collapsible tile groups (ADR-0156).
 //
-// Loaded by index.html after the tiles are built; index.html calls
+// Loaded by index.html. Once the tiles are built, index.html calls
 // mnemoGruppieren(kacheln, grid) with kacheln = [{ name, name_en, el }] (German
 // tile name = stable key, name_en = label in English, el = the <a class="card">).
 //
@@ -14,7 +14,8 @@
 // every tile a group from a drop-down -- deliberately no drag and drop, which
 // is fiddly on a phone. Saving needs the administrator key; it is taken from
 // the Job API pages (same origin = same localStorage "mnemoJobApiKey") or
-// asked for once.
+// asked for once. Draft assignments belong to the group objects, so renaming
+// a group never reassigns tiles. Only the original API fields are persisted.
 (function () {
   "use strict";
   var T = window.mnemoT || function (de) { return de; };
@@ -37,6 +38,27 @@
   function zuListe() { try { return JSON.parse(lsGet(ZU_KEY) || "[]"); } catch (e) { return []; } }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 
+  // Both reads and saves return the canonical group list. A missing reply
+  // must never look like an empty list that is safe to overwrite.
+  async function requestGroups(options) {
+    var controller = new AbortController();
+    var timeout = setTimeout(function () { controller.abort(); }, 12000);
+    try {
+      options.signal = controller.signal;
+      var response = await fetch(API, options);
+      if (options.method === "POST" && (response.status === 401 || response.status === 403)) {
+        // Ask again on the next save, even if an old key was stored.
+        try { localStorage.removeItem("mnemoJobApiKey"); } catch (e) { /* private mode */ }
+      }
+      var data = await response.json();
+      if (!response.ok) throw new Error((data.error && data.error.message) || ("HTTP " + response.status));
+      if (!Array.isArray(data.gruppen)) throw new Error(T("Ungültige Gruppenliste.", "Invalid group list."));
+      return data.gruppen;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
   // --- Styles (same HUD look as the cards in index.html) ------------------------
   var css = el("style");
   css.textContent = [
@@ -48,15 +70,23 @@
     ".gruppe>summary .anz{margin-left:auto;font-size:.7rem;opacity:.7}",
     ".gruppe>summary:hover{color:var(--fg,#e6ecff)}",
     "#gruppen-knopf{all:unset;cursor:pointer;order:2;font:500 .72rem var(--mono,monospace);letter-spacing:.08em;color:var(--cyan,#48e0ff);padding:4px 8px;border:1px solid rgba(72,224,255,.35);border-radius:8px}",
-    "#gruppen-editor{position:fixed;inset:0;z-index:2147483100;background:rgba(2,4,10,.7);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 12px}",
-    "#gruppen-editor .box{width:min(720px,100%);background:#0d1528;border:1px solid rgba(120,160,255,.3);border-radius:16px;padding:16px;color:#e6ecff;font:14px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}",
+    "#gruppen-knopf:focus-visible,#gruppen-editor :focus-visible{outline:2px solid #48e0ff;outline-offset:2px}",
+    "#gruppen-knopf:disabled,#gruppen-editor button:disabled{opacity:.55;cursor:default}",
+    "#gruppen-editor{width:min(720px,100% - 24px);max-width:none;max-height:calc(100% - 32px);padding:0;overflow:auto;overscroll-behavior:contain;",
+    "background:#0d1528;border:1px solid rgba(120,160,255,.3);border-radius:16px;color:#e6ecff;font:14px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}",
+    "#gruppen-editor::backdrop{background:rgba(2,4,10,.7)}",
+    "#gruppen-editor .box{min-width:0;margin:0;padding:16px;border:0}",
     "#gruppen-editor h3{margin:0 0 6px;font-size:1.05rem}#gruppen-editor .sub{color:#8593b8;font-size:.82rem;margin:0 0 12px}",
     "#gruppen-editor input,#gruppen-editor select{padding:7px 9px;border-radius:8px;border:1px solid #2a3858;background:#0a1222;color:#e6ecff;font:inherit;min-width:0}",
     "#gruppen-editor button{padding:7px 11px;border-radius:8px;border:1px solid #2a3858;background:transparent;color:#e6ecff;font:inherit;cursor:pointer}",
     "#gruppen-editor button.haupt{background:#48e0ff;color:#04121a;border:0;font-weight:600}",
-    "#gruppen-editor .zeile{display:flex;gap:6px;align-items:center;margin:6px 0}#gruppen-editor .zeile input{flex:1}",
-    "#gruppen-editor .kacheln{display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center;margin-top:8px;max-height:46vh;overflow:auto;padding-right:4px}",
+    "#gruppen-editor .zeile{display:flex;gap:6px;align-items:center;margin:6px 0}#gruppen-editor .zeile>input{flex:1}",
+    "#gruppen-editor .kacheln{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 10px;align-items:center;margin-top:8px;max-height:46vh;overflow:auto;padding:4px}",
+    "#gruppen-editor .kacheln label{overflow-wrap:anywhere}",
+    "@media(max-width:480px){#gruppen-editor .zeile{flex-wrap:wrap;margin-bottom:12px}#gruppen-editor .zeile>input{flex-basis:100%}",
+    "#gruppen-editor .zeile label{margin-right:auto}#gruppen-editor input,#gruppen-editor select{font-size:16px}}",
     "#gruppen-editor .knoepfe{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}#gruppen-editor .meldung{margin-top:8px;color:#fb7185;min-height:1.2em}",
+    "#gruppen-editor [aria-invalid=true]{border-color:#fb7185}#gruppen-editor .meldung:empty{display:none}",
   ].join("");
   document.head.appendChild(css);
 
@@ -109,97 +139,149 @@
   // --- Editor ----------------------------------------------------------------
   function editor() {
     var entwurf = JSON.parse(JSON.stringify(gruppen));
-    var huelle = el("div"); huelle.id = "gruppen-editor";
-    var box = el("div", "box"); huelle.appendChild(box);
+    // Let the browser handle modal focus, Escape and the inert background.
+    var huelle = el("dialog"); huelle.id = "gruppen-editor";
+    huelle.setAttribute("aria-labelledby", "group-editor-title");
+    var box = el("fieldset", "box"); huelle.appendChild(box);
 
-    function neuZeichnen() {
+    function neuZeichnen(focusIndex) {
       box.innerHTML = "";
-      box.appendChild(el("h3", "", T("Kacheln gruppieren", "Group tiles")));
+      var heading = el("h3", "", T("Kacheln gruppieren", "Group tiles"));
+      heading.id = "group-editor-title"; box.appendChild(heading);
       box.appendChild(el("p", "sub", T("Gruppen anlegen und benennen, dann jeder Kachel eine Gruppe geben. Gilt für alle Geräte; auf- und zugeklappt wird pro Gerät.",
         "Create and name groups, then give every tile a group. Applies to all devices; open/closed is per device.")));
+      var nameFields = [], selectors = [];
+      var meldung = el("div", "meldung");
+      meldung.id = "group-editor-error";
+      meldung.setAttribute("role", "alert");
       entwurf.forEach(function (g, i) {
         var z = el("div", "zeile");
+        var position = String(i + 1);
         var name = el("input"); name.value = g.name; name.maxLength = 40;
+        name.setAttribute("aria-label", T("Name der Gruppe ", "Group name ") + position);
+        nameFields.push(name);
         name.addEventListener("input", function () {
-          var alt = g.name; g.name = name.value;
-          Array.prototype.forEach.call(box.querySelectorAll("option"), function (o) { if (o.value === alt) { o.value = g.name; o.textContent = g.name; } });
+          g.name = name.value;
+          // Changing either of two duplicate names may resolve the error.
+          nameFields.forEach(function (field) { field.removeAttribute("aria-invalid"); field.removeAttribute("aria-describedby"); });
+          meldung.textContent = "";
+          // Option zero is always "More". Only update the matching row's
+          // label, even while two names are identical or one is empty.
+          selectors.forEach(function (sel) { sel.options[i + 1].textContent = g.name; });
         });
         var hoch = el("button", "", "↑"); hoch.disabled = i === 0;
-        hoch.onclick = function () { entwurf.splice(i - 1, 0, entwurf.splice(i, 1)[0]); neuZeichnen(); };
+        hoch.setAttribute("aria-label", T("Gruppe " + position + " nach oben", "Move group " + position + " up"));
+        hoch.onclick = function () { entwurf.splice(i - 1, 0, entwurf.splice(i, 1)[0]); neuZeichnen(i - 1); };
         var runter = el("button", "", "↓"); runter.disabled = i === entwurf.length - 1;
-        runter.onclick = function () { entwurf.splice(i + 1, 0, entwurf.splice(i, 1)[0]); neuZeichnen(); };
+        runter.setAttribute("aria-label", T("Gruppe " + position + " nach unten", "Move group " + position + " down"));
+        runter.onclick = function () { entwurf.splice(i + 1, 0, entwurf.splice(i, 1)[0]); neuZeichnen(i + 1); };
         var auf = el("label"); var cb = el("input"); cb.type = "checkbox"; cb.checked = g.offen !== false;
+        cb.setAttribute("aria-label", T("Gruppe " + position + " standardmäßig offen", "Group " + position + " open by default"));
         cb.onchange = function () { g.offen = cb.checked; };
         auf.appendChild(cb); auf.appendChild(document.createTextNode(" " + T("offen", "open")));
         auf.title = T("Standard: aufgeklappt", "Default: expanded");
         var weg = el("button", "", "✕"); weg.title = T("Gruppe löschen", "Delete group");
-        weg.onclick = function () { entwurf.splice(i, 1); neuZeichnen(); };
+        weg.setAttribute("aria-label", T("Gruppe " + position + " löschen", "Delete group " + position));
+        weg.onclick = function () { entwurf.splice(i, 1); neuZeichnen(Math.min(i, entwurf.length - 1)); };
         [name, auf, hoch, runter, weg].forEach(function (x) { z.appendChild(x); });
         box.appendChild(z);
       });
       var plus = el("button", "", T("+ Gruppe", "+ Group"));
-      plus.onclick = function () { entwurf.push({ name: T("Neue Gruppe", "New group"), offen: true, kacheln: [] }); neuZeichnen(); };
+      plus.disabled = entwurf.length >= 30; // MAX_GRUPPEN in dashboard_gruppen.py
+      plus.onclick = function () { entwurf.push({ name: T("Neue Gruppe", "New group"), offen: true, kacheln: [] }); neuZeichnen(entwurf.length - 1); };
       var vorschlag = el("button", "", T("Vorschlag übernehmen", "Use suggestion"));
       vorschlag.onclick = function () {
         if (entwurf.length && !confirm(T("Aktuelle Gruppen durch den Vorschlag ersetzen?", "Replace the current groups with the suggestion?"))) { return; }
         entwurf = VORSCHLAG.map(function (g) { return { name: g.name, offen: true, kacheln: g.kacheln.slice() }; });
-        neuZeichnen();
+        neuZeichnen(0);
       };
       var zk = el("div", "knoepfe"); zk.appendChild(plus); zk.appendChild(vorschlag); box.appendChild(zk);
 
-      // Every tile with a group drop-down
+      // Rebuild option indices after each reorder or removal. Membership
+      // lives in g.kacheln and never depends on the text of an option.
       var liste = el("div", "kacheln");
-      kacheln.forEach(function (k) {
-        liste.appendChild(el("span", "", T(k.name, k.name_en)));
+      kacheln.forEach(function (k, tileIndex) {
         var sel = el("select");
+        sel.id = "group-tile-" + tileIndex;
+        var label = el("label", "", T(k.name, k.name_en));
+        label.htmlFor = sel.id; liste.appendChild(label);
+        selectors.push(sel);
         var ohne = el("option", "", "– " + T("keine (Weitere)", "none (More)") + " –"); ohne.value = ""; sel.appendChild(ohne);
-        var aktuell = "";
-        entwurf.forEach(function (g) {
-          var o = el("option", "", g.name); o.value = g.name; sel.appendChild(o);
-          if ((g.kacheln || []).indexOf(k.name) >= 0) { aktuell = g.name; }
+        entwurf.forEach(function (g, i) {
+          var o = el("option", "", g.name); o.value = String(i); sel.appendChild(o);
+          if ((g.kacheln || []).indexOf(k.name) >= 0) { o.selected = true; }
         });
-        sel.value = aktuell;
         sel.onchange = function () {
           entwurf.forEach(function (g) { g.kacheln = (g.kacheln || []).filter(function (n) { return n !== k.name; }); });
-          var ziel = entwurf.filter(function (g) { return g.name === sel.value; })[0];
+          var ziel = entwurf[sel.selectedIndex - 1];
           if (ziel) { ziel.kacheln.push(k.name); }
         };
         liste.appendChild(sel);
       });
       box.appendChild(liste);
 
-      var meldung = el("div", "meldung");
       var speichern = el("button", "haupt", T("Speichern", "Save"));
-      speichern.onclick = function () { sichern(entwurf, meldung); };
+      speichern.onclick = function () { sichern(nameFields, meldung, speichern); };
       var abbrechen = el("button", "", T("Abbrechen", "Cancel"));
-      abbrechen.onclick = function () { huelle.remove(); };
+      abbrechen.onclick = function () { huelle.close(); };
       var unten = el("div", "knoepfe"); unten.appendChild(speichern); unten.appendChild(abbrechen);
       box.appendChild(unten); box.appendChild(meldung);
+      if (focusIndex != null) {
+        var target = nameFields[focusIndex] || plus;
+        target.focus();
+        if (target !== plus) target.select();
+      }
     }
 
-    function sichern(daten, meldung) {
-      // Tiles are assigned by group name, so two groups with one name would mix.
-      var namen = daten.map(function (g) { return g.name.trim(); });
-      if (namen.some(function (n, i) { return namen.indexOf(n) !== i; })) {
-        meldung.textContent = T("Zwei Gruppen haben denselben Namen.", "Two groups have the same name.");
-        return;
+    async function sichern(nameFields, meldung, saveButton) {
+      // The API collapses whitespace. Validate the same names that devices
+      // will use to remember which groups are open (ADR-0156).
+      var names = entwurf.map(function (g) { return g.name.trim().replace(/\s+/g, " "); });
+      for (var i = 0; i < names.length; i++) {
+        if (!names[i] || names.indexOf(names[i]) !== i) {
+          var field = nameFields[i];
+          field.parentNode.after(meldung);
+          field.setAttribute("aria-invalid", "true");
+          field.setAttribute("aria-describedby", meldung.id);
+          meldung.textContent = !names[i] ? T("Gib der Gruppe einen Namen.", "Enter a group name.") :
+            T("Dieser Name ist schon vergeben. Wähle einen anderen.", "This group name is already in use. Choose another.");
+          field.focus();
+          return;
+        }
       }
-      var key = lsGet("mnemoJobApiKey") || prompt(T("API-Schlüssel (Verwalter) zum Speichern:", "API key (administrator) to save:")) || "";
-      fetch(API, { method: "POST", headers: { "Content-Type": "application/json", "X-Mnemo-Api-Key": key.trim() },
-                   body: JSON.stringify({ gruppen: daten }) })
-        .then(function (r) {
-          // A stored key that is wrong or not an administrator's is forgotten,
-          // so the next "Speichern" asks again instead of failing forever.
-          if (r.status === 401 || r.status === 403) { try { localStorage.removeItem("mnemoJobApiKey"); } catch (e) { /* private mode */ } }
-          return r.json().then(function (d) { if (!r.ok) { throw new Error((d.error && d.error.message) || ("HTTP " + r.status)); } return d; });
-        })
-        .then(function (d) { lsSet("mnemoJobApiKey", key.trim()); gruppen = d.gruppen; zeichnen(); huelle.remove(); })
-        .catch(function (e) { meldung.textContent = e.message; });
+      meldung.textContent = "";
+      box.appendChild(meldung);
+      var key = (lsGet("mnemoJobApiKey") || "").trim();
+      if (!key) key = (prompt(T("API-Schlüssel (Verwalter) zum Speichern:", "API key (administrator) to save:")) || "").trim();
+      if (!key) return;
+      box.disabled = true; // Keep the pending snapshot in sync with what the user sees.
+      saveButton.textContent = T("Speichere …", "Saving …");
+      try {
+        gruppen = await requestGroups({ method: "POST", headers: { "Content-Type": "application/json", "X-Mnemo-Api-Key": key },
+                                        body: JSON.stringify({ gruppen: entwurf }) });
+        lsSet("mnemoJobApiKey", key);
+        zeichnen();
+        huelle.close();
+      } catch (e) {
+        box.disabled = false;
+        saveButton.textContent = T("Speichern", "Save");
+        // A dropped connection may have lost just the reply. Never resubmit automatically.
+        meldung.textContent = ["AbortError", "TypeError", "SyntaxError"].indexOf(e.name) >= 0 ?
+          T("Keine gültige Antwort. Prüfe, ob die Gruppen gespeichert wurden.",
+            "No valid response. Check whether the groups were saved.") : e.message;
+        saveButton.focus();
+      }
     }
 
     neuZeichnen();
-    huelle.addEventListener("click", function (e) { if (e.target === huelle) { huelle.remove(); } });
+    huelle.addEventListener("click", function (e) { if (e.target === huelle && !box.disabled) huelle.close(); });
+    huelle.addEventListener("cancel", function (e) { if (box.disabled) e.preventDefault(); });
+    huelle.addEventListener("close", function () {
+      huelle.remove();
+      document.getElementById("gruppen-knopf").focus();
+    });
     document.body.appendChild(huelle);
+    huelle.showModal();
   }
 
   // --- Entry point -------------------------------------------------------------
@@ -207,14 +289,25 @@
     kacheln = liste; grid = rasterEl;
     // The "Dienste" heading (the first .section-title is "Telemetrie").
     var modus = document.getElementById("mode-indicator"), titel = modus && modus.parentNode;
-    if (titel && !document.getElementById("gruppen-knopf")) {
-      var b = el("button", "", T("Gruppen bearbeiten", "Edit groups")); b.id = "gruppen-knopf"; b.type = "button";
-      b.onclick = editor;
+    var b = document.getElementById("gruppen-knopf");
+    if (titel && !b) {
+      b = el("button"); b.id = "gruppen-knopf"; b.type = "button";
       titel.appendChild(b);
     }
-    fetch(API, { cache: "no-store" })
-      .then(function (r) { return r.ok ? r.json() : { gruppen: [] }; })
-      .then(function (d) { gruppen = d.gruppen || []; zeichnen(); })
-      .catch(function () { /* Job API unreachable: flat grid stays */ });
+    // Keep the flat grid usable if the API is down. Opening an empty draft
+    // before the real groups arrive could replace every existing assignment.
+    async function loadGroups() {
+      if (b) { b.disabled = true; b.textContent = T("Lade Gruppen …", "Loading groups …"); }
+      try {
+        gruppen = await requestGroups({ cache: "no-store" });
+        zeichnen();
+        if (b) { b.textContent = T("Gruppen bearbeiten", "Edit groups"); b.onclick = editor; }
+      } catch (e) {
+        if (b) { b.textContent = T("Gruppen neu laden", "Reload groups"); b.onclick = loadGroups; }
+      } finally {
+        if (b) b.disabled = false;
+      }
+    }
+    loadGroups();
   };
 })();

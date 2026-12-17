@@ -37,14 +37,19 @@ The three building blocks that together make up "Mnemosyneum":
    and the devices connected to it (Zigbee radio devices via a Zigbee2MQTT
    bridge).
 
-All three run on the same server as independent programs ("containers") – if
-one fails, the others keep running.
+These services share a server. Many run in their own Docker containers.
+The knowledge system, for example, uses the AI platform to answer questions
+about your documents.
 
-**How the project evolves:** changes to Mnemosyneum happen in clearly defined
-work steps ("sprints"). Every sprint is documented – larger decisions as
-"ADRs" (architecture decision records), open follow-up tasks and the long-term
-direction in developer documents. For this wiki, the only important thing is:
-the system changes over time, and the wiki is updated with every sprint.
+## How Mnemosyneum is built
+
+The project’s maintainer works with **Claude Code (Anthropic)** and
+**Codex (OpenAI)** on code, tests and documentation. In this approach to
+*vibe coding*, the maintainer describes what should change, makes the
+decisions and tries out the results in daily use. Each sprint includes
+updates to the relevant wiki articles.
+
+You can run the local services without an account with either AI provider.
 
 ---
 
@@ -76,4 +81,5 @@ nothing.
 ## Further reading
 
 - [Adding knowledge sources](../03-wissenssystem/wissensquellen-hinzufuegen.md)
-- [What is Mnemosyneum?](was-ist-mnemosyneum.md)
+- [Installing Mnemosyneum](installation.md)
+- [First steps](erste-schritte.md)

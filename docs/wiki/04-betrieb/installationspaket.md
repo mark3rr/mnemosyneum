@@ -1,5 +1,7 @@
 # Installationspaket weitergeben
 
+🇬🇧 [English](../../en/wiki/04-betrieb/installationspaket.md) · 🇩🇪 **Deutsch**
+
 ## Ziel
 
 Ein sauberes Mnemosyneum-Installationspaket erzeugen und weitergeben, mit
@@ -12,16 +14,45 @@ kann, **ohne persönliche Daten** dieser Installation.
 
 ## Downloads
 
-- Flyer: [mnemo-start.fritz.box/flyer.html](https://mnemo-start.fritz.box/flyer.html) · über VPN: [mnemosyneum.fritz.box:1443/flyer.html](https://mnemosyneum.fritz.box:1443/flyer.html)
-- Paket (neuester Stand): [mnemosyneum-latest.tar.gz](https://mnemo-start.fritz.box/download/mnemosyneum-latest.tar.gz) · über VPN: [mnemosyneum-latest.tar.gz](https://mnemosyneum.fritz.box:1443/download/mnemosyneum-latest.tar.gz)
-- Prüfsumme: [mnemosyneum-latest.tar.gz.sha256](https://mnemo-start.fritz.box/download/mnemosyneum-latest.tar.gz.sha256)
+Öffne dein Dashboard im Heimnetz oder über VPN. An dessen Adresse findest du
+den Flyer unter `/flyer.html`, das aktuelle Paket unter
+`/download/mnemosyneum-latest.tar.gz` und die Prüfsumme unter
+`/download/mnemosyneum-latest.tar.gz.sha256`.
 
-## Automatisch nach jedem Commit
+## Automatischer Paketbau
 
-Seit 2026-11-12 gilt: **jede Änderung landet im Installationspaket.** Nach
-jedem Commit baut ein Git-Hook (`scripts/git-hooks/post-commit`) Paket und
-sauberes Repository im Hintergrund neu. Status: `mnemo doctor` (Zeile
-„Installationspaket“) oder `generated/release/last-build.status`.
+Auf dem Entwicklungsserver baut der eingerichtete Git-Hook
+(`scripts/git-hooks/post-commit`) nach jedem Commit das Paket und das
+saubere Repository im Hintergrund neu. Den Stand siehst du mit
+`mnemo doctor` in der Zeile „Installationspaket“ oder in
+`generated/release/last-build.status`. Ein Commit auf einem anderen
+Rechner löst diesen Vorgang auf dem Server nicht aus.
+
+`mnemo doctor` vergleicht den Commit im Paketnamen mit dem aktuellen
+Git-Stand. Direkt nach einem Commit kann der Bau noch laufen. Hinweise
+zur Veröffentlichung erscheinen getrennt. Beim Wiki prüft der Probelauf
+den lokalen Stand und zählt auch ausstehende Löschungen. Schlägt der
+Abgleich fehl, bleibt der Wiki-Stand unbekannt. Die Warnungen ändern
+die Startbedingungen für Aufträge nicht.
+
+Der Bau verwendet einen festen Git-Commit für Dateien, Vorlagen und
+Datenschutzregeln. Lokale Änderungen und vorgemerkte Dateien bleiben
+außen vor. Die Apple-Projekte erhalten leere Signiereinstellungen. Wähle
+dein eigenes Team in Xcode und ergänze dein Serverzertifikat.
+
+Vor der Veröffentlichung prüft das Skript die Prüfsumme, Archivpfade,
+Besitzerangaben, Apple-Projekte und die neutralen Vorlagen für Dashboard
+und Sicherungen. Mit der zugehörigen SHA-256-Datei neben dem Paket kannst
+du die Prüfung wiederholen.
+
+```bash
+python3 scripts/install/test-release.py mnemosyneum-DATUM-COMMIT.tar.gz
+```
+
+Auf dem Entwicklungsserver veröffentlicht `--auto --skip-sites` das Paket
+über die eingerichteten Ziele, ohne unabhängige Websites neu auszurollen.
+`mnemo doctor` prüft die Themenbeziehungen ohne Änderungen und zeigt bei
+Fehlern den lokalen Prüfbefehl an.
 
 ## Sauberes Repository
 
@@ -36,9 +67,8 @@ Das saubere Repository kann automatisch auf GitHub landen (ADR-0130).
 Alles steht in der privaten Datei `config/mnemo/veroeffentlichung.json`
 (Vorlage: `config/mnemo/veroeffentlichung.example.json`):
 
-- `github.owner` / `github.repo`: Adresse des öffentlichen Repos. Damit
-  zeigen README und Flyer die Installation per
-  `git clone https://github.com/<owner>/<repo> /Mnemosyneum`.
+- `github.owner` und `github.repo` legen die öffentliche Adresse für
+  die Git-Anleitung in README, Flyer, Wiki und `INSTALL.md` fest.
 - `github.push: true`: Jeder Paketbau lädt den neuen Stand hoch -- erst
   **nach** dem Datenschutz-Scan. Dafür liegt ein Deploy-Schlüssel unter
   `config/mnemo/zugaenge/github-deploy` (0600), der nur dieses eine Repo
@@ -55,12 +85,14 @@ Lizenz: AGPL-3.0 (`LICENSE`).
 
 ## Von Hand bauen
 
-1. Paket bauen und auf dem Dashboard bereitstellen:
+1. Wähle den Befehl für dein Ziel. Für einen **lokalen Probelauf** genügt
+   `scripts/install/build-release.sh` im Projektordner. Für einen Download
+   im Dashboard ergänze `--publish`. Der folgende Befehl mit `--auto` kann
+   zusätzlich auf GitHub und der eingerichteten Website veröffentlichen.
    ```bash
    cd /Mnemosyneum && scripts/install/build-release.sh --auto     # Paket + Download + sauberes Repo
    ```
-2. Den Flyer öffnen: **https://mnemo-start.fritz.box/flyer.html**
-   (über VPN: `https://mnemosyneum.fritz.box:1443/flyer.html`).
+2. Öffne nach der Bereitstellung den Flyer unter `/flyer.html` im Dashboard.
    Er enthält Mindestvoraussetzungen, eine Schritt-für-Schritt-Anleitung
    und den Knopf „Installationspaket herunterladen“ mit Größe,
    Datum und SHA-256-Prüfsumme. Der Flyer lässt sich auch drucken bzw. als
@@ -90,6 +122,10 @@ Webspace (Backup-Manager, „Seiten veröffentlichen“). Wiki-Abschnitte, die
 nur das eigene System betreffen, stehen zwischen
 `<!-- nur-eigenes-system: … -->` und `<!-- /nur-eigenes-system -->` und
 fallen beim Paketbau weg.
+
+Beim Packen erhalten alle Dateien und Ordner im Archiv die numerische
+Benutzer- und Gruppenkennung 0. So gibt das Archiv den lokalen Konto- und
+Gruppennamen des Rechners, der das Paket baut, nicht weiter.
 
 **Sicherheitsnetz:** Vor dem Packen prüft ein Datenschutz-Scan das fertige
 Paket (Namen, E-Mail-Adressen, Heimnetz-Adressen, Schlüsselmuster). Bei

@@ -6,25 +6,26 @@
   <img alt="License AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-48e0ff?style=flat-square&labelColor=060912">
   <img alt="Self-hosted" src="https://img.shields.io/badge/self--hosted-no%20cloud-9b7bff?style=flat-square&labelColor=060912">
   <img alt="Debian 12/13" src="https://img.shields.io/badge/Debian-12%20%7C%2013-7aa6ff?style=flat-square&labelColor=060912">
-  <img alt="Vibe-coded with Claude" src="https://img.shields.io/badge/vibe--coded-Claude-48e0ff?style=flat-square&labelColor=060912">
+  <img alt="Vibe-coded with Claude Code and Codex" src="https://img.shields.io/badge/vibe--coded-Claude%20Code%20%2B%20Codex-48e0ff?style=flat-square&labelColor=060912">
 </p>
 
 # Mnemosyneum
 
 🇬🇧 **English** · 🇩🇪 [Deutsch](README.de.md)
 
-**A local, documented and portable home server platform for knowledge, media and smart home.**
-Photos, music, movies, passwords, smart home and your own AI with a personal
-knowledge base – all on your own hardware, no cloud required, every step
-documented.
+**Your home server for photos, music, smart home and local AI.**
+Ask questions about your own documents and follow the links back to the
+sources. Choose the services you want to run on your hardware.
+
+[Installation](#installation) · [First steps](docs/en/wiki/00-einstieg/erste-schritte.md) · [User wiki](docs/en/wiki/README.md)
 
 > In Greek mythology, *Mnemosyne* is the goddess of memory.
 
-**Vibe-coded with Claude:** Mnemosyneum is built by vibe coding with
-[Claude Code](https://claude.com/claude-code) by Anthropic. The AI writes most
-of the code, documentation and tests; direction, decisions and daily real-world
-testing come from a human. Every change is documented together with its
-reasoning.
+**Vibe-coded with Claude Code and Codex.** I build Mnemosyneum with
+[Claude Code](https://claude.com/claude-code) from Anthropic and
+[Codex](https://openai.com/codex/) from OpenAI. We work together on the
+code, tests and documentation. I decide what goes in and try it out on
+my own home server.
 
 ---
 
@@ -40,7 +41,7 @@ reasoning.
 | Security | Vaultwarden (passwords), local TLS certificate authority (Caddy), third-party data strictly isolated, network scan of your own LAN (find devices, non-destructive weakness checks) |
 | Smart home | Home Assistant, Zigbee2MQTT, Mosquitto, Matter, local voice control with its own wake word, ESP devices flashed only after approval |
 | Documentation | MediaWiki, published automatically from `docs/wiki/` (German and English) |
-| Apps & browser tools | Dashboard with live system load and collapsible tile groups (also as a phone app with push), native iPhone, Apple Watch and Mac apps (Mac agent with its window), project workshop (Claude plans, the local coding model builds against acceptance tests), chat import, backup manager, iCloud sync, CSR editor in the browser (split an openssl req command, create CSR and key), [OctoPrint theme in the Mnemosyneum look](https://github.com/Mark3rr/mnemosyneum/raw/main/apps/octoprint-theme/dist/octoprint-mnemosyneum-theme.zip) (zip for the plugin manager) |
+| Apps & browser tools | Dashboard with local service search, editable tile groups and live system load (also as a phone app with push), native iPhone, Apple Watch and Mac apps (Mac agent with a dedicated window and [optional read-only MCP status queries](docs/en/wiki/04-betrieb/mac-mcp.md)), project workshop (Claude plans, the local coding model builds against acceptance tests), chat import, backup manager, iCloud sync, CSR editor in the browser (split an openssl req command, create CSR and key), [OctoPrint theme in the Mnemosyneum look](apps/octoprint-theme/dist/octoprint-mnemosyneum-theme.zip) (zip for the plugin manager) |
 
 ## How it fits together
 
@@ -55,34 +56,35 @@ keeps them connected. The server is not reachable from the internet.
 
 ## Installation
 
-Requirements: an x86-64 machine running **Debian 12 or 13**, 16 GB RAM
-recommended, disks for photos/media; an NVIDIA GPU is optional (without one the
-AI runs on the CPU, more slowly). OpenMediaVault for disk management is
-recommended but not required.
+Start with a fresh **Debian 12 or 13** machine (x86-64) and internet access.
+Allow about 60 GB for software and AI models, plus space for your data.
+We recommend 16 GB of RAM. An NVIDIA GPU and OpenMediaVault are optional.
+
+**1. Get the code and check the machine.** Use the project's Git URL.
+If you unpacked the release into `/Mnemosyneum`, start at `cd`.
 
 ```bash
 sudo apt install -y git
-sudo git clone https://github.com/Mark3rr/mnemosyneum /Mnemosyneum
+sudo git clone 'https://github.com/Mark3rr/mnemosyneum' /Mnemosyneum
 cd /Mnemosyneum
-sudo scripts/install/mnemosyneum-install.sh --check          # checks only
-sudo scripts/install/mnemosyneum-install.sh --all --dry-run  # shows what would happen
-sudo scripts/install/mnemosyneum-install.sh --all \
-     --archive /srv/<disk1>/Archive \
-     --private /srv/<disk2>/Private \
-     --public  /srv/<disk2>/Public
+sudo scripts/install/mnemosyneum-install.sh --check
 ```
 
-The installer works in phases (packages, Docker, GPU, storage, secrets, wiki,
-services, AI models, verification). It asks which building blocks you want
-(e.g. skip media or 3D), can be re-run at any time and never overwrites
-existing data or passwords. Add or remove building blocks later with
-`mnemo bausteine`.
+**2. Preview the installation.** Replace the three example paths with
+directories on your mounted disks. They can all be on one disk.
 
-Step-by-step guide (English): [docs/en/wiki/00-einstieg/installation.md](docs/en/wiki/00-einstieg/installation.md)
+```bash
+sudo scripts/install/mnemosyneum-install.sh --all --dry-run \
+     --archive /srv/disk1/Archive \
+     --private /srv/disk2/Private \
+     --public  /srv/disk2/Public
+```
 
-> **Languages:** the whole user wiki is available in English
-> ([docs/en/wiki/](docs/en/wiki/README.md)) and German. The user interface and
-> code comments are currently in German.
+**3. Install.** Review the paths and output, then run the same command
+without `--dry-run`. Choose your services in the installer. To change
+them later, use `mnemo bausteine`.
+
+[Full guide with OpenMediaVault, first logins and troubleshooting](docs/en/wiki/00-einstieg/installation.md)
 
 ---
 

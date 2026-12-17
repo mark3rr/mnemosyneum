@@ -1,14 +1,7 @@
 // =============================================================================
-// Mnemosyneum -- iPhone-App: Oberflaeche
-// -----------------------------------------------------------------------------
-// Datei : ContentView.swift
-// Design: wie das Browser-Dashboard (mnemo-start): dunkler Grund mit
-//         Gitter-Glow, Cyan/Violett-Neon, Mono-Labels, Ringe, Dienst-Karten.
-// Aufbau:
-//   1. Dienste aus dashboard-config.js (live vom Server, nichts fest verdrahtet)
-//   2. Bausteine (Hintergrund, Panel, Label, Ring, Karte)
-//   3. Tabs: Dashboard, Fragen, Aktionen, Sensoren, Einstellungen
-// Netzwerk, Einstellungen, Modell und Farben: Shared/MnemoKern.swift
+// Mnemosyneum -- iPhone dashboard and tab views (ADR-0162/0163).
+// The app shares networking, settings, model and theme with the watch through
+// MnemoKern. MnemoDienste supplies the dashboard tiles and local service search.
 // =============================================================================
 import SwiftUI
 import SafariServices
@@ -654,6 +647,7 @@ struct DashboardView: View {
     @AppStorage(Anzeige.verlauf) private var zeigeVerlauf = true
     @AppStorage(Anzeige.gpu2) private var zeigeGPU2 = true
     @State private var dienste: [Dienst] = []
+    @State private var serviceQuery = ""
     @State private var gruppen: [DienstGruppe] = []       // ADR-0156/0163: as in the web dashboard
     @AppStorage("dienst_gruppen_zustand") private var gruppenZustand = "{}"   // open/closed on this device
     @State private var diensteFehler = false
@@ -750,7 +744,15 @@ struct DashboardView: View {
             if diensteFehler && dienste.isEmpty {
                 Text(mnemoT("Dienste nicht erreichbar.", "Services unreachable.")).font(.footnote).foregroundStyle(M.muted)
             }
-            if gruppen.isEmpty {
+            // Search the original list, even when a group is collapsed. Clearing
+            // the field returns to the saved open/closed state without a write.
+            let matches = Dienst.matches(in: dienste, query: serviceQuery)
+            if !dienste.isEmpty {
+                ServiceSearchField(query: $serviceQuery, resultCount: matches?.count)
+            }
+            if let matches {
+                kacheln(matches)
+            } else if gruppen.isEmpty {
                 kacheln(dienste)
             } else {
                 // Collapsible groups like the web dashboard (dashboard-gruppen.js)

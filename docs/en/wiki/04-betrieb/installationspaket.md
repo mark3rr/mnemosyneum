@@ -12,12 +12,43 @@ installation.
 
 - Access to the server (SSH or a mnemo job).
 
-## Automatically after every commit
+## Downloads
 
-**Every change ends up in the installation package.** After every commit a Git hook
-(`scripts/git-hooks/post-commit`) rebuilds the package and the clean repository in
-the background. Status: `mnemo doctor` (line "Installationspaket") or
-`generated/release/last-build.status`.
+Open your dashboard on the home network or over VPN. At that address, use
+`/flyer.html` for the flyer, `/download/mnemosyneum-latest.tar.gz` for the
+latest package and `/download/mnemosyneum-latest.tar.gz.sha256` for its checksum.
+
+## Automatic builds
+
+On the development server, the configured Git hook
+(`scripts/git-hooks/post-commit`) rebuilds the package and the clean repository
+in the background after each commit. Check the "Installationspaket" line in
+`mnemo doctor` or read `generated/release/last-build.status`. Committing on
+another computer does not trigger a build on the server.
+
+`mnemo doctor` compares the commit in the package name with the current
+Git revision. A build may still be running just after a commit. Publishing
+warnings appear separately. The wiki preview checks local publisher state
+and counts pending deletions. If the check fails, the wiki state remains
+unknown. These warnings do not change the conditions for starting jobs.
+
+The builder takes files, templates and privacy rules from a single Git
+commit. Staged and uncommitted changes stay local. Select your own team
+in Xcode and provide your server certificate when building Apple apps.
+
+Before publishing, the builder verifies the checksum, archive paths,
+ownership, Apple projects and neutral dashboard and backup templates.
+To repeat this check, keep the SHA-256 file beside the package and run
+the following command with the actual archive filename.
+
+```bash
+python3 scripts/install/test-release.py mnemosyneum-DATE-COMMIT.tar.gz
+```
+
+On the development server, `--auto --skip-sites` publishes to configured
+release destinations while leaving independent websites alone. The
+`mnemo doctor` topic check preserves all files and shows a local command
+for investigating validation errors.
 
 ## Clean repository
 
@@ -32,8 +63,8 @@ The clean repository can be pushed to GitHub automatically. Everything is set in
 private file `config/mnemo/veroeffentlichung.json` (template:
 `config/mnemo/veroeffentlichung.example.json`):
 
-- `github.owner` / `github.repo`: address of the public repo. README and flyer then
-  show installation via `git clone https://github.com/<owner>/<repo> /Mnemosyneum`.
+- `github.owner` and `github.repo` supply the public Git address for the
+  setup instructions in the README, flyer, wiki and `INSTALL.md`.
 - `github.push: true`: every package build pushes the new state – only **after** the
   privacy scan. For this, a deploy key lives at
   `config/mnemo/zugaenge/github-deploy` (0600) that may write only to this one repo
@@ -48,13 +79,16 @@ AGPL-3.0 (`LICENSE`).
 
 ## Building by hand
 
-1. Build the package and provide it on the dashboard:
+1. Choose the command for your intended audience. For a **local build**, run
+   `scripts/install/build-release.sh` in the project directory. Add `--publish`
+   to provide the download on your dashboard. The following command with
+   `--auto` can also publish to GitHub and your website when configured.
    ```bash
    cd /Mnemosyneum && scripts/install/build-release.sh --auto     # package + download + clean repo
    ```
-2. Open the flyer on the dashboard: `https://<server>/flyer.html` (or
-   `https://<server-ip>:1443/flyer.html`). It contains the minimum requirements, a
-   step-by-step guide and the button "Installationspaket herunterladen" with size,
+2. After publishing, open `/flyer.html` on your dashboard. It contains the
+   minimum requirements, a step-by-step guide and a "Download the installation
+   package" button with size,
    date and SHA-256 checksum. The flyer can also be printed or saved as PDF (light
    print layout).
 3. Share the package (`mnemosyneum-<date>-<commit>.tar.gz`). The installation guide
@@ -80,6 +114,10 @@ the package; only the connection to a web space is (backup manager, "publish
 pages"). Wiki sections that concern only your own system are placed between
 `<!-- nur-eigenes-system: … -->` and `<!-- /nur-eigenes-system -->` and are removed
 during the package build.
+
+Every file and directory in the archive uses numeric user and group IDs of
+zero. This keeps local account and group names from the build machine out
+of the archive headers.
 
 **Safety net:** before packing, a privacy scan checks the finished package (names,
 email addresses, home network addresses, key patterns). On a hit, **no** package is

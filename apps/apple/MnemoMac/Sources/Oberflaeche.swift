@@ -4,7 +4,7 @@
 // The app has one window (Hauptfenster.swift), which shows the run, the actions
 // and the messages. This file keeps the menu bar icon (MenueLogo), the small
 // menu under it (MenueMenue) and the settings window (EinstellungenView).
-// Settings: server address, app key, Immich key, start at login, SSH key.
+// Settings: server address, app key, Immich key, start at login, SSH key, MCP.
 // =============================================================================
 import AppKit
 import ServiceManagement
@@ -133,6 +133,7 @@ struct EinstellungenView: View {
                     }
                 Text("Nötig, damit die täglichen Läufe ohne dich passieren.").font(.caption).foregroundStyle(.secondary)
             }
+            MCPSettings()
             Section("Dateiübertragung (SSH)") {
                 Text(sshOeffentlich.isEmpty ? "–" : sshOeffentlich).font(.system(size: 10, design: .monospaced)).textSelection(.enabled).lineLimit(3)
                 Text("Wird dem Server automatisch gemeldet; auf der Seite /mac einmal freigeben.").font(.caption).foregroundStyle(.secondary)
@@ -150,7 +151,45 @@ struct EinstellungenView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 520)
+        .frame(width: 520, height: 610)
         .task { sshOeffentlich = (try? await SSHSchluessel.oeffentlich()) ?? "" }
+    }
+}
+
+// --- Read-only local MCP access (ADR-0172) -----------------------------------
+private struct MCPSettings: View {
+    @AppStorage(MCPStatus.accessKey) private var enabled = false
+    @State private var feedback = ""
+    private let german = Locale.preferredLanguages.first?.hasPrefix("de") ?? true
+
+    var body: some View {
+        Section("MCP") {
+            Toggle(german ? "Statuszugriff erlauben" : "Allow status access", isOn: $enabled)
+                .onChange(of: enabled) { _, _ in feedback = "" }
+            Text(german
+                 ? "Lokale KI-Clients können Serverwerte und das Alter der letzten Abgleiche lesen. Nur mit vertrauenswürdigen Clients verwenden. Diese können Antworten weitergeben."
+                 : "Local AI clients can read server metrics and the age of recent syncs. Use trusted clients only. They may share results.")
+                .font(.caption).foregroundStyle(.secondary)
+            if enabled {
+                Button(german ? "MCP-Konfiguration kopieren" : "Copy MCP configuration") {
+                    // Copy only the installed executable path and the stdio flag.
+                    guard let path = Bundle.main.executableURL?.path,
+                          let json = MCPStatus.configuration(path: path) else {
+                        feedback = german ? "App-Pfad fehlt." : "Missing app path."
+                        return
+                    }
+                    NSPasteboard.general.clearContents()
+                    if NSPasteboard.general.setString(json, forType: .string) {
+                        feedback = german ? "Kopiert. Im Client einfügen und neu verbinden."
+                                          : "Copied. Paste into your client and reconnect."
+                    } else {
+                        feedback = german ? "Kopieren fehlgeschlagen." : "Could not copy."
+                    }
+                }
+                if !feedback.isEmpty {
+                    Text(feedback).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
     }
 }

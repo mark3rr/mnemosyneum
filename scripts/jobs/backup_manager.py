@@ -22,6 +22,8 @@ Basic idea -- "everything possible, nothing required":
   connection) + folder + optional building blocks (versioning,
   encryption, MySQL dump via SSH, Git bundle, exclusions,
   bandwidth, schedule). Definition in config/mnemo/backup/jobs.json.
+- For local OMV paths, check the disk mount before a backup or restore.
+  An unmounted disk can leave an empty directory on the system volume.
 - Storage layout at the target (for push inside the possibly encrypted
   wrapper, for pull in the local target folder):
       <ziel>/aktuell/...              current state
@@ -261,6 +263,33 @@ def check_local_path(path: str, roots: list[str], what: str) -> str:
         if real == r or real.startswith(r + os.sep):
             return real
     raise BackupError(sprache.t(f"{what} '{path}' liegt außerhalb der erlaubten Bereiche ({', '.join(roots)})", f"{what} '{path}' is outside the allowed areas ({', '.join(roots)})"))
+
+
+def _require_omv_mount(path: str | Path) -> None:
+    """Check the disk root, even if the destination folder is still missing."""
+    parts = Path(path).parts
+    if len(parts) < 3 or parts[:2] != ("/", "srv") or not parts[2].startswith("dev-disk-by-uuid-"):
+        return
+    if not os.path.ismount(Path(*parts[:3])):
+        # This message reaches job state and notifications. Keep paths and
+        # device identifiers private, including on an unsuccessful run.
+        raise BackupError(sprache.gespeichert("Ein OMV-Datenträger ist nicht eingebunden. Prüfe die Laufwerke in OpenMediaVault."))
+
+
+def _check_job_mounts(job: dict, restore_target: Path | None = None) -> None:
+    """Check all local endpoints before the first transfer or version cleanup."""
+    connection = load_connections().get(job["connection"], {})
+    if connection.get("type") == "local":
+        _require_omv_mount(Path(connection["base_path"]) / _clean_remote_path(job.get("remote_path", "")))
+    if restore_target is not None:
+        # Recovery must still work when the original source disk is gone.
+        _require_omv_mount(restore_target)
+    elif job["direction"] == "pull":
+        _require_omv_mount(job["local_target"])
+    else:
+        for source in job["sources"]:
+            if source.get("path"):
+                _require_omv_mount(source["path"])
 
 
 def _clean_remote_path(p: str) -> str:
@@ -914,6 +943,9 @@ def run_job(job_id: str, dry_run: bool = False, trigger: str = "manuell") -> boo
              f"Auslöser: {trigger}{', PROBELAUF' if dry_run else ''})")
     ok, error = True, None
     try:
+        # Stay inside the normal failure path so a missing disk is visible
+        # to the scheduler and never advances the last successful run.
+        _check_job_mounts(job)
         verb = job["mode"]
         if job["direction"] == "pull":
             env = rclone_env_for_connection(job["connection"])
@@ -1018,6 +1050,13 @@ def restore(job_id: str, target: str, version: str | None = None, trigger: str =
         raise BackupError(sprache.t("Wiederherstellen gibt es nur für Sende-Jobs -- bei Hol-Jobs liegt die Kopie schon lokal", "restore is only available for push jobs -- for pull jobs the copy is already local"))
     settings = load_settings()
     tgt = Path(check_local_path(target, settings["pull_target_roots"], "Wiederherstellungsziel"))
+    try:
+        _check_job_mounts(job, restore_target=tgt)
+    except BackupError as exc:
+        # The web UI starts this command in the background. Report the
+        # failure before creating the destination or touching the source.
+        update_job_state(job_id, restore={"status": "failed", "finished": _now(), "error": str(exc)})
+        raise
     if tgt.exists() and any(tgt.iterdir()):
         raise BackupError(sprache.t("Zielordner ist nicht leer -- bitte einen neuen/leeren Ordner angeben", "target folder is not empty -- please give a new/empty folder"))
     if version and not re.match(r"^\d{8}-\d{6}$", version):
@@ -1096,6 +1135,9 @@ def overview() -> dict:
             if r.stdout.strip() not in ("active", "activating"):
                 st = {**st, "status": "failed", "error": st.get("error") or "Lauf wurde unerwartet beendet"}
         nd = next_due(j.get("schedule") or {}, now) if j.get("enabled") else None
+        st = sprache.gespeichert_felder(st, "error")
+        if st.get("restore"):
+            st = {**st, "restore": sprache.gespeichert_felder(st["restore"], "error")}
         out_jobs.append({"id": jid, **j, "state": st, "next_run": nd.isoformat(timespec="minutes") if nd else None})
     return {
         "connections": [public_connection(cid, c) for cid, c in conns.items()],
@@ -1110,6 +1152,9 @@ def read_log(job_id: str, which: str = "run", lines: int = 200) -> dict:
     st = load_state().get(job_id, {})
     rel = (st.get("restore") or {}).get("log") if which == "restore" else st.get("log")
     if not rel:
+        # Mount checks run before a restore log is opened.
+        if which == "restore" and (st.get("restore") or {}).get("error"):
+            return {"log": None, "lines": [sprache.gespeichert(st["restore"]["error"])]}
         return {"log": None, "lines": []}
     p = REPO_ROOT / rel
     try:

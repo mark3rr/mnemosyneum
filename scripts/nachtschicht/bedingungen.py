@@ -8,7 +8,8 @@ if NONE of these apply:
   - the user has loaded an Ollama model: a model in /api/ps that the
     night shift didn't use last itself (our own calls run with
     keep_alive=1m; if someone else then extends the model with the
-    default of 5 min, its expiry lies noticeably behind ours)
+    default of 5 min, its expiry lies noticeably behind ours).
+    The CPU search model is shared infrastructure and can stay resident all day.
   - Open WebUI: an account was active in the last N minutes (user.last_active_at)
   - only when starting a task: 1-minute load per core above the threshold
     (not during work -- our own work produces load, after all)
@@ -62,6 +63,12 @@ def fremde_modelle(eigene: dict) -> list[str]:
     fremd = []
     for m in modelle:
         name = m.get("name") or m.get("model") or "?"
+        # rag/core.py keeps the CPU search model resident for 24 hours.
+        # A summary can load it during the night shift itself. Only exempt
+        # this exact model when Ollama explicitly reports zero GPU memory.
+        vram = m.get("size_vram")
+        if name in ("bge-m3", "bge-m3:latest") and type(vram) is int and vram == 0:
+            continue
         zuletzt_selbst = float(eigene.get(name, 0))
         ablauf = _zeit(m.get("expires_at", ""))
         unseres = zuletzt_selbst and ablauf <= zuletzt_selbst + EIGEN_KEEP_ALIVE_S + TOLERANZ_S

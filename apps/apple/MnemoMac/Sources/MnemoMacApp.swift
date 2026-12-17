@@ -2,7 +2,7 @@
 // MnemoMacApp.swift -- entry point of the macOS app "Mnemosyneum" (ADR-0172)
 // -----------------------------------------------------------------------------
 // A menu bar app (LSUIElement in project.yml; a Dock icon only while the window
-// exists, see Mitteilungen.swift). It starts the agent
+// exists, see Mitteilungen.swift). The GUI starts the agent
 // right away: the agent reports to the Mnemosyneum server every ~30 s, fetches
 // jobs and runs tools from a fixed list -- without anyone watching (the server
 // schedules the daily runs, see docs/architecture/MAC-AGENT.md "Runs without
@@ -11,6 +11,26 @@
 import SwiftUI
 
 @main
+enum MnemoMacEntry {
+    @MainActor static func main() {
+        // The MCP client starts a second process. Decide before constructing
+        // the SwiftUI App, its agent, notifications or any credential stores.
+        let arguments = CommandLine.arguments.dropFirst()
+        if arguments.contains("--mcp") {
+            guard arguments.count == 1 else { exit(64) }
+            // Stdin can block for the lifetime of the client. Keep the main
+            // queue available to Foundation and the async HTTPS callbacks.
+            DispatchQueue.global(qos: .utility).async {
+                MCPStdio().run()
+                exit(0)
+            }
+            dispatchMain()
+        } else {
+            MnemoMacApp.main()
+        }
+    }
+}
+
 struct MnemoMacApp: App {
     @StateObject private var agent = Agent.shared
 

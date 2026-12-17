@@ -46,6 +46,9 @@ def t(de: str, en: str) -> str:
 # --- Stored phrases (status words written by background jobs) -------------------
 # Exact phrases only; anything not listed is delivered as stored.
 _GESPEICHERT_EN = {
+    # Backup manager (backup_manager.py)
+    "Ein OMV-Datenträger ist nicht eingebunden. Prüfe die Laufwerke in OpenMediaVault.":
+        "An OMV drive is not mounted. Check the drives in OpenMediaVault.",
     # Webflyer (webflyer_manager.py)
     "neu": "new", "flyer da": "flyer uploaded", "liest Flyer": "reading the flyer",
     "schreibt Seiten": "writing the pages", "baut": "building", "passt an": "adjusting",

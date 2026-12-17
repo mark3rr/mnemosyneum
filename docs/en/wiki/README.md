@@ -82,11 +82,12 @@ If you open this wiki for the first time, read
 - [Restore](04-betrieb/wiederherstellung.md) – what to do when something breaks
 - [Updates](04-betrieb/updates.md) – keeping the system up to date
 - [Sharing the installation package](04-betrieb/installationspaket.md) – clean package without personal data, GitHub
-- [Custom dashboard tiles](04-betrieb/eigene-dashboard-kacheln.md) – devices on your home network on the dashboard
+- [Find services and organise dashboard tiles](04-betrieb/eigene-dashboard-kacheln.md) – search, edit groups and add devices
 - [Dashboard: container overview and language](04-betrieb/dashboard-steuern-container.md) – which containers run, switch German/English
 - [TLS/certificates](04-betrieb/tls-zertifikate.md) – encryption, certificates, download link, fingerprint, common errors
 - [Certificate on iPhone/iPad](04-betrieb/zertifikat-iphone-ipad.md)
 - [Certificate on macOS](04-betrieb/zertifikat-macos.md)
+- [Check status on the Mac via MCP](04-betrieb/mac-mcp.md) – server load and age of recent sync runs
 - [Certificate on Windows](04-betrieb/zertifikat-windows.md)
 - [Accessing Mnemosyneum from away (VPN)](04-betrieb/vpn-zugriff.md) – WireGuard via the router, automatic connection
 - [VPN always on and iOS automations](04-betrieb/vpn-always-on.md) – profile generator, WireGuard, shortcuts

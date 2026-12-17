@@ -64,6 +64,10 @@ The tasks at a glance:
 
 ## Common problems
 
+- **The search model stays loaded.** The `bge-m3` search model can stay
+  in memory for up to 24 hours. When Ollama reports zero bytes of GPU
+  memory for it, the night shift can keep working. Active chats and
+  running jobs still pause work according to your settings.
 - **Nothing ever happens.** Often an agent job is running or a chat was just active –
   that's intentional. The reason is shown in the status.
 - **Transcription inbox "skipped".** The inbox folder is unknown: enter a folder in the

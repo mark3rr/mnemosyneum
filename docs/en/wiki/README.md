@@ -72,7 +72,7 @@ If you open this wiki for the first time, read
 - [Adding knowledge sources](03-wissenssystem/wissensquellen-hinzufuegen.md) – bring new documents into the system
 - [Adding topics](03-wissenssystem/themen-hinzufuegen.md) – sort knowledge by topic
 - [Curators](03-wissenssystem/curatoren.md) – who processes knowledge and what a curator does
-- [Knowledge objects](03-wissenssystem/wissensobjekte.md) – the finished result of processing
+- [Knowledge objects](03-wissenssystem/wissensobjekte.md) – find results and validate records without displaying private content
 - [Knowledge map](03-wissenssystem/wissenskarte.md) – all knowledge as a list; refresh, forget, private yes/no
 
 ### 04 – Operation

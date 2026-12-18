@@ -6,7 +6,7 @@
   <img alt="License AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-48e0ff?style=flat-square&labelColor=060912">
   <img alt="Self-hosted" src="https://img.shields.io/badge/self--hosted-no%20cloud-9b7bff?style=flat-square&labelColor=060912">
   <img alt="Debian 12/13" src="https://img.shields.io/badge/Debian-12%20%7C%2013-7aa6ff?style=flat-square&labelColor=060912">
-  <img alt="Vibe-coded with Claude Code and Codex" src="https://img.shields.io/badge/vibe--coded-Claude%20Code%20%2B%20Codex-48e0ff?style=flat-square&labelColor=060912">
+  <img alt="Vibe-coded with Claude Code, GPT and Codex" src="https://img.shields.io/badge/vibe--coded-Claude%20Code%20%2B%20GPT%20%2B%20Codex-48e0ff?style=flat-square&labelColor=060912">
 </p>
 
 # Mnemosyneum
@@ -21,11 +21,11 @@ sources. Choose the services you want to run on your hardware.
 
 > In Greek mythology, *Mnemosyne* is the goddess of memory.
 
-**Vibe-coded with Claude Code and Codex.** I build Mnemosyneum with
-[Claude Code](https://claude.com/claude-code) from Anthropic and
-[Codex](https://openai.com/codex/) from OpenAI. We work together on the
-code, tests and documentation. I decide what goes in and try it out on
-my own home server.
+**Vibe-coded with Claude Code, GPT and Codex.** I build Mnemosyneum with
+Anthropic’s [Claude Code](https://claude.com/claude-code) and OpenAI’s
+GPT and [Codex](https://openai.com/codex/). We work together on the code,
+tests and documentation. I decide what goes in and test the changes on
+my home server.
 
 ---
 

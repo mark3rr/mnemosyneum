@@ -26,6 +26,7 @@ import re
 import subprocess
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -53,16 +54,18 @@ def _status(d: dict) -> None:
 
 
 def topic_sichern() -> None:
-    """The private topic the objects belong to (tag 'privat' -> private, git-excluded)."""
+    """Create the private map topic once, preserving any later edits (ADR-0018)."""
     p = KNOWLEDGE / "topics" / (TOPIC + ".json")
     if not p.exists():
+        now = datetime.now().astimezone().isoformat(timespec="seconds")
         p.write_text(json.dumps({
             "id": TOPIC, "name": "Orte & Routen (Karte)",
             "description": "Gespeicherte Orte und Routen aus der Karte. PRIVAT -- nur für den Eigentümer.",
             "category": "Domain", "parent_topic": None, "child_topics": [], "active": True,
             "tags": ["karte", "privat"], "priority": "medium", "version": 1,
-            "created": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "owner": "admin",
+            "created": now, "modified": now, "owner": "admin",
             "default_sammlung": SAMMLUNG, "default_embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+            "default_prompt": None, "default_llm_model": None,
         }, ensure_ascii=False, indent=2))
 
 

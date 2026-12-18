@@ -75,6 +75,22 @@ Having read [Curators](curatoren.md) helps.
 
 ## Verification
 
+`mnemo doctor` also checks private files. Its knowledge section shows the
+total and any record types with errors. To see counts for all four types,
+run `python3 -B scripts/validate-knowledge-object.py --all --summary`
+from the project directory.
+
+`checked` counts files inspected. `invalid` counts unreadable or invalid
+files once each. The summary omits names and contents. Exit code 0 means
+the check passed, 1 means some files failed and 2 means the check could
+not finish. Omitting `--summary` may reveal private details. Keep the
+detailed output in your local terminal.
+
+Validation leaves files untouched. Back up originals before making
+corrections. Forgetting an object on the [knowledge map](wissenskarte.md)
+keeps its source inactive to prevent reimport. The reason and time are
+recorded in `last_error`.
+
 For a known document you can find the matching, currently valid knowledge object
 under `knowledge/<collection>/` and recognize its title, summary and source.
 

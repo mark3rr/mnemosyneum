@@ -611,13 +611,21 @@ cmd_doctor() {
 
   echo ""
   echo "-- Wissenssystem --"
-  # Never persist private object paths to shared logs during a health check.
-  if python3 -B scripts/validate-knowledge-object.py --all >/dev/null 2>&1; then
+  # Accept only fixed labels and numeric counters, even on validation failure.
+  local summary result=0
+  summary=$(python3 -B scripts/validate-knowledge-object.py --all --summary 2>/dev/null) || result=$?
+  if [ "$result" -eq 0 ]; then
     echo "  OK    alle Wissens-Schemas gültig"
-  else
+  elif [ "$result" -eq 1 ]; then
     echo "  FEHLER Schema-Validierung fehlgeschlagen. Details lokal mit python3 scripts/validate-knowledge-object.py --all"
     problems=$((problems+1))
+  else
+    echo "  FEHLER Schema-Validierung konnte nicht ausgeführt werden"
+    problems=$((problems+1))
   fi
+  awk '/^(knowledge-object|knowledge-source|topic|curator|total) checked=[0-9]+ invalid=[0-9]+$/ {
+    if ($1 == "total" || $3 != "invalid=0") print "        " $0
+  }' <<<"$summary"
   # Without --check the relation tool can rewrite the topics it inspects.
   if python3 -B scripts/topic-relations.py --check >/dev/null 2>&1; then
     echo "  OK    Topic-Beziehungen konsistent"

@@ -1,5 +1,7 @@
 # Wissensobjekte
 
+🇩🇪 **Deutsch** · 🇬🇧 [English](../../en/wiki/03-wissenssystem/wissensobjekte.md)
+
 Das fertige, dauerhaft gespeicherte Ergebnis der Wissensverarbeitung.
 
 ---
@@ -81,6 +83,23 @@ verarbeitet wird.
 ---
 
 ## Erfolgskontrolle
+
+Mit `mnemo doctor` prüfst du auch private Dateien. Der Abschnitt
+„Wissenssystem“ zeigt die Gesamtzahl und bei Fehlern die betroffenen
+Datentypen. Für eine Übersicht aller vier Typen im Projektordner genügt
+`python3 -B scripts/validate-knowledge-object.py --all --summary`.
+
+`checked` zählt geprüfte Dateien. `invalid` zählt unlesbare oder ungültige
+Dateien, jede höchstens einmal. Die Übersicht enthält weder Dateinamen
+noch Inhalte. Exitcode 0 bedeutet, dass die Prüfung bestanden ist,
+1 meldet fehlerhafte Dateien und 2 eine unvollständige Prüfung.
+Ohne `--summary` können private Angaben erscheinen. Die ausführliche
+Ausgabe gehört nur ins lokale Terminal.
+
+Die Prüfung ändert keine Dateien. Sichere die Originale vor einer
+Korrektur. Beim Vergessen über die [Wissenskarte](wissenskarte.md)
+bleibt die Quelle deaktiviert. Grund und Zeitpunkt stehen in
+`last_error`, damit der nächste Import sie nicht wieder einliest.
 
 Du kannst zu einem bekannten Dokument (z. B. der Projekt-Charta) das
 zugehörige, aktuell gültige Wissensobjekt unter `knowledge/it/` finden

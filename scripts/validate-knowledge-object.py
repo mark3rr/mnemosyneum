@@ -20,24 +20,27 @@ its filename stem (knowledge/<sammlung>/<id>.json).
 
 Usage:
   scripts/validate-knowledge-object.py <file.json> [<file.json> ...]
-  scripts/validate-knowledge-object.py --all              # validate every
-                                                            # tracked object
-                                                            # and source
+  scripts/validate-knowledge-object.py --all              # includes private files
+  scripts/validate-knowledge-object.py --all --summary    # fixed counters only
   scripts/validate-knowledge-object.py --schema <schema.json> <file.json>
 
-Exit code 0 if everything validates, 1 otherwise. Errors are printed with
-the failing file and the specific schema violation -- never a silent
-truncated summary.
+Exit code 0 if everything validates, 1 for invalid files, 2 for usage or
+setup errors. The default report includes file names and violations.
+Use --all --summary when reporting counts across private collections.
 """
 import argparse
 import functools
 import json
 import sys
+import warnings
 from pathlib import Path
 
 try:
-    import jsonschema
-    from jsonschema import Draft202012Validator, RefResolver
+    with warnings.catch_warnings():
+        # RefResolver deprecation warnings can include the installation path.
+        if "--summary" in sys.argv:
+            warnings.simplefilter("ignore")
+        from jsonschema import Draft202012Validator, RefResolver
 except ImportError:
     print(
         "ERROR: python3-jsonschema is not installed. "
@@ -146,11 +149,51 @@ def discover_all() -> list[Path]:
     return files
 
 
+def summarize_all() -> int:
+    """Count files, never violations. Only fixed labels may leave this mode."""
+    counts = {schema: [0, 0] for schema in ALL_SCHEMAS}
+    try:
+        # glob can silently skip inaccessible folders. An incomplete listing
+        # must fail the check rather than report a clean collection.
+        for folder in KNOWLEDGE_DIR.iterdir():
+            if not folder.is_dir():
+                continue
+            for path in folder.iterdir():
+                if path.suffix != ".json":
+                    continue
+                schema = schema_for(path)
+                counts[schema][0] += 1
+                try:
+                    invalid = bool(validate_file(path, schema))
+                except (OSError, ValueError, RecursionError):
+                    invalid = True
+                counts[schema][1] += int(invalid)
+    except Exception:
+        # Exceptions can include paths, data values or entire documents.
+        print("ERROR: incomplete knowledge check", file=sys.stderr)
+        return 2
+    for label, (checked, invalid) in zip(("knowledge-object", "knowledge-source", "topic", "curator"), counts.values()):
+        print(f"{label} checked={checked} invalid={invalid}")
+    checked, invalid = map(sum, zip(*counts.values()))
+    print(f"total checked={checked} invalid={invalid}")
+    return int(invalid > 0)
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("files", nargs="*", type=Path)
     parser.add_argument("--schema", type=Path, help="Explicit schema file to validate against")
     parser.add_argument("--all", action="store_true", help="Validate every file under knowledge/")
+    parser.add_argument("--summary", action="store_true", help="With --all, print only per-schema and total counts")
+    if "--summary" in sys.argv[1:]:
+        # Reject custom schema names and file arguments before argparse can
+        # repeat them in a diagnostic.
+        if sorted(sys.argv[1:]) != ["--all", "--summary"]:
+            print("ERROR: use --summary with --all only", file=sys.stderr)
+            return 2
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            return summarize_all()
     args = parser.parse_args()
 
     targets = args.files

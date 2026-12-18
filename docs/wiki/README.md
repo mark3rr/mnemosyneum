@@ -81,8 +81,8 @@ Wenn du dieses Wiki zum ersten Mal aufschlägst: lies zuerst
   thematisch einordnen
 - [Curatoren](03-wissenssystem/curatoren.md) — wer Wissen verarbeitet, und
   was ein Curator eigentlich tut
-- [Wissensobjekte](03-wissenssystem/wissensobjekte.md) — das fertige
-  Ergebnis der Verarbeitung
+- [Wissensobjekte](03-wissenssystem/wissensobjekte.md) — Ergebnisse finden
+  und den Bestand ohne Ausgabe privater Inhalte prüfen
 - [Wissenskarte](03-wissenssystem/wissenskarte.md) — alles Wissen als
   interaktive Landkarte; je Objekt Auffrischen & Vergessen
 

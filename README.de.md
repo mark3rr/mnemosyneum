@@ -6,7 +6,7 @@
   <img alt="License AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-48e0ff?style=flat-square&labelColor=060912">
   <img alt="Self-hosted" src="https://img.shields.io/badge/self--hosted-ohne%20Cloud-9b7bff?style=flat-square&labelColor=060912">
   <img alt="Debian 12/13" src="https://img.shields.io/badge/Debian-12%20%7C%2013-7aa6ff?style=flat-square&labelColor=060912">
-  <img alt="Vibe-coded mit Claude Code und Codex" src="https://img.shields.io/badge/vibe--coded-Claude%20Code%20%2B%20Codex-48e0ff?style=flat-square&labelColor=060912">
+  <img alt="Vibe-Coding mit Claude Code, GPT und Codex" src="https://img.shields.io/badge/vibe--coded-Claude%20Code%20%2B%20GPT%20%2B%20Codex-48e0ff?style=flat-square&labelColor=060912">
 </p>
 
 # Mnemosyneum
@@ -21,11 +21,11 @@ Du entscheidest, welche Dienste auf deiner Hardware laufen.
 
 > *Mnemosyne* ist in der griechischen Mythologie die Göttin der Erinnerung.
 
-**Vibe-Coding mit Claude Code und Codex.** Ich entwickle Mnemosyneum mit
-[Claude Code](https://claude.com/claude-code) von Anthropic und
-[Codex](https://openai.com/codex/) von OpenAI. Gemeinsam arbeiten wir an
-Code, Tests und Dokumentation. Ich entscheide, was ins Projekt kommt, und
-probiere die Änderungen im Alltag auf meinem Heimserver aus.
+**Vibe-Coding mit Claude Code, GPT und Codex.** Ich entwickle Mnemosyneum
+mit [Claude Code](https://claude.com/claude-code) von Anthropic sowie
+GPT und [Codex](https://openai.com/codex/) von OpenAI. Gemeinsam arbeiten
+wir an Code, Tests und Dokumentation. Ich entscheide, was ins Projekt
+kommt, und teste die Änderungen im Alltag auf meinem Heimserver.
 
 ---
 

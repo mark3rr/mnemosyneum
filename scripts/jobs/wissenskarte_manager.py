@@ -37,6 +37,7 @@ from __future__ import annotations
 import json
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 import requests
@@ -235,21 +236,24 @@ def vergessen(obj_id: str) -> dict:
     except OSError as exc:
         raise WissenskarteError(t(f"Objekt-Datei konnte nicht geloescht werden: {exc}", f"object file could not be deleted: {exc}")) from exc
 
-    # 3) Set the source (if present) to inactive.
+    # 3) Keep the source inactive. Use the same event time for the registry
+    # record (ADR-0016) and the content-free action log (ADR-0122).
+    forgotten_at = datetime.now().astimezone().isoformat(timespec="seconds")
     quelle_id = None
     quelle_pfad = _quelle_zu_objekt(obj_id)
     if quelle_pfad:
         quelle = json.loads(quelle_pfad.read_text())
         quelle_id = quelle.get("id")
         quelle["active"] = False
-        quelle["last_error"] = "vergessen ueber Wissenskarte (ADR-0122)"
+        quelle["last_error"] = {"message": "vergessen ueber Wissenskarte (ADR-0122)",
+                                "occurred_at": forgotten_at}
         _schreiben_atomar(quelle_pfad, quelle)
 
     # Remove from the delivered map immediately + log (without content).
     _aus_karte_entfernen(obj_id)
     _protokoll({"aktion": "vergessen", "wissensobjekt_id": obj_id, "sammlung": sammlung,
                 "privat": privat, "quelle": quelle_id, "qdrant_geloescht": punkte_geloescht,
-                "zeit": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
+                "zeit": forgotten_at})
     return {
         "status": "vergessen",
         "wissensobjekt_id": obj_id,

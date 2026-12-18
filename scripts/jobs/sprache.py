@@ -76,6 +76,8 @@ _GESPEICHERT_EN = {
     "ausgeschaltet": "switched off", "außerhalb des Zeitfensters": "outside the time window",
     "alle Aufgaben dieser Nacht erledigt": "all tasks of this night done",
     "manueller Lauf beendet": "manual run finished",
+    "Kreativstudio geprüft": "Creative studio checked",
+    "Kreativstudio noch nicht fertig": "Creative studio not finished yet",
 }
 
 # Stored texts with a variable part: (pattern, English with \1 ...). Checked in order.

@@ -343,7 +343,10 @@ struct DiensteView: View {
                 .overlay(RoundedRectangle(cornerRadius: 9).stroke(gewaehlt?.id == d.id ? M.cyan : M.line2, lineWidth: 1))
             VStack(alignment: .leading, spacing: 1) {
                 Text(d.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(M.fg).lineLimit(2)
-                if !d.beschreibung.isEmpty {
+                if d.url.path == "/studio.html" {
+                    Label(mnemoT("Auf iPhone öffnen", "Open on iPhone"), systemImage: "iphone")
+                        .font(.system(size: 10)).foregroundStyle(M.muted).lineLimit(2)
+                } else if !d.beschreibung.isEmpty {
                     Text(d.beschreibung).font(.system(size: 10)).foregroundStyle(M.muted).lineLimit(1)
                 }
             }

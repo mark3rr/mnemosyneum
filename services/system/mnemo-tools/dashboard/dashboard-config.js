@@ -77,6 +77,14 @@ window.DASHBOARD_CONFIG = {
       port: "https://mnemosyneum.fritz.box:2443/",
     },
     {
+      // ADR-0183: keep the page and its API on the configured dashboard origin.
+      name: "Kreativstudio",
+      name_en: "Creative studio",
+      app: "/studio.html",
+      description: "Videoschnitt · Thumbnails · Shorts",
+      description_en: "Video editing · Thumbnails · Shorts",
+    },
+    {
       name: "Navidrome",
       description: "Musik-Streaming",
       description_en: "Music streaming",

@@ -206,7 +206,7 @@
   /* ---------------------------------------------------------------------------
      Function diagram (inline SVG): devices -> always-on VPN -> router ->
      Mnemosyneum server (proxy, services, storage) -> offsite backup.
-     Portrait format (viewBox 360 x 620), so it's readable on phones without zoom;
+     Portrait format (viewBox 360 x 720), so it's readable on phones without zoom;
      limited to 560 px width on wide screens.
      --------------------------------------------------------------------------- */
   .diagram { max-width: 560px; margin: 0 auto; }
@@ -290,7 +290,9 @@
     .card span, .tag, .typed, .label, .meta, .steps span { color: #444; }
     .req th { color: #0a6; } .steps li::before { color: #fff; }
     .rise { opacity: 1; transform: none; }
+    .diagram { max-width: 115mm; break-inside: avoid; }
     .diagram .t { fill: #111; } .diagram .box, .diagram .server, .diagram .accent { fill: #fff; }
+    .diagram .s, .diagram .m { fill: #444; } .diagram .ic { stroke: #00647a; }
   }
 </style>
 <script>
@@ -349,6 +351,8 @@
  "Home Assistant, Zigbee2MQTT & Matter, lokale Sprachsteuerung ohne Cloud – mit eigenem Weckwort „Nemo“, per App, Apple Watch oder Sprach-Satellit. Eigene ESP-Geräte schreibt der lokale Agent, geflasht wird erst nach deiner Freigabe.": "Home Assistant, Zigbee2MQTT & Matter, local voice control without a cloud – with its own wake word “Nemo”, via app, Apple Watch or voice satellite. The local agent writes your own ESP devices; they are flashed only after your approval.",
  "Bilder, Logos & SVG": "Images, logos & SVG",
  "Lokale Bilderzeugung: Fotos im Chat per Text umgestalten („im Stil der 90er“), Logos aus einer Beschreibung oder deiner Skizze, per Text ändern („Eis in Rosa“), jeder Stand im Verlauf – und als saubere Vektorgrafik mit Farb- und Detailregler. Im Chat und im Browser.": "Local image generation: restyle photos in the chat by text (“90s style”), logos from a description or your sketch, changed by text (“ice cream in pink”), every state in the history – and as a clean vector graphic with colour and detail sliders. In the chat and in the browser.",
+ "Kreativstudio": "Creative studio",
+ "Dein Server erstellt aus deinem Video drei Titelbilder, eine Liste der Tonpausen und einen 9:16-Kurzclip von bis zu 30 Sekunden. Auf Wunsch übernimmt die Nachtschicht. Das Original bleibt unverändert.": "Your server turns your own video into three thumbnails, a list of pauses in the audio and a 9:16 clip up to 30 seconds long. You can let Night shift do the work overnight. Your original stays intact.",
  "Viele Sprachen": "Many languages",
  "Versteht, schreibt und spricht neben Deutsch weitere Sprachen – Sprachpakete mit eigener Stimme und eigenem Sprachassistenten je Sprache, frei nachinstallierbar, alles lokal.": "Understands, writes and speaks more languages besides German – language packs with their own voice and voice assistant per language, installable any time, all local.",
  "Websites aus Flyern": "Websites from flyers",
@@ -364,7 +368,7 @@
  "Webspace anbinden": "Connect a webspace",
  "Bei Bedarf: den eigenen Webspace per SFTP, FTP oder WebDAV verbinden – sichern und Seiten veröffentlichen, mit Vorschau und „Rückgängig“.": "If needed: connect your own webspace via SFTP, FTP or WebDAV – back up and publish pages, with preview and “undo”.",
  "So hängt alles zusammen": "How it fits together",
- "Schaubild: iPhone und Apple Watch verbinden sich unterwegs über ein dauerhaft aktives VPN; zu Hause sind alle Geräte direkt im Heimnetz, der Mac und das iPhone über WLAN, der Sprach-Satellit per LAN am Router. Der Router führt zum Mnemosyneum-Server. Dort verteilt ein HTTPS-Proxy auf KI-Chat, Wissen, Fotos und Medien, Smart Home, Passwörter und Wiki; die Daten liegen auf den eigenen Platten, ein verschlüsseltes Backup geht optional auf einen Webspace.": "Diagram: on the road, iPhone and Apple Watch connect through an always-on VPN; at home all devices are directly on the home network, the Mac and the iPhone via Wi-Fi, the voice satellite via LAN at the router. The router leads to the Mnemosyneum server. There an HTTPS proxy distributes to AI chat, knowledge, photos and media, smart home, passwords and wiki; the data lives on your own disks, an encrypted backup optionally goes to a webspace.",
+ "Unterwegs verbinden sich iPhone und Apple Watch über ein dauerhaft aktives VPN. Zu Hause nutzen Mac und iPhone das WLAN und der Sprach-Satellit das LAN. Über den Router und den HTTPS-Proxy des Servers erreichst du KI-Chat, Wissen, Fotos und Medien, Smart Home, Passwörter, Wiki und Kreativstudio. Aus eigenen Videos erstellt das Studio drei Titelbilder, eine Pausenliste und einen 9:16-Clip bis 30 Sekunden, auf Wunsch in der Nachtschicht. Deine Daten liegen auf eigenen Platten. Ein verschlüsseltes Backup auf einem Webspace ist optional.": "Away from home, iPhone and Apple Watch connect through an always-on VPN. At home the Mac and iPhone use Wi-Fi and the voice satellite uses Ethernet. The router and the server’s HTTPS proxy connect you to AI chat, knowledge, photos and media, smart home, passwords, wiki and the creative studio. The studio creates three thumbnails, a list of audio pauses and a 9:16 clip up to 30 seconds long from your own video. Night shift can handle this overnight. Your data stays on your own disks with an optional encrypted backup on a web host.",
  "Satellit": "Satellite",
  "unterwegs immer verbunden": "always connected on the road",
  "WLAN": "Wi-Fi",
@@ -376,8 +380,14 @@
  "Qdrant · Websuche": "Qdrant · web search",
  "Passwörter": "Passwords",
  "Wiki & Doku": "Wiki & docs",
+ "Kreativstudio für eigene Videos": "Creative studio for your own videos",
+ "3 Titelbilder": "3 thumbnails",
+ "Pausenliste": "Audio pauses",
+ "9:16-Clip ≤ 30 s": "9:16 clip ≤ 30 s",
+ "Auf Wunsch übernimmt die Nachtschicht": "Let Night shift process your video overnight",
  "eigene Platten · optional OpenMediaVault": "your own disks · optional OpenMediaVault",
  "LOKAL · DOKUMENTIERT · PORTABEL": "LOCAL · DOCUMENTED · PORTABLE",
+ "Backup · Webspace / Cloud": "Backup · webspace / cloud",
  "optional · verschlüsselt (rclone)": "optional · encrypted (rclone)",
  "Zu Hause verbinden sich die Geräte direkt über das WLAN. Unterwegs hält ein": "At home the devices connect directly over Wi-Fi. On the road an",
  "dauerhaft aktives VPN": "always-on VPN",
@@ -529,6 +539,8 @@
     <!-- ADR-0143/0150-0158: local image generation; logos from a description or a
          sketch, changed by text, with history, as clean SVG (pen icon = dashboard tile) -->
     <div class="card rise"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.2-4.4L16 4.8a2 2 0 0 1 2.8 0l.4.4a2 2 0 0 1 0 2.8L8.4 18.8z"/><path d="M14 7l3 3"/></svg><b>Bilder, Logos &amp; SVG</b><span>Lokale Bilderzeugung: Fotos im Chat per Text umgestalten („im Stil der 90er“), Logos aus einer Beschreibung oder deiner Skizze, per Text ändern („Eis in Rosa“), jeder Stand im Verlauf – und als saubere Vektorgrafik mit Farb- und Detailregler. Im Chat und im Browser.</span></div>
+    <!-- ADR-0183: local video drafts, same clapperboard as the dashboard tile -->
+    <div class="card rise"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h18v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="m3 9-.7-3.2L20 2l.7 3.2Z M7 4.8l2.5 2.8m3.4-4.1 2.5 2.8"/><path d="m10 12 5 3-5 3Z"/></svg><b>Kreativstudio</b><span>Dein Server erstellt aus deinem Video drei Titelbilder, eine Liste der Tonpausen und einen 9:16-Kurzclip von bis zu 30 Sekunden. Auf Wunsch übernimmt die Nachtschicht. Das Original bleibt unverändert.</span></div>
     <!-- ADR-0157: language packs -->
     <div class="card rise"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h9M8.5 3v2M6 5c.6 3.4 2.6 6 5.5 7.5M11 5c-.8 3.8-3.4 6.8-7 8.3"/><path d="M13 21l4-9 4 9M14.4 18h5.2"/></svg><b>Viele Sprachen</b><span>Versteht, schreibt und spricht neben Deutsch weitere Sprachen – Sprachpakete mit eigener Stimme und eigenem Sprachassistenten je Sprache, frei nachinstallierbar, alles lokal.</span></div>
     <!-- ADR-0142/0145-0148: webflyer agent (flyer -> small website, flat-file CMS) -->
@@ -550,8 +562,8 @@
        scripts/schaubild-exportieren.py (README picture docs/assets/schaubild.png);
        the public project page takes it from here on every build. -->
   <h2 class="label">So hängt alles zusammen</h2>
-  <figure class="diagram" role="img" aria-label="Schaubild: iPhone und Apple Watch verbinden sich unterwegs über ein dauerhaft aktives VPN; zu Hause sind alle Geräte direkt im Heimnetz, der Mac und das iPhone über WLAN, der Sprach-Satellit per LAN am Router. Der Router führt zum Mnemosyneum-Server. Dort verteilt ein HTTPS-Proxy auf KI-Chat, Wissen, Fotos und Medien, Smart Home, Passwörter und Wiki; die Daten liegen auf den eigenen Platten, ein verschlüsseltes Backup geht optional auf einen Webspace.">
-    <svg viewBox="0 0 360 620" xmlns="http://www.w3.org/2000/svg">
+  <figure class="diagram" role="img" aria-label="Unterwegs verbinden sich iPhone und Apple Watch über ein dauerhaft aktives VPN. Zu Hause nutzen Mac und iPhone das WLAN und der Sprach-Satellit das LAN. Über den Router und den HTTPS-Proxy des Servers erreichst du KI-Chat, Wissen, Fotos und Medien, Smart Home, Passwörter, Wiki und Kreativstudio. Aus eigenen Videos erstellt das Studio drei Titelbilder, eine Pausenliste und einen 9:16-Clip bis 30 Sekunden, auf Wunsch in der Nachtschicht. Deine Daten liegen auf eigenen Platten. Ein verschlüsseltes Backup auf einem Webspace ist optional.">
+    <svg viewBox="0 0 360 720" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <!-- Gradient for the server frame (cyan -> violet, like the lettering) -->
         <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1">
@@ -604,7 +616,7 @@
       <path class="flow" d="M180 214 V246"/>
 
       <!-- Level 4: the Mnemosyneum server -->
-      <rect class="server" x="6" y="246" width="348" height="300" rx="18"/>
+      <rect class="server" x="6" y="246" width="348" height="400" rx="18"/>
       <text class="m" x="180" y="268">MNEMOSYNEUM · SERVER</text>
 
       <!-- HTTPS proxy: the only entrance, distributes to all services -->
@@ -630,17 +642,29 @@
       <text class="t" x="288" y="416">Wiki &amp; Doku</text><text class="s" x="288" y="431">MediaWiki</text>
       <path class="flow v" d="M72 448 V464"/><path class="flow v" d="M180 448 V464"/><path class="flow v" d="M288 448 V464"/>
 
+      <!-- ADR-0183: the three outputs share the service column centres. -->
+      <rect class="box" x="22" y="464" width="316" height="84" rx="10"/>
+      <text class="t" x="180" y="482">Kreativstudio für eigene Videos</text>
+      <path class="ic" transform="translate(63 488) scale(.75)" d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM3 17l5-5 4 4 4-6 5 6M10 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0Z"/>
+      <path class="ic" transform="translate(171 488) scale(.75)" d="M2 10v4M5 5v14M8 8v8M10 12h4M16 7v10M19 3v18M22 9v6"/>
+      <path class="ic" transform="translate(279 488) scale(.75)" d="M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM10 9l5 3-5 3Z"/>
+      <text class="s" x="72" y="519">3 Titelbilder</text>
+      <text class="s" x="180" y="519">Pausenliste</text>
+      <text class="s" x="288" y="519">9:16-Clip ≤ 30 s</text>
+      <text class="s" x="180" y="538">Auf Wunsch übernimmt die Nachtschicht</text>
+      <path class="flow v" d="M72 548 V564"/><path class="flow v" d="M180 548 V564"/><path class="flow v" d="M288 548 V564"/>
+
       <!-- Storage: your own disks, optionally managed with OpenMediaVault -->
-      <rect class="accent" x="22" y="464" width="316" height="34" rx="9"/>
-      <text class="t" x="180" y="480">Archive · Private · Public</text>
-      <text class="s" x="180" y="492">eigene Platten · optional OpenMediaVault</text>
-      <text class="m" x="180" y="530">LOKAL · DOKUMENTIERT · PORTABEL</text>
+      <rect class="accent" x="22" y="564" width="316" height="34" rx="9"/>
+      <text class="t" x="180" y="580">Archive · Private · Public</text>
+      <text class="s" x="180" y="592">eigene Platten · optional OpenMediaVault</text>
+      <text class="m" x="180" y="630">LOKAL · DOKUMENTIERT · PORTABEL</text>
 
       <!-- Level 5: optional, encrypted backup offsite -->
-      <path class="flow off" d="M180 546 V578"/>
-      <rect class="box" x="70" y="578" width="220" height="36" rx="10" stroke-dasharray="4 4"/>
-      <text class="t" x="180" y="594">Backup · Webspace / Cloud</text>
-      <text class="s" x="180" y="607">optional · verschlüsselt (rclone)</text>
+      <path class="flow off" d="M180 646 V678"/>
+      <rect class="box" x="70" y="678" width="220" height="36" rx="10" stroke-dasharray="4 4"/>
+      <text class="t" x="180" y="694">Backup · Webspace / Cloud</text>
+      <text class="s" x="180" y="707">optional · verschlüsselt (rclone)</text>
     </svg>
   </figure>
   <p class="diagram-note">Zu Hause verbinden sich die Geräte direkt über das WLAN. Unterwegs hält ein

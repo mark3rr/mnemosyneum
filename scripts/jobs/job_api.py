@@ -71,6 +71,7 @@ import dashboard_gruppen  # ADR-0156: named, collapsible tile groups of the dash
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sprachen"))
 import sprachpakete  # ADR-0157: language packs (voices, HA pipelines) for page /sprachen
 import logo_manager  # ADR-0153: logo & SVG page (picture -> vector with sliders, sandboxed vectorizer)
+import studio_manager  # ADR-0183: private video drafts
 import mac_agent  # ADR-0172: Mac agent ("Nemo für den Mac"), tools run by the macOS app
 import nachrichten  # ADR-0173: message module (mailboxes, 30-minute sessions)
 import erinnerungen  # ADR-0173: shared reminder lists, changes only after the owner's yes on the phone
@@ -247,6 +248,8 @@ def _reload_clients_if_changed() -> None:
 
 def _mask_path(path: str) -> str:
     """Never write a key from the URL (?key=..., for apps without custom headers) into the log."""
+    if path.startswith(f"/{API_VERSION}/studio"):
+        return f"/{API_VERSION}/studio"  # No media IDs or rejected query strings in the log.
     path = re.sub(r"(/health/apple/auto/)[A-Za-z0-9_-]{20,}", r"\1***", path)
     return re.sub(r"([?&]key=)[^&]*", r"\1***", path)
 
@@ -724,7 +727,7 @@ class Handler(BaseHTTPRequestHandler):
         data = json.dumps(body).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
-        if not cache:
+        if not cache or self.path.startswith(f"/{API_VERSION}/studio"):
             self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("X-Request-Id", self.request_id)
@@ -936,6 +939,7 @@ class Handler(BaseHTTPRequestHandler):
             re.fullmatch(r"/jobs/[a-z0-9][a-z0-9._-]*", route) is not None
             or route == "/knowledge/jobs" or route.startswith("/knowledge/jobs/")
             or route == "/nachtschicht"  # ADR-0107: the page polls the status every 5 s
+            or self.path == f"/{API_VERSION}/studio"  # ADR-0183: exempt only the status poll
             or route == "/alarme"  # ADR-0123: the alarms page polls the status
             or route == "/kameras" or route.startswith("/kameras/")  # ADR-0117: images every few seconds
             or route == "/3d" or route.startswith("/3d/")  # ADR-0119: poll progress
@@ -952,6 +956,8 @@ class Handler(BaseHTTPRequestHandler):
             self._error(429, "rate_limited", "too many requests, slow down")
             return
 
+        if route == "/studio" or route.startswith("/studio/"):
+            return self._handle_studio(route)
         if m_site_up and self.command == "POST":
             return self._handle_site_upload(m_site_up.group(1))
         if route.startswith("/backup/"):
@@ -1827,6 +1833,74 @@ class Handler(BaseHTTPRequestHandler):
         except subprocess.TimeoutExpired:
             return self._error(504, "logo", t("Vektorisieren dauerte zu lange.", "Vectorizing took too long."))
         return self._error(404, "not_found", t(f"unbekannter Logo-Endpunkt {self.command} {route}", f"unknown logo endpoint {self.command} {route}"))
+
+    def _studio_title(self) -> str:
+        """Accept exactly one UTF-8 JSON object with one string field."""
+        lengths = self.headers.get_all("Content-Length", [])
+        if ("Transfer-Encoding" in self.headers or len(lengths) != 1
+                or not re.fullmatch(r"[0-9]{1,4}", lengths[0])
+                or self.headers.get_content_type() != "application/json"):
+            raise ValueError
+        length = int(lengths[0])
+        if not 1 <= length <= 1024:
+            raise ValueError
+        raw = self.rfile.read(length)
+        if len(raw) != length:
+            raise ValueError
+        # Preserve duplicate keys and distinguish objects from arrays.
+        body = json.loads(raw.decode("utf-8"), object_pairs_hook=tuple)
+        if (not isinstance(body, tuple) or len(body) != 1
+                or body[0][0] != "title" or not isinstance(body[0][1], str)):
+            raise ValueError
+        return body[0][1]
+
+    def _handle_studio(self, route: str):
+        """ADR-0183: owner-only inbox, manual render and versioned downloads."""
+        client = _CLIENTS.get(self.client_id)
+        if client is None or not client.get("enabled", True) or not _is_admin(self.client_id):
+            return self._error(403, "forbidden", t("Verwalterschlüssel erforderlich.", "Administrator key required."))
+        # Reject query strings and aliases normalized by _versioned_path.
+        if self.path != f"/{API_VERSION}{route}":
+            return self._error(400, "invalid_request", t("Ungültige Adresse.", "Invalid address."))
+
+        render = re.fullmatch(r"/studio/([0-9a-f]{32})/render", route)
+        output = re.fullmatch(r"/studio/([0-9a-f]{32})/([0-9a-f]{16})/([a-z0-9.-]+)", route)
+        try:
+            if self.command == "GET" and route == "/studio":
+                return self._json_response(200, studio_manager.listing(), cache=False)
+            if self.command == "POST" and render:
+                try:
+                    accepted = studio_manager.start(render.group(1), self._studio_title())
+                except (ValueError, RecursionError):
+                    return self._error(400, "invalid_request", t("Ungültige Anfrage oder ungültiger Titel.",
+                                                                 "Invalid request or title."))
+                if not accepted:
+                    return self._error(409, "conflict", t("Auftrag derzeit nicht möglich.",
+                                                          "Cannot start this job right now."))
+                return self._json_response(202, {"accepted": True}, cache=False)
+            if self.command != "GET" or not output or output.group(3) not in studio_manager.OUTPUTS:
+                return self._error(404, "not_found", t("Nicht gefunden.", "Not found."))
+            key, version, name = output.groups()
+            try:
+                stream = studio_manager.download(key, version, name)
+            except FileNotFoundError:
+                return self._error(404, "not_found", t("Nicht gefunden.", "Not found."))
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        except (OSError, RuntimeError, ValueError):
+            return self._error(503, "unavailable", t("Kreativstudio nicht verfügbar.", "Creative studio unavailable."))
+
+        with stream:
+            length = stream.seek(0, os.SEEK_END)
+            stream.seek(0)
+            self.send_response(200)
+            self.send_header("Content-Type", studio_manager.OUTPUTS[name])
+            self.send_header("Content-Length", str(length))
+            self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            shutil.copyfileobj(stream, self.wfile, 1024 * 1024)
 
     def _handle_dreid(self, route: str):
         """GET  /3d                 -> service state + own jobs

@@ -22,6 +22,7 @@
     photo: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-8 8"/>',
     music: '<path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
     video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/>',
+    studio: '<path d="M3 9h18v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="m3 9-.7-3.2L20 2l.7 3.2Z M7 4.8l2.5 2.8m3.4-4.1 2.5 2.8"/><path d="m10 12 5 3-5 3Z"/>',
     vault: '<rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15" r="1.4"/>',
     flow: '<circle cx="5" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="12" cy="18" r="2"/><path d="M7 6h10M6 8l5 8M18 8l-5 8"/>',
     rocket: '<path d="M12 3c3 2 5 6 5 10l-2 3H9l-2-3c0-4 2-8 5-10z"/><circle cx="12" cy="10" r="1.6"/><path d="M9 16l-2 4M15 16l2 4M12 16v5"/>',
@@ -62,6 +63,7 @@
     var n = (name || "").toLowerCase();
     var key = /3d aus|3d-modell/.test(n) ? "cube" : /esphome/.test(n) ? "chip" :
       /logo|svg|vektor/.test(n) ? "pen" :  // ADR-0153
+      /^kreativstudio$|^creative studio$/.test(n) ? "studio" :  // ADR-0183
       /\bcsr\b|zertifikat|certificate/.test(n) ? "cert" :
       /werkstatt|workshop/.test(n) ? "tools" :  // ADR-0175
       /netzwerk-scan|netzscan|network scan/.test(n) ? "radar" :  // ADR-0176

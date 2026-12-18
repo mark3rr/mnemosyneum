@@ -21,7 +21,7 @@ import importlib
 # our own inbox, then the long cleanup jobs, finally the reports.
 # Keep the security check ahead of the weekly report. A resident CPU
 # search model no longer interrupts the queue (ADR-0107).
-REIHENFOLGE = ["dienst_auftraege", "transkription_eingang", "wissen_aufwerten", "rag_pruefung",
+REIHENFOLGE = ["dienst_auftraege", "transkription_eingang", "kreativstudio", "wissen_aufwerten", "rag_pruefung",
                "wissenskarte", "sicherheitscheck", "wochenbericht"]
 
 

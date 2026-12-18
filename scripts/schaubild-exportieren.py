@@ -75,12 +75,15 @@ def schaubild_svg(html: str | None = None) -> str:
     return kopf + innen + "\n</svg>\n"
 
 
-# English labels for the English README (the flyer itself is German). Every
+# English labels for the English README, matching the bilingual flyer. Every
 # label of the diagram must be listed -- uebersetzen() refuses to export a
 # half-German English picture when the flyer gets a new label.
 ENGLISCH = {
+    "3 Titelbilder": "3 thumbnails",
+    "9:16-Clip ≤ 30 s": "9:16 clip ≤ 30 s",
     "Always-on VPN · WireGuard / IPSec": "Always-on VPN · WireGuard / IPSec",
     "Archive · Private · Public": "Archive · Private · Public",
+    "Auf Wunsch übernimmt die Nachtschicht": "Let Night shift process your video overnight",
     "Backup · Webspace / Cloud": "Backup · webspace / cloud",
     "eigene Platten · optional OpenMediaVault": "your own disks · optional OpenMediaVault",
     "Fotos &amp; Medien": "Photos &amp; media",
@@ -89,6 +92,7 @@ ENGLISCH = {
     "Immich · Jellyfin": "Immich · Jellyfin",
     "iPhone": "iPhone",
     "KI-Chat": "AI chat",
+    "Kreativstudio für eigene Videos": "Creative studio for your own videos",
     "LOKAL · DOKUMENTIERT · PORTABEL": "LOCAL · DOCUMENTED · PORTABLE",
     "Mac": "Mac",
     "MediaWiki": "MediaWiki",
@@ -97,6 +101,7 @@ ENGLISCH = {
     "Ollama · Werkstatt": "Ollama · workshop",
     "optional · verschlüsselt (rclone)": "optional · encrypted (rclone)",
     "Passwörter": "Passwords",
+    "Pausenliste": "Audio pauses",
     "Qdrant · Websuche": "Qdrant · web search",
     "Router · VPN-Server": "Router · VPN server",
     "Satellit": "Satellite",

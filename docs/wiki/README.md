@@ -114,6 +114,8 @@ Wenn du dieses Wiki zum ersten Mal aufschlägst: lies zuerst
   Testbericht einer möglichen Alternative, kein Produktivwechsel
 - [Nachtschicht: Ruhezeiten des Servers nutzen](04-betrieb/nachtschicht.md) —
   Wissen aufwerten, Wochenbericht, Suchqualität, eigene Aufnahmen transkribieren
+- [Kreativstudio](04-betrieb/kreativstudio.md) — Titelbilder und einen Hochformatclip aus
+  eigenen Videos erstellen, Tonpausen für den Schnitt als CSV exportieren
 - [Alarme: Bedingungen überwachen und per Push melden](04-betrieb/alarme.md) —
   generischer Alarm-Agent, Preisalarm (z. B. Grafikkarte), Regeln in eigenen Worten, Grenzen
 

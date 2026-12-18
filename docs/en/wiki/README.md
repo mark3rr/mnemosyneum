@@ -96,6 +96,7 @@ If you open this wiki for the first time, read
 - [Changing the speech output voice](04-betrieb/tts-stimme-wechseln.md) – which Piper voice is active and how to change it
 - [TTS engines compared: Piper vs. Chatterbox Multilingual](04-betrieb/tts-engines-evaluierung.md) – test report
 - [Night shift: using the server's idle time](04-betrieb/nachtschicht.md) – enrich knowledge, weekly report, transcribe recordings
+- [Creative studio](04-betrieb/kreativstudio.md) – create thumbnails and a vertical clip from your own videos and export a CSV of pauses for editing
 - [Alarms: watch conditions and notify via push](04-betrieb/alarme.md) – generic alarm agent, price alerts
 
 ### 06 – Working with mnemo

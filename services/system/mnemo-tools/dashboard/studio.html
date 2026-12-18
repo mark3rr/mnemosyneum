@@ -1,0 +1,698 @@
+<!doctype html>
+<!--
+  Mnemosyneum Creative Studio (ADR-0183). Served by the dashboard at /studio.html.
+  Reads the owner's video inbox and requests local drafts via /v1/studio.
+  Depends on the same-origin Job API, mnemo-i18n.js and app-nav.js.
+  API keys travel only in a header. Private media use short-lived object URLs.
+-->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060912">
+<meta name="referrer" content="no-referrer">
+<title data-en="Creative Studio · Mnemosyneum">Kreativstudio · Mnemosyneum</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script src="/mnemo-i18n.js"></script>
+<style>
+  /* Dashboard palette, with a warmer accent for the editing timeline. */
+  :root {
+    color-scheme: dark;
+    --bg:#060912; --panel:#10192b; --field:#0a1221; --line:#283853;
+    --ink:#f2f5ff; --muted:#a5b3cf; --cyan:#67e4ff; --hot:#ffae82; --ok:#73e8b3;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box }
+  [hidden] { display:none !important }
+  body { margin:0; color:var(--ink); background:radial-gradient(ellipse at 68% 0%,#171c3a,transparent 58%) var(--bg);
+    font:15px/1.5 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif;
+    min-height:100vh; padding:env(safe-area-inset-top) max(16px,env(safe-area-inset-right)) calc(30px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left)) }
+  h1,h2,h3,p { margin:0 }
+  h1,h2,h3 { line-height:1.16; letter-spacing:-.03em }
+  h1 { font-size:clamp(1.7rem,4vw,2.7rem) }
+  h2 { font-size:1.13rem }
+  p,.muted { color:var(--muted) }
+  small,.note { font-size:.82rem }
+  a { color:inherit; text-decoration:none }
+  button,input,.btn { font:inherit; color:inherit; background:var(--field); border:1px solid var(--line); border-radius:10px; min-height:44px }
+  button,.btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:9px 14px; cursor:pointer;
+    font-size:.88rem; font-weight:600; transition:background .16s,border-color .16s }
+  a:hover,button:not(:disabled):hover { color:var(--cyan) }
+  .btn:hover,button:not(:disabled):hover { border-color:#4d708e }
+  button:disabled { opacity:.55; cursor:default }
+  button.primary { color:#052034; background:var(--cyan); border-color:transparent }
+  button.primary:not(:disabled):hover { color:#031421; background:#a1efff }
+  .ghost { background:transparent; color:var(--muted); border-color:transparent; padding:8px }
+  input { min-width:0; width:100%; padding:10px 12px; font-size:16px }
+  input::placeholder { color:#8898b6 }
+  :focus-visible { outline:3px solid var(--cyan); outline-offset:3px }
+  label { display:block; font-size:.88rem; font-weight:600; margin-bottom:7px }
+  .icon { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; flex:none }
+  .row { display:flex; align-items:center; gap:10px }
+  .apart { justify-content:space-between }
+  .wrap { flex-wrap:wrap }
+  .stack { display:grid; grid-template-columns:minmax(0,1fr); gap:18px; min-width:0; align-content:start }
+  .panel { border:1px solid var(--line); border-radius:18px; padding:22px; background:linear-gradient(133deg,#131e33,#0d1526); min-width:0 }
+  .eyebrow { font:600 .72rem/1.4 var(--mono); color:var(--cyan); letter-spacing:.12em; text-transform:uppercase }
+  .code { font: .78rem/1.5 var(--mono); font-variant-numeric:tabular-nums }
+  .alert { padding:12px 15px; border:1px solid #814d4e; border-radius:11px; background:#311e2b; color:#ffc4b7; overflow-wrap:anywhere; margin-bottom:15px }
+  .bounds { max-width:1210px; margin:auto }
+  .top { min-height:72px; border-bottom:1px solid var(--line); gap:8px }
+  .brand { letter-spacing:.08em; font-weight:700; font-size:.84rem; text-transform:uppercase }
+  .brand img { width:33px; height:33px }
+  .top .row { gap:8px }
+  #lang { font:600 .82rem var(--mono); padding:7px 11px; min-height:36px }
+  /* A decorative illustration stays separate from the owner's actual frames. */
+  .welcome { margin:clamp(26px,9vh,110px) auto 0; max-width:1010px; padding:0; display:grid;
+    grid-template-columns:1.1fr 1fr; overflow:hidden; box-shadow:0 30px 90px #02051288 }
+  .art { width:100%; height:100%; display:block; min-height:0 }
+  .welcome .art { background:#151738 }
+  #login { display:grid; gap:20px; align-content:center; padding:clamp(24px,4vw,54px) }
+  #login h1 { margin:9px 0 14px }
+  #login .alert { margin:0 }
+  #login .primary { width:100%; min-height:48px }
+  .artBox { overflow:hidden; aspect-ratio:1.8; max-width:500px; width:100%; border-radius:14px; margin:auto }
+  .intro { padding:22px 0 25px; flex-wrap:wrap }
+  .intro h1 { font-size:clamp(1.6rem,3vw,2.1rem) }
+  .night { color:#c1b6ff; font-size:.9rem; gap:7px; padding:9px 0 }
+  /* Preserve the working canvas when the inbox contains many files. */
+  .desk { display:grid; gap:19px; grid-template-columns:minmax(245px,27%) minmax(0,1fr); align-items:start }
+  .library { padding:17px }
+  #files { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; max-height:57vh; overflow:auto; padding:4px; margin:9px -4px 15px }
+  .source { text-align:left; width:100%; background:transparent; padding:12px 10px; min-width:0; border-color:transparent; justify-content:start; gap:12px }
+  .source[aria-pressed=true] { border-color:#3e7994; background:#153449; color:var(--cyan) }
+  .source .text { min-width:0; flex:1 }
+  .source b { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.9rem }
+  .source small { display:flex; flex-wrap:wrap; gap:4px 10px; font-weight:400; margin-top:4px; color:var(--muted) }
+  [data-state=ready] { color:var(--ok) }
+  [data-state=running] { color:var(--cyan) }
+  [data-state=waiting],[data-state=error] { color:var(--hot) }
+  #folder { overflow-wrap:anywhere; user-select:all; color:var(--ink) }
+  .location { padding-top:14px; border-top:1px solid var(--line); display:grid; gap:8px }
+  .location .row { min-height:36px }
+  #copy { padding:2px; min-width:38px; min-height:38px }
+  .library .note { margin-top:6px }
+  .empty { padding:clamp(20px,4vw,48px); text-align:center }
+  .empty p { max-width:480px; margin:auto }
+  .empty h2 { font-size:1.42rem }
+  .headline { min-width:0; flex:1 }
+  .headline h2 { font-size:1.38rem; overflow-wrap:anywhere }
+  .headline p { margin-top:6px; font-size:.85rem }
+  .controls { display:grid; grid-template-columns:minmax(0,1fr) max-content; gap:12px; align-items:end }
+  #run { min-height:46px }
+  .progress { height:4px; background:#263754; overflow:hidden; border-radius:5px }
+  .progress::before { content:""; display:block; width:40%; height:100%; background:linear-gradient(90deg,#9b7bff,var(--cyan)); animation:working 1.4s ease-in-out infinite alternate }
+  @keyframes working { to { transform:translateX(150%) } }
+  /* Real frames and timecodes, all downloads use the displayed version. */
+  #thumbs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px }
+  .frame { display:block; text-align:left; padding:0; overflow:hidden; color:var(--muted) }
+  .frame img { display:block; aspect-ratio:16/9; width:100%; object-fit:cover; background:var(--bg) }
+  .frame .caption { padding:9px 11px; gap:5px }
+  .frame[aria-pressed=true] { color:var(--cyan); border-color:var(--cyan); box-shadow:0 0 0 1px var(--cyan) }
+  .frame[aria-pressed=false] svg { visibility:hidden }
+  .frame:hover img { filter:brightness(1.08) }
+  .frameTools { justify-content:flex-end; flex-wrap:wrap }
+  .details { display:grid; gap:18px; grid-template-columns:minmax(200px,35%) minmax(0,1fr); align-items:start }
+  video { width:100%; max-height:420px; aspect-ratio:9/16; border-radius:10px; background:#040710; display:block; max-width:272px; margin:auto }
+  #timeline { position:relative; height:27px; background:repeating-linear-gradient(90deg,#344660 0 1px,transparent 1px 5%) #192840; border-radius:5px; overflow:hidden }
+  #timeline span { position:absolute; top:0; height:100%; min-width:2px; background:var(--hot) }
+  .scale { color:var(--muted); margin-top:5px }
+  #cuts { max-height:265px; overflow:auto }
+  #cuts .row { padding:10px 2px; border-top:1px solid var(--line); gap:6px }
+  #cuts .row span:last-child { color:var(--hot) }
+  dialog { width:min(95vw,1280px); background:var(--panel); padding:13px; border:1px solid var(--line); border-radius:18px; color:var(--ink) }
+  dialog::backdrop { background:#02050dd9 }
+  dialog img { width:100%; display:block; max-height:72vh; object-fit:contain; border-radius:9px }
+  dialog form { margin-top:10px }
+  @media(max-width:930px) {
+    .desk { grid-template-columns:1fr }
+    #files { max-height:168px; grid-template-columns:repeat(2,minmax(0,1fr)) }
+    .location { grid-template-columns:auto minmax(0,1fr); align-items:center; gap:12px }
+    .library .note { margin-top:10px }
+  }
+  @media(max-width:690px) {
+    body { font-size:14px }
+    .welcome { margin-top:20px; grid-template-columns:1fr }
+    .welcome .art { height:clamp(135px,26vh,225px) }
+    #login { padding:22px; gap:16px }
+    .top { min-height:59px }
+    .brand { letter-spacing:.04em; font-size:.76rem }
+    .brand img { width:27px; height:27px }
+    .top .row { gap:5px }
+    #changeLabel { display:none }
+    .intro { padding:14px 0 }
+    .intro h1 { font-size:1.45rem }
+    .night { font-size:.81rem }
+    .night svg { width:17px }
+    .panel:not(.welcome) { padding:16px }
+    .stack,.desk,.details { gap:14px }
+    .controls,.location,.details,#files { grid-template-columns:minmax(0,1fr) }
+    .headline h2 { font-size:1.17rem }
+    #files { max-height:153px; margin:2px -4px 10px }
+    .source { padding:9px }
+    .location { padding-top:8px; gap:2px }
+    .frame .caption { justify-content:center; font-size:.68rem; padding:8px 0 }
+    .frame .icon { display:none }
+    #thumbs { gap:7px }
+    .frameTools > * { flex:auto; padding:8px }
+    .frameTools { gap:5px }
+    .artBox { max-width:300px }
+    .details .panel { order:1 }
+    .details .clip { order:2 }
+  }
+  @media(max-width:380px) {
+    #login,.panel:not(.welcome) { padding:13px }
+    .frame .caption { font-size:.58rem }
+  }
+  @media(prefers-reduced-motion:reduce) {
+    * { animation:none !important; transition:none !important }
+  }
+</style>
+</head>
+<body>
+<!-- Local icon set and a decorative landscape inside an editing frame. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+ <defs>
+  <symbol id="key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="5"/><path d="M12 12 21 3m-4 4 3 3m-6 0 2 2"/></symbol>
+  <symbol id="refreshIcon" viewBox="0 0 24 24"><path d="M20 5v6h-6M4 19v-6h6M4 8a9 9 0 0 1 16 2M20 16a9 9 0 0 1-16-2"/></symbol>
+  <symbol id="film" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M10 9v6l5-3z"/></symbol>
+  <symbol id="save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+  <symbol id="art" viewBox="0 0 600 460" preserveAspectRatio="xMidYMid slice">
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#27244e"/><stop offset=".43" stop-color="#8063aa"/><stop offset=".69" stop-color="#f9968e"/><stop offset="1" stop-color="#ffce91"/></linearGradient>
+    <linearGradient id="lake" x2="0" y2="1"><stop stop-color="#fac0a8"/><stop offset=".43" stop-color="#9d74b4"/><stop offset="1" stop-color="#232653"/></linearGradient>
+    <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#fff5bb"/><stop offset="1" stop-color="#ffa986"/></linearGradient>
+    <pattern id="grid" width="14" height="10" patternUnits="userSpaceOnUse"><path d="M0 0v8" stroke="#88a5bc" stroke-width="2"/></pattern>
+    <path d="M0 0h600v300H0z" fill="url(#sky)"/>
+    <circle cx="363" cy="185" r="73" fill="url(#sun)"/>
+    <path fill="#f3d9db" opacity=".58" d="M29 166h201l-38-4-44-11-40 8zM352 206h213l-66-12-52 3z"/>
+    <path fill="#ac6f99" d="m0 228 134-64 132 75 37-12 45 18 143-75 109-33v169H0z"/>
+    <path fill="#69568e" d="m0 214 55-43 26 6 65-48 38 32 49 17 61 46 28 9 59 38H0z"/>
+    <path fill="#f9adb0" d="m146 129 38 32 49 17 61 46-73-34-37-4-19-24z"/>
+    <path fill="#4a4179" d="m600 124-50 37-25-3-69 45-14-2-34 27-48 29-34 14h274z"/>
+    <path fill="#34345f" d="m0 151 94 53 24-5 40 20 85 12 87 41H0z"/>
+    <path fill="url(#lake)" d="M0 270h600v190H0z"/>
+    <path d="M294 273h106m-86 7h68m-55 7h81m-110 8h81m-63 7h30m23 0h38m-71 7h63m-70 9h43m-60 12h80m-17 13h63m-124 0h33m-8 16h47" stroke="#ffe0ab" stroke-width="3" opacity=".8"/>
+    <path fill="#24264f" d="m600 191-74 35-44 37-81 17 97 6 102 35zM0 173l124 65 96 24 28 15-157 16-91 29z"/>
+    <path fill="#101832" d="m0 226 53 50 62 25 24-6 29 19 52 16 31 16 78 21 65 3 124-45 82-74v209H0z"/>
+    <g fill="none" stroke="#f6f7ff" stroke-width="2" opacity=".7">
+      <path d="M121 133v-24h24m310 0h24v24m0 154v24h-24m-310 0h-24v-24"/>
+      <path d="M241 109v202m118-202v202m-238-135h358m-358 68h358" opacity=".35"/>
+    </g>
+    <rect x="245" y="87" width="110" height="222" rx="7" stroke="#99f1ff" stroke-width="2" fill="none"/>
+    <rect x="0" y="353" width="600" height="10" fill="url(#grid)" />
+    <rect x="73" y="373" width="154" height="29" rx="5" fill="#604eab"/>
+    <rect x="232" y="373" width="209" height="29" rx="5" fill="#58d8eb"/>
+    <rect x="446" y="373" width="92" height="29" rx="5" fill="#504581"/>
+    <path stroke="#fff" stroke-width="2" d="M335 348v70"/><path d="M329 347h12v8l-6 8-6-8z" fill="#fff"/>
+  </symbol>
+ </defs>
+</svg>
+<div class="bounds">
+  <header class="row apart top">
+    <a class="brand row" href="/"><img src="/favicon.svg" alt="">Mnemosyneum</a>
+    <div class="row">
+      <button id="change" class="ghost" hidden aria-label="Schlüssel wechseln" data-en-aria-label="Change API key">
+        <svg class="icon" aria-hidden="true"><use href="#key"/></svg><span id="changeLabel" data-en="Change key">Schlüssel wechseln</span>
+      </button>
+      <button id="lang" data-en="DE" lang="en" aria-label="Switch to English" data-en-aria-label="Auf Deutsch wechseln">EN</button>
+    </div>
+  </header>
+  <main>
+    <section class="panel welcome" id="welcome">
+      <svg class="art" aria-hidden="true"><use href="#art"/></svg>
+      <form id="login">
+        <div>
+          <div class="eyebrow" data-en="Local video editing">Lokaler Videoschnitt</div>
+          <h1 data-en="Creative Studio">Kreativstudio</h1>
+          <p data-en="Turn your own footage into three thumbnails, a vertical clip and a list of suggested cuts.">Erstelle aus deinen eigenen Videos drei Titelbilder, einen Hochformatclip und eine Liste mit Schnittvorschlägen.</p>
+        </div>
+        <div>
+          <label for="apiKey" data-en="Administrator API key">API-Schlüssel für Verwalter</label>
+          <input type="password" id="apiKey" required autocomplete="off" spellcheck="false" autocapitalize="off">
+        </div>
+        <p id="loginError" class="alert" role="alert" hidden></p>
+        <button class="primary" id="enter" data-en="Open studio">Studio öffnen</button>
+        <p class="note" data-en="Processing stays on your server. Your original files stay untouched.">Die Verarbeitung läuft auf deinem Server. Deine Originaldateien bleiben unverändert.</p>
+      </form>
+    </section>
+    <section id="workspace" hidden>
+      <div class="row apart intro">
+        <h1 data-en="Creative Studio">Kreativstudio</h1>
+        <a href="/nachtschicht" class="night row">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/></svg>
+          <span data-en="Night shift ↗">Nachtschicht ↗</span>
+        </a>
+      </div>
+      <p class="alert" role="alert" hidden id="warning"></p>
+      <div class="desk">
+        <aside class="library panel">
+          <div class="row apart">
+            <h2><span data-en="Inbox">Eingang</span> <small id="count" class="muted code"></small></h2>
+            <button type="button" class="ghost" id="refresh" aria-label="Neu laden" data-en-aria-label="Refresh">
+              <svg class="icon" aria-hidden="true"><use href="#refreshIcon"/></svg>
+            </button>
+          </div>
+          <div id="files"></div>
+          <div class="location">
+            <div class="row apart">
+              <span class="eyebrow" data-en="Server folder">Serverordner</span>
+              <button type="button" class="ghost" id="copy" aria-label="Pfad kopieren" data-en-aria-label="Copy path">
+                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M5 16H3V3h13v2"/></svg>
+              </button>
+            </div>
+            <div id="folder" class="code" tabindex="0"></div>
+          </div>
+          <p class="note" id="copied" role="status"></p>
+          <p class="note" data-en="Only put your own videos here. Allow two minutes after copying.">Lege hier nur eigene Videos ab. Warte nach dem Kopieren zwei Minuten.</p>
+          <p class="note"><a class="night" href="/nachtschicht" data-en="Turn automatic processing on or off in Night shift ↗">Automatische Verarbeitung in der Nachtschicht ein- oder ausschalten ↗</a></p>
+        </aside>
+        <div id="empty" class="panel stack empty">
+          <div class="artBox"><svg class="art" aria-hidden="true"><use href="#art"/></svg></div>
+          <h2 id="emptyTitle"></h2>
+          <p id="emptyHelp"></p>
+        </div>
+        <div class="stack" id="editor" hidden>
+          <form id="render" class="panel stack">
+            <div class="headline">
+              <h2 id="filename" dir="auto"></h2>
+              <p id="metadata"></p>
+            </div>
+            <div class="controls">
+              <div>
+                <label for="title" data-en="Thumbnail title (optional)">Text auf dem Titelbild (optional)</label>
+                <input id="title" type="text" maxlength="72" autocomplete="off" dir="auto" placeholder="Ohne Text" data-en-placeholder="No text">
+              </div>
+              <button class="primary" id="run"></button>
+            </div>
+            <div class="progress" hidden id="progress"></div>
+            <p id="notice" role="status" class="note"></p>
+          </form>
+          <div id="results" class="stack" hidden>
+            <div class="panel stack">
+              <div class="row apart wrap">
+                <h2 data-en="Thumbnails">Titelbilder</h2>
+                <span class="code muted">JPG · 1280 × 720</span>
+              </div>
+              <div id="thumbs" role="group" aria-label="Titelbild wählen" data-en-aria-label="Choose a thumbnail"></div>
+              <div class="frameTools row">
+                <button id="zoom" data-en="Enlarge">Vergrößern</button>
+                <a id="saveImage" class="btn" hidden>
+                  <svg class="icon" aria-hidden="true"><use href="#save"/></svg><span data-en="Save JPG">JPG speichern</span>
+                </a>
+              </div>
+            </div>
+            <div class="details">
+              <section class="panel stack clip">
+                <div class="row apart wrap">
+                  <h2 data-en="Vertical clip">Hochformatclip</h2><span class="muted code">9:16</span>
+                </div>
+                <video id="short" playsinline controls preload="metadata" aria-label="Video im Hochformat" data-en-aria-label="Vertical video"></video>
+                <span class="code muted" id="range"></span>
+                <a class="btn" id="saveClip" download="short.mp4" hidden><svg class="icon" aria-hidden="true"><use href="#save"/></svg><span data-en="Save MP4">MP4 speichern</span></a>
+              </section>
+              <section class="panel stack">
+                <h2 data-en="Suggested cuts">Schnittvorschläge</h2>
+                <p id="cutInfo" class="note"></p>
+                <div id="strip">
+                  <div id="timeline" aria-hidden="true"></div>
+                  <div class="row apart scale code"><span>00:00</span><span id="length"></span></div>
+                </div>
+                <div id="cuts" class="code"></div>
+                <a class="btn" id="saveCuts" download="cuts.csv" hidden><svg class="icon" aria-hidden="true"><use href="#save"/></svg><span data-en="Save cut list (CSV)">Schnittliste speichern (CSV)</span></a>
+              </section>
+            </div>
+            <button id="retry" hidden data-en="Retry loading previews and downloads">Vorschau und Downloads erneut laden</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <dialog id="viewer">
+    <img id="large" alt="Gewähltes Titelbild" data-en-aria-label="Selected thumbnail">
+    <form method="dialog" class="row apart"><span id="frameTime" class="code"></span><button data-en="Close">Schließen</button></form>
+  </dialog>
+</div>
+<template id="sourceTemplate">
+  <button class="source" type="button">
+    <svg class="icon" aria-hidden="true"><use href="#film"/></svg>
+    <span class="text"><b dir="auto"></b><small><span class="size"></span><span class="state"></span></small></span>
+  </button>
+</template>
+<template id="thumbTemplate">
+  <button type="button" class="frame" disabled>
+    <img alt="">
+    <span class="caption row apart code"><span></span><svg class="icon" aria-hidden="true"><use href="#check"/></svg></span>
+  </button>
+</template>
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const T = window.mnemoT || (de => de);
+  const labels = {
+    new: T("Neu", "New"), waiting: T("Wartet", "Waiting"), running: T("In Arbeit", "Processing"),
+    ready: T("Fertig", "Ready"), error: T("Fehler", "Error")
+  };
+  const decimal = new Intl.NumberFormat(window.mnemoLang || "de", {maximumFractionDigits:1});
+  const sizeText = size => size >= 1e9 ? decimal.format(size / 1e9) + " GB" : decimal.format(size / 1e6) + " MB";
+  function time(seconds) {
+    const n = Math.max(0, Math.floor(seconds));
+    const pad = x => String(x).padStart(2, "0");
+    return (n >= 3600 ? pad(Math.floor(n / 3600)) + ":" : "") + pad(Math.floor(n / 60) % 60) + ":" + pad(n % 60);
+  }
+  const span = range => time(range.start) + " – " + time(range.end);
+  function message(id, text = "") {
+    $(id).textContent = text;
+    $(id).hidden = !text;
+  }
+
+  // Session boundary. Read an existing dashboard key, never persist a newly typed one.
+  let key = "", session = 0, selected = "", data = null, poll, posting = "", timer;
+  let rendition = "", mediaController, frameIndex = 0;
+  const drafts = new Map(), urls = new Map();
+  const current = () => data?.items.find(i => i.id === selected);
+  const hasOutput = item => item.result && /^[0-9a-f]{16}$/.test(item.version);
+  function lock(reason = "") {
+    session++;
+    clearTimeout(timer);
+    key = selected = "";
+    data = null;
+    poll?.abort();
+    poll = null;
+    posting = "";
+    drafts.clear();
+    clearMedia();
+    $("workspace").hidden = $("change").hidden = true;
+    $("welcome").hidden = false;
+    $("refresh").disabled = $("enter").disabled = false;
+    $("files").replaceChildren();
+    $("title").value = $("apiKey").value = "";
+    for (const id of ["folder","filename","metadata","notice","copied","range","length","cutInfo","frameTime"]) $(id).textContent = "";
+    message("warning");
+    message("loginError", reason);
+  }
+  async function request(path, options = {}) {
+    const token = session;
+    const headers = {"X-Mnemo-Api-Key":key};
+    if (options.body) headers["Content-Type"] = "application/json";
+    const response = await fetch("/v1/studio" + path, { ...options, headers, cache:"no-store", mode:"same-origin", redirect:"error" });
+    if (token !== session || options.signal?.aborted) throw new Error();
+    if (response.status === 401 || response.status === 403) {
+      lock(T("Bitte prüfe deinen Verwalterschlüssel.", "Check your administrator key."));
+    }
+    if (!response.ok) throw new Error(String(response.status));
+    return response;
+  }
+
+  // Media requests run only once per selected revision. Drop late responses after a switch.
+  function clearMedia() {
+    mediaController?.abort();
+    rendition = "";
+    frameIndex = 0;
+    if ($("viewer").open) $("viewer").close();
+    $("results").hidden = true;
+    $("large").removeAttribute("src");
+    $("thumbs").replaceChildren();
+    $("cuts").replaceChildren();
+    $("timeline").replaceChildren();
+    if ($("short").hasAttribute("src")) {
+      $("short").pause();
+      $("short").removeAttribute("src");
+      $("short").load();
+    }
+    for (const id of ["saveClip","saveCuts","saveImage"]) {
+      $(id).hidden = true;
+      $(id).removeAttribute("href");
+    }
+    for (const url of urls.values()) URL.revokeObjectURL(url);
+    urls.clear();
+  }
+  function selectFrame(index) {
+    frameIndex = index;
+    [...$("thumbs").children].forEach((el, i) => el.setAttribute("aria-pressed", i === index));
+    const file = "thumb-" + (index + 1) + ".jpg";
+    const url = urls.get(file);
+    $("zoom").disabled = $("saveImage").hidden = !url;
+    if (url) {
+      $("saveImage").download = file;
+      $("saveImage").href = $("large").src = url;
+      $("frameTime").textContent = time(current().result.frames[index]);
+    }
+  }
+  $("zoom").onclick = () => $("viewer").showModal();
+
+  function outputs(item) {
+    const rev = hasOutput(item) ? item.id + "/" + item.version : "";
+    if (rev === rendition) return;
+    clearMedia();
+    if (!rev) return;
+    rendition = rev;
+    mediaController = new AbortController();
+    const signal = mediaController.signal;
+    const result = item.result;
+    $("results").hidden = false;
+    $("retry").hidden = true;
+    $("range").textContent = span(result.short);
+    $("length").textContent = time(result.duration);
+
+    async function load(file, use) {
+      try {
+        const response = await request("/" + rev + "/" + file, {signal});
+        const blob = await response.blob();
+        if (signal.aborted) return;
+        const url = URL.createObjectURL(blob);
+        urls.set(file, url);
+        use(url);
+      } catch {
+        if (!signal.aborted) $("retry").hidden = false;
+      }
+    }
+    result.frames.slice(0,3).forEach((seconds, index) => {
+      const button = $("thumbTemplate").content.firstElementChild.cloneNode(true);
+      button.querySelector(".caption span").textContent = time(seconds);
+      button.setAttribute("aria-label", T("Titelbild ", "Thumbnail ") + (index + 1) + " · " + time(seconds));
+      button.onclick = () => selectFrame(index);
+      $("thumbs").append(button);
+      load("thumb-" + (index + 1) + ".jpg", url => {
+        const image = button.querySelector("img");
+        image.onerror = () => { if (!signal.aborted) $("retry").hidden = false; };
+        image.src = url;
+        button.disabled = false;
+        if (frameIndex === index) selectFrame(index);
+      });
+    });
+    selectFrame(0);
+    load("short.mp4", url => {
+      $("short").src = $("saveClip").href = url;
+      $("saveClip").hidden = false;
+    });
+    load("cuts.csv", url => {
+      $("saveCuts").href = url;
+      $("saveCuts").hidden = false;
+    });
+
+    // Mark detected silences relative to the source, not the shorter export.
+    const pauses = result.pauses;
+    $("strip").hidden = $("cuts").hidden = !pauses.length;
+    $("cutInfo").textContent = !result.audio
+      ? T("Das Video hat keine Tonspur.", "This video has no audio track.")
+      : !pauses.length
+        ? T("Keine längeren Pausen erkannt.", "No extended pauses detected.")
+        : T("Pausen im Original. Prüfe vor dem Kürzen, ob im Bild etwas Wichtiges passiert.",
+            "Pauses in the original. Check for important visual details before cutting.");
+    for (const pause of pauses) {
+      const marker = document.createElement("span");
+      marker.style.left = pause.start / result.duration * 100 + "%";
+      marker.style.width = (pause.end - pause.start) / result.duration * 100 + "%";
+      $("timeline").append(marker);
+      const row = document.createElement("div");
+      row.className = "row apart";
+      const range = document.createElement("span"), length = document.createElement("span");
+      range.textContent = span(pause);
+      length.textContent = decimal.format(pause.end - pause.start) + " s";
+      row.append(range, length);
+      $("cuts").append(row);
+    }
+  }
+  $("retry").onclick = () => { clearMedia(); if (current()) outputs(current()); };
+
+  // Keep selection, in-progress edits and video playback intact across polling.
+  function updateForm() {
+    const item = current();
+    if (!item) return;
+    const running = item.status === "running" || posting === selected, waiting = item.status === "waiting";
+    const same = item.status === "ready" && hasOutput(item) && $("title").value.trim() === item.title;
+    $("title").disabled = running || waiting;
+    $("run").disabled = !!posting || data.busy || !data.ready || same || $("title").disabled;
+    $("run").textContent = running ? T("In Arbeit …", "Processing…")
+      : item.status === "error" ? T("Erneut versuchen", "Try again")
+      : hasOutput(item) ? T("Neue Fassung erstellen", "Create new version")
+      : T("Entwürfe erstellen", "Create drafts");
+    $("progress").hidden = !running;
+    let hint = T("Erstellt drei Titelbilder, einen Hochformatclip und eine Schnittliste. Dein Original bleibt unverändert.",
+                 "Creates three thumbnails, a vertical clip and a cut list. Your original stays untouched.");
+    if (waiting) hint = T("Das Video muss zwei Minuten unverändert bleiben.", "The video must remain unchanged for two minutes.");
+    else if (running) hint = T("Die Verarbeitung läuft lokal im Hintergrund.", "Processing runs locally in the background.");
+    else if (item.status === "error") hint = T("Verarbeitung fehlgeschlagen. Prüfe dein Video und versuche es erneut.", "Processing failed. Check your video and retry.");
+    else if (posting || data.busy) hint = T("Ein anderes Video wird gerade verarbeitet.", "Another video is being processed.");
+    else if (same) hint = T("Ändere den Titel für eine neue Fassung.", "Edit the title to create a new version.");
+    if (hasOutput(item) && (running || item.status === "error")) {
+      hint += T(" Die letzte fertige Fassung bleibt verfügbar.", " The last completed version is still available.");
+    }
+    if ($("notice").textContent !== hint) $("notice").textContent = hint;
+    $("notice").dataset.state = item.status;
+  }
+  function show() {
+    const item = current();
+    $("editor").hidden = !item;
+    $("empty").hidden = !!item;
+    for (const button of $("files").children) button.setAttribute("aria-pressed", button.dataset.id === selected);
+    if (!item) {
+      clearMedia();
+      $("emptyTitle").textContent = data.ready ? T("Der Eingang ist leer", "Your inbox is empty") : T("Ordner nicht verfügbar", "Folder unavailable");
+      $("emptyHelp").textContent = data.ready
+        ? T("Kopiere ein eigenes Video in den Serverordner. Sobald es bereit ist, kannst du Titelbilder, einen Clip und eine Schnittliste erstellen.",
+            "Copy your own video to the server folder. Once it’s ready, you can create thumbnails, a clip and a cut list.")
+        : T("Prüfe, ob der Serverordner eingerichtet und erreichbar ist. Lade den Eingang danach neu.",
+            "Check that the server folder is set up and accessible. Then refresh the inbox.");
+      return;
+    }
+    $("filename").textContent = item.name;
+    const meta = [sizeText(item.size), labels[item.status]];
+    if (hasOutput(item)) meta.push(item.result.width + " × " + item.result.height, time(item.result.duration));
+    $("metadata").textContent = meta.join(" · ");
+    const value = drafts.get(selected) ?? item.title ?? "";
+    if ($("title").value !== value) $("title").value = value;
+    updateForm();
+    outputs(item);
+  }
+  function paint(next) {
+    const old = data;
+    data = next;
+    $("welcome").hidden = true;
+    $("change").hidden = $("workspace").hidden = false;
+    message("folder", next.folder);
+    $("copy").hidden = !next.folder;
+    $("count").textContent = next.items.length;
+    if (!current()) selected = next.items[0]?.id || "";
+    if (JSON.stringify(old?.items) !== JSON.stringify(next.items)) {
+      const previousFocus = document.activeElement?.dataset.id;
+      const scroll = $("files").scrollTop;
+      $("files").replaceChildren();
+      for (const item of next.items) {
+        const button = $("sourceTemplate").content.firstElementChild.cloneNode(true);
+        button.dataset.id = item.id;
+        button.querySelector("b").textContent = item.name;
+        button.querySelector(".size").textContent = sizeText(item.size);
+        const state = button.querySelector(".state");
+        state.textContent = labels[item.status];
+        state.dataset.state = item.status;
+        button.onclick = () => {
+          selected = item.id;
+          message("warning");
+          show();
+          if (matchMedia("(max-width:930px)").matches) $("editor").scrollIntoView({block:"start"});
+        };
+        $("files").append(button);
+        if (previousFocus === item.id) button.focus({preventScroll:true});
+      }
+      $("files").scrollTop = scroll;
+    }
+    show();
+  }
+  function schedule() {
+    clearTimeout(timer);
+    if (!key || !data || document.hidden) return;
+    const active = data.busy || data.items.some(i => i.status === "running" || i.status === "waiting");
+    timer = setTimeout(sync, active ? 5000 : 20000);
+  }
+  async function sync() {
+    if (!key || poll || posting) return;
+    const controller = new AbortController();
+    poll = controller;
+    $("refresh").disabled = $("enter").disabled = true;
+    try {
+      const next = await (await request("", {signal:controller.signal})).json();
+      if (controller !== poll) return;
+      if (!Array.isArray(next.items) || next.items.some(i => !/^[0-9a-f]{32}$/.test(i.id))) throw new Error();
+      message("warning");
+      message("loginError");
+      paint(next);
+    } catch {
+      if (controller === poll) message(data ? "warning" : "loginError", T("Eingang nicht erreichbar. Bitte erneut laden.", "Inbox unavailable. Please refresh."));
+    } finally {
+      if (controller === poll) {
+        poll = null;
+        $("refresh").disabled = $("enter").disabled = false;
+        schedule();
+      }
+    }
+  }
+
+  // The browser never accepts or moves a file. Rendering is the sole write action.
+  $("render").onsubmit = async event => {
+    event.preventDefault();
+    if ($("run").disabled || !current()) return;
+    const token = session, id = selected;
+    const title = $("title").value.trim();
+    posting = id;
+    poll?.abort();
+    poll = null;
+    $("refresh").disabled = true;
+    clearTimeout(timer);
+    message("warning");
+    updateForm();
+    try {
+      await request("/" + id + "/render", {method:"POST", body:JSON.stringify({title})});
+      if (token !== session) return;
+      drafts.delete(id);
+      posting = "";
+      paint({...data, busy:true, items:data.items.map(i => i.id === id ? {...i, status:"running", title} : i)});
+    } catch (error) {
+      if (token !== session) return;
+      posting = "";
+      await sync();
+      if (token !== session) return;
+      message("warning", error.message === "409"
+        ? T("Das Studio ist gerade belegt. Versuche es später erneut.", "Studio is busy. Try again later.")
+        : T("Auftrag konnte nicht gestartet werden.", "Could not start processing."));
+      updateForm();
+      return;
+    }
+    await sync();
+  };
+  $("title").oninput = () => { drafts.set(selected, $("title").value); updateForm(); };
+  $("refresh").onclick = sync;
+  $("copy").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(data.folder);
+      message("copied", T("Pfad kopiert.", "Path copied."));
+    } catch {
+      message("copied", T("Bitte markiere den Pfad und kopiere ihn.", "Select the path and copy it."));
+    }
+  };
+  $("change").onclick = () => { lock(); $("apiKey").focus(); };
+  $("login").onsubmit = event => {
+    event.preventDefault();
+    key = $("apiKey").value.trim();
+    $("apiKey").value = "";
+    if (key) sync();
+  };
+  $("lang").onclick = () => window.mnemoSetLang(window.mnemoLang === "de" ? "en" : "de");
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) clearTimeout(timer);
+    else if (data) sync();
+  });
+  window.addEventListener("pagehide", () => lock());
+  function useDashboardKey() {
+    try { key = localStorage.getItem("mnemoJobApiKey") || ""; } catch { /* session-only login */ }
+    if (key) sync();
+  }
+  window.addEventListener("pageshow", event => { if (event.persisted) useDashboardKey(); });
+  useDashboardKey();
+})();
+</script>
+<script src="/app-nav.js"></script>
+</body>
+</html>

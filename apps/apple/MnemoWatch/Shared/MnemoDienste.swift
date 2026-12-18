@@ -213,6 +213,7 @@ enum DienstIcon {
         ("3d aus|3d-modell", "cube"),
         ("esphome", "chip"),
         ("logo|svg|vektor", "pen"),
+        ("^kreativstudio$|^creative studio$", "studio"),
         ("\\bcsr\\b|zertifikat|certificate", "cert"),
         ("werkstatt|workshop", "tools"),
         ("netzwerk-scan|netzscan|network scan", "radar"),

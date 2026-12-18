@@ -38,6 +38,7 @@ my home server.
 | Languages | Understands, writes and speaks more languages: installable language packs with their own voice and voice-assistant pipeline per language |
 | Websites | Webflyer agent: a small website from a flyer (products, map, imprint, privacy policy), protected test mode, publish to a webspace, WYSIWYG editing with own logo, pictures and code blocks |
 | Media | Immich (photos/videos), Navidrome (music), Jellyfin (movies), Music Assistant, 3D models from photos, map of places/routes (OSM/satellite, GPX & photo import) |
+| [Creative studio](docs/en/wiki/04-betrieb/kreativstudio.md) | Process your own videos in `Archive/Kreativstudio` on demand or during the [night shift](docs/en/wiki/04-betrieb/nachtschicht.md). Get three JPG thumbnails with optional text, a CSV of pauses lasting at least 1.2 seconds and a 9:16 clip up to 30 seconds long that keeps the full frame visible. Nothing is uploaded automatically. |
 | Security | Vaultwarden (passwords), local TLS certificate authority (Caddy), third-party data strictly isolated, network scan of your own LAN (find devices, non-destructive weakness checks) |
 | Smart home | Home Assistant, Zigbee2MQTT, Mosquitto, Matter, local voice control with its own wake word, ESP devices flashed only after approval |
 | Documentation | MediaWiki, published automatically from `docs/wiki/` (German and English) |

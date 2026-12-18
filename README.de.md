@@ -38,6 +38,7 @@ kommt, und teste die Änderungen im Alltag auf meinem Heimserver.
 | Sprachen | Versteht, schreibt und spricht weitere Sprachen: nachinstallierbare Sprachpakete mit eigener Stimme und Sprachassistent je Sprache |
 | Websites | Webflyer-Agent: kleine Website aus einem Flyer (Produkte, Karte, Impressum, Datenschutz), geschützter Testmodus, Veröffentlichen auf den Webspace, Pflege im WYSIWYG-Editor mit eigenem Logo, Bildern und Codeblöcken |
 | Medien | Immich (Fotos/Videos), Navidrome (Musik), Jellyfin (Videos), Music Assistant, 3D-Modelle aus Fotos |
+| [Kreativstudio](docs/wiki/04-betrieb/kreativstudio.md) | Verarbeite eigene Videos aus `Archive/Kreativstudio` auf Knopfdruck oder in der [Nachtschicht](docs/wiki/04-betrieb/nachtschicht.md). Du erhältst drei JPG-Titelbilder mit optionalem Text, eine CSV-Datei mit Pausen ab 1,2 Sekunden und einen 9:16-Clip von bis zu 30 Sekunden Länge. Das ganze Bild bleibt sichtbar. Es gibt keinen automatischen Upload. |
 | Sicherheit | Vaultwarden (Passwörter), lokale TLS-Zertifizierungsstelle (Caddy), Daten Dritter strikt abgekapselt, Netzwerk-Scan des eigenen Netzes (Geräte finden, nicht zerstörende Schwachstellenprüfung) |
 | Smart Home | Home Assistant, Zigbee2MQTT, Mosquitto, Matter, lokale Sprachsteuerung mit eigenem Weckwort, ESP-Geräte erst nach Freigabe geflasht |
 | Dokumentation | MediaWiki, automatisch aus `docs/wiki/` veröffentlicht (deutsch und englisch) |

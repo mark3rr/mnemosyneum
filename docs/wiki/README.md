@@ -119,7 +119,7 @@ Wenn du dieses Wiki zum ersten Mal aufschlägst: lies zuerst
 
 ### 06 – Arbeiten mit mnemo
 
-- [Arbeiten mit mnemo](06-mnemo/arbeiten-mit-mnemo.md) — der Überblick
+- [Arbeiten mit mnemo](06-mnemo/arbeiten-mit-mnemo.md) — Aufgaben übergeben und Änderungen prüfen
   über den täglichen Ablauf
 - [Sprint erstellen](06-mnemo/sprint-erstellen.md) — eine größere Arbeit
   in Auftrag geben

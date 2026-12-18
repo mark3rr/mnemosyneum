@@ -1,6 +1,6 @@
 # Claude-Specific Notes
 
-Read `SESSION.md` first — everything there applies. This document only
+Read `SESSION.md` and `CONTEXT.md` first. This document only
 covers what's specific to Claude (Claude Code / the Claude Agent SDK)
 working in this repository.
 
@@ -8,10 +8,9 @@ working in this repository.
 
 # Environment
 
-Sessions run with direct shell access to the actual Mnemosyneum host (not a
-sandboxed copy) — commands like `apt install`, `docker`, `systemctl`, and
-file edits under `/Mnemosyneum` take effect immediately on the real system.
-Treat every command accordingly; there is no separate "apply" step.
+Identify the checkout and host first. Sessions on the production server
+can affect live files and services immediately. A development worktree
+can have a different revision. Follow the shared handoff in `SESSION.md`.
 
 ---
 

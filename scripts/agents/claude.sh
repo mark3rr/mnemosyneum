@@ -14,8 +14,8 @@
 # non-functional in this context: file writes and even the job's own
 # phase/report files were silently denied ("permission ... being
 # denied", no prompt possible in headless -p mode). Some non-interactive
-# permission mode is therefore mandatory for ANY background job, not an
-# opt-in extra -- see ADR-0029 for the full reasoning.
+# permission mode is therefore needed for implementation jobs (ADR-0029).
+# The review path below captures stdout itself (ADR-0182).
 set -euo pipefail
 
 BRIEF_FILE="$1"
@@ -34,6 +34,14 @@ if [ ! -f "$BRIEF_FILE" ]; then
 fi
 
 CLAUDE_ARGS=(-p "@$BRIEF_FILE")
+if [ "${MNEMO_JOB_TYPE:-}" = review ]; then
+  # Capture the result outside the model. Never grant edit mode for reviews.
+  job_dir="$(dirname "$BRIEF_FILE")"
+  echo ANALYSE > "$job_dir/phase"
+  exec claude "${CLAUDE_ARGS[@]}" --permission-mode plan --output-format text \
+    --tools "Read,Glob,Grep,Bash" --strict-mcp-config --disable-slash-commands \
+    --no-session-persistence > "$job_dir/report.md"
+fi
 if [ "$AUTONOMY_MODE" = "autonomous" ]; then
   echo "mnemo: autonomy_mode=autonomous -- launching claude with --permission-mode bypassPermissions (all permission checks bypassed)." >&2
   CLAUDE_ARGS+=(--permission-mode bypassPermissions)

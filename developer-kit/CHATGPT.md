@@ -1,7 +1,8 @@
-# ChatGPT-Specific Notes
+# ChatGPT and Codex
 
-Read `SESSION.md` first — everything there applies. This document only
-covers what's specific to ChatGPT working on this project.
+Read `SESSION.md` and `CONTEXT.md` first. Codex sessions with a checkout
+follow the shared editor and reviewer rules in `SESSION.md`. Check the
+local branch against the intended revision before using a handoff.
 
 ---
 

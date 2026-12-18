@@ -112,6 +112,10 @@ OPERATIONS.md
 
 SESSION.md
 
+CONTEXT.md (shared versioned handoff)
+
+CONTEXT.example.md (clean starter for public installations)
+
 CLAUDE.md
 
 CHATGPT.md

@@ -33,6 +33,7 @@ def verify(package: Path) -> None:
         raise ValueError("Checksum or filename mismatch")
 
     dashboard = {}
+    handoff = {}
     seen = set()
     empty_config = {f"config/mnemo/backup/{name}.json" for name in ("connections", "jobs", "settings")}
     root = None
@@ -50,6 +51,9 @@ def verify(package: Path) -> None:
             if item.isdir():
                 continue
             name = path.relative_to(root).as_posix()
+            if name in {"AGENTS.md", "CLAUDE.md", "developer-kit/SESSION.md",
+                        "developer-kit/CONTEXT.md", "developer-kit/CONTEXT.example.md"}:
+                handoff[name] = archive.extractfile(item).read()
             if name in {"config/mnemo/veroeffentlichung.json", "scripts/install/release-private.txt",
                         "scripts/install/release-scan-allow.txt"}:
                 raise ValueError("Local configuration in package")
@@ -65,6 +69,10 @@ def verify(package: Path) -> None:
                         raise ValueError("Personal signing settings in Apple project")
             if name in {DASHBOARD + ".example.js", DASHBOARD + ".js"}:
                 dashboard[name] = archive.extractfile(item).read()
+    if (len(handoff) != 5 or not all(handoff.values()) or
+            b"@AGENTS.md" not in handoff["CLAUDE.md"] or
+            handoff["developer-kit/CONTEXT.md"] != handoff["developer-kit/CONTEXT.example.md"]):
+        raise ValueError("Missing agent instructions or non-template project handoff")
     if empty_config:
         raise ValueError("Missing backup configuration template")
     if len(dashboard) != 2 or len(set(dashboard.values())) != 1:

@@ -100,7 +100,7 @@ If you open this wiki for the first time, read
 
 ### 06 – Working with mnemo
 
-- [Working with mnemo](06-mnemo/arbeiten-mit-mnemo.md) – daily workflow overview
+- [Working with mnemo](06-mnemo/arbeiten-mit-mnemo.md) – hand off tasks and review changes
 - [Creating a sprint](06-mnemo/sprint-erstellen.md) – commission a larger piece of work
 - [Creating a task](06-mnemo/task-erstellen.md) – commission a small, narrowly defined change
 - [Local agent](06-mnemo/lokaler-agent.md) – have briefs done for free and isolated on your own GPU

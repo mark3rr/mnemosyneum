@@ -12,7 +12,8 @@ other document here exists to make those principles operational.
 1. `PROJECT.md` — mission, principles, non-goals. Read once, refer back often.
 2. `REPOSITORY.md` — where things live. Read before creating or moving any file.
 3. `SESSION.md` — how an AI assistant should conduct a working session.
-4. Then, as needed:
+4. [CONTEXT.md](CONTEXT.md) — current project handoff, checked against Git on every start or resume.
+5. Then, as needed:
    - `DEVELOPMENT.md` — the analyse → plan → implement → test → document → commit workflow.
    - `CODING.md` — conventions inside files (YAML, shell, naming).
    - `GIT.md` — commit conventions.

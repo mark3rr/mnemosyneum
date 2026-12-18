@@ -20,6 +20,31 @@ Access to the server via SSH or Termius.
 
 ---
 
+## Handing work between Codex and Claude Code
+
+Run `mnemo handoff` to read the local note. In a Git checkout it also
+shows the current revision and the last commit that touched the note.
+The command runs locally without starting an agent or sending data.
+
+1. Open the intended revision. Codex and Claude Code follow the shared
+   rules in `AGENTS.md` and `developer-kit/SESSION.md`. Both check
+   `developer-kit/CONTEXT.md` against the files.
+2. One editor records the goal, changes, test results and a specific
+   question for the reviewer. Other checkouts see the note once they
+   have integrated the corresponding commit.
+3. Ask the other assistant for an independent review. On the server,
+   `mnemo review HEAD` asks the configured agent about the current
+   commit. Use `mnemo review <commit-id>` to select a different commit.
+   Plain `mnemo review` covers local changes.
+4. Read `mnemo report <id>`. The editor evaluates the findings and
+   verifies corrections. A finished job alone cannot establish approval.
+
+Review jobs skip wiki publication. Check that the selected provider may
+see the material before starting a review. Claude Code plan mode offers
+no operating system isolation. There is no automatic provider switch.
+Keep private chats, credentials and raw media out of the handoff and
+Git. The public package starts with a blank template.
+
 ## Step by step
 
 The typical workflow, in the order you actually need the commands:

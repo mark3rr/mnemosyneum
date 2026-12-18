@@ -18,6 +18,8 @@
 # Which entry under `agents:` below is currently active.
 active_agent: claude
 
+# Reviews require explicit adapter support and use a separate path (ADR-0182).
+# The implementation modes below apply to sprint and task jobs.
 # Since ADR-0030, every mnemo sprint/task/review runs as a detached
 # background job (systemd-run) -- there is never an attached terminal
 # for a human to answer a live permission prompt, so "supervised" no
@@ -49,6 +51,7 @@ agents:
     args: ["-p", "@{brief_file}"]
     autonomy_flag: "supervised -> --permission-mode acceptEdits, autonomous -> --permission-mode bypassPermissions (see scripts/agents/claude.sh)"
     adapter: "scripts/agents/claude.sh"
+    review: true
 
   lokal:
     name: "Lokaler Agent (qwen3-coder auf Ollama, Sandbox ohne Netz, ADR-0141)"
@@ -61,6 +64,7 @@ agents:
     args: ["{brief_file}"]
     autonomy_flag: ""
     adapter: "scripts/agents/echo-agent.sh"
+    review: true
 
   # Template for adding a future agent (Qwen Code, Codex, OpenHands, a
   # local agent, ...): copy this block, point `command`/`adapter` at the

@@ -1,5 +1,7 @@
 # Arbeiten mit mnemo
 
+🇩🇪 **Deutsch** · 🇬🇧 [English](../../en/wiki/06-mnemo/arbeiten-mit-mnemo.md)
+
 Der Überblick über den täglichen Arbeitsablauf mit dem Command Center —
 welcher Befehl wofür da ist und in welcher Reihenfolge du sie benutzt.
 
@@ -19,6 +21,34 @@ Zugang zum Server per SSH oder Termius. Grundlagen zu `mnemo` selbst
 stehen in [Das Mnemosyneum Command Center](../01-systemueberblick/mnemo-command-center.md).
 
 ---
+
+## Eine Aufgabe zwischen Codex und Claude Code übergeben
+
+Mit `mnemo handoff` liest du die lokale Übergabe. In einem Git-Projekt
+zeigt der Befehl auch den aktuellen Stand und den letzten Commit der
+Übergabedatei. Er startet keinen Agenten und überträgt keine Daten.
+
+1. Öffne das Projekt im gewünschten Git-Stand. Codex und Claude Code
+   verwenden dieselben Regeln aus `AGENTS.md` und `developer-kit/SESSION.md`.
+   Beide prüfen den Stand in `developer-kit/CONTEXT.md` gegen die Dateien.
+2. Einer bearbeitet ein Thema und hält Ziel, Änderungen, Testergebnis und
+   eine konkrete Prüffrage fest. In einer anderen Arbeitskopie wird die
+   Übergabe erst nach Übernahme des passenden Commits sichtbar.
+3. Für eine zweite Meinung kannst du den anderen Assistenten direkt um
+   Prüfung bitten. Auf dem Server startet `mnemo review HEAD` den
+   eingerichteten Agenten für den aktuellen Commit. Mit
+   `mnemo review <Commit-ID>` wählst du einen anderen Commit.
+   `mnemo review` ohne Argument bezieht sich auf lokale Änderungen.
+4. Lies `mnemo report <id>`. Die bearbeitende Sitzung bewertet die
+   Befunde und prüft Korrekturen erneut. Ein fertiger Auftrag allein
+   bestätigt keine fachliche Freigabe.
+
+Ein Review veröffentlicht kein Wiki. Vor dem Start prüfen, ob der Inhalt
+für den eingestellten Anbieter freigegeben ist. Der Planmodus von Claude
+Code ersetzt keine isolierte Umgebung. Ein automatischer Wechsel zum
+anderen Anbieter findet nicht statt. Private Chats, Zugangsdaten und
+Rohmaterial gehören weder in die Übergabe noch in Git. Das öffentliche
+Paket enthält eine leere Vorlage.
 
 ## Schritt-für-Schritt-Anleitung
 

@@ -29,6 +29,13 @@ JOB_DIR="$(dirname "$BRIEF_FILE")"
 PHASE_FILE="$JOB_DIR/phase"
 REPORT_FILE="$JOB_DIR/report.md"
 
+# A rehearsal of a review must not exercise the implementation commit path.
+if [ "${MNEMO_JOB_TYPE:-}" = review ]; then
+  echo ANALYSE > "$PHASE_FILE"
+  echo "Echo adapter only. No independent code review was performed." > "$REPORT_FILE"
+  exit 0
+fi
+
 TITLE="$(grep -m1 '^# Sprint: \|^# Task: \|^# Review: ' "$BRIEF_FILE" | sed -E 's/^# (Sprint|Task|Review): //')"
 [ -n "$TITLE" ] || TITLE="(ohne Titel)"
 TIMESTAMP="$(date -u +%Y-%m-%dT%H:%M:%SZ)"

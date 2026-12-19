@@ -49,6 +49,14 @@ Studio prüfen und bei Bedarf einen Titel ergänzen.
   Kürzen im Schnittprogramm. Eine stille Passage kann zum Beispiel einen
   wichtigen Handgriff zeigen.
 
+## Verwaiste Entwürfe aufräumen
+
+Löschst oder ersetzt du ein Quellvideo im Eingang, bleibt sein Entwurf im
+privaten Zwischenspeicher zurück, lässt sich aber nicht mehr öffnen. Das Studio
+zeigt solche **verwaisten Entwürfe** in einem eigenen Abschnitt mit einem
+Vorschaubild. Über den Papierkorb-Knopf löschst du einen davon – nach einer
+Rückfrage – endgültig. Nichts wird von selbst gelöscht; du entscheidest.
+
 ## Wenn etwas fehlt
 
 Ist der Eingang leer, prüfe Ordner, Dateityp und Wartezeit. Läuft bereits

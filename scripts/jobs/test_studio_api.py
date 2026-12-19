@@ -117,6 +117,25 @@ class StudioRoutes(unittest.TestCase):
         self.manager.download.side_effect = FileNotFoundError("private")
         self.assertNotIn(b"private", self.request(404, OUTPUT + "short.mp4")[1])
 
+    def test_orphans_list_preview_and_forget(self):
+        self.manager.orphans.return_value = {"ready": True, "items": [{"id": KEY}]}
+        self.assertEqual(json.loads(self.request(200, "/verwaist")[1]),
+                         {"ready": True, "items": [{"id": KEY}]})
+        # Preview streams a draft file like a download, only for orphans.
+        self.manager.orphan_preview.return_value = io.BytesIO(b"peek")
+        head, data = self.request(200, "/verwaist" + OUTPUT + "short.mp4")
+        self.assertEqual(data, b"peek")
+        self.assertIn(b"Content-Type: video/mp4", head)
+        self.manager.orphan_preview.assert_called_once_with(KEY, "b" * 16, "short.mp4")
+        self.manager.download.assert_not_called()
+        # Deleting one orphan is an explicit POST; the reason never leaks.
+        self.manager.forget.return_value = {"removed": 1}
+        self.assertEqual(json.loads(self.request(200, f"/verwaist/{KEY}/entfernen", body=b"")[1]), {"removed": 1})
+        self.manager.forget.assert_called_once_with(KEY)
+        for reason, status in (("present", 409), ("busy", 409), ("offline", 503), ("key", 400)):
+            self.manager.forget.side_effect = ValueError(reason)
+            self.assertNotIn(reason.encode(), self.request(status, f"/verwaist/{KEY}/entfernen", body=b"")[1])
+
 
 if __name__ == "__main__":
     unittest.main()

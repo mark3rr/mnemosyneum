@@ -303,3 +303,100 @@ def download(key, version, name):
             or not any(x["id"] == key for x in _sources(folder))):
         raise FileNotFoundError
     return (ROOT / (key + "-" + version) / name).open("rb")
+
+
+# --- Orphaned drafts: retention with preview and explicit deletion (ADR-0183) -----
+# A draft becomes orphaned when its source leaves the inbox (deleted or replaced):
+# the metadata and the version directory stay in the private cache but can never be
+# downloaded again (download() requires the current source). The owner should be
+# able to see what is left and delete it on purpose. We only ever report orphans
+# while the inbox is readable -- a momentary outage must never look like an orphan --
+# and never the draft of the currently running render.
+
+
+def _dir_bytes(path):
+    total = 0
+    try:
+        for child in path.iterdir():
+            if child.is_file() and not child.is_symlink():
+                total += child.lstat().st_size
+    except OSError:
+        pass
+    return total
+
+
+def _active_id():
+    """The id of the running render, or None when the lock is free. Reading the
+    marker only matters while someone holds the lock (a stale marker is ignored)."""
+    guard = _lock()
+    if guard:
+        guard.close()
+        return None
+    return _load(ROOT / "active.json").get("id")
+
+
+def orphans():
+    folder = inbox()
+    if not folder:
+        # Cannot tell without the inbox; never offer to delete on a blind guess.
+        return {"ready": False, "items": []}
+    sources = {x["id"] for x in _sources(folder)}
+    active = _active_id()
+    seen = {}
+    for meta in sorted(ROOT.glob("*.json")):
+        key = meta.stem
+        if not re.fullmatch("[0-9a-f]{32}", key) or key in sources or key == active:
+            continue
+        state = _load(meta)
+        version = state.get("version")
+        has_dir = isinstance(version, str) and bool(re.fullmatch("[0-9a-f]{16}", version))
+        result = state.get("result") if isinstance(state.get("result"), dict) else {}
+        seen[key] = {"id": key, "version": version if has_dir else None,
+                     "title": state.get("title", "") if isinstance(state.get("title"), str) else "",
+                     "status": state.get("status"),
+                     "duration": result.get("duration"),
+                     "size": _dir_bytes(ROOT / (key + "-" + version)) if has_dir else 0}
+    # Version directories left behind without any metadata (e.g. a half-done cleanup).
+    for directory in sorted(ROOT.glob("*-*")):
+        match = re.fullmatch("([0-9a-f]{32})-([0-9a-f]{16})", directory.name)
+        if not match or not directory.is_dir() or directory.is_symlink():
+            continue
+        key = match.group(1)
+        if key in sources or key == active or key in seen:
+            continue
+        seen[key] = {"id": key, "version": match.group(2), "title": "", "status": "stray",
+                     "duration": None, "size": _dir_bytes(directory)}
+    return {"ready": True, "items": list(seen.values())}
+
+
+def orphan_preview(key, version, name):
+    """A draft file of an orphan, for the preview before deletion. Only for keys
+    whose source is really gone -- a current source still uses download()."""
+    if name not in OUTPUTS or not re.fullmatch("[0-9a-f]{32}", key) or not re.fullmatch("[0-9a-f]{16}", version):
+        raise FileNotFoundError
+    folder = inbox()
+    if not folder or any(x["id"] == key for x in _sources(folder)):
+        raise FileNotFoundError
+    return (ROOT / (key + "-" + version) / name).open("rb")
+
+
+def forget(key):
+    """Delete an orphaned draft on the owner's explicit request: every version
+    directory of the key plus its metadata. Refuses while the source is back in the
+    inbox, while the inbox is unreadable, or while this key is being rendered."""
+    if not re.fullmatch("[0-9a-f]{32}", key):
+        raise ValueError("key")
+    folder = inbox()
+    if not folder:
+        raise ValueError("offline")
+    if any(x["id"] == key for x in _sources(folder)):
+        raise ValueError("present")
+    if _active_id() == key:
+        raise ValueError("busy")
+    removed = 0
+    for directory in ROOT.glob(key + "-*"):
+        if directory.is_dir() and not directory.is_symlink() and re.fullmatch(key + "-[0-9a-f]{16}", directory.name):
+            shutil.rmtree(directory, ignore_errors=True)
+            removed += 1
+    (ROOT / (key + ".json")).unlink(missing_ok=True)
+    return {"removed": removed}

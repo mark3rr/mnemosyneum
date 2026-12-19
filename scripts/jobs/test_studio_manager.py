@@ -275,6 +275,65 @@ class StudioManagerTests(unittest.TestCase):
         self.manager._render.assert_not_called()
         self.assertEqual(self.item()["status"], "error")
 
+    def test_orphans_detected_previewed_and_deleted(self):
+        m = self.manager
+        key = self.item()["id"]
+        self.assertTrue(m.start(key, "Titel"))
+        version = self.item()["version"]
+        # A draft with its source still in the inbox is never orphaned.
+        self.assertEqual(m.orphans(), {"ready": True, "items": []})
+        # The source leaves the inbox -> the draft becomes orphaned.
+        self.source.rename(self.folder / "renamed.mov")
+        self.assertNotEqual(self.item()["id"], key)
+        items = m.orphans()["items"]
+        self.assertEqual(len(items), 1)
+        orphan = items[0]
+        self.assertEqual((orphan["id"], orphan["version"], orphan["title"]), (key, version, "Titel"))
+        self.assertGreater(orphan["size"], 0)
+        # The preview sees the orphan even though a normal download no longer does.
+        with m.orphan_preview(key, version, "thumb-1.jpg") as file:
+            self.assertEqual(file.read(), b"thumb-1.jpg")
+        with self.assertRaises(FileNotFoundError):
+            m.download(key, version, "short.mp4")
+        # Delete on the owner's explicit request.
+        self.assertEqual(m.forget(key), {"removed": 1})
+        self.assertEqual(m.orphans()["items"], [])
+        self.assertFalse((m.ROOT / (key + ".json")).exists())
+        self.assertFalse((m.ROOT / (key + "-" + version)).exists())
+
+    def test_forget_refuses_present_offline_and_active(self):
+        m = self.manager
+        key = self.item()["id"]
+        self.assertTrue(m.start(key, ""))
+        # Still a source in the inbox -> refuse.
+        with self.assertRaises(ValueError):
+            m.forget(key)
+        self.source.rename(self.folder / "renamed.mov")
+        # Inbox unreadable -> never guess an orphan, never delete.
+        m.inbox.return_value = None
+        self.assertEqual(m.orphans(), {"ready": False, "items": []})
+        with self.assertRaises(ValueError):
+            m.forget(key)
+        m.inbox.return_value = self.folder
+        # A render of this key in flight (lock held, marker set) -> refuse.
+        with m._lock():
+            (m.ROOT / "active.json").write_text(json.dumps({"id": key}))
+            with self.assertRaises(ValueError):
+                m.forget(key)
+        (m.ROOT / "active.json").unlink()
+        self.assertEqual(m.forget(key)["removed"], 1)
+
+    def test_stray_version_directory_without_metadata(self):
+        m = self.manager
+        m.ROOT.mkdir(parents=True, exist_ok=True)
+        stray = m.ROOT / ("a" * 32 + "-" + "b" * 16)
+        stray.mkdir()
+        (stray / "thumb-1.jpg").write_bytes(b"x")
+        items = m.orphans()["items"]
+        self.assertEqual([(i["id"], i["status"]) for i in items], [("a" * 32, "stray")])
+        self.assertEqual(m.forget("a" * 32), {"removed": 1})
+        self.assertFalse(stray.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

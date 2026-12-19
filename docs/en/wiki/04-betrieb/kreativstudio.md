@@ -46,6 +46,13 @@ and add a title if you like.
   suggestion in your editor before cutting. A quiet moment might show an
   important step in a demonstration.
 
+## Clearing orphaned drafts
+
+If you delete or replace a source video in the inbox, its draft stays in the
+private cache but can no longer be opened. The studio lists such **orphaned
+drafts** in their own section with a preview image. The trash button deletes one
+— after a confirmation — for good. Nothing is deleted on its own; you decide.
+
 ## If something is missing
 
 If the inbox is empty, check the folder, file format and waiting time.

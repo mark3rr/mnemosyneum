@@ -1281,6 +1281,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json_response(200, mac_agent.auftraege_leeren(), cache=False)      # ADR-0179
             if route == "/mac/postfach/leeren" and post:
                 return self._json_response(200, nachrichten.leeren(), cache=False)              # ADR-0179
+            if route == "/mac/nachricht-loeschen" and post:
+                return self._json_response(200, mac_agent.nachricht_loeschen(str(self._read_json().get("id", ""))), cache=False)  # ADR-0180
+            if route == "/mac/auftrag-loeschen" and post:
+                return self._json_response(200, mac_agent.auftrag_loeschen(str(self._read_json().get("id", ""))), cache=False)    # ADR-0180
             if route == "/mac" and get:
                 return self._json_response(200, mac_agent.uebersicht(), cache=False)
             if route == "/mac/auftrag" and post:
@@ -1347,6 +1351,9 @@ class Handler(BaseHTTPRequestHandler):
                 b = self._read_json()
                 eintrag = nachrichten.senden(str(b.get("von", "")), str(b.get("an", "")), str(b.get("text", "")), str(b.get("antwort_auf", "")), gebunden=gebunden)
                 return self._json_response(201, eintrag, cache=False)
+            if route == "/nachrichten/loeschen" and post:
+                # ADR-0180: one message (swipe to delete); only messages involving the unlocked address.
+                return self._json_response(200, nachrichten.loeschen(str(self._read_json().get("id", "")), gebunden), cache=False)
             m = re.fullmatch(r"/nachrichten/postfach/([a-z]+)", route)
             if m and get:
                 nur_neu = parse_qs(urlparse(self.path).query).get("neu") == ["1"]
@@ -1426,6 +1433,9 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/erinnerungen/offen" and get:
                 # ADR-0178: the iPhone only sees changes for its lists; Mac lists go to the Mac.
                 return self._json_response(200, {"offen": erinnerungen.offene_aenderungen("iphone")}, cache=False)
+            if route == "/erinnerungen/loeschen" and post:
+                # ADR-0180: delete one proposal (swipe to delete in the app).
+                return self._json_response(200, erinnerungen.vorschlag_loeschen(str(self._read_json().get("id", ""))), cache=False)
             m = re.fullmatch(r"/erinnerungen/ergebnis/([0-9a-f]{12})", route)
             if m and post:
                 # Read the body once: a second read waits for bytes that never come, the app times
@@ -1864,10 +1874,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(400, "invalid_request", t("Ungültige Adresse.", "Invalid address."))
 
         render = re.fullmatch(r"/studio/([0-9a-f]{32})/render", route)
+        forget = re.fullmatch(r"/studio/verwaist/([0-9a-f]{32})/entfernen", route)  # ADR-0183: delete one orphan
+        preview = re.fullmatch(r"/studio/verwaist/([0-9a-f]{32})/([0-9a-f]{16})/([a-z0-9.-]+)", route)
         output = re.fullmatch(r"/studio/([0-9a-f]{32})/([0-9a-f]{16})/([a-z0-9.-]+)", route)
         try:
             if self.command == "GET" and route == "/studio":
                 return self._json_response(200, studio_manager.listing(), cache=False)
+            if self.command == "GET" and route == "/studio/verwaist":
+                return self._json_response(200, studio_manager.orphans(), cache=False)
             if self.command == "POST" and render:
                 try:
                     accepted = studio_manager.start(render.group(1), self._studio_title())
@@ -1878,11 +1892,27 @@ class Handler(BaseHTTPRequestHandler):
                     return self._error(409, "conflict", t("Auftrag derzeit nicht möglich.",
                                                           "Cannot start this job right now."))
                 return self._json_response(202, {"accepted": True}, cache=False)
-            if self.command != "GET" or not output or output.group(3) not in studio_manager.OUTPUTS:
+            if self.command == "POST" and forget:
+                # ADR-0183: delete an orphaned draft -- the owner's explicit approval is this request.
+                try:
+                    result = studio_manager.forget(forget.group(1))
+                except ValueError as exc:
+                    if str(exc) in ("present", "busy"):
+                        return self._error(409, "conflict", t("Derzeit nicht löschbar.", "Cannot delete right now."))
+                    if str(exc) == "offline":
+                        return self._error(503, "unavailable", t("Kreativstudio nicht verfügbar.", "Creative studio unavailable."))
+                    return self._error(400, "invalid_request", t("Ungültige Anfrage.", "Invalid request."))
+                return self._json_response(200, result, cache=False)
+            if self.command == "GET" and preview and preview.group(3) in studio_manager.OUTPUTS:
+                key, version, name = preview.groups()
+                hole = studio_manager.orphan_preview
+            elif self.command == "GET" and output and output.group(3) in studio_manager.OUTPUTS:
+                key, version, name = output.groups()
+                hole = studio_manager.download
+            else:
                 return self._error(404, "not_found", t("Nicht gefunden.", "Not found."))
-            key, version, name = output.groups()
             try:
-                stream = studio_manager.download(key, version, name)
+                stream = hole(key, version, name)
             except FileNotFoundError:
                 return self._error(404, "not_found", t("Nicht gefunden.", "Not found."))
         except (BrokenPipeError, ConnectionResetError):

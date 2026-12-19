@@ -167,6 +167,14 @@
   @media(prefers-reduced-motion:reduce) {
     * { animation:none !important; transition:none !important }
   }
+  /* ADR-0183: orphaned drafts -- a row per draft with a small preview and delete. */
+  .orphans { margin-top:19px }
+  .orphan { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:12px; align-items:center;
+    padding:9px 11px; border:1px solid var(--line); border-radius:12px }
+  .orphan .thumb { width:88px; height:50px; border-radius:7px; object-fit:cover; background:#151738 }
+  .orphan .who { min-width:0 }
+  .orphan .who b { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  .orphan button.remove { color:#ffc4b7 }
 </style>
 </head>
 <body>
@@ -175,6 +183,7 @@
  <defs>
   <symbol id="key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="5"/><path d="M12 12 21 3m-4 4 3 3m-6 0 2 2"/></symbol>
   <symbol id="refreshIcon" viewBox="0 0 24 24"><path d="M20 5v6h-6M4 19v-6h6M4 8a9 9 0 0 1 16 2M20 16a9 9 0 0 1-16-2"/></symbol>
+  <symbol id="trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m2 0v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V7M10 11v6M14 11v6"/></symbol>
   <symbol id="film" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M10 9v6l5-3z"/></symbol>
   <symbol id="save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
   <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
@@ -326,6 +335,15 @@
           </div>
         </div>
       </div>
+      <!-- ADR-0183: drafts whose source left the inbox. Preview, then delete on request. -->
+      <section class="panel stack orphans" id="orphansPanel" hidden>
+        <div class="row apart">
+          <h2 data-en="Orphaned drafts">Verwaiste Entwürfe</h2>
+          <small class="muted code" id="orphansCount"></small>
+        </div>
+        <p class="note" data-en="Their source video is no longer in the inbox. The files stay in the private cache until you delete them here.">Ihr Quellvideo liegt nicht mehr im Eingang. Die Dateien bleiben im privaten Zwischenspeicher, bis du sie hier löschst.</p>
+        <div id="orphans" class="stack"></div>
+      </section>
     </section>
   </main>
   <dialog id="viewer">
@@ -370,6 +388,7 @@
   // Session boundary. Read an existing dashboard key, never persist a newly typed one.
   let key = "", session = 0, selected = "", data = null, poll, posting = "", timer;
   let rendition = "", mediaController, frameIndex = 0;
+  let orphanUrls = [];                              // ADR-0183: object URLs of orphan previews
   const drafts = new Map(), urls = new Map();
   const current = () => data?.items.find(i => i.id === selected);
   const hasOutput = item => item.result && /^[0-9a-f]{16}$/.test(item.version);
@@ -383,6 +402,10 @@
     posting = "";
     drafts.clear();
     clearMedia();
+    for (const u of orphanUrls) URL.revokeObjectURL(u);
+    orphanUrls = [];
+    $("orphansPanel").hidden = true;
+    $("orphans").replaceChildren();
     $("workspace").hidden = $("change").hidden = true;
     $("welcome").hidden = false;
     $("refresh").disabled = $("enter").disabled = false;
@@ -403,6 +426,64 @@
     }
     if (!response.ok) throw new Error(String(response.status));
     return response;
+  }
+
+  // ADR-0183: orphaned drafts in their own panel, independent of the main view.
+  // Their source left the inbox; show a preview and delete on the owner's request.
+  async function ladeVerwaiste() {
+    const panel = $("orphansPanel"), box = $("orphans");
+    let info;
+    try {
+      info = await (await request("/verwaist")).json();
+    } catch { return; }                       // a transient error leaves the panel as it was
+    const items = (info && info.ready && Array.isArray(info.items))
+      ? info.items.filter(i => /^[0-9a-f]{32}$/.test(i.id)) : [];
+    for (const u of orphanUrls) URL.revokeObjectURL(u);
+    orphanUrls = [];
+    box.replaceChildren();
+    panel.hidden = items.length === 0;
+    $("orphansCount").textContent = items.length ? String(items.length) : "";
+    for (const item of items) {
+      const row = document.createElement("div");
+      row.className = "orphan";
+      const img = document.createElement("img");
+      img.className = "thumb"; img.alt = "";
+      const who = document.createElement("div");
+      who.className = "who";
+      const name = document.createElement("b");
+      name.dir = "auto";
+      name.textContent = item.title || T("Ohne Titel", "Untitled");
+      const meta = document.createElement("small");
+      meta.className = "muted code";
+      meta.textContent = sizeText(item.size || 0);
+      who.append(name, meta);
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "ghost remove";
+      remove.setAttribute("aria-label", T("Entwurf löschen", "Delete draft"));
+      remove.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#trash"/></svg>';
+      remove.onclick = () => entferneVerwaist(item.id, name.textContent);
+      row.append(img, who, remove);
+      box.append(row);
+      if (/^[0-9a-f]{16}$/.test(item.version || "")) {
+        request("/verwaist/" + item.id + "/" + item.version + "/thumb-1.jpg")
+          .then(response => response.blob())
+          .then(blob => { const url = URL.createObjectURL(blob); orphanUrls.push(url); img.src = url; })
+          .catch(() => {});                   // a missing preview just leaves the placeholder
+      }
+    }
+  }
+  async function entferneVerwaist(id, title) {
+    if (!confirm(T("Diesen verwaisten Entwurf wirklich löschen?\n\n", "Really delete this orphaned draft?\n\n") + title)) return;
+    try {
+      await request("/verwaist/" + id + "/entfernen", {method:"POST"});
+    } catch (error) {
+      message("warning", error.message === "409"
+        ? T("Gerade nicht löschbar. Bitte später erneut.", "Cannot delete right now. Please try again later.")
+        : T("Löschen fehlgeschlagen.", "Delete failed."));
+      return;
+    }
+    ladeVerwaiste();
   }
 
   // Media requests run only once per selected revision. Drop late responses after a switch.
@@ -619,6 +700,7 @@
       message("warning");
       message("loginError");
       paint(next);
+      ladeVerwaiste();
     } catch {
       if (controller === poll) message(data ? "warning" : "loginError", T("Eingang nicht erreichbar. Bitte erneut laden.", "Inbox unavailable. Please refresh."));
     } finally {

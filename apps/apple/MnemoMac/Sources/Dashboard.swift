@@ -16,6 +16,7 @@
 // =============================================================================
 import SwiftUI
 import WebKit
+import AppKit   // NSOpenPanel für den Datei-Dialog der WKWebView (Upload, ADR-0184)
 
 /// Kennung der Dashboard-Fenster-Szene; das Menü öffnet sie darüber.
 enum DashboardFensterID {
@@ -100,6 +101,27 @@ struct DashboardWebView: NSViewRepresentable {
                      for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
             if let u = action.request.url { webView.load(URLRequest(url: u)) }
             return nil
+        }
+
+        // ADR-0184: Ohne diese Methode öffnet eine macOS-WKWebView KEINEN Datei-
+        // Dialog für ein <input type="file"> -- der Hochladen-Knopf im Studio bliebe
+        // wirkungslos. Der Nutzer wählt im Finder-Dialog aus Dateien (und über die
+        // Seitenleiste „Medien“ auch aus der Fotos-Mediathek).
+        func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                     initiatedByFrame frame: WKFrameInfo,
+                     completionHandler: @escaping ([URL]?) -> Void) {
+            let panel = NSOpenPanel()
+            panel.canChooseFiles = true
+            panel.canChooseDirectories = false
+            panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+            let fertig: (NSApplication.ModalResponse) -> Void = { antwort in
+                completionHandler(antwort == .OK ? panel.urls : nil)
+            }
+            if let window = webView.window {
+                panel.beginSheetModal(for: window, completionHandler: fertig)
+            } else {
+                panel.begin(completionHandler: fertig)
+            }
         }
     }
 }

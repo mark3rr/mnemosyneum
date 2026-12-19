@@ -1864,6 +1864,29 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError
         return body[0][1]
 
+    def _studio_upload(self):
+        """ADR-0184: stream one uploaded video into the inbox. The admin key and the
+        canonical path are already checked. Name comes percent-encoded in a header;
+        the size is the Content-Length. studio_manager does the real validation."""
+        lengths = self.headers.get_all("Content-Length", [])
+        if ("Transfer-Encoding" in self.headers or len(lengths) != 1
+                or not re.fullmatch(r"[0-9]{1,13}", lengths[0])):
+            return self._error(400, "invalid_request", t("Ungültige Anfrage.", "Invalid request."))
+        name = urllib.parse.unquote(self.headers.get("X-Studio-Dateiname", ""))
+        try:
+            result = studio_manager.receive(name, self.rfile.read, int(lengths[0]))
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        except ValueError as exc:
+            if str(exc) == "offline":
+                return self._error(503, "unavailable", t("Kreativstudio nicht verfügbar.", "Creative studio unavailable."))
+            if str(exc) == "space":
+                return self._error(507, "insufficient_storage", t("Zu wenig Speicher auf dem Ziel.", "Not enough space on the target."))
+            return self._error(400, "invalid_request", t("Datei abgelehnt (Name, Typ oder Größe).", "File rejected (name, type or size)."))
+        except (OSError, RuntimeError):
+            return self._error(503, "unavailable", t("Kreativstudio nicht verfügbar.", "Creative studio unavailable."))
+        return self._json_response(201, result, cache=False)
+
     def _handle_studio(self, route: str):
         """ADR-0183: owner-only inbox, manual render and versioned downloads."""
         client = _CLIENTS.get(self.client_id)
@@ -1882,6 +1905,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json_response(200, studio_manager.listing(), cache=False)
             if self.command == "GET" and route == "/studio/verwaist":
                 return self._json_response(200, studio_manager.orphans(), cache=False)
+            if self.command == "POST" and route == "/studio/eingang":
+                return self._studio_upload()   # ADR-0184: upload a video into the inbox (iOS Files/Photos)
             if self.command == "POST" and render:
                 try:
                     accepted = studio_manager.start(render.group(1), self._studio_title())

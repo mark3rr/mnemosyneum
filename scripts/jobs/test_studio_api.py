@@ -12,6 +12,7 @@ import shutil
 import time
 import unittest
 from unittest.mock import Mock
+import urllib.parse
 import uuid
 
 
@@ -28,7 +29,7 @@ def offline_api(manager):
     names = {"Handler", "_mask_path", "_scope_allows", "_is_admin"}
     tree.body = [node for node in tree.body if getattr(node, "name", "") in names]
     api = dict(BaseHTTPRequestHandler=BaseHTTPRequestHandler, API_VERSION="v1",
-               json=json, os=os, re=re, shutil=shutil, time=time, uuid=uuid,
+               json=json, os=os, re=re, shutil=shutil, time=time, uuid=uuid, urllib=urllib,
                sprache=Mock(), t=lambda de, en: en, studio_manager=manager,
                _KEY_TO_CLIENT_ID={"test": "owner", "limited": "reader", "stale": "gone", "old": "disabled"},
                _CLIENTS={"owner": {}, "reader": {"scopes": ["studio"]}, "disabled": {"enabled": False}},
@@ -116,6 +117,27 @@ class StudioRoutes(unittest.TestCase):
         self.manager.download.assert_called_once_with(KEY, "b" * 16, "short.mp4")
         self.manager.download.side_effect = FileNotFoundError("private")
         self.assertNotIn(b"private", self.request(404, OUTPUT + "short.mp4")[1])
+
+    def test_upload(self):
+        self.manager.receive.return_value = {"name": "clip.mp4"}
+        head, data = self.request(201, "/eingang", body=b"VIDEO", extra="X-Studio-Dateiname: Clip%202.mp4\r\n")
+        self.assertEqual(json.loads(data), {"name": "clip.mp4"})
+        call = self.manager.receive.call_args
+        self.assertEqual(call.args[0], "Clip 2.mp4")      # the header is percent-decoded
+        self.assertEqual(call.args[2], 5)                 # the declared length
+        # A chunked body or a non-numeric length is refused before the manager runs.
+        self.manager.receive.reset_mock()
+        self.request(400, "/eingang", body=b"X", extra="Transfer-Encoding: chunked\r\n")
+        self.request(400, "/eingang", body=b"X", length="x")
+        self.manager.receive.assert_not_called()
+        # Each rejection reason maps to its own status code.
+        for reason, status in (("name", 400), ("size", 400), ("offline", 503), ("space", 507)):
+            self.manager.receive.side_effect = ValueError(reason)
+            self.request(status, "/eingang", body=b"X", extra="X-Studio-Dateiname: a.mp4\r\n")
+        # A backend error never leaks its (possibly private) message.
+        self.manager.receive.side_effect = OSError("/private/path")
+        self.assertNotIn(b"/private/path", self.request(503, "/eingang", body=b"X",
+                                                        extra="X-Studio-Dateiname: a.mp4\r\n")[1])
 
     def test_orphans_list_preview_and_forget(self):
         self.manager.orphans.return_value = {"ready": True, "items": [{"id": KEY}]}

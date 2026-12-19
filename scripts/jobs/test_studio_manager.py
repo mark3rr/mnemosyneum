@@ -4,6 +4,7 @@ Use real temporary files, locks and publication logic. Simulate the video worker
 and clock, and run manual jobs inline so failures reach the test process.
 """
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -333,6 +334,51 @@ class StudioManagerTests(unittest.TestCase):
         self.assertEqual([(i["id"], i["status"]) for i in items], [("a" * 32, "stray")])
         self.assertEqual(m.forget("a" * 32), {"removed": 1})
         self.assertFalse(stray.exists())
+
+    def test_upload_stores_a_video_as_a_source(self):
+        m = self.manager
+        data = b"synthetic-upload" * 32
+        self.assertEqual(m.receive("Clip 2.mp4", io.BytesIO(data).read, len(data)), {"name": "Clip 2.mp4"})
+        stored = self.folder / "Clip 2.mp4"
+        self.assertEqual(stored.read_bytes(), data)
+        self.assertEqual(stored.stat().st_mode & 0o777, 0o644)
+        self.assertIn("Clip 2.mp4", {i["name"] for i in m.listing()["items"]})
+        self.assertFalse(any(n.name.startswith(".upload-") for n in self.folder.iterdir()))
+
+    def test_upload_basenames_paths_and_never_escapes(self):
+        m = self.manager
+        self.assertEqual(m.receive("../escape.mov", io.BytesIO(b"x").read, 1)["name"], "escape.mov")
+        self.assertEqual(m.receive("sub/clip.mkv", io.BytesIO(b"x").read, 1)["name"], "clip.mkv")
+        self.assertTrue((self.folder / "escape.mov").exists())
+        self.assertFalse((self.folder.parent / "escape.mov").exists())
+
+    def test_upload_rejects_bad_name_type_and_size(self):
+        m = self.manager
+        for name in (".hidden.mp4", "note.txt", "no-ext", "x" * 118 + ".mp4", "line\nbreak.mp4", "", "only/"):
+            with self.assertRaises(ValueError):
+                m.receive(name, io.BytesIO(b"x").read, 1)
+        for length in (0, -1, m.UPLOAD_MAX + 1):
+            with self.assertRaises(ValueError):
+                m.receive("ok.mp4", io.BytesIO(b"x").read, length)
+        self.assertEqual(list(self.folder.iterdir()), [self.source])
+
+    def test_upload_offline_short_read_and_collision(self):
+        m = self.manager
+        m.inbox.return_value = None
+        with self.assertRaises(ValueError):
+            m.receive("ok.mp4", io.BytesIO(b"x").read, 1)
+        m.inbox.return_value = self.folder
+        # A body shorter than the declared size fails and leaves nothing behind.
+        with self.assertRaises(ValueError):
+            m.receive("ok.mp4", io.BytesIO(b"ab").read, 5)
+        self.assertFalse((self.folder / "ok.mp4").exists())
+        self.assertFalse(any(n.name.startswith(".upload-") for n in self.folder.iterdir()))
+        # A name that already exists is stored under a distinct name.
+        (self.folder / "dup.mp4").write_bytes(b"first")
+        stored = m.receive("dup.mp4", io.BytesIO(b"second").read, 6)["name"]
+        self.assertTrue(stored.startswith("dup (") and stored.endswith(").mp4"))
+        self.assertEqual((self.folder / stored).read_bytes(), b"second")
+        self.assertEqual((self.folder / "dup.mp4").read_bytes(), b"first")
 
 
 if __name__ == "__main__":

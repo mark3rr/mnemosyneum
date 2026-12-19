@@ -17,6 +17,11 @@ lädt nichts hoch und veröffentlicht nichts.
 3. Warte nach dem Kopieren mindestens **120 Sekunden**, ohne die Datei zu
    ändern. Wähle im **Eingang** bei Bedarf **Neu laden**.
 
+**Vom iPhone oder iPad:** Statt zu kopieren tippst du im **Eingang** auf das
+Hochladen-Symbol (Pfeil nach oben) und wählst ein Video aus **Dateien** oder
+**Fotos**. Es landet direkt im Eingang (bis 6 GB). Danach gilt ebenfalls die
+kurze Wartezeit aus Schritt 3.
+
 Das Studio berücksichtigt nur sichtbare, reguläre Dateien im Format
 MP4, MOV, WebM oder MKV. Unterordner, versteckte Dateien und symbolische
 Links werden übersprungen. Pro Video gelten **maximal 8 GiB und 2 Stunden**.

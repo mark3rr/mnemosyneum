@@ -16,6 +16,11 @@ which suggestions to use. The studio never uploads or publishes anything.
 3. Once the copy finishes, leave the file unchanged for at least
    **120 seconds**. Select **Refresh** in the **Inbox** if needed.
 
+**From an iPhone or iPad:** instead of copying, tap the upload icon (an
+up arrow) in the **Inbox** and pick a video from **Files** or **Photos**. It
+lands straight in the inbox (up to 6 GB). The short wait from step 3 applies
+afterwards too.
+
 The studio only processes visible, regular MP4, MOV, WebM or MKV files.
 It skips subfolders, hidden files and symbolic links. Each video can be
 **up to 8 GiB in size and 2 hours long**.

@@ -184,6 +184,7 @@
   <symbol id="key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="5"/><path d="M12 12 21 3m-4 4 3 3m-6 0 2 2"/></symbol>
   <symbol id="refreshIcon" viewBox="0 0 24 24"><path d="M20 5v6h-6M4 19v-6h6M4 8a9 9 0 0 1 16 2M20 16a9 9 0 0 1-16-2"/></symbol>
   <symbol id="trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m2 0v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V7M10 11v6M14 11v6"/></symbol>
+  <symbol id="upload" viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></symbol>
   <symbol id="film" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M10 9v6l5-3z"/></symbol>
   <symbol id="save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
   <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
@@ -258,10 +259,18 @@
         <aside class="library panel">
           <div class="row apart">
             <h2><span data-en="Inbox">Eingang</span> <small id="count" class="muted code"></small></h2>
-            <button type="button" class="ghost" id="refresh" aria-label="Neu laden" data-en-aria-label="Refresh">
-              <svg class="icon" aria-hidden="true"><use href="#refreshIcon"/></svg>
-            </button>
+            <div class="row">
+              <!-- ADR-0184: upload a video from iOS. accept=video/* offers Photos and Files on iOS. -->
+              <button type="button" class="ghost" id="upload" aria-label="Video hochladen" data-en-aria-label="Upload a video">
+                <svg class="icon" aria-hidden="true"><use href="#upload"/></svg>
+              </button>
+              <button type="button" class="ghost" id="refresh" aria-label="Neu laden" data-en-aria-label="Refresh">
+                <svg class="icon" aria-hidden="true"><use href="#refreshIcon"/></svg>
+              </button>
+            </div>
           </div>
+          <input type="file" id="pick" accept="video/*" hidden>
+          <p class="note" id="uploadNote" role="status" hidden></p>
           <div id="files"></div>
           <div class="location">
             <div class="row apart">
@@ -746,6 +755,50 @@
   };
   $("title").oninput = () => { drafts.set(selected, $("title").value); updateForm(); };
   $("refresh").onclick = sync;
+
+  // ADR-0184: upload a video into the inbox. accept="video/*" offers Photos and
+  // Files on iOS. XHR is used for an upload progress reading; the body is the file.
+  $("upload").onclick = () => { if (key && !posting) $("pick").click(); };
+  $("pick").onchange = () => {
+    const file = $("pick").files[0];
+    $("pick").value = "";                           // allow re-picking the same file
+    if (!file || !key) return;
+    if (file.size <= 0 || file.size > 6 * 1024 ** 3) {
+      message("uploadNote", T("Datei ist leer oder größer als 6 GB.", "File is empty or larger than 6 GB."));
+      return;
+    }
+    const token = session, request = new XMLHttpRequest();
+    request.open("POST", "/v1/studio/eingang");
+    request.setRequestHeader("X-Mnemo-Api-Key", key);
+    request.setRequestHeader("X-Studio-Dateiname", encodeURIComponent(file.name));
+    $("upload").disabled = true;
+    request.upload.onprogress = event => {
+      if (event.lengthComputable)
+        message("uploadNote", T("Hochladen … ", "Uploading … ") + Math.round(event.loaded / event.total * 100) + "%");
+    };
+    request.onload = () => {
+      $("upload").disabled = false;
+      if (token !== session) return;
+      if (request.status === 201) {
+        message("uploadNote", T("Hochgeladen.", "Uploaded."));
+        setTimeout(() => message("uploadNote"), 4000);
+        sync();
+      } else if (request.status === 401 || request.status === 403) {
+        lock(T("Bitte prüfe deinen Verwalterschlüssel.", "Check your administrator key."));
+      } else {
+        message("uploadNote", request.status === 507
+          ? T("Zu wenig Speicher auf dem Server.", "Not enough space on the server.")
+          : request.status === 400
+            ? T("Datei abgelehnt (nur Videos, bis 6 GB).", "File rejected (videos only, up to 6 GB).")
+            : T("Hochladen fehlgeschlagen.", "Upload failed."));
+      }
+    };
+    request.onerror = () => {
+      $("upload").disabled = false;
+      if (token === session) message("uploadNote", T("Hochladen fehlgeschlagen.", "Upload failed."));
+    };
+    request.send(file);
+  };
   $("copy").onclick = async () => {
     try {
       await navigator.clipboard.writeText(data.folder);

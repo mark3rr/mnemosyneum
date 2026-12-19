@@ -400,3 +400,68 @@ def forget(key):
             removed += 1
     (ROOT / (key + ".json")).unlink(missing_ok=True)
     return {"removed": removed}
+
+
+# --- Upload into the inbox from iOS (Files or Photos), ADR-0184 -------------------
+# The studio otherwise only reads what the owner placed in the inbox. This one
+# write path lets the owner add a video from an iPhone/iPad: the Job API streams
+# the request body here, we check name and size, write a dot-prefixed temp file
+# (so a half-upload is never scanned as a source), then rename it into the inbox
+# and give it the inbox's own owner. Nothing is ever executed; the render sandbox
+# is unchanged. Admin only (the Job API enforces the key).
+UPLOAD_SUFFIXES = {".mp4", ".mov", ".webm", ".mkv"}
+UPLOAD_MAX = 6 * 1024**3        # one HTTP upload; larger files go via Finder/SMB
+
+
+def _safe_name(name):
+    name = os.path.basename(str(name or "").strip())
+    if (not name or name.startswith(".") or len(name) > 120 or not name.isprintable()
+            or any(c in name for c in "/\\\n\r\t\0")
+            or Path(name).suffix.lower() not in UPLOAD_SUFFIXES):
+        return None
+    return name
+
+
+def receive(name, reader, length):
+    """Store one uploaded video in the inbox. `reader(n)` yields up to n bytes of
+    the request body; `length` is the declared size. Returns the stored name."""
+    folder = inbox()
+    if not folder:
+        raise ValueError("offline")
+    safe = _safe_name(name)
+    if not safe:
+        raise ValueError("name")
+    if not isinstance(length, int) or not 0 < length <= UPLOAD_MAX:
+        raise ValueError("size")
+    if shutil.disk_usage(folder).free < length + 2 * 1024**3:
+        raise ValueError("space")
+    # Do not clobber an existing source; a collision gets a short random marker.
+    final = folder / safe
+    if final.exists():
+        stem, _, ext = safe.rpartition(".")
+        safe = f"{stem} ({secrets.token_hex(3)}).{ext}"
+        final = folder / safe
+    owner = folder.stat()
+    fd, temp = tempfile.mkstemp(dir=folder, prefix=".upload-", suffix=Path(safe).suffix.lower())
+    try:
+        remaining = length
+        with os.fdopen(fd, "wb") as target:
+            while remaining:
+                chunk = reader(min(4 * 1024**2, remaining))
+                if not chunk:
+                    raise ValueError("short")
+                target.write(chunk)
+                remaining -= len(chunk)
+        os.chmod(temp, 0o644)
+        try:
+            os.chown(temp, owner.st_uid, owner.st_gid)
+        except OSError:
+            pass                 # keep root ownership if chown is refused; still readable
+        os.replace(temp, final)
+    except BaseException:
+        try:
+            os.unlink(temp)
+        except OSError:
+            pass
+        raise
+    return {"name": safe}

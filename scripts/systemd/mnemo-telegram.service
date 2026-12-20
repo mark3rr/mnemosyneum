@@ -1,0 +1,19 @@
+# Mnemosyneum Telegram-Brücke (ADR-0187): der Besitzer schreibt Mnemosyneum über
+# Telegram, die Antwort kommt aus dem lokalen Ask-Dienst. Config-gated -- ohne
+# config/mnemo/zugaenge/telegram.json tut der Dienst nichts (der Installer
+# aktiviert ihn nur, wenn die Konfig vorhanden ist; der Dienst beendet sich sonst
+# sauber). Installation: systemd-Schleife des Installers über scripts/systemd/.
+[Unit]
+Description=Mnemosyneum Telegram-Brücke (ADR-0187)
+After=network-online.target mnemo-ask-api.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/Mnemosyneum
+ExecStart=/usr/bin/python3 /Mnemosyneum/scripts/telegram/telegram_bridge.py
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

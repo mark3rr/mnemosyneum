@@ -976,6 +976,9 @@ phase_services() {
       # Mirror for the Mac app's git access (ADR-0172) exists only where the Mac agent's git account is set up.
       mnemosyneum-spiegel-sync.service|mnemosyneum-spiegel-sync.timer)
         [ -d /srv/git/mnemosyneum.git ] || { info "übersprungen: $b (kein Git-Spiegel für den Mac eingerichtet)"; continue; } ;;
+      # Telegram bridge (ADR-0187) only where a bot token is configured (config-gated secret).
+      mnemo-telegram.service)
+        [ -f "$REPO_ROOT"/config/mnemo/zugaenge/telegram.json ] || { info "übersprungen: $b (keine Telegram-Konfig)"; continue; } ;;
       mnemosyneum-cpu-power.service) ls /sys/devices/system/cpu/cpufreq/policy0/energy_performance_preference >/dev/null 2>&1 || { info "übersprungen: $b (CPU ohne EPP)"; continue; } ;;
       # Snapshots and scrub require Btrfs data disks (reference server);
       # on ext4/xfs they would fail daily/monthly (VM test run, ADR-0110)

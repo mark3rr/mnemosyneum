@@ -28,7 +28,8 @@ class McpServerTests(unittest.TestCase):
         self.assertIn("tools", init["capabilities"])
         tools = mcp.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]
         self.assertEqual([t["name"] for t in tools],
-                         ["wissen_fragen", "wissen_suchen", "web_suchen", "system_status"])
+                         ["wissen_fragen", "wissen_suchen", "web_suchen",
+                          "web_seite_lesen", "system_status"])
         self.assertTrue(all("_run" not in t for t in tools))
         self.assertTrue(all(t["inputSchema"]["type"] == "object" for t in tools))
 
@@ -81,6 +82,31 @@ class McpServerTests(unittest.TestCase):
         http.side_effect = OSError("down")
         text = self.call("web_suchen", {"query": "x"})["result"]["content"][0]["text"]
         self.assertIn("nicht erreichbar", text)
+
+    def test_ssrf_guard_blocks_private_and_loopback(self):
+        # Literale IPs: kein DNS nötig, offline sicher.
+        self.assertFalse(mcp._ist_oeffentlich("127.0.0.1"))
+        self.assertFalse(mcp._ist_oeffentlich("10.0.0.1"))
+        self.assertFalse(mcp._ist_oeffentlich("192.168.178.1"))
+        self.assertTrue(mcp._ist_oeffentlich("93.184.216.34"))     # öffentlich
+
+    def test_web_seite_lesen_blocks_local_url_without_network(self):
+        # Zeigt den SSRF-Schutz end-to-end: eine lokale Adresse wird gar nicht
+        # erst geholt (keine Netzabhängigkeit im Test).
+        text = self.call("web_seite_lesen", {"url": "http://127.0.0.1:5060/"})["result"]["content"][0]["text"]
+        self.assertIn("blockiert", text)
+
+    @mock.patch.object(mcp, "_seite_holen")
+    def test_web_seite_lesen_strips_html(self, holen):
+        holen.return_value = (
+            b"<html><head><title>Titel</title></head><body>Hallo"
+            b"<script>evil()</script> Welt</body></html>", "text/html", "https://example.com/x")
+        text = self.call("web_seite_lesen", {"url": "https://example.com/x"})["result"]["content"][0]["text"]
+        self.assertIn("Titel", text)
+        self.assertIn("Hallo", text)
+        self.assertIn("Welt", text)
+        self.assertNotIn("evil", text)          # <script> entfernt
+        self.assertIn("https://example.com/x", text)
 
     @mock.patch.object(mcp, "_http")
     def test_system_status_summary(self, http):

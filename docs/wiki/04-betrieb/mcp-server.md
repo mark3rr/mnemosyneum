@@ -15,6 +15,9 @@ Fähigkeit eine eigene Anbindung.
 - **web_suchen** – sucht live im Web über die eigene Suchmaschine (SearXNG) und
   gibt Titel, Adresse und Auszug zurück. Kein externes Konto, nichts wird
   gespeichert; für aktuelle/externe Fragen außerhalb der Wissensbasis.
+- **web_seite_lesen** – holt eine öffentliche Webseite und gibt ihren lesbaren
+  Text zurück (ohne JavaScript). Mit SSRF-Schutz: private/lokale Adressen sind
+  blockiert. Zum Nachlesen eines Treffers aus `web_suchen`.
 - **system_status** – Live-Zustand des Servers: CPU, RAM, GPUs, Container.
 
 Es wird nichts verändert. Karte und Erinnerungen folgen später.

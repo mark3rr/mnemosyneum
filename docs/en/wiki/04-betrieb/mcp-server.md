@@ -15,6 +15,9 @@ capability.
 - **web_suchen** – search the web live via the own search engine (SearXNG) and
   return title, address and a snippet. No external account, nothing is stored;
   for current/external questions outside the knowledge base.
+- **web_seite_lesen** – fetch a public web page and return its readable text
+  (without JavaScript). With SSRF protection: private/local addresses are
+  blocked. For reading up on a hit from `web_suchen`.
 - **system_status** – live server state: CPU, RAM, GPUs, containers.
 
 Nothing is changed. Map and reminders follow later.

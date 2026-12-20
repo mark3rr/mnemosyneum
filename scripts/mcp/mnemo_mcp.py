@@ -19,6 +19,8 @@
 #   Job-API      GET  http://127.0.0.1:5070/v1/stats  (keyless Statusabfrage)
 #   SearXNG      GET  http://127.0.0.1:8888/search?format=json  (keyless, lokal,
 #                die eigene Suchmaschine aus ADR-0102/0174 -- kein externes Konto)
+#   Web-Seite    GET  beliebige ÖFFENTLICHE http(s)-Seite (web_seite_lesen), mit
+#                SSRF-Schutz: private/lokale Ziele sind blockiert (ADR-0188)
 # Überschreibbar über die Umgebung (so setzt ein Client Adresse/Schlüssel):
 #   MNEMO_ASK_URL, MNEMO_JOB_URL, MNEMO_API_KEY, MNEMO_SEARXNG
 # Der Schlüssel (MNEMO_API_KEY) wird den Ask-Werkzeugen mitgegeben; der
@@ -30,11 +32,16 @@
 # =============================================================================
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
+import re
+import socket
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
+from html.parser import HTMLParser
 
 # --- Konfiguration (aus der Umgebung) ----------------------------------------
 ASK_URL = os.environ.get("MNEMO_ASK_URL", "http://127.0.0.1:5060").rstrip("/")
@@ -140,6 +147,116 @@ def _web_suchen(args) -> str:
     return "\n".join(zeilen) if zeilen else "Keine Treffer."
 
 
+# --- Seite lesen: sicheres Holen + HTML→Text --------------------------------
+class _NurText(HTMLParser):
+    """Zieht sichtbaren Text aus HTML. Skript/Style werden übersprungen, der
+    <title> getrennt gemerkt. Stdlib-only -- kein Browser, kein JavaScript."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.teile: list[str] = []
+        self.titel = ""
+        self._ueberspringen = 0            # >0: in script/style/noscript
+        self._im_titel = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style", "noscript", "template"):
+            self._ueberspringen += 1
+        elif tag == "title":
+            self._im_titel = True
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style", "noscript", "template") and self._ueberspringen:
+            self._ueberspringen -= 1
+        elif tag == "title":
+            self._im_titel = False
+
+    def handle_data(self, data):
+        if self._ueberspringen:
+            return
+        if self._im_titel:
+            self.titel += data
+        else:
+            self.teile.append(data)
+
+
+def _ist_oeffentlich(host: str) -> bool:
+    """True nur, wenn der Host zu ausschließlich öffentlichen IPs auflöst.
+    Schützt vor SSRF: die eigenen localhost-Dienste (5060/5070/8888) und das
+    Heimnetz dürfen über dieses Werkzeug nicht erreichbar sein."""
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except OSError:
+        return False
+    for *_, sockaddr in infos:
+        try:
+            ip = ipaddress.ip_address(sockaddr[0])
+        except ValueError:
+            return False
+        if (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved
+                or ip.is_multicast or ip.is_unspecified):
+            return False
+    return True
+
+
+# Ein Opener, der Weiterleitungen NICHT selbst folgt -- wir prüfen jedes Ziel
+# erneut gegen _ist_oeffentlich, sonst könnte ein Redirect den Schutz umgehen.
+class _KeineWeiterleitung(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *_a, **_k):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_KeineWeiterleitung)
+
+
+def _seite_holen(url: str, max_bytes: int = 2_000_000, hops: int = 3):
+    """Holt eine öffentliche Seite mit SSRF-Schutz, Größen- und Zeitlimit.
+    Folgt bis zu `hops` Weiterleitungen und prüft jedes Ziel erneut."""
+    for _ in range(hops + 1):
+        teile = urllib.parse.urlsplit(url)
+        if teile.scheme not in ("http", "https") or not teile.hostname:
+            raise ValueError("nur http(s)-Adressen")
+        if not _ist_oeffentlich(teile.hostname):
+            raise ValueError("Adresse nicht öffentlich erreichbar (blockiert)")
+        req = urllib.request.Request(url, headers={"User-Agent": "Mnemosyneum/1.0"})
+        try:
+            with _OPENER.open(req, timeout=20) as resp:
+                roh = resp.read(max_bytes + 1)[:max_bytes]
+                return roh, resp.headers.get_content_type(), url
+        except urllib.error.HTTPError as exc:
+            ort = exc.headers.get("Location") if exc.headers else None
+            if exc.code in (301, 302, 303, 307, 308) and ort:
+                url = urllib.parse.urljoin(url, ort)     # nächste Runde prüft erneut
+                continue
+            raise ValueError(f"HTTP {exc.code}")
+    raise ValueError("zu viele Weiterleitungen")
+
+
+def _web_seite_lesen(args) -> str:
+    url = str(args.get("url", "")).strip()
+    if not url:
+        return "Keine Adresse angegeben."
+    try:
+        roh, ctype, ziel = _seite_holen(url)
+    except Exception as exc:  # noqa: BLE001 -- als Ergebnis melden, nicht abstürzen
+        return f"Konnte die Seite nicht lesen: {exc}"
+    inhalt = roh.decode("utf-8", "replace")
+    if ctype == "text/html":
+        p = _NurText()
+        p.feed(inhalt)
+        titel = re.sub(r"\s+", " ", p.titel).strip()
+        text = " ".join(p.teile)
+    else:
+        titel, text = "", inhalt
+    text = re.sub(r"\s+", " ", text).strip()
+    try:
+        grenze = max(200, min(8000, int(args.get("max_zeichen", 4000))))
+    except (TypeError, ValueError):
+        grenze = 4000
+    kopf = (f"{titel}\n{ziel}\n\n" if titel else f"{ziel}\n\n")
+    return kopf + text[:grenze] + ("…" if len(text) > grenze else "")
+
+
 def _system_status(_args) -> str:
     r = _http("GET", JOB_URL + "/v1/stats")
     cpu = r.get("cpu") or {}
@@ -189,6 +306,16 @@ def werkzeuge() -> list[dict]:
                                                      "description": "Sprachcode, z. B. de oder en"}},
                          "required": ["query"]},
          "_run": _web_suchen},
+        {"name": "web_seite_lesen",
+         "description": "Holt eine öffentliche Webseite und gibt ihren lesbaren Text zurück "
+                        "(Titel + Inhalt, ohne JavaScript). Mit SSRF-Schutz: private/lokale "
+                        "Adressen sind blockiert. Für das Nachlesen eines Treffers aus web_suchen.",
+         "inputSchema": {"type": "object",
+                         "properties": {"url": {"type": "string", "description": "http(s)-Adresse"},
+                                        "max_zeichen": {"type": "integer",
+                                                        "description": "Textlänge (200–8000)"}},
+                         "required": ["url"]},
+         "_run": _web_seite_lesen},
         {"name": "system_status",
          "description": "Live-Systemzustand des Servers: CPU, RAM, GPUs und Container.",
          "inputSchema": {"type": "object", "properties": {}},

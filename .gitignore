@@ -345,3 +345,7 @@ config/mnemo/karte/
 # Karte-Wissen (ADR-0177): private Orte/Routen als Wissensobjekte + Dokumente, nie in Git.
 docs/privat/
 knowledge/general/karte-*.json
+
+# Skill register (ADR-0189): generated tiles of enabled dashboard-tile skills.
+# Reproducible from the registry via `mnemo skill`; third-party, never in Git.
+services/system/mnemo-tools/dashboard/dashboard-skills.js

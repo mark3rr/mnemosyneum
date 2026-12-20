@@ -40,15 +40,21 @@ enum DiensteClient {
         return c.url
     }
     private static var customURL: URL? { konfigURL.flatMap { URL(string: "/dashboard-custom.js", relativeTo: $0)?.absoluteURL } }
+    // Tiles of enabled dashboard-tile skills (ADR-0189). Same push format as the
+    // custom tiles; absent when no skill is enabled, so a 404 is ignored.
+    private static var skillsURL: URL? { konfigURL.flatMap { URL(string: "/dashboard-skills.js", relativeTo: $0)?.absoluteURL } }
 
     static func laden() async throws -> [Dienst] {
         guard let url = konfigURL else { throw HAFehler.ungueltigeAdresse }
         let kern = try await holen(url)
-        // Eigene Kacheln: optional -- Fehler oder 404 ignorieren.
+        // Eigene Kacheln und Skill-Kacheln: beide optional -- Fehler oder 404 ignorieren.
         var eigene: String?
         if let c = customURL { eigene = try? await holen(c) }
+        var skills: String?
+        if let s = skillsURL { skills = try? await holen(s) }
         var liste = parse(kern)
         if let eigene { liste += parse(eigene) }
+        if let skills { liste += parse(skills) }
         var gesehen = Set<String>()
         return liste.filter { gesehen.insert($0.id).inserted }
     }

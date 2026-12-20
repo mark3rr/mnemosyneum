@@ -32,7 +32,7 @@ struct HauptfensterView: View {
     @AppStorage(FensterAnzeige.sprachmodell) private var zeigeSprachmodell = true
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             if zeigeLogo {
                 ASCIILogo(schrift: 5, angehalten: !sichtbar)
                     .frame(maxWidth: .infinity)
@@ -45,14 +45,14 @@ struct HauptfensterView: View {
                 Text(e).font(.system(size: 10.5)).foregroundStyle(Farbe.gedaempft).lineLimit(2)
             }
 
-            if let l = agent.lauf { laufAnzeige(l) }
+            if let l = agent.lauf { laufAnzeige(l).studioCard() }
 
             aktionen
 
-            if zeigeNachrichten { nachrichten }
+            if zeigeNachrichten { nachrichten.studioCard() }
 
             // Message module (Postfach.swift): conversations behind Touch ID.
-            if zeigeNachrichten { PostfachView() }
+            if zeigeNachrichten { PostfachView().studioCard() }
 
             if zeigeSprachmodell { sprachmodell }
 
@@ -60,7 +60,8 @@ struct HauptfensterView: View {
         }
         .padding(16)
         .frame(width: 360)
-        .background(Farbe.hintergrund)
+        .background(RadialGradient(colors: [Color(red: 23 / 255, green: 28 / 255, blue: 58 / 255), Farbe.hintergrund],
+                                   center: .init(x: 0.68, y: 0), startRadius: 0, endRadius: 360))
         .preferredColorScheme(.dark)
         .background(FensterSichtbarkeit { sichtbar = $0 })
         // In the Dock while the window exists; minimising keeps it there, closing removes it
@@ -84,7 +85,7 @@ struct HauptfensterView: View {
                     .font(.system(size: 10.5, design: .monospaced)).foregroundStyle(Farbe.gedaempft)
             }
             if let f = agent.meldungFehler {
-                Text(f).font(.system(size: 11)).foregroundStyle(.red).lineLimit(3)
+                Text(f).font(.system(size: 11)).foregroundStyle(Farbe.warning).lineLimit(3)
             }
         }
     }
@@ -94,7 +95,7 @@ struct HauptfensterView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(l.titel)
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(LinearGradient(colors: [Farbe.text, Farbe.cyan, Farbe.violett], startPoint: .leading, endPoint: .trailing))
+                .foregroundStyle(Farbe.text)
             Text(l.ziel).font(.system(size: 11)).foregroundStyle(Farbe.gedaempft)
             ProgressView(value: l.anteil).progressViewStyle(.linear).tint(Farbe.cyan)
             Text("› " + l.aktuell)
@@ -110,11 +111,12 @@ struct HauptfensterView: View {
 
     private func kachel(_ titel: String, _ wert: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(titel).font(.system(size: 9, weight: .medium, design: .monospaced)).tracking(1.2).foregroundStyle(Farbe.gedaempft)
+            Text(titel).studioCaption()
             Text(wert).font(.system(size: 12, weight: .semibold, design: .monospaced)).foregroundStyle(Farbe.text).lineLimit(1)
         }
         .padding(7).frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Farbe.linie))
+        .background(Farbe.field, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Farbe.linie))
     }
 
     private static func dauer(_ s: TimeInterval) -> String {
@@ -131,16 +133,14 @@ struct HauptfensterView: View {
                     .disabled(agent.lauf != nil || !agent.verbunden)
             }
         }
-        .buttonStyle(.bordered)
-        .tint(Farbe.cyan)
-        .controlSize(.small)
+        .buttonStyle(StudioButtonStyle())
     }
 
     // --- Messages ------------------------------------------------------------------------
     private var nachrichten: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("NACHRICHTEN")
-                .font(.system(size: 9, weight: .medium, design: .monospaced)).tracking(1.2).foregroundStyle(Farbe.gedaempft)
+                .studioCaption()
             if agent.nachrichten.isEmpty {
                 Text("Noch keine Nachrichten vom Server.").font(.system(size: 11)).foregroundStyle(Farbe.gedaempft)
             } else {
@@ -154,6 +154,7 @@ struct HauptfensterView: View {
                     .textFieldStyle(.roundedBorder)
                     .onSubmit(senden)
                 Button("Senden", action: senden)
+                    .buttonStyle(StudioButtonStyle(primary: true))
                     .disabled(nachrichtText.trimmingCharacters(in: .whitespaces).isEmpty || !agent.verbunden)
             }
         }
@@ -163,7 +164,7 @@ struct HauptfensterView: View {
     private var sprachmodell: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("SPRACHMODELL")
-                .font(.system(size: 9, weight: .medium, design: .monospaced)).tracking(1.2).foregroundStyle(Farbe.gedaempft)
+                .studioCaption()
             // The server answers the mailboxes "sprachmodell" (Ask-API with knowledge search)
             // and "coder" (coding router) itself; the chat happens in POSTFÄCHER.
             Text("Chat- und Coding-Modell antworten in den Postfächern: oben öffnen und „Chat-Modell“ oder „Coding-Modell“ wählen.")

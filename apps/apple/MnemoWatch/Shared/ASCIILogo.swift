@@ -9,8 +9,8 @@
 // SwiftUI version of Design/lauf-fenster-entwurf.html. Characters come from
 // Design/logo-ascii.txt (tools/logo-ascii.py: the favicon's hexagon, "M" and
 // three nodes). Animation, like the draft:
-//   - colour of each character along the diagonal, cyan #48e0ff -> #7aa6ff -> violet #9b7bff
-//   - the whole logo pulses in place: brightness, glow and colour, ~1.6 s.
+//   - colour of each character along the diagonal, studio cyan to soft violet
+//   - the whole logo pulses in place: brightness and colour, ~1.6 s.
 //     The field keeps its size -- no scaling, the characters only change
 //   - a light wave runs across from top left to bottom right
 //   - characters shimmer: every 160 ms some take their neighbour in the density
@@ -60,7 +60,7 @@ struct ASCIILogo: View {
         }
         return liste
     }()
-    private static let cyan = (72.0, 224.0, 255.0), mitte = (122.0, 166.0, 255.0), violett = (155.0, 123.0, 255.0)
+    private static let cyan = (103.0, 228.0, 255.0), mitte = (151.0, 205.0, 255.0), violett = (193.0, 182.0, 255.0)
 
     @Environment(\.accessibilityReduceMotion) private var ruhig
     var schrift: CGFloat = 11
@@ -86,9 +86,7 @@ struct ASCIILogo: View {
                         let zeichen = ruhig ? c : Self.flirren(c, nr: nr, slot: slot, anteil: 0.12 + 0.25 * atem)
                         let farbe = Self.farbe(pos, hell: hell)
                         let text = Text(String(zeichen)).font(.system(size: schrift, weight: .bold, design: .monospaced)).foregroundColor(farbe)
-                        var c2 = ctx
-                        c2.addFilter(.shadow(color: farbe.opacity(hell * 0.8), radius: knoten ? 4 + 8 * hell : 5 * hell))
-                        c2.draw(text, at: CGPoint(x: (Double(x) + 0.5) * zw, y: (Double(y) + 0.5) * zh))
+                        ctx.draw(text, at: CGPoint(x: (Double(x) + 0.5) * zw, y: (Double(y) + 0.5) * zh))
                 }
             }
             // Fixed size: the pulse comes from brightness and characters, never from scaling.

@@ -151,7 +151,7 @@ struct PostfachView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("POSTFÄCHER")
-                    .font(.system(size: 9, weight: .medium, design: .monospaced)).tracking(1.2).foregroundStyle(Farbe.gedaempft)
+                    .studioCaption()
                 Spacer()
                 if modell.token != nil {
                     Button { modell.sperren() } label: { Image(systemName: "lock") }
@@ -160,7 +160,7 @@ struct PostfachView: View {
             }
             if modell.token == nil {
                 Button("Mit Touch ID öffnen") { Task { await modell.entsperren() } }
-                    .buttonStyle(.bordered).tint(Farbe.cyan).controlSize(.small)
+                    .buttonStyle(StudioButtonStyle(primary: true))
             } else {
                 Picker("An", selection: $modell.partner) {
                     ForEach(modell.adressen, id: \.id) { a in Text(a.name).tag(a.id) }
@@ -187,10 +187,11 @@ struct PostfachView: View {
                 HStack {
                     TextField("Nachricht", text: $entwurf).textFieldStyle(.roundedBorder).onSubmit(senden)
                     Button("Senden", action: senden)
+                        .buttonStyle(StudioButtonStyle(primary: true))
                         .disabled(entwurf.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-            if let f = modell.fehler { Text(f).font(.system(size: 11)).foregroundStyle(.red).lineLimit(3) }
+            if let f = modell.fehler { Text(f).font(.system(size: 11)).foregroundStyle(Farbe.warning).lineLimit(3) }
         }
         .onReceive(takt) { _ in Task { await modell.laden() } }
         // Unlock asked for by a click on a notification or the menu (Mitteilungen.swift).

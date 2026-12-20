@@ -1,6 +1,8 @@
 """Local video inbox, private render cache and shared night/manual lock (ADR-0183)."""
 from __future__ import annotations
 
+from contextlib import contextmanager
+import errno
 import fcntl
 import hashlib
 import json
@@ -14,6 +16,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import unicodedata
 
 ROOT = Path("/var/lib/mnemo-studio")
 FOLDER = "Archive/Kreativstudio"
@@ -54,11 +57,12 @@ def _identity(name, info):
 
 def _sources(folder):
     # Hold the directory open: replacing it with a symlink cannot redirect a scan.
+    received = _load(ROOT / "received.json")
     fd = os.open(folder, os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         for name in sorted(os.listdir(fd)):
             if (name.startswith(".") or not name.isprintable()
-                    or Path(name).suffix.lower() not in {".mp4", ".mov", ".webm", ".mkv"}):
+                    or Path(name).suffix.lower() not in UPLOAD_SUFFIXES):
                 continue
             try:
                 info = os.stat(name, dir_fd=fd, follow_symlinks=False)
@@ -66,8 +70,9 @@ def _sources(folder):
                 continue
             key = _identity(name, info)
             if key:
+                settling = key not in received and time.time() - max(info.st_mtime, info.st_ctime) < 120
                 yield {"id": key, "name": name, "size": info.st_size,
-                       "status": "waiting" if time.time() - max(info.st_mtime, info.st_ctime) < 120 else "new",
+                       "status": "waiting" if settling else "new",
                        "title": ""}
     finally:
         os.close(fd)
@@ -381,6 +386,15 @@ def orphan_preview(key, version, name):
 
 
 def forget(key):
+    """Serialize deletion with renders and recheck the inbox under the lock."""
+    guard = _lock()
+    if guard is None:
+        raise ValueError("busy")
+    with guard:
+        return _forget_locked(key)
+
+
+def _forget_locked(key):
     """Delete an orphaned draft on the owner's explicit request: every version
     directory of the key plus its metadata. Refuses while the source is back in the
     inbox, while the inbox is unreadable, or while this key is being rendered."""
@@ -391,77 +405,163 @@ def forget(key):
         raise ValueError("offline")
     if any(x["id"] == key for x in _sources(folder)):
         raise ValueError("present")
-    if _active_id() == key:
-        raise ValueError("busy")
+    if inbox() != folder:
+        raise ValueError("offline")
     removed = 0
     for directory in ROOT.glob(key + "-*"):
         if directory.is_dir() and not directory.is_symlink() and re.fullmatch(key + "-[0-9a-f]{16}", directory.name):
-            shutil.rmtree(directory, ignore_errors=True)
+            shutil.rmtree(directory)
             removed += 1
     (ROOT / (key + ".json")).unlink(missing_ok=True)
     return {"removed": removed}
 
 
-# --- Upload into the inbox from iOS (Files or Photos), ADR-0184 -------------------
-# The studio otherwise only reads what the owner placed in the inbox. This one
-# write path lets the owner add a video from an iPhone/iPad: the Job API streams
-# the request body here, we check name and size, write a dot-prefixed temp file
-# (so a half-upload is never scanned as a source), then rename it into the inbox
-# and give it the inbox's own owner. Nothing is ever executed; the render sandbox
-# is unchanged. Admin only (the Job API enforces the key).
+# --- Direct upload from the dashboard, iOS and Mac (ADR-0184) -----------------
+# The owner may add one video at a time. Full validation and all decoding
+# stay inside the render sandbox. No client-supplied path is ever opened.
 UPLOAD_SUFFIXES = {".mp4", ".mov", ".webm", ".mkv"}
-UPLOAD_MAX = 6 * 1024**3        # one HTTP upload; larger files go via Finder/SMB
+UPLOAD_MAX = 6 * 1024**3
+CHUNK = 1024**2
+RESERVE = 2 * 1024**3
 
 
 def _safe_name(name):
-    name = os.path.basename(str(name or "").strip())
-    if (not name or name.startswith(".") or len(name) > 120 or not name.isprintable()
-            or any(c in name for c in "/\\\n\r\t\0")
+    name = unicodedata.normalize("NFC", os.path.basename(str(name or "").strip()))
+    if (not name or name.startswith(".") or len(name) > 120 or len(os.fsencode(name)) > 255
+            or not name.isprintable() or any(c in name for c in "/\\:")
             or Path(name).suffix.lower() not in UPLOAD_SUFFIXES):
         return None
     return name
 
 
-def receive(name, reader, length):
-    """Store one uploaded video in the inbox. `reader(n)` yields up to n bytes of
-    the request body; `length` is the declared size. Returns the stored name."""
-    folder = inbox()
-    if not folder:
+def _check_header(name, head):
+    # Only a container sanity check. No probing or decoding in the API.
+    if len(head) < 12:
+        raise ValueError("format")
+    if Path(name).suffix.lower() in {".mkv", ".webm"}:
+        if head[:4] != b"\x1aE\xdf\xa3":
+            raise ValueError("format")
+    elif (head[4:8] not in {b"ftyp", b"wide", b"moov", b"mdat", b"free", b"skip"}
+          or head[4:8] == b"ftyp" and head[8:12] in
+          {b"avif", b"heic", b"heix", b"mif1", b"M4A ", b"M4B "}):
+        raise ValueError("format")
+
+
+@contextmanager
+def _staging(parent):
+    """Prefer a nameless inode. On other volumes use a private hidden part."""
+    tmp = None
+    fd = None
+    if hasattr(os, "O_TMPFILE"):
+        try:
+            fd = os.open(".", os.O_TMPFILE | os.O_WRONLY, 0o600, dir_fd=parent)
+        except OSError as exc:
+            if exc.errno not in (errno.EOPNOTSUPP, errno.EINVAL, errno.EISDIR):
+                raise
+    if fd is None:
+        tmp = ".studio-" + secrets.token_hex(16) + ".part"
+        fd = os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_WRONLY, 0o600, dir_fd=parent)
+    with os.fdopen(fd, "wb") as file:
+        try:
+            yield file, tmp
+        finally:
+            if tmp:
+                try:
+                    if os.path.samestat(os.fstat(fd), os.stat(tmp, dir_fd=parent, follow_symlinks=False)):
+                        os.unlink(tmp, dir_fd=parent)
+                except FileNotFoundError:
+                    pass
+
+
+def _publish(parent, fd, tmp, name):
+    """Link a complete file without replacing an existing file or symlink."""
+    source = tmp or f"/proc/self/fd/{fd}"
+    stem, suffix = os.path.splitext(name)
+    for i in range(1, 1001):
+        ending = (f" ({i})" if i > 1 else "") + suffix
+        candidate = stem.encode()[:255 - len(ending.encode())].decode(errors="ignore") + ending
+        try:
+            os.link(source, candidate, src_dir_fd=parent, dst_dir_fd=parent,
+                    follow_symlinks=tmp is None)
+        except FileExistsError:
+            continue
+        return candidate
+    raise ValueError("busy")
+
+
+def _store(parent, name, size, reader):
+    owner = os.fstat(parent)
+    if stat.S_IMODE(owner.st_mode) & 0o077:
         raise ValueError("offline")
+    try:
+        fcntl.flock(parent, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        raise ValueError("busy") from None
+    space = os.fstatvfs(parent)
+    if space.f_bavail * space.f_frsize < size + RESERVE:
+        raise ValueError("space")
+    with _staging(parent) as (file, tmp):
+        fd = file.fileno()
+        remaining = size
+        head = bytearray()
+        while remaining:
+            block = reader(min(CHUNK, remaining))
+            if not block:
+                raise ValueError("short")
+            if len(head) < 12:
+                head.extend(block[:12 - len(head)])
+                if len(head) >= 12:
+                    _check_header(name, bytes(head))
+            file.write(block)
+            remaining -= len(block)
+        if len(head) < 12:
+            raise ValueError("format")
+        file.flush()
+        if os.geteuid() == 0:
+            os.fchown(fd, owner.st_uid, owner.st_gid)
+        os.fchmod(fd, 0o600)
+        os.fsync(fd)
+        current = inbox()
+        if not current or not os.path.samestat(current.lstat(), owner):
+            raise ValueError("busy")
+        dest = _publish(parent, fd, tmp, name)
+        uploaded = os.fstat(fd)
+    # The named fallback has dropped its temporary link. Only this inode is
+    # eligible to skip the two-minute settling period for manual copies.
+    info = os.stat(dest, dir_fd=parent, follow_symlinks=False)
+    key = _identity(dest, info)
+    if not key or not os.path.samestat(uploaded, info) or info.st_size != size:
+        raise ValueError("busy")
+    try:
+        # Remember only completed identities during the settling window.
+        # This is not a render manifest and cannot create an orphaned draft.
+        marker = ROOT / "received.json"
+        now = time.time()
+        recent = {k: v for k, v in _load(marker).items() if v > now - 120}
+        _save(marker, {**recent, key: now})
+    except OSError:
+        # The video is already safely present. Ordinary inbox settling applies.
+        pass
+    return {"id": key, "name": dest}
+
+
+def receive(name, reader, length):
+    """Stream one declared-length body into the owner's private video inbox."""
+    if type(length) is not int or not 0 < length <= UPLOAD_MAX:
+        raise ValueError("size")
     safe = _safe_name(name)
     if not safe:
         raise ValueError("name")
-    if not isinstance(length, int) or not 0 < length <= UPLOAD_MAX:
-        raise ValueError("size")
-    if shutil.disk_usage(folder).free < length + 2 * 1024**3:
-        raise ValueError("space")
-    # Do not clobber an existing source; a collision gets a short random marker.
-    final = folder / safe
-    if final.exists():
-        stem, _, ext = safe.rpartition(".")
-        safe = f"{stem} ({secrets.token_hex(3)}).{ext}"
-        final = folder / safe
-    owner = folder.stat()
-    fd, temp = tempfile.mkstemp(dir=folder, prefix=".upload-", suffix=Path(safe).suffix.lower())
+    folder = inbox()
+    if not folder:
+        raise ValueError("offline")
+    ROOT.mkdir(mode=0o700, exist_ok=True)
+    parent = os.open(folder, os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
-        remaining = length
-        with os.fdopen(fd, "wb") as target:
-            while remaining:
-                chunk = reader(min(4 * 1024**2, remaining))
-                if not chunk:
-                    raise ValueError("short")
-                target.write(chunk)
-                remaining -= len(chunk)
-        os.chmod(temp, 0o644)
-        try:
-            os.chown(temp, owner.st_uid, owner.st_gid)
-        except OSError:
-            pass                 # keep root ownership if chown is refused; still readable
-        os.replace(temp, final)
-    except BaseException:
-        try:
-            os.unlink(temp)
-        except OSError:
-            pass
+        return _store(parent, safe, length, reader)
+    except OSError as exc:
+        if exc.errno in (errno.ENOSPC, errno.EDQUOT):
+            raise ValueError("space") from None
         raise
-    return {"name": safe}
+    finally:
+        os.close(parent)

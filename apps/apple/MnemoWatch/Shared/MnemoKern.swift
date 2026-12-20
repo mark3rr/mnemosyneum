@@ -17,25 +17,70 @@ extension Color {
     }
 }
 enum M {
+    // Creative studio palette shared by the dashboard and compact Watch panels.
     static let bg     = Color(hex: 0x060912)
-    static let bg2    = Color(hex: 0x0b1120)
-    static let panel  = Color(hex: 0x10182c, 0.62)
-    static let line   = Color(hex: 0x78a0ff, 0.14)
-    static let line2  = Color(hex: 0x78a0ff, 0.28)
-    static let fg     = Color(hex: 0xe6ecff)
-    static let muted  = Color(hex: 0x7d8bb0)
-    static let dim    = Color(hex: 0x4a5677)
-    static let cyan   = Color(hex: 0x48e0ff)
-    static let violet = Color(hex: 0x9b7bff)
-    static let ok     = Color(hex: 0x4ade80)
-    static let warn   = Color(hex: 0xfbbf24)
-    static let crit   = Color(hex: 0xfb7185)
-    static let neon   = LinearGradient(colors: [cyan, violet], startPoint: .leading, endPoint: .trailing)
-    static let title  = LinearGradient(colors: [fg, cyan, violet], startPoint: .leading, endPoint: .trailing)
-    static let tile   = LinearGradient(colors: [cyan.opacity(0.18), violet.opacity(0.18)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let bg2    = Color(hex: 0x0a1221)
+    static let panel  = Color(hex: 0x10192b)
+    static let line   = Color(hex: 0x283853)
+    static let line2  = Color(hex: 0x3e5772)
+    static let fg     = Color(hex: 0xf2f5ff)
+    static let muted  = Color(hex: 0xa5b3cf)
+    static let dim    = Color(hex: 0x8898b6)
+    static let cyan   = Color(hex: 0x67e4ff)
+    static let violet = Color(hex: 0xc1b6ff)
+    static let ok     = Color(hex: 0x73e8b3)
+    static let warn   = Color(hex: 0xffae82)
+    static let crit   = Color(hex: 0xff948d)
+    static let title  = fg
+    static let tile   = Color(hex: 0x153449)
+    static let buttonText = Color(hex: 0x052034)
+    static let surface = LinearGradient(colors: [Color(hex: 0x131e33), Color(hex: 0x0d1526)],
+                                        startPoint: .topLeading, endPoint: .bottomTrailing)
+    #if os(watchOS)
+    static let compact = true
+    #else
+    static let compact = false
+    #endif
     // Wie level() im Dashboard: ab 60 % gelb, ab 85 % rot.
     static func level(_ p: Double) -> Color { p >= 85 ? crit : p >= 60 ? warn : cyan }
+}
+
+struct Hintergrund: View {
+    var body: some View {
+        GeometryReader { bounds in
+            RadialGradient(colors: [Color(hex: 0x171c3a), M.bg], center: .init(x: 0.68, y: 0),
+                           startRadius: 0, endRadius: bounds.size.height * 0.58)
+        }
+        .ignoresSafeArea()
+    }
+}
+
+extension View {
+    func studioCard(radius: CGFloat, border: Color = M.line) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return background(M.surface, in: shape).overlay(shape.strokeBorder(border))
+    }
+}
+
+struct Panel<Inhalt: View>: View {
+    var padding: CGFloat = M.compact ? 10 : 16
+    @ViewBuilder var inhalt: Inhalt
+    var body: some View {
+        inhalt
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .studioCard(radius: M.compact ? 14 : 18)
+    }
+}
+
+struct MonoLabel: View {
+    let text: String
+    var body: some View {
+        Text(text.uppercased())
+            .font(.system(size: M.compact ? 10 : 11, weight: .semibold, design: .monospaced))
+            .tracking(M.compact ? 0.8 : 1.2)
+            .foregroundStyle(M.cyan)
+    }
 }
 
 // Sprache wie im Web-Dashboard (mnemoT): Englisch, wenn die Systemsprache

@@ -52,12 +52,12 @@ struct MacPanel: View {
                     .disabled(sendet || text.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
 
-                NeonKnopf(titel: mnemoT("iCloud Drive jetzt abgleichen", "Sync iCloud Drive now"),
+                PrimaryButton(titel: mnemoT("iCloud Drive jetzt abgleichen", "Sync iCloud Drive now"),
                           symbol: "icloud", laeuft: false, aktiv: status.online) {
                     jetzt(MacWerkzeug.icloud)
                 }
                 if status.fotos?.aktiv == true {
-                    NeonKnopf(titel: mnemoT("Fotos jetzt nach Immich", "Photos to Immich now"),
+                    PrimaryButton(titel: mnemoT("Fotos jetzt nach Immich", "Photos to Immich now"),
                               symbol: "photo", laeuft: false, aktiv: status.online) {
                         jetzt(MacWerkzeug.fotos)
                     }

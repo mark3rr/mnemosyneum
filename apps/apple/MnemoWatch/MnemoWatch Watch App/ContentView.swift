@@ -7,42 +7,6 @@ import SwiftUI
 import Security
 
 // --- 5. Bausteine ------------------------------------------------------------
-struct Hintergrund: View {
-    var body: some View {
-        ZStack {
-            LinearGradient(colors: [M.bg2, M.bg], startPoint: .top, endPoint: .bottom)
-            RadialGradient(colors: [M.cyan.opacity(0.18), .clear], center: .topLeading, startRadius: 0, endRadius: 160)
-            RadialGradient(colors: [M.violet.opacity(0.18), .clear], center: .topTrailing, startRadius: 0, endRadius: 160)
-        }.ignoresSafeArea()
-    }
-}
-
-struct Panel<Inhalt: View>: View {
-    @ViewBuilder var inhalt: Inhalt
-    var body: some View {
-        inhalt
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(M.panel, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(M.line, lineWidth: 1))
-            .overlay(alignment: .top) {   // feine Neon-Kante oben wie im Dashboard
-                LinearGradient(colors: [.clear, M.cyan.opacity(0.55), M.violet.opacity(0.55), .clear],
-                               startPoint: .leading, endPoint: .trailing)
-                    .frame(height: 1).padding(.horizontal, 12)
-            }
-    }
-}
-
-struct MonoLabel: View {
-    let text: String
-    var body: some View {
-        Text(text.uppercased())
-            .font(.system(size: 10, weight: .medium, design: .monospaced))
-            .tracking(1.6)
-            .foregroundStyle(M.muted)
-    }
-}
-
 struct Ring: View {
     let titel: String
     let wert: Double?        // 0...100
@@ -59,7 +23,6 @@ struct Ring: View {
                     .trim(from: 0, to: p / 100)
                     .stroke(farbe, style: StrokeStyle(lineWidth: 5, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    .shadow(color: farbe.opacity(0.7), radius: 3)
                     .animation(.easeOut(duration: 0.9), value: p)
                 if let i = innerWert {
                     let pi = min(max(i, 0), 100)
@@ -128,7 +91,7 @@ struct StatusView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("MNEMOSYNEUM")
                     .font(.system(size: 14, weight: .bold))
-                    .tracking(2.4)
+                    .tracking(1.1)
                     .foregroundStyle(M.title)
                     .lineLimit(1).minimumScaleFactor(0.6)
                 HStack(spacing: 5) {
@@ -173,7 +136,7 @@ struct StatusView: View {
                                     GeometryReader { g in
                                         ZStack(alignment: .leading) {
                                             Capsule().fill(M.line)
-                                            Capsule().fill(M.neon).frame(width: g.size.width * (d.pct ?? 0) / 100)
+                                            Capsule().fill(M.cyan).frame(width: g.size.width * (d.pct ?? 0) / 100)
                                         }
                                     }.frame(height: 4)
                                 }
@@ -234,13 +197,12 @@ struct FragenView: View {
                     .onSubmit(senden)
                 Button(action: senden) {
                     HStack(spacing: 6) {
-                        if laeuft { ProgressView().tint(M.bg) } else { Image(systemName: "sparkles") }
+                        if laeuft { ProgressView().tint(M.buttonText) } else { Image(systemName: "sparkles") }
                         Text(laeuft ? "denkt …" : "Fragen").fontWeight(.semibold)
                     }
-                    .foregroundStyle(M.bg)
+                    .foregroundStyle(M.buttonText)
                     .frame(maxWidth: .infinity, minHeight: 40)
-                    .background(M.neon, in: Capsule())
-                    .shadow(color: M.cyan.opacity(0.4), radius: 6)
+                    .background(M.cyan, in: RoundedRectangle(cornerRadius: 10))
                 }
                 .buttonStyle(.plain)
                 .disabled(eingabe.isEmpty || laeuft)
@@ -353,8 +315,7 @@ struct DiensteView: View {
             Spacer(minLength: 0)
         }
         .padding(6)
-        .background(M.panel, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(M.line, lineWidth: 1))
+        .studioCard(radius: 13, border: gewaehlt?.id == d.id ? M.cyan : M.line)
     }
 }
 
@@ -397,7 +358,6 @@ struct AktionenView: View {
             Image(systemName: fertig ? "checkmark" : (szene ? "theatermasks" : "play"))
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(fertig ? M.ok : M.cyan)
-                .shadow(color: M.cyan.opacity(0.45), radius: 3)
                 .frame(width: 32, height: 32)
                 .background(M.tile, in: RoundedRectangle(cornerRadius: 9))
                 .overlay(RoundedRectangle(cornerRadius: 9).stroke(M.line2, lineWidth: 1))
@@ -409,8 +369,7 @@ struct AktionenView: View {
         }
         .padding(8)
         .frame(maxWidth: .infinity)
-        .background(M.panel, in: RoundedRectangle(cornerRadius: 13))
-        .overlay(RoundedRectangle(cornerRadius: 13).stroke(fertig ? M.ok.opacity(0.7) : M.line, lineWidth: 1))
+        .studioCard(radius: 13, border: fertig ? M.ok : M.line)
         .animation(.easeOut(duration: 0.25), value: fertig)
     }
 }
@@ -442,9 +401,9 @@ struct EinstellungenView: View {
                     gespeichert = true
                 } label: {
                     Text(gespeichert ? "Gespeichert ✓" : "Speichern").fontWeight(.semibold)
-                        .foregroundStyle(M.bg)
+                        .foregroundStyle(M.buttonText)
                         .frame(maxWidth: .infinity, minHeight: 36)
-                        .background(gespeichert ? AnyShapeStyle(M.ok) : AnyShapeStyle(M.neon), in: Capsule())
+                        .background(gespeichert ? M.ok : M.cyan, in: RoundedRectangle(cornerRadius: 10))
                 }
                 .buttonStyle(.plain)
                 .padding(.top, 4)

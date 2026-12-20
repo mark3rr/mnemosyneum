@@ -14,9 +14,10 @@
 // Geöffnet über: MenueMenue ("Dashboard öffnen", Oberflaeche.swift) und die
 // Fenster-Szene in MnemoMacApp.swift.
 // =============================================================================
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 import WebKit
-import AppKit   // NSOpenPanel für den Datei-Dialog der WKWebView (Upload, ADR-0184)
 
 /// Kennung der Dashboard-Fenster-Szene; das Menü öffnet sie darüber.
 enum DashboardFensterID {
@@ -82,12 +83,19 @@ struct DashboardWebView: NSViewRepresentable {
 
     final class Koordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         let eltern: DashboardWebView
+        private weak var activePanel: NSOpenPanel?
         init(_ e: DashboardWebView) { eltern = e }
 
         // Private Caddy-CA: gleiche Prüfung wie bei URLSession (ServerAPI.swift).
         func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,
                      completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
             MnemoVertrauen.pruefen(challenge, completionHandler)
+        }
+
+        // Even a reload to the same URL invalidates the previous document's request.
+        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            activePanel?.cancel(nil)
+            activePanel = nil
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { eltern.laedt = false }
@@ -103,24 +111,62 @@ struct DashboardWebView: NSViewRepresentable {
             return nil
         }
 
-        // ADR-0184: Ohne diese Methode öffnet eine macOS-WKWebView KEINEN Datei-
-        // Dialog für ein <input type="file"> -- der Hochladen-Knopf im Studio bliebe
-        // wirkungslos. Der Nutzer wählt im Finder-Dialog aus Dateien (und über die
-        // Seitenleiste „Medien“ auch aus der Fotos-Mediathek).
+        // ADR-0184: only dashboard pages with their own file inputs get a picker.
+        // Match the actual security origin as well as the visible document URL.
+        private static func allowsPicker(_ page: URL, dashboard: URL) -> Bool {
+            guard dashboard.scheme?.lowercased() == "https", let host = dashboard.host, !host.isEmpty,
+                  page.scheme?.lowercased() == "https", page.host?.lowercased() == host.lowercased(),
+                  (page.port ?? 443) == (dashboard.port ?? 443), page.user == nil, page.password == nil else {
+                return false
+            }
+            return ["/studio.html", "/3d", "/backup", "/gesundheit", "/import", "/karte", "/logo", "/webflyer"]
+                .contains(page.path(percentEncoded: true))
+        }
+
         func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
                      initiatedByFrame frame: WKFrameInfo,
-                     completionHandler: @escaping ([URL]?) -> Void) {
+                     completionHandler: @escaping @MainActor ([URL]?) -> Void) {
+            let origin = frame.securityOrigin
+            guard frame.isMainFrame, !parameters.allowsDirectories, !webView.isLoading,
+                  let window = webView.window, window.isVisible, window.attachedSheet == nil,
+                  let page = webView.url, let source = frame.request.url,
+                  Self.allowsPicker(page, dashboard: eltern.url),
+                  Self.allowsPicker(source, dashboard: eltern.url), source.path == page.path,
+                  origin.protocol == "https", origin.host.lowercased() == page.host?.lowercased(),
+                  (origin.port == 0 ? 443 : origin.port) == (page.port ?? 443) else {
+                return completionHandler(nil)
+            }
+
+            let studio = page.path == "/studio.html"
+            let formats = ["mp4", "mov", "mkv", "webm"]
             let panel = NSOpenPanel()
             panel.canChooseFiles = true
             panel.canChooseDirectories = false
-            panel.allowsMultipleSelection = parameters.allowsMultipleSelection
-            let fertig: (NSApplication.ModalResponse) -> Void = { antwort in
-                completionHandler(antwort == .OK ? panel.urls : nil)
+            panel.allowsMultipleSelection = !studio && parameters.allowsMultipleSelection
+            panel.resolvesAliases = false
+            if studio {
+                let german = Locale.preferredLanguages.first?.hasPrefix("de") ?? true
+                panel.message = german
+                    ? "Eigenes Video für das Kreativstudio auswählen (MP4, MOV, MKV oder WebM)"
+                    : "Choose your own video for Creative studio (MP4, MOV, MKV or WebM)"
+                panel.allowedContentTypes = formats.compactMap { UTType(filenameExtension: $0) }
             }
-            if let window = webView.window {
-                panel.beginSheetModal(for: window, completionHandler: fertig)
-            } else {
-                panel.begin(completionHandler: fertig)
+            activePanel = panel
+            panel.beginSheetModal(for: window) { [weak self, weak webView] response in
+                defer { if self?.activePanel === panel { self?.activePanel = nil } }
+                guard response == .OK, self?.activePanel === panel,
+                      let webView, !webView.isLoading, webView.url == page,
+                      !panel.urls.isEmpty, panel.allowsMultipleSelection || panel.urls.count == 1 else {
+                    return completionHandler(nil)
+                }
+                for file in panel.urls {
+                    guard file.isFileURL, !studio || formats.contains(file.pathExtension.lowercased()),
+                          let info = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .isAliasFileKey]),
+                          info.isRegularFile == true, info.isSymbolicLink != true, info.isAliasFile != true else {
+                        return completionHandler(nil)
+                    }
+                }
+                completionHandler(panel.urls)
             }
         }
     }

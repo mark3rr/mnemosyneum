@@ -13,13 +13,50 @@ import SwiftUI
 // --- Colours of the dashboard (services/system/mnemo-tools/dashboard) --------------
 enum Farbe {
     static let hintergrund = Color(red: 6 / 255, green: 9 / 255, blue: 18 / 255)
-    static let flaeche = Color(red: 16 / 255, green: 24 / 255, blue: 44 / 255).opacity(0.72)
-    static let linie = Color(red: 120 / 255, green: 160 / 255, blue: 255 / 255).opacity(0.18)
-    static let text = Color(red: 230 / 255, green: 236 / 255, blue: 255 / 255)
-    static let gedaempft = Color(red: 133 / 255, green: 147 / 255, blue: 184 / 255)
-    static let cyan = Color(red: 72 / 255, green: 224 / 255, blue: 255 / 255)
-    static let violett = Color(red: 155 / 255, green: 123 / 255, blue: 255 / 255)
-    static let ok = Color(red: 74 / 255, green: 222 / 255, blue: 128 / 255)
+    static let flaeche = Color(red: 16 / 255, green: 25 / 255, blue: 43 / 255)
+    static let field = Color(red: 10 / 255, green: 18 / 255, blue: 33 / 255)
+    static let linie = Color(red: 40 / 255, green: 56 / 255, blue: 83 / 255)
+    static let text = Color(red: 242 / 255, green: 245 / 255, blue: 1)
+    static let gedaempft = Color(red: 165 / 255, green: 179 / 255, blue: 207 / 255)
+    static let cyan = Color(red: 103 / 255, green: 228 / 255, blue: 1)
+    static let violett = Color(red: 193 / 255, green: 182 / 255, blue: 1)
+    static let ok = Color(red: 115 / 255, green: 232 / 255, blue: 179 / 255)
+    static let warning = Color(red: 1, green: 174 / 255, blue: 130 / 255)
+    static let surface = LinearGradient(
+        colors: [Color(red: 19 / 255, green: 30 / 255, blue: 51 / 255),
+                 Color(red: 13 / 255, green: 21 / 255, blue: 38 / 255)],
+        startPoint: .topLeading, endPoint: .bottomTrailing)
+}
+
+extension View {
+    func studioCard() -> some View {
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        return padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Farbe.surface, in: shape)
+            .overlay(shape.strokeBorder(Farbe.linie))
+    }
+
+    func studioCaption() -> some View {
+        font(.system(size: 10, weight: .semibold, design: .monospaced))
+            .tracking(1).foregroundStyle(Farbe.cyan)
+    }
+}
+
+struct StudioButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    var primary = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        return configuration.label
+            .font(.system(size: 12, weight: .semibold))
+            .padding(.horizontal, 12).frame(minHeight: 32)
+            .foregroundStyle(primary ? Farbe.field : Farbe.text)
+            .background(primary ? Farbe.cyan : Farbe.field, in: shape)
+            .overlay(shape.strokeBorder(primary ? .clear : Farbe.linie))
+            .opacity(enabled ? (configuration.isPressed ? 0.75 : 1) : 0.55)
+    }
 }
 
 // --- Menu bar icon: the Mnemosyneum logo --------------------------------------------

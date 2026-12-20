@@ -41,12 +41,13 @@ def offline_api(manager):
 
 class StudioRoutes(unittest.TestCase):
     def setUp(self):
-        self.manager = Mock(OUTPUTS={"short.mp4": "video/mp4"})
+        self.manager = Mock(UPLOAD_MAX=6 * 1024**3, OUTPUTS={"short.mp4": "video/mp4"})
         self.api = offline_api(self.manager)
 
     def request(self, status, suffix="", *, key="test", body=None, length=None, extra=""):
         # Exercise the HTTP parser and dispatcher without binding a socket.
         handler = self.api["Handler"].__new__(self.api["Handler"])
+        handler.connection = Mock()
         handler.client_address = ("test", 0)
         method = "POST" if body is not None else "GET"
         headers = f"X-Mnemo-Api-Key: {key}\r\n" if key else ""
@@ -118,6 +119,19 @@ class StudioRoutes(unittest.TestCase):
         self.manager.download.side_effect = FileNotFoundError("private")
         self.assertNotIn(b"private", self.request(404, OUTPUT + "short.mp4")[1])
 
+    def test_upload_gate(self):
+        headers = "X-Studio-Dateiname: private.mp4\r\n"
+        for key, code in (("", 401), ("old", 403), ("limited", 403)):
+            self.request(code, "/eingang", key=key, body=b"video", extra=headers)
+        for extra in ("", headers * 2, headers + "Content-Length: 5\r\n",
+                      headers + "Content-Encoding: gzip\r\n", "X-Studio-Dateiname: %FF.mp4\r\n"):
+            self.request(400, "/eingang", body=b"video", extra=extra)
+        self.request(413, "/eingang", body=b"x", length=6 * 1024**3+1, extra=headers)
+        self.api["_check_rate_limit"].return_value = False
+        self.request(429, "/eingang", body=b"video", extra=headers)
+        self.manager.receive.assert_not_called()
+        self.assertNotIn("private", str(self.api["_log_request"].mock_calls))
+
     def test_upload(self):
         self.manager.receive.return_value = {"name": "clip.mp4"}
         head, data = self.request(201, "/eingang", body=b"VIDEO", extra="X-Studio-Dateiname: Clip%202.mp4\r\n")
@@ -131,7 +145,8 @@ class StudioRoutes(unittest.TestCase):
         self.request(400, "/eingang", body=b"X", length="x")
         self.manager.receive.assert_not_called()
         # Each rejection reason maps to its own status code.
-        for reason, status in (("name", 400), ("size", 400), ("offline", 503), ("space", 507)):
+        for reason, status in (("name", 400), ("size", 400), ("busy", 409), ("format", 415),
+                               ("offline", 503), ("space", 507)):
             self.manager.receive.side_effect = ValueError(reason)
             self.request(status, "/eingang", body=b"X", extra="X-Studio-Dateiname: a.mp4\r\n")
         # A backend error never leaks its (possibly private) message.

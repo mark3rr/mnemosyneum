@@ -51,8 +51,9 @@
   #status { margin-top: 14px; font-size: .9rem; min-height: 1.2em; }
   .ok { color: var(--ok); } .fehler { color: var(--danger); }
 </style>
+<link rel="stylesheet" href="/theme.css">
 </head>
-<body>
+<body class="mn-service" data-scene="sea">
   <h1 data-en="External LLM">Externes LLM</h1>
   <p class="sub" data-en-html="Optionally connect an external, &lt;b&gt;OpenAI-compatible&lt;/b&gt; model via API key (OpenAI, OpenRouter, Mistral, Groq, Together, your own proxy …). &lt;b&gt;Local (Ollama) stays the default&lt;/b&gt; – the external model is only used when &quot;active&quot; is switched on, and on an error everything automatically falls back to local.">Optional ein externes, <b>OpenAI-kompatibles</b> Modell per API-Key anbinden
     (OpenAI, OpenRouter, Mistral, Groq, Together, eigener Proxy …). <b>Lokal (Ollama) bleibt

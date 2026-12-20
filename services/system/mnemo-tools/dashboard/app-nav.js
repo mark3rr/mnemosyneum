@@ -83,36 +83,65 @@
   if (vp && !/viewport-fit/.test(vp.content)) vp.content += ", viewport-fit=cover";
 
   var css = document.createElement("style");
-  css.textContent = [
-    "html body{padding-bottom:calc(78px + env(safe-area-inset-bottom))!important}",
-    "#mnemo-tabbar{position:fixed;z-index:2147483000;left:0;right:0;bottom:0;display:flex;justify-content:space-around;",
-    "padding:6px max(6px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));",
-    "background:rgba(8,12,24,.86);border-top:1px solid rgba(120,160,255,.22);backdrop-filter:blur(16px) saturate(1.4);-webkit-backdrop-filter:blur(16px) saturate(1.4);",
-    "font:500 10px/1.1 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}",
-    "#mnemo-tabbar::before{content:'';position:absolute;left:12%;right:12%;top:-1px;height:1px;background:linear-gradient(90deg,transparent,rgba(72,224,255,.6),rgba(155,123,255,.6),transparent)}",
-    // !important: the HUD theme of the Job API pages (theme.css) styles every <button>.
-    "#mnemo-tabbar a,#mnemo-tabbar button{flex:1 1 0;min-width:0;width:auto!important;min-height:0!important;margin:0!important;display:flex;flex-direction:column;align-items:center;gap:3px;",
-    "padding:4px 0!important;border:0!important;background:none!important;box-shadow:none!important;text-transform:none!important;letter-spacing:-.01em!important;",
-    "color:#7d8bb0!important;text-decoration:none!important;font:inherit!important;cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:10px}",
-    "#mnemo-tabbar span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
-    "#mnemo-tabbar svg,#mnemo-more svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}",
-    "#mnemo-tabbar .on{color:#48e0ff!important}#mnemo-tabbar .on svg{filter:drop-shadow(0 0 5px rgba(72,224,255,.55))}",
-    "#mnemo-more-bg{position:fixed;inset:0;z-index:2147483001;background:rgba(2,4,10,.55);opacity:0;pointer-events:none;transition:opacity .2s}",
-    "#mnemo-more{position:fixed;z-index:2147483002;left:0;right:0;bottom:0;transform:translateY(calc(100% + 120px));visibility:hidden;transition:transform .25s cubic-bezier(.2,.8,.2,1),visibility 0s linear .25s;",
-    "background:rgba(12,18,34,.97);border-top:1px solid rgba(120,160,255,.3);border-radius:18px 18px 0 0;",
-    "padding:10px 14px calc(16px + env(safe-area-inset-bottom));font:15px/1.3 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#e6ecff}",
-    "#mnemo-more.open{transform:none;visibility:visible;transition:transform .25s cubic-bezier(.2,.8,.2,1)}#mnemo-more-bg.open{opacity:1;pointer-events:auto}",
-    "#mnemo-more .grip{width:38px;height:5px;border-radius:3px;background:rgba(120,160,255,.35);margin:0 auto 10px}",
-    "#mnemo-more a{display:flex;align-items:center;gap:12px;padding:12px 8px;border-radius:12px;color:#e6ecff!important;text-decoration:none!important}",
-    "#mnemo-more a+a{border-top:1px solid rgba(120,160,255,.10)}#mnemo-more a.on{color:#48e0ff!important}",
-    "#mnemo-more a svg{color:#48e0ff}#mnemo-more small{margin-left:auto;color:#7d8bb0;font-size:12px}",
-    "#mnemo-more button.lang{all:unset;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:12px;padding:12px 8px;border-top:1px solid rgba(120,160,255,.10);color:#e6ecff;cursor:pointer;font:inherit}",
-    "#mnemo-more button.lang svg{color:#48e0ff}",
-    "#mnemo-home{display:none!important}",
-    "@media (min-width:900px){#mnemo-tabbar{left:50%;right:auto;transform:translateX(-50%);width:640px;bottom:12px;border:1px solid rgba(120,160,255,.22);border-radius:18px;padding-bottom:6px}",
-    "#mnemo-more{left:50%;right:auto;width:420px;margin-left:-210px;bottom:84px;border-radius:18px;border:1px solid rgba(120,160,255,.3)}}",
-    "@media print{#mnemo-tabbar,#mnemo-more,#mnemo-more-bg{display:none}}",
-  ].join("");
+  // Scope the studio colours and touch targets to the navigation. This script
+  // is also embedded on independent pages with their own global button rules.
+  css.textContent = `
+    html body { padding-bottom:calc(88px + env(safe-area-inset-bottom))!important }
+    #mnemo-tabbar,#mnemo-more {
+      box-sizing:border-box; position:fixed; left:0; right:0; bottom:0;
+      color:#f2f5ff; background:#10192bf5; border-top:1px solid #354765;
+      -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px);
+      box-shadow:0 -8px 26px #02051238;
+    }
+    #mnemo-tabbar {
+      z-index:2147483000; display:flex; align-items:stretch;
+      padding:6px max(5px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(5px,env(safe-area-inset-left));
+      font:600 11px/1.2 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif;
+    }
+    #mnemo-tabbar a,#mnemo-tabbar button {
+      flex:1 1 0; min-width:0; width:auto!important; min-height:46px!important; margin:0!important;
+      display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px;
+      padding:5px 0!important; border:0!important; background:none!important; box-shadow:none!important;
+      text-transform:none!important; letter-spacing:-.01em!important; color:#a5b3cf!important;
+      text-decoration:none!important; font:inherit!important; cursor:pointer; -webkit-tap-highlight-color:transparent; border-radius:11px;
+    }
+    #mnemo-tabbar span { max-width:100%; overflow-wrap:anywhere; text-align:center }
+    #mnemo-tabbar svg,#mnemo-more svg { flex:none; width:22px; height:22px; stroke:currentColor; fill:none; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round }
+    #mnemo-tabbar .on,#mnemo-tabbar button[aria-expanded=true],#mnemo-more a.on { color:#67e4ff!important; background:#153449!important }
+    #mnemo-tabbar a:hover,#mnemo-tabbar button:hover,#mnemo-more a:hover,#mnemo-more button.lang:hover { color:#67e4ff!important }
+    #mnemo-more-bg { position:fixed; inset:0; z-index:2147483001; background:#02050dc9; opacity:0; pointer-events:none; transition:opacity .2s }
+    #mnemo-more {
+      z-index:2147483002; transform:translateY(calc(100% + 120px)); visibility:hidden;
+      transition:transform .22s cubic-bezier(.2,.8,.2,1),visibility 0s linear .22s;
+      background:linear-gradient(133deg,#131e33,#0d1526); border-radius:18px 18px 0 0;
+      max-height:calc(100% - 24px - env(safe-area-inset-top)); overflow:auto; overscroll-behavior:contain;
+      padding:12px max(14px,env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));
+      font:500 15px/1.4 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif;
+    }
+    #mnemo-more.open { transform:none; visibility:visible; transition:transform .22s cubic-bezier(.2,.8,.2,1) }
+    #mnemo-more-bg.open { opacity:1; pointer-events:auto }
+    #mnemo-more .grip { width:38px; height:4px; border-radius:3px; background:#455775; margin:0 auto 10px }
+    #mnemo-more button.lang { all:unset; width:100%; cursor:pointer; font:inherit }
+    #mnemo-more a,#mnemo-more button.lang {
+      box-sizing:border-box; display:flex; align-items:center; gap:12px; padding:13px 10px; min-height:48px;
+      border-radius:10px; color:#f2f5ff!important; text-decoration:none!important; overflow-wrap:anywhere;
+    }
+    #mnemo-more a+a,#mnemo-more button.lang { border-top:1px solid #283853 }
+    #mnemo-more svg { color:#67e4ff }
+    #mnemo-more small { margin-left:auto; color:#a5b3cf; font-size:12px; text-align:right }
+    #mnemo-tabbar :focus-visible,#mnemo-more a:focus-visible,#mnemo-more button.lang:focus-visible { outline:2px solid #67e4ff; outline-offset:-2px }
+    #mnemo-home { display:none!important }
+    @media (max-width:440px) {
+      #mnemo-tabbar { font-size:10px }
+      #mnemo-tabbar a:nth-child(3),#mnemo-tabbar a:nth-child(4) { flex:1.36 1 0 }
+    }
+    @media (min-width:900px) {
+      #mnemo-tabbar { left:50%; right:auto; transform:translateX(-50%); width:640px; bottom:12px; border:1px solid #354765; border-radius:18px; padding:6px }
+      #mnemo-more { left:50%; right:auto; width:420px; margin-left:-210px; bottom:88px; max-height:calc(100% - 108px); border-radius:18px; border:1px solid #354765 }
+    }
+    @media (prefers-reduced-motion:reduce) { #mnemo-more,#mnemo-more.open,#mnemo-more-bg { transition:none } }
+    @media print { #mnemo-tabbar,#mnemo-more,#mnemo-more-bg { display:none } }
+  `;
 
   function link(t, cls) {
     var a = document.createElement("a");

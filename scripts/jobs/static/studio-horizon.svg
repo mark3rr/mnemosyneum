@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 200" fill="none">
+  <!-- A wide counterpart to the creative studio's mountain illustration. -->
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#27244e"/><stop offset=".48" stop-color="#9066a9"/>
+      <stop offset=".8" stop-color="#ff9889"/><stop offset="1" stop-color="#ffcf9f"/>
+    </linearGradient>
+    <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#fff5bb"/><stop offset="1" stop-color="#ffa986"/></linearGradient>
+    <linearGradient id="lake" x2="0" y2="1"><stop stop-color="#faaf9c"/><stop offset=".47" stop-color="#916ca9"/><stop offset="1" stop-color="#37365d"/></linearGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h600v149H0z"/>
+  <g fill="#e1edff">
+    <circle cx="293" cy="21" r="1.2"/><circle cx="503" cy="38" r="1.5"/><circle cx="543" cy="19" r="1"/>
+    <circle cx="478" cy="13" r="1"/><circle cx="347" cy="36" r="1"/><circle cx="401" cy="29" r=".9"/>
+  </g>
+  <circle cx="407" cy="97" r="43" fill="url(#sun)"/>
+  <path fill="#f3d9db" opacity=".58" d="M208 68h142l-29-4-32-7-26 4zM427 91h110l-48-9-24 5z"/>
+  <path fill="#ac6f99" d="M0 127l210-55 90 44 31-10 45 18 105-37 119-16v80H0z"/>
+  <path fill="#69568e" d="M0 55l114 26 39-2 74-46 44 43 27 3 35 25 43 15 33 32H0z"/>
+  <path fill="#f9adb0" d="M227 33l44 43 27 3 35 25-53-16-16-3-19-24z"/>
+  <path fill="#4a4179" d="M600 27l-44 35-19-4-48 38-23 3-36 29-46 21h216z"/>
+  <path fill="#34345f" d="M0 74l148 17 58-12 37 23 62 12 85 35H0z"/>
+  <path fill="url(#lake)" d="M0 144h600v56H0z"/>
+  <path stroke="#ffe0ab" stroke-width="2" d="M374 147h68m-53 4h35m-44 4h47m-40 5h30m-18 5h26m-48 6h29m-8 7h30"/>
+  <path fill="#24264f" d="M600 78l-75 38-38 19-51 14 92 11 72 26zM0 99l202 15 42-9 68 27 50 16-121 13L0 190z"/>
+  <path fill="#101832" d="M0 126l106 13 67 15 34-7 52 13 74 5 103 29 89-35 47-24 28-29v94H0z"/>
+</svg>

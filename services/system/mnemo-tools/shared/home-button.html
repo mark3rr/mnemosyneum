@@ -10,16 +10,16 @@
     position: fixed; z-index: 2147483000;
     left: max(14px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom));
     display: inline-flex; align-items: center; gap: 7px;
-    padding: 10px 15px 10px 12px; border-radius: 999px;
+    padding: 10px 15px 10px 12px; border-radius: 12px;
     font: 600 14px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    color: #e6ecff !important; text-decoration: none !important;
-    background: rgba(10, 16, 32, .82); border: 1px solid rgba(120, 160, 255, .35);
+    color: #f2f5ff !important; text-decoration: none !important;
+    background: rgba(16, 25, 43, .96); border: 1px solid #364a69;
     backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-    box-shadow: 0 6px 24px rgba(0, 0, 0, .45), 0 0 18px rgba(72, 224, 255, .18);
+    box-shadow: 0 5px 18px #02051255;
     transition: transform .15s, box-shadow .2s;
   }
-  #mnemo-home:hover { transform: translateY(-2px); box-shadow: 0 8px 28px rgba(0,0,0,.5), 0 0 22px rgba(155,123,255,.35); }
-  #mnemo-home svg { width: 18px; height: 18px; stroke: #48e0ff; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  #mnemo-home:hover { color: #67e4ff !important; border-color: #4d708e; }
+  #mnemo-home svg { width: 18px; height: 18px; stroke: #67e4ff; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   @media print { #mnemo-home { display: none; } }
 </style>
 <a id="mnemo-home" href="https://mnemo-start.local/" aria-label="Zur Startseite">

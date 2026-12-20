@@ -59,35 +59,66 @@
     }
   }
 
-  // --- Styles (same HUD look as the cards in index.html) ------------------------
+  // Match the studio controls. Only this dashboard loads the group editor,
+  // so its dialog and summaries can share the page's palette directly.
   var css = el("style");
-  css.textContent = [
-    ".gruppe{margin:0 0 12px}.gruppe>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:8px 4px;",
-    "font:600 .8rem/1.2 var(--mono,monospace);letter-spacing:.14em;text-transform:uppercase;color:var(--muted,#8593b8)}",
-    ".gruppe>summary::-webkit-details-marker{display:none}",
-    ".gruppe>summary::before{content:'';width:8px;height:8px;border-right:2px solid var(--cyan,#48e0ff);border-bottom:2px solid var(--cyan,#48e0ff);transform:rotate(-45deg);transition:transform .2s}",
-    ".gruppe[open]>summary::before{transform:rotate(45deg)}",
-    ".gruppe>summary .anz{margin-left:auto;font-size:.7rem;opacity:.7}",
-    ".gruppe>summary:hover{color:var(--fg,#e6ecff)}",
-    "#gruppen-knopf{all:unset;cursor:pointer;order:2;font:500 .72rem var(--mono,monospace);letter-spacing:.08em;color:var(--cyan,#48e0ff);padding:4px 8px;border:1px solid rgba(72,224,255,.35);border-radius:8px}",
-    "#gruppen-knopf:focus-visible,#gruppen-editor :focus-visible{outline:2px solid #48e0ff;outline-offset:2px}",
-    "#gruppen-knopf:disabled,#gruppen-editor button:disabled{opacity:.55;cursor:default}",
-    "#gruppen-editor{width:min(720px,100% - 24px);max-width:none;max-height:calc(100% - 32px);padding:0;overflow:auto;overscroll-behavior:contain;",
-    "background:#0d1528;border:1px solid rgba(120,160,255,.3);border-radius:16px;color:#e6ecff;font:14px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}",
-    "#gruppen-editor::backdrop{background:rgba(2,4,10,.7)}",
-    "#gruppen-editor .box{min-width:0;margin:0;padding:16px;border:0}",
-    "#gruppen-editor h3{margin:0 0 6px;font-size:1.05rem}#gruppen-editor .sub{color:#8593b8;font-size:.82rem;margin:0 0 12px}",
-    "#gruppen-editor input,#gruppen-editor select{padding:7px 9px;border-radius:8px;border:1px solid #2a3858;background:#0a1222;color:#e6ecff;font:inherit;min-width:0}",
-    "#gruppen-editor button{padding:7px 11px;border-radius:8px;border:1px solid #2a3858;background:transparent;color:#e6ecff;font:inherit;cursor:pointer}",
-    "#gruppen-editor button.haupt{background:#48e0ff;color:#04121a;border:0;font-weight:600}",
-    "#gruppen-editor .zeile{display:flex;gap:6px;align-items:center;margin:6px 0}#gruppen-editor .zeile>input{flex:1}",
-    "#gruppen-editor .kacheln{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 10px;align-items:center;margin-top:8px;max-height:46vh;overflow:auto;padding:4px}",
-    "#gruppen-editor .kacheln label{overflow-wrap:anywhere}",
-    "@media(max-width:480px){#gruppen-editor .zeile{flex-wrap:wrap;margin-bottom:12px}#gruppen-editor .zeile>input{flex-basis:100%}",
-    "#gruppen-editor .zeile label{margin-right:auto}#gruppen-editor input,#gruppen-editor select{font-size:16px}}",
-    "#gruppen-editor .knoepfe{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}#gruppen-editor .meldung{margin-top:8px;color:#fb7185;min-height:1.2em}",
-    "#gruppen-editor [aria-invalid=true]{border-color:#fb7185}#gruppen-editor .meldung:empty{display:none}",
-  ].join("");
+  css.textContent = `
+    .gruppe { margin-bottom:14px }
+    .gruppe>summary {
+      list-style:none; cursor:pointer; display:flex; align-items:center; gap:11px;
+      min-height:46px; padding:7px 5px; font:600 1rem/1.35 var(--sans); overflow-wrap:anywhere;
+    }
+    .gruppe>summary::-webkit-details-marker { display:none }
+    .gruppe>summary::before {
+      content:""; flex:none; width:7px; height:7px; border:solid var(--cyan); border-width:0 2px 2px 0;
+      transform:rotate(-45deg); transition:transform .16s;
+    }
+    .gruppe[open]>summary::before { transform:rotate(45deg) }
+    .gruppe>summary .anz { color:var(--muted); font:.76rem var(--mono); background:var(--panel); padding:3px 8px; border-radius:12px }
+    .gruppe>summary:hover { color:var(--cyan) }
+    #gruppen-knopf,#gruppen-editor button {
+      cursor:pointer; font:600 .85rem/1.4 var(--sans); padding:9px 13px; min-height:44px;
+      border:1px solid var(--line2); border-radius:10px; background:var(--field); color:var(--fg);
+    }
+    #gruppen-knopf { order:2; color:var(--cyan) }
+    #gruppen-knopf:hover,#gruppen-editor button:hover { border-color:#4d708e }
+    #gruppen-knopf:disabled,#gruppen-editor button:disabled { opacity:.55; cursor:default }
+    #gruppen-editor {
+      width:min(720px,100% - 24px); max-width:none; max-height:calc(100% - 32px); padding:0;
+      overflow:auto; overscroll-behavior:contain; background:var(--surface); border:1px solid var(--line2);
+      border-radius:18px; color:var(--fg); font:14px/1.5 var(--sans);
+    }
+    #gruppen-editor::backdrop { background:#02050dd9 }
+    #gruppen-editor .box { min-width:0; margin:0; padding:clamp(14px,3vw,24px); border:0 }
+    #gruppen-editor h3 { margin:0 0 6px; font-size:1.28rem; letter-spacing:-.03em }
+    #gruppen-editor .sub { color:var(--muted); font-size:.88rem; margin:0 0 16px }
+    #gruppen-editor input:not([type=checkbox]),#gruppen-editor select {
+      padding:8px 10px; border-radius:10px; border:1px solid var(--line2); background:var(--field);
+      color:var(--fg); font:inherit; min-width:0; min-height:44px;
+    }
+    #gruppen-editor input[type=checkbox] { accent-color:var(--cyan); width:17px; height:17px; margin:0 5px; vertical-align:middle }
+    #gruppen-editor button.haupt { background:var(--cyan); color:#052034; border-color:transparent }
+    #gruppen-editor button.haupt:hover { background:#a1efff }
+    #gruppen-editor .zeile { display:flex; gap:6px; align-items:center; margin:8px 0 }
+    #gruppen-editor .zeile>input { flex:1 }
+    #gruppen-editor .zeile button { min-width:44px; padding:8px; font-size:1rem }
+    #gruppen-editor .kacheln {
+      display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 10px; align-items:center;
+      margin-top:14px; max-height:46vh; overflow:auto; overscroll-behavior:contain; padding:6px;
+    }
+    #gruppen-editor .kacheln label { overflow-wrap:anywhere }
+    #gruppen-editor .knoepfe { display:flex; gap:8px; flex-wrap:wrap; margin-top:16px }
+    #gruppen-editor .meldung { margin-top:8px; color:var(--crit); min-height:1.2em; overflow-wrap:anywhere }
+    #gruppen-editor input[aria-invalid=true]:not([type=checkbox]) { border-color:var(--crit) }
+    #gruppen-editor .meldung:empty { display:none }
+    @media (max-width:520px) {
+      #gruppen-editor .zeile { flex-wrap:wrap; margin-bottom:14px }
+      #gruppen-editor .zeile>input { flex-basis:100% }
+      #gruppen-editor .zeile label { margin-right:auto }
+      #gruppen-editor input:not([type=checkbox]),#gruppen-editor select { font-size:16px }
+      #gruppen-editor .knoepfe button { flex:auto }
+    }
+  `;
   document.head.appendChild(css);
 
   // --- Rendering -------------------------------------------------------------

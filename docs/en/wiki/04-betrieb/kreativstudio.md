@@ -3,29 +3,39 @@
 🇬🇧 **English** · 🇩🇪 [Deutsch](../../../wiki/04-betrieb/kreativstudio.md)
 
 Creative studio creates three thumbnails, a vertical clip and a list of
-suggested cuts on your server. Your original stays intact. You decide
-which suggestions to use. The studio never uploads or publishes anything.
+suggested cuts on your server. Your original stays intact. The studio
+never publishes your footage or automatically sends files to third parties.
 
-## Prepare a video
+## Open the studio
 
-1. Open **Creative studio** on the dashboard (`/studio.html`). Enter the
-   **Administrator API key** and select **Open studio**.
-2. Copy your own videos directly into the `Archive/Kreativstudio` server
-   folder. You can copy the path from the **Inbox**. Keep other people’s
-   footage and third-party data out of this folder.
-3. Once the copy finishes, leave the file unchanged for at least
-   **120 seconds**. Select **Refresh** in the **Inbox** if needed.
+- **Browser or web app** – Open **Creative studio** on the dashboard (`/studio.html`).
+- **Mac** – Choose **Dashboard öffnen** (open dashboard) from the app menu,
+  then select **Creative studio**.
+- **iPhone** – On the dashboard, tap **Services** → **Creative studio**.
+- **Apple Watch** – Select **Creative studio** under **Services**. The
+  studio opens on your iPhone.
 
-**From an iPhone, iPad or Mac:** instead of copying, tap (or click) the upload
-icon (an up arrow) in the **Inbox** and pick a video from **Files** or
-**Photos**. It lands straight in the inbox (up to 6 GB). On the Mac use the
-**dashboard window of the Mnemosyneum app** (the browser there often fails to
-load the page); the file dialog shows the Finder and, via the “Media” sidebar,
-the Photos library. The short wait from step 3 applies afterwards too.
+Enter the **Administrator API key** and select **Open studio**. Use only
+your own footage and keep third-party data out of the studio. Your server
+can process **MP4, MOV, WebM and MKV** videos up to **2 hours** long.
 
-The studio only processes visible, regular MP4, MOV, WebM or MKV files.
-It skips subfolders, hidden files and symbolic links. Each video can be
-**up to 8 GiB in size and 2 hours long**.
+## Upload a video up to 6 GiB
+
+1. Select **Choose video** in the **Inbox**. On iPhone or iPad, you can
+   choose a video from **Photos** or **Files**.
+2. Select **Upload** to start the transfer to your inbox on the server
+   (`Archive/Kreativstudio`). Keep the studio page in the foreground.
+   Select **Cancel** to stop the transfer.
+3. After the upload, the studio selects the video for you. You can
+   **Create drafts** immediately. If `Film.mp4` already exists, the studio
+   uses an available name such as `Film (2).mp4` and keeps both files.
+
+## Copy a video up to 8 GiB using your file manager
+
+Copy the video directly to `Archive/Kreativstudio`. Select **Copy path**
+in the **Inbox** to get the folder path. Only files copied this way need
+to remain unchanged for **two minutes** after copying. Select **Refresh**
+if needed. The studio skips subfolders, hidden files and links.
 
 ## Create drafts
 
@@ -62,7 +72,7 @@ drafts** in their own section with a preview image. The trash button deletes one
 
 ## If something is missing
 
-If the inbox is empty, check the folder, file format and waiting time.
-If another video is processing, wait for it to finish and refresh the
-inbox. Videos without an audio track or any long pauses have no suggested
-cuts.
+If the inbox is empty, check the folder and file format. If another video
+is processing, wait for it to finish. If processing fails, check the
+duration and make sure the video plays, then select **Try again**.
+Videos without an audio track or any long pauses have no suggested cuts.

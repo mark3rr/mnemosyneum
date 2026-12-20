@@ -1,18 +1,18 @@
-/* Mnemosyneum HUD theme for MediaWiki / Vector 2022 (ADR-0090).
+/* Mnemosyneum Studio theme for MediaWiki / Vector 2022 (ADR-0090).
    Matching the dashboard and the Job API UIs. Builds on the
    Vector night mode (default via LocalSettings: vector-theme=night)
    and sets colors, background, headings, tables and code. */
 
 :root, html.skin-theme-clientpref-night, html.skin-theme-clientpref-os {
   --hud-bg: #060912;
-  --hud-panel: rgba(16, 24, 44, .62);
-  --hud-line: rgba(120, 160, 255, .14);
-  --hud-border: rgba(120, 160, 255, .22);
-  --hud-fg: #e6ecff;
-  --hud-muted: #8593b8;
-  --hud-cyan: #48e0ff;
-  --hud-violet: #9b7bff;
-  --hud-pink: #fb7185;
+  --hud-panel: #10192b;
+  --hud-line: #283853;
+  --hud-border: #364a69;
+  --hud-fg: #f2f5ff;
+  --hud-muted: #a5b3cf;
+  --hud-cyan: #67e4ff;
+  --hud-violet: #c1b6ff;
+  --hud-pink: #ff94a7;
   --hud-mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
   /* Codex-Design-Tokens, die Vector 2022 benutzt */
   --background-color-base: var(--hud-bg);
@@ -35,25 +35,7 @@ html, body { background: var(--hud-bg) !important; color: var(--hud-fg); }
 body {
   font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
-body::before, body::after { content: ""; position: fixed; z-index: -1; pointer-events: none; }
-body::before {
-  inset: -50% -50% 0; transform-origin: 50% 100%;
-  background-image:
-    linear-gradient(var(--hud-line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--hud-line) 1px, transparent 1px);
-  background-size: 46px 46px;
-  transform: perspective(600px) rotateX(62deg) translateY(30%);
-  -webkit-mask-image: linear-gradient(to top, rgba(0,0,0,.8), transparent 65%);
-  mask-image: linear-gradient(to top, rgba(0,0,0,.8), transparent 65%);
-  animation: hud-drift 9s linear infinite;
-}
-body::after {
-  inset: 0;
-  background:
-    radial-gradient(900px 460px at 10% -10%, rgba(72, 224, 255, .12), transparent 60%),
-    radial-gradient(800px 520px at 100% 0%, rgba(155, 123, 255, .12), transparent 60%);
-}
-@keyframes hud-drift { to { background-position: 0 46px, 0 0; } }
+body { background: radial-gradient(ellipse at 68% 0%,#171c3a,transparent 58%) var(--hud-bg) no-repeat !important; background-size: 100% 100vh !important; }
 
 .mw-page-container, .vector-header-container, .mw-header, .vector-sticky-header,
 .vector-body, .mw-body, .mw-footer-container, .vector-column-start, .vector-column-end {
@@ -61,30 +43,23 @@ body::after {
 }
 .vector-sticky-header { background: rgba(6, 9, 18, .85) !important; backdrop-filter: blur(12px); border-bottom: 1px solid var(--hud-line); }
 
-/* Hauptinhalt als Glas-Panel */
+/* Keep the reading surface opaque. */
 .mw-body {
-  background: var(--hud-panel) !important;
+  background: linear-gradient(133deg,#131e33,#0d1526) !important;
   border: 1px solid var(--hud-line);
   border-radius: 18px;
   padding: 18px 22px 28px !important;
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   position: relative;
 }
-.mw-body::before {
-  content: ""; position: absolute; left: 22px; right: 22px; top: 0; height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(72,224,255,.6), rgba(155,123,255,.6), transparent);
-}
-
 /* Headings */
 .mw-first-heading, h1.firstHeading {
-  font-family: inherit !important; font-weight: 700; letter-spacing: .04em; border: none !important;
-  background: linear-gradient(90deg, var(--hud-fg), var(--hud-cyan) 55%, var(--hud-violet));
-  -webkit-background-clip: text; background-clip: text; color: transparent !important;
+  font-family: inherit !important; font-weight: 700; letter-spacing: -.028em;
+  color: var(--hud-fg) !important; border: 0 !important;
 }
 .mw-parser-output h2, .mw-heading2 {
-  font-family: inherit !important; font-weight: 600; color: var(--hud-fg) !important;
-  border-bottom: 1px solid transparent !important;
-  border-image: linear-gradient(90deg, rgba(72,224,255,.6), rgba(155,123,255,.4), transparent) 1;
+  font-family: inherit !important; font-weight: 650; color: var(--hud-fg) !important;
+  border-bottom: 1px solid var(--hud-line) !important;
 }
 .mw-parser-output h3, .mw-heading3 { color: #cfe3ff !important; }
 
@@ -136,15 +111,11 @@ body::after {
 blockquote { border-left: 3px solid var(--hud-cyan) !important; background: rgba(72,224,255,.05); padding: 8px 14px; }
 hr { border-color: var(--hud-line); }
 
-@media (prefers-reduced-motion: reduce) { body::before { animation: none; } }
 
 /* Vector invertiert den Schriftzug im Nachtmodus (skin-invert) -- sonst
    wird unsere helle Farbe dunkel. */
 .mw-logo-container.skin-invert { filter: none !important; }
-.mw-logo-wordmark {
-  background: linear-gradient(90deg, var(--hud-fg), var(--hud-cyan) 60%, var(--hud-violet));
-  -webkit-background-clip: text; background-clip: text; color: transparent !important; font-size: .95rem;
-}
+.mw-logo-wordmark { color: var(--hud-fg) !important; font-size: .95rem; letter-spacing: .06em; }
 
 @media (max-width: 500px) {
   .mw-logo-wordmark { letter-spacing: .04em; font-size: .8rem; }

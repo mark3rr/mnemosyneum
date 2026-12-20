@@ -1,139 +1,130 @@
-/* Mnemosyneum HUD theme (ADR-0090) -- shared look for all
-   Job API UIs (sprint/task, knowledge via URL, chat import,
-   backup), matching the dashboard (services/system/mnemo-tools/dashboard).
-   Loaded AFTER the page-specific <style> and overrides its
-   variables and basic building blocks; the page logic stays untouched. */
-
+/* Mnemosyneum Studio · ADR-0184. Shared by Job API pages and dashboard
+   utilities. Page markup, workflows and embedded editors remain independent. */
 html:root {
   color-scheme: dark;
-  --bg: #060912;
-  --fg: #e6ecff;
-  --muted: #8593b8;
-  --card: rgba(16, 24, 44, .66);
-  --border: rgba(120, 160, 255, .20);
-  --accent: #48e0ff;
-  --accent-fg: #04121a;
-  --danger: #fb7185;
-  --warn-bg: rgba(251, 191, 36, .10);
-  --warn-border: rgba(251, 191, 36, .45);
-  --hud-cyan: #48e0ff;
-  --hud-violet: #9b7bff;
-  --hud-ok: #4ade80;
-  --hud-line: rgba(120, 160, 255, .14);
-  --hud-mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  --bg:#060912; --panel:#10192b; --field:#0a1221; --line:#283853; --line2:#364a69;
+  --fg:#f2f5ff; --muted:#a5b3cf; --cyan:#67e4ff; --violet:#c1b6ff; --hot:#ffae82;
+  --ok:#73e8b3; --danger:#ff94a7; --warn:#ffcd75; --rot:var(--danger);
+  --card:var(--panel); --accent:var(--cyan); --accent-fg:#052034; --border:var(--line);
+  --warn-bg:#312431; --warn-border:#875652;
+  --surface:linear-gradient(133deg,#131e33,#0d1526);
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  /* Retain the names used by older components and dynamically drawn graphs. */
+  --hud-cyan:var(--cyan); --hud-violet:var(--violet); --hud-line:var(--line);
+  --hud-mono:var(--mono); --hud-ok:var(--ok);
+  background:radial-gradient(ellipse at 68% 0%,#171c3a,transparent 58%) var(--bg) no-repeat;
+  background-size:100% 100vh;
+  min-height:100%;
+  scroll-padding-bottom:calc(88px + env(safe-area-inset-bottom));
 }
-
-html { background: var(--bg); }
-body {
-  background: transparent !important;
-  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
-  position: relative;
+html body {
+  background:transparent; color:var(--fg); font:15px/1.5 var(--sans);
+  overflow-wrap:anywhere; -webkit-text-size-adjust:100%;
 }
-/* Hintergrund: Perspektiv-Gitter + Leuchten (wie Dashboard) */
-body::before, body::after {
-  content: ""; position: fixed; z-index: -1; pointer-events: none;
+body > .bg { display:none }
+body.mn-service {
+  padding-top:max(18px,env(safe-area-inset-top));
+  padding-inline:max(16px,env(safe-area-inset-left)) max(16px,env(safe-area-inset-right));
 }
-body::before {
-  inset: -50% -50% 0; transform-origin: 50% 100%;
-  background-image:
-    linear-gradient(var(--hud-line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--hud-line) 1px, transparent 1px);
-  background-size: 46px 46px;
-  transform: perspective(600px) rotateX(62deg) translateY(30%);
-  -webkit-mask-image: linear-gradient(to top, rgba(0,0,0,.85), transparent 70%);
-  mask-image: linear-gradient(to top, rgba(0,0,0,.85), transparent 70%);
-  animation: hud-drift 9s linear infinite;
+body.mn-service > h1, .page > h1 {
+  position:relative; isolation:isolate; display:flex; flex-direction:column; justify-content:center;
+  box-sizing:border-box; overflow:hidden; min-height:clamp(112px,14vw,144px);
+  margin:4px 0 16px; padding:22px 33% 22px clamp(18px,3vw,30px);
+  background:var(--surface); color:var(--fg); text-transform:none;
+  font:700 clamp(1.6rem,3.8vw,2.18rem)/1.14 var(--sans); letter-spacing:-.032em;
+  border-radius:18px; border:1px solid var(--line); text-wrap:balance; hyphens:auto;
 }
-body::after {
-  inset: 0;
-  background:
-    radial-gradient(800px 420px at 10% -10%, rgba(72, 224, 255, .14), transparent 60%),
-    radial-gradient(700px 480px at 100% 0%, rgba(155, 123, 255, .14), transparent 60%);
+body.mn-service > h1::before, .page > h1::before {
+  content:"Mnemosyneum"; color:var(--cyan); letter-spacing:.13em;
+  font:600 .71rem/1.4 var(--mono); text-transform:uppercase; margin-bottom:8px;
 }
-@keyframes hud-drift { to { background-position: 0 46px, 0 0; } }
-
-h1 {
-  letter-spacing: .12em; text-transform: uppercase; font-weight: 700 !important;
-  background: linear-gradient(90deg, var(--fg), var(--hud-cyan) 50%, var(--hud-violet));
-  -webkit-background-clip: text; background-clip: text; color: transparent;
+body.mn-service > h1::after, .page > h1::after {
+  content:""; position:absolute; inset:0 0 0 auto; z-index:-1; width:min(64%,435px);
+  background:url('/vendor/studio-horizon.svg') right center / cover no-repeat;
+  mask-image:linear-gradient(90deg,transparent 2%,#000 55%);
+  -webkit-mask-image:linear-gradient(90deg,transparent 2%,#000 55%);
+  pointer-events:none;
 }
-h2, h3 {
-  font-family: var(--hud-mono); font-size: .74rem !important; font-weight: 500 !important;
-  letter-spacing: .18em; text-transform: uppercase; color: var(--muted) !important;
+body[data-scene="night"] h1::after { filter:hue-rotate(43deg) saturate(.8) }
+body[data-scene="sea"] h1::after { filter:hue-rotate(-48deg) }
+body.mn-service > :is(.sub,.hint), .page > .sub {
+  margin:0 3px 22px; color:var(--muted); font: .94rem/1.55 var(--sans);
 }
-a { color: var(--hud-cyan); }
-
-.card, fieldset, dialog {
-  position: relative;
-  background: var(--card) !important;
-  border: 1px solid var(--border) !important;
-  border-radius: 16px !important;
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+h2,h3 {
+  color:var(--fg); letter-spacing:-.018em; line-height:1.28;
+  font-family:var(--sans); font-weight:650; text-transform:none;
 }
-.card::before {
-  content: ""; position: absolute; left: 16px; right: 16px; top: 0; height: 1px; pointer-events: none;
-  background: linear-gradient(90deg, transparent, rgba(72,224,255,.55), rgba(155,123,255,.55), transparent);
+h2 { font-size:1.13rem }
+h3 { font-size:1rem }
+a { color:var(--cyan) }
+a:hover { color:#b5f3ff }
+.card, .page .panel, fieldset, dialog {
+  background:var(--surface); border:1px solid var(--line); border-radius:18px;
+  min-width:0; color:var(--fg);
 }
-dialog { color: var(--fg); }
-dialog::backdrop { background: rgba(3, 6, 14, .7); backdrop-filter: blur(4px); }
-
-label, legend, .hint, .meta { color: var(--muted); }
-input[type=text], input[type=password], input[type=number], input[type=url], input[type=email],
-input[type=time], input[type=date], textarea, select {
-  background: rgba(6, 10, 22, .7) !important;
-  border: 1px solid var(--border) !important;
-  color: var(--fg) !important;
-  border-radius: 10px !important;
-  transition: border-color .2s, box-shadow .2s;
+body.mn-service > .card { padding:clamp(16px,2.6vw,22px); margin-bottom:18px }
+dialog::backdrop { background:#03060ec9; backdrop-filter:blur(4px) }
+fieldset { min-inline-size:0 }
+label, legend { font-weight:550; color:#dce5f8 }
+.hint, .meta { color:var(--muted) }
+:is(input:not([type]),input[type=text],input[type=password],input[type=number],input[type=url],
+input[type=email],input[type=search],input[type=time],input[type=date],textarea,select):not(.toastui-editor-defaultUI *) {
+  min-width:0; max-width:100%; box-sizing:border-box; font-family:var(--sans);
+  color:var(--fg); background:var(--field); border:1px solid var(--line2); border-radius:10px;
 }
-input:focus, textarea:focus, select:focus {
-  outline: none; border-color: var(--hud-cyan) !important;
-  box-shadow: 0 0 0 3px rgba(72, 224, 255, .18), 0 0 18px rgba(72, 224, 255, .12);
+input::placeholder, textarea::placeholder { color:#8d9fbd; opacity:1 }
+input[type=checkbox],input[type=radio],input[type=range],progress { accent-color:var(--cyan) }
+input[type=file] { min-width:0; max-width:100% }
+button:not(.toastui-editor-defaultUI *, .leaflet-container *, #mnemo-nav *, .mnemo-tab),
+input[type=file]::file-selector-button {
+  font-family:var(--sans); font-weight:600; border-radius:10px; cursor:pointer;
+  transition:background-color .16s,border-color .16s;
 }
-input[type=checkbox], input[type=radio] { accent-color: var(--hud-cyan); }
-
-/* Not inside the WYSIWYG editor (ADR-0145): its toolbar icons are button
-   backgrounds, which this !important gradient would paint over. */
-button:not(.toastui-editor-defaultUI *) {
-  background: linear-gradient(135deg, var(--hud-cyan), var(--hud-violet)) !important;
-  color: var(--accent-fg) !important;
-  border: none !important;
-  letter-spacing: .02em;
-  box-shadow: 0 6px 22px rgba(72, 224, 255, .18);
-  transition: transform .15s, box-shadow .2s, filter .2s;
+button:not([class]), button.primary, button[type=submit]:not(.secondary,.danger) {
+  color:var(--accent-fg); background:var(--cyan); border:1px solid transparent;
 }
-button:hover:not(:disabled):not(.toastui-editor-defaultUI *) { transform: translateY(-1px); box-shadow: 0 8px 28px rgba(155, 123, 255, .3); filter: brightness(1.08); }
-button:active:not(:disabled) { transform: translateY(0); }
-button.secondary {
-  background: rgba(8, 14, 28, .6) !important; color: var(--fg) !important;
-  border: 1px solid var(--border) !important; box-shadow: none;
+button.secondary, input[type=file]::file-selector-button {
+  background:var(--field); color:var(--fg); border:1px solid var(--line2);
 }
-button.secondary:hover:not(:disabled) { border-color: var(--hud-cyan) !important; box-shadow: 0 0 16px rgba(72,224,255,.15); }
-button.danger {
-  background: rgba(251, 113, 133, .12) !important; color: var(--danger) !important;
-  border: 1px solid rgba(251, 113, 133, .5) !important; box-shadow: none;
+input[type=file]::file-selector-button { padding:9px 13px; margin-right:12px }
+button.danger { color:var(--danger); background:#311e2b; border:1px solid #814d4e }
+button:disabled { opacity:.55; cursor:default }
+button.secondary:hover:enabled { color:var(--cyan); border-color:#4d708e }
+button:not([class]):enabled:hover,button.primary:enabled:hover { background:#a1efff; color:var(--accent-fg) }
+:focus-visible { outline:3px solid var(--cyan); outline-offset:3px }
+body.mn-service :where(.head,.row) { flex-wrap:wrap }
+body.mn-service .row > input { min-width:min(100%,160px) }
+body.mn-service :is(button:not([class]),button.primary,button.secondary:not(.mini),input[type=password]) {
+  min-height:44px;
 }
-
-pre, code, .pill, .count, pre.log, #result, #statusOutput {
-  font-family: var(--hud-mono) !important;
+pre,code,.pill,.count,pre.log,#statusOutput { font-family:var(--mono) }
+pre,pre.log { background:var(--field); border:1px solid var(--line); border-radius:10px; color:#c9d6ff }
+.pill { border-radius:999px; font-size:.75rem; font-variant-numeric:tabular-nums }
+.pill.ok { color:var(--ok); border-color:#356457; background:#102f30 }
+.pill.err { color:var(--danger); border-color:#814d4e; background:#311e2b }
+.item, .group, hr { border-color:var(--line) }
+.browser div:hover { background:#153449 }
+.page a.card { background:var(--surface); border:1px solid var(--line); border-radius:18px;
+  opacity:1; animation:none; transform:none }
+.page a.card::before { content:none }
+.page a.card:is(:hover,:focus-visible) { border-color:#4d708e; transform:none }
+.page .back, .zurueck { color:var(--cyan); font-family:var(--sans) }
+.page .icon { color:var(--cyan); background:#152e43 }
+.oben,.kopf { color:var(--fg) }
+.oben { background:#0d1526f5; border-color:var(--line) }
+.kopf h1,#app > header h1 { font-family:var(--sans); color:var(--fg); background:none; letter-spacing:-.025em }
+#app > header, #app #seite { background:var(--panel) }
+#app > header button { background:var(--field); border:1px solid var(--line2); color:var(--cyan) }
+@media (max-width:560px) {
+  body.mn-service > h1, .page > h1 { font-size:1.48rem; padding:18px 22% 18px 16px; min-height:112px }
+  body.mn-service > h1::after, .page > h1::after {
+    width:68%; background-position:76% 50%;
+    mask-image:linear-gradient(90deg,transparent 15%,#000 85%);
+    -webkit-mask-image:linear-gradient(90deg,transparent 15%,#000 85%);
+  }
+  body.mn-service :is(input:not([type=checkbox],[type=radio]),select,textarea) { font-size:16px }
+  body.mn-service .head { flex-wrap:wrap }
+  body.mn-service button { white-space:normal; max-width:100%; overflow-wrap:anywhere }
 }
-pre, pre.log {
-  background: rgba(3, 6, 14, .75) !important; border: 1px solid var(--border) !important;
-  border-radius: 10px; color: #c9d6ff;
-}
-.pill { border-radius: 999px !important; letter-spacing: .04em; font-size: .72rem !important; }
-.pill.ok { color: var(--hud-ok) !important; border-color: rgba(74, 222, 128, .45) !important; background: rgba(74, 222, 128, .08) !important; }
-.pill.err { color: var(--danger) !important; border-color: rgba(251, 113, 133, .45) !important; background: rgba(251, 113, 133, .08) !important; }
-.pill.run, .pill.pending, .pill.ai { color: var(--hud-cyan) !important; border-color: rgba(72, 224, 255, .45) !important; background: rgba(72, 224, 255, .08) !important; }
-
-.bar { background: rgba(120, 160, 255, .12) !important; border-radius: 6px !important; overflow: hidden; }
-.bar > div { background: linear-gradient(90deg, var(--hud-cyan), var(--hud-violet)) !important; }
-
-.warn { background: var(--warn-bg) !important; border-color: var(--warn-border) !important; }
-.item, .group { border-color: var(--border) !important; }
-.browser div:hover { background: rgba(72, 224, 255, .08) !important; }
-
-@media (prefers-reduced-motion: reduce) {
-  body::before { animation: none; }
-  button { transition: none; }
-}
+@media (prefers-reduced-motion:reduce) { button { transition:none } }

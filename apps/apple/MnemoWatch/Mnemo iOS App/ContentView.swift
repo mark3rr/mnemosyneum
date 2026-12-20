@@ -16,8 +16,8 @@ struct InAppBrowser: UIViewControllerRepresentable {
         let c = SFSafariViewController.Configuration()
         c.barCollapsingEnabled = true
         let vc = SFSafariViewController(url: url, configuration: c)
-        vc.preferredBarTintColor = UIColor(red: 6/255, green: 9/255, blue: 18/255, alpha: 1)
-        vc.preferredControlTintColor = UIColor(red: 72/255, green: 224/255, blue: 1, alpha: 1)
+        vc.preferredBarTintColor = UIColor(M.bg)
+        vc.preferredControlTintColor = UIColor(M.cyan)
         vc.dismissButtonStyle = .close
         return vc
     }
@@ -88,7 +88,7 @@ struct SystemPanel: View {
                         GeometryReader { g in
                             ZStack(alignment: .leading) {
                                 Capsule().fill(M.line)
-                                Capsule().fill(farbe.map { AnyShapeStyle($0) } ?? AnyShapeStyle(M.neon))
+                                Capsule().fill(farbe.map { AnyShapeStyle($0) } ?? AnyShapeStyle(M.cyan))
                                     .frame(width: g.size.width * min(max(p, 0), 100) / 100)
                             }
                         }.frame(height: 6)
@@ -184,19 +184,19 @@ struct LaufChip: View {
         }
         .font(.system(size: 12, design: .monospaced))
         .padding(.horizontal, 10).padding(.vertical, 6)
-        .background(Color(hex: 0x080e1c, 0.55), in: RoundedRectangle(cornerRadius: 10))
+        .background(M.bg2, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(M.line2, lineWidth: 1))
     }
 }
 
-// Laufender Job: wandernder Neon-Streifen (wie .job .bar im Web).
+// Indeterminate progress for a running job.
 struct JobBalken: View {
     @State private var x: CGFloat = -0.4
     var body: some View {
         GeometryReader { g in
             ZStack(alignment: .leading) {
                 Capsule().fill(M.line)
-                Capsule().fill(M.neon).frame(width: g.size.width * 0.4).offset(x: g.size.width * x)
+                Capsule().fill(M.cyan).frame(width: g.size.width * 0.4).offset(x: g.size.width * x)
             }
             .clipShape(Capsule())
         }
@@ -216,7 +216,7 @@ struct Wertchip: View {
         }
         .font(.system(size: 12, design: .monospaced))
         .padding(.horizontal, 9).padding(.vertical, 5)
-        .background(Color(hex: 0x080e1c, 0.55), in: RoundedRectangle(cornerRadius: 9))
+        .background(M.bg2, in: RoundedRectangle(cornerRadius: 9))
         .overlay(RoundedRectangle(cornerRadius: 9).stroke(M.line2, lineWidth: 1))
     }
 }
@@ -294,7 +294,6 @@ struct VerlaufChart: View {
                             .foregroundStyle(farbe)
                             .lineStyle(StrokeStyle(lineWidth: 1.8, lineCap: .round))
                             .interpolationMethod(.monotone)
-                            .shadow(color: farbe.opacity(0.8), radius: 4)
                     }
                 }
             }
@@ -313,64 +312,6 @@ struct VerlaufChart: View {
 }
 
 // --- 2. Bausteine ------------------------------------------------------------
-struct Hintergrund: View {
-    @State private var drift: CGFloat = 0
-    var body: some View {
-        GeometryReader { g in
-            ZStack {
-                M.bg
-                // Perspektiv-Gitter wie im Dashboard, langsam wandernd
-                Canvas { ctx, size in
-                    let schritt: CGFloat = 46
-                    var pfad = Path()
-                    var y = size.height * 0.45 + drift.truncatingRemainder(dividingBy: schritt)
-                    while y < size.height { pfad.move(to: CGPoint(x: 0, y: y)); pfad.addLine(to: CGPoint(x: size.width, y: y)); y += schritt }
-                    let mitte = size.width / 2
-                    for i in -12...12 {
-                        let x = mitte + CGFloat(i) * schritt
-                        pfad.move(to: CGPoint(x: mitte + CGFloat(i) * schritt * 0.25, y: size.height * 0.45))
-                        pfad.addLine(to: CGPoint(x: x + (x - mitte) * 1.5, y: size.height))
-                    }
-                    ctx.stroke(pfad, with: .color(M.line), lineWidth: 1)
-                }
-                .mask(LinearGradient(colors: [.clear, .black.opacity(0.9)], startPoint: .init(x: 0.5, y: 0.45), endPoint: .bottom))
-                RadialGradient(colors: [M.cyan.opacity(0.16), .clear], center: .init(x: 0.15, y: -0.05), startRadius: 0, endRadius: g.size.width * 1.1)
-                RadialGradient(colors: [M.violet.opacity(0.16), .clear], center: .init(x: 0.95, y: 0.08), startRadius: 0, endRadius: g.size.width)
-            }
-        }
-        .ignoresSafeArea()
-        .onAppear { withAnimation(.linear(duration: 9).repeatForever(autoreverses: false)) { drift = 46 } }
-    }
-}
-
-struct Panel<Inhalt: View>: View {
-    var padding: CGFloat = 16
-    @ViewBuilder var inhalt: Inhalt
-    var body: some View {
-        inhalt
-            .padding(padding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.ultraThinMaterial.opacity(0.35), in: RoundedRectangle(cornerRadius: 18))
-            .background(M.panel, in: RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(M.line, lineWidth: 1))
-            .overlay(alignment: .top) {
-                LinearGradient(colors: [.clear, M.cyan.opacity(0.55), M.violet.opacity(0.55), .clear],
-                               startPoint: .leading, endPoint: .trailing)
-                    .frame(height: 1).padding(.horizontal, 16)
-            }
-    }
-}
-
-struct MonoLabel: View {
-    let text: String
-    var body: some View {
-        Text(text.uppercased())
-            .font(.system(size: 11, weight: .medium, design: .monospaced))
-            .tracking(2)
-            .foregroundStyle(M.muted)
-    }
-}
-
 struct Abschnitt: View {
     let titel: String
     var zusatz: String = ""
@@ -380,7 +321,7 @@ struct Abschnitt: View {
             if !zusatz.isEmpty {
                 Text(zusatz).font(.system(size: 11, design: .monospaced)).foregroundStyle(M.muted)
             }
-            LinearGradient(colors: [M.line2, .clear], startPoint: .leading, endPoint: .trailing).frame(height: 1)
+            M.line.frame(height: 1)
         }
         .padding(.top, 18).padding(.bottom, 4)
     }
@@ -406,7 +347,6 @@ struct Ring: View {
                     .trim(from: 0, to: p / 100)
                     .stroke(farbe, style: StrokeStyle(lineWidth: 8, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    .shadow(color: farbe.opacity(0.7), radius: 5)
                     .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.9), value: p)
                 if let i = innerWert {
                     // Inner ring, 14 pt inside the outer one, thinner stroke.
@@ -418,7 +358,6 @@ struct Ring: View {
                         .stroke(fi, style: StrokeStyle(lineWidth: 5, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                         .padding(14)
-                        .shadow(color: fi.opacity(0.7), radius: 4)
                         .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.9), value: pi)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 1) {
@@ -459,7 +398,7 @@ struct Pill: View {
             Text(text).font(.system(size: 11, design: .monospaced)).foregroundStyle(M.muted)
         }
         .padding(.horizontal, 10).padding(.vertical, 4)
-        .background(Color(hex: 0x0a101e, 0.6), in: Capsule())
+        .background(M.bg2, in: Capsule())
         .overlay(Capsule().stroke(M.line2, lineWidth: 1))
     }
 }
@@ -496,15 +435,11 @@ struct Karte: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, minHeight: 68)
-        .background(M.panel, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16)
-                .stroke(hervorgehoben ? AnyShapeStyle(M.ok.opacity(0.8)) : AnyShapeStyle(M.line), lineWidth: 1)
-        )
+        .studioCard(radius: 18, border: hervorgehoben ? M.ok : M.line)
     }
 }
 
-struct NeonKnopf: View {
+struct PrimaryButton: View {
     let titel: String
     let symbol: String
     var laeuft = false
@@ -513,13 +448,12 @@ struct NeonKnopf: View {
     var body: some View {
         Button(action: aktion) {
             HStack(spacing: 8) {
-                if laeuft { ProgressView().tint(M.bg) } else { Image(systemName: symbol) }
+                if laeuft { ProgressView().tint(M.buttonText) } else { Image(systemName: symbol) }
                 Text(titel).fontWeight(.semibold)
             }
-            .foregroundStyle(M.bg)
+            .foregroundStyle(M.buttonText)
             .frame(maxWidth: .infinity, minHeight: 48)
-            .background(M.neon, in: Capsule())
-            .shadow(color: M.cyan.opacity(0.35), radius: 10)
+            .background(M.cyan, in: RoundedRectangle(cornerRadius: 10))
         }
         .buttonStyle(.plain)
         .disabled(!aktiv || laeuft)
@@ -539,14 +473,14 @@ struct Seite<Inhalt: View>: View {
                 // darunter links "node …", rechts Uhr + Live-Pille.
                 VStack(alignment: .leading, spacing: 6) {
                     Text("MNEMOSYNEUM")
-                        .font(.system(size: 26, weight: .bold))
-                        .tracking(26 * 0.32)
+                        .font(.system(size: 14, weight: .bold))
+                        .tracking(1.1)
                         .foregroundStyle(M.title)
                         .lineLimit(1).minimumScaleFactor(0.6)
                     HStack(alignment: .center) {
                         Text(titel)
-                            .font(.system(size: 12, design: .monospaced)).tracking(0.8)
-                            .foregroundStyle(M.muted)
+                            .font(.system(size: 23, weight: .bold)).tracking(-0.5)
+                            .foregroundStyle(M.fg)
                             .lineLimit(1).minimumScaleFactor(0.7)
                         Spacer(minLength: 8)
                         if let rechts { rechts.fixedSize() }
@@ -577,7 +511,7 @@ struct ContentView: View {
     init() {
         let a = UITabBarAppearance()
         a.configureWithTransparentBackground()
-        a.backgroundColor = UIColor(red: 6/255, green: 9/255, blue: 18/255, alpha: 0.88)
+        a.backgroundColor = UIColor(M.bg.opacity(0.96))
         a.backgroundEffect = UIBlurEffect(style: .systemUltraThinMaterialDark)
         UITabBar.appearance().standardAppearance = a
         UITabBar.appearance().scrollEdgeAppearance = a
@@ -630,7 +564,6 @@ struct NetzAnzeige: View {
             Capsule()
                 .fill(M.ok)
                 .frame(width: 10, height: hoehe)
-                .shadow(color: M.ok, radius: 4)
         }
     }
 }
@@ -720,7 +653,7 @@ struct DashboardView: View {
                                         ZStack(alignment: .bottom) {
                                             RoundedRectangle(cornerRadius: 3).fill(M.line)
                                             RoundedRectangle(cornerRadius: 3)
-                                                .fill(LinearGradient(colors: [M.cyan, M.violet], startPoint: .bottom, endPoint: .top))
+                                                .fill(M.cyan)
                                                 .frame(height: g.size.height * min(max(3, k), 100) / 100)
                                                 .animation(.easeOut(duration: 0.6), value: k)
                                         }
@@ -871,9 +804,9 @@ struct FragenView: View {
                         .focused($fokus)
                         .font(.system(size: 16))
                         .padding(12)
-                        .background(Color(hex: 0x080e1c, 0.7), in: RoundedRectangle(cornerRadius: 12))
+                        .background(M.bg2, in: RoundedRectangle(cornerRadius: 12))
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(fokus ? M.cyan.opacity(0.6) : M.line2, lineWidth: 1))
-                    NeonKnopf(titel: laeuft ? "denkt …" : "Fragen", symbol: "paperplane.fill",
+                    PrimaryButton(titel: laeuft ? "denkt …" : "Fragen", symbol: "paperplane.fill",
                               laeuft: laeuft, aktiv: !eingabe.trimmingCharacters(in: .whitespaces).isEmpty, aktion: senden)
                 }
             }
@@ -921,8 +854,7 @@ struct AktionenView: View {
                             Karte(icon: AnyView(
                                     Image(systemName: fertig ? "checkmark" : (a.id.hasPrefix("scene.") ? "theatermasks" : "play"))
                                         .font(.system(size: 18, weight: .medium))
-                                        .foregroundStyle(fertig ? M.ok : M.cyan)
-                                        .shadow(color: M.cyan.opacity(0.45), radius: 4)),
+                                        .foregroundStyle(fertig ? M.ok : M.cyan)),
                                   name: a.name, beschreibung: "", hervorgehoben: fertig)
                             .animation(.easeOut(duration: 0.25), value: fertig)
                         }
@@ -964,7 +896,7 @@ struct SensorenView: View {
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
             }
             .padding(12)
-            .background(M.panel, in: RoundedRectangle(cornerRadius: 14))
+            .background(M.bg2, in: RoundedRectangle(cornerRadius: 10))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(M.line2, lineWidth: 1))
 
             if let f = modell.werteFehler {
@@ -1056,7 +988,7 @@ struct EinstellungenView: View {
                         .font(.system(size: 12)).foregroundStyle(M.muted)
                 }
             }
-            NeonKnopf(titel: gespeichert ? "Gespeichert ✓" : "Speichern", symbol: "checkmark", aktion: speichern)
+            PrimaryButton(titel: gespeichert ? "Gespeichert ✓" : "Speichern", symbol: "checkmark", aktion: speichern)
                 .padding(.top, 10)
             // Karte: Ankunftsbenachrichtigungen (Geofence). Opt-in -- erst beim
             // Einschalten wird "Standort: Immer" angefragt; ohne diese Berechtigung
@@ -1162,7 +1094,6 @@ struct TokenPanel: View {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(zahl).font(.system(size: 24, weight: .semibold, design: .monospaced))
                         .foregroundStyle(leuchtet ? M.cyan : M.fg)
-                        .shadow(color: leuchtet ? M.cyan.opacity(0.45) : .clear, radius: 6)
                         .lineLimit(1).minimumScaleFactor(0.6)
                     if let klein { Text(klein).font(.system(size: 11, design: .monospaced)).foregroundStyle(M.muted) }
                 }
@@ -1180,7 +1111,7 @@ struct Eingabe: ViewModifier {
             .autocorrectionDisabled()
             .font(.system(size: 14, design: .monospaced))
             .padding(10)
-            .background(Color(hex: 0x080e1c, 0.7), in: RoundedRectangle(cornerRadius: 10))
+            .background(M.bg2, in: RoundedRectangle(cornerRadius: 10))
             .overlay(RoundedRectangle(cornerRadius: 10).stroke(M.line2, lineWidth: 1))
     }
 }

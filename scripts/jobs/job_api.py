@@ -852,7 +852,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._handle_strava_callback()
             if bare == "/health":
                 return self._handle_health()
-            if bare == "/theme.css":  # ADR-0090: shared HUD theme of the interfaces
+            if bare == "/vendor/studio-horizon.svg":
+                return self._serve_static(THEME_CSS_FILE.with_name("studio-horizon.svg"), "image/svg+xml")
+            if bare == "/theme.css":  # ADR-0185: shared studio theme
                 return self._serve_static(THEME_CSS_FILE, "text/css; charset=utf-8")
             if bare == "/mnemo-i18n.js":  # ADR-0136: language switch (see I18N_JS_FILE)
                 return self._serve_static(I18N_JS_FILE, "text/javascript; charset=utf-8")
@@ -1869,15 +1871,26 @@ class Handler(BaseHTTPRequestHandler):
         canonical path are already checked. Name comes percent-encoded in a header;
         the size is the Content-Length. studio_manager does the real validation."""
         lengths = self.headers.get_all("Content-Length", [])
-        if ("Transfer-Encoding" in self.headers or len(lengths) != 1
-                or not re.fullmatch(r"[0-9]{1,13}", lengths[0])):
+        names = self.headers.get_all("X-Studio-Dateiname", [])
+        if ("Transfer-Encoding" in self.headers or "Content-Encoding" in self.headers
+                or len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,13}", lengths[0])
+                or len(names) != 1 or not names[0].isascii() or len(names[0]) > 765
+                or re.search(r"%(?![0-9A-Fa-f]{2})", names[0])
+                or len(self.headers.get_all("Content-Type", [])) > 1):
             return self._error(400, "invalid_request", t("Ungültige Anfrage.", "Invalid request."))
-        name = urllib.parse.unquote(self.headers.get("X-Studio-Dateiname", ""))
+        if int(lengths[0]) > studio_manager.UPLOAD_MAX:
+            return self._error(413, "size", t("Maximal 6 GiB pro Video.", "Maximum 6 GiB per video."))
+        self.connection.settimeout(90)
         try:
+            name = urllib.parse.unquote(names[0], errors="strict")
             result = studio_manager.receive(name, self.rfile.read, int(lengths[0]))
         except (BrokenPipeError, ConnectionResetError):
             return
         except ValueError as exc:
+            if str(exc) == "busy":
+                return self._error(409, "conflict", t("Eingang belegt.", "Inbox busy."))
+            if str(exc) == "format":
+                return self._error(415, "media_type", t("Videoformat nicht erkannt.", "Video format not recognised."))
             if str(exc) == "offline":
                 return self._error(503, "unavailable", t("Kreativstudio nicht verfügbar.", "Creative studio unavailable."))
             if str(exc) == "space":

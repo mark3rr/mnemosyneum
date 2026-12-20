@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
   Mnemosyneum Creative Studio (ADR-0183). Served by the dashboard at /studio.html.
-  Reads the owner's video inbox and requests local drafts via /v1/studio.
+  Reads the owner's video inbox, uploads a selected file and requests local drafts via /v1/studio.
   Depends on the same-origin Job API, mnemo-i18n.js and app-nav.js.
   API keys travel only in a header. Private media use short-lived object URLs.
 -->
@@ -11,6 +11,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#060912">
 <meta name="referrer" content="no-referrer">
+<!-- Also block cross-origin redirects of XHR uploads carrying the API key. -->
+<meta http-equiv="Content-Security-Policy" content="base-uri 'none'; connect-src 'self'">
 <title data-en="Creative Studio · Mnemosyneum">Kreativstudio · Mnemosyneum</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <script src="/mnemo-i18n.js"></script>
@@ -78,6 +80,15 @@
   /* Preserve the working canvas when the inbox contains many files. */
   .desk { display:grid; gap:19px; grid-template-columns:minmax(245px,27%) minmax(0,1fr); align-items:start }
   .library { padding:17px }
+  #uploadBox { margin:8px 0 15px; padding-bottom:14px; border-bottom:1px solid var(--line); gap:8px }
+  #choose { color:var(--cyan); border-color:#3e7994; background:#153449 }
+  #choose:hover { background:#1b4058 }
+  #uploadBox p { margin:0; overflow-wrap:anywhere }
+  #uploadName { color:var(--ink); font-weight:600 }
+  #uploadActions > button { flex:auto; padding:8px }
+  #uploadProgress { display:block; width:100%; height:9px; accent-color:var(--cyan) }
+  #uploadStatus[data-state=ready] { color:var(--ok) }
+  #uploadStatus[data-state=error] { color:var(--hot) }
   #files { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; max-height:57vh; overflow:auto; padding:4px; margin:9px -4px 15px }
   .source { text-align:left; width:100%; background:transparent; padding:12px 10px; min-width:0; border-color:transparent; justify-content:start; gap:12px }
   .source[aria-pressed=true] { border-color:#3e7994; background:#153449; color:var(--cyan) }
@@ -184,7 +195,7 @@
   <symbol id="key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="5"/><path d="M12 12 21 3m-4 4 3 3m-6 0 2 2"/></symbol>
   <symbol id="refreshIcon" viewBox="0 0 24 24"><path d="M20 5v6h-6M4 19v-6h6M4 8a9 9 0 0 1 16 2M20 16a9 9 0 0 1-16-2"/></symbol>
   <symbol id="trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m2 0v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V7M10 11v6M14 11v6"/></symbol>
-  <symbol id="upload" viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></symbol>
+  <symbol id="uploadIcon" viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></symbol>
   <symbol id="film" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M10 9v6l5-3z"/></symbol>
   <symbol id="save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
   <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
@@ -259,18 +270,25 @@
         <aside class="library panel">
           <div class="row apart">
             <h2><span data-en="Inbox">Eingang</span> <small id="count" class="muted code"></small></h2>
-            <div class="row">
-              <!-- ADR-0184: upload a video from iOS. accept=video/* offers Photos and Files on iOS. -->
-              <button type="button" class="ghost" id="upload" aria-label="Video hochladen" data-en-aria-label="Upload a video">
-                <svg class="icon" aria-hidden="true"><use href="#upload"/></svg>
-              </button>
-              <button type="button" class="ghost" id="refresh" aria-label="Neu laden" data-en-aria-label="Refresh">
-                <svg class="icon" aria-hidden="true"><use href="#refreshIcon"/></svg>
-              </button>
-            </div>
+            <button type="button" class="ghost" id="refresh" aria-label="Neu laden" data-en-aria-label="Refresh">
+              <svg class="icon" aria-hidden="true"><use href="#refreshIcon"/></svg>
+            </button>
           </div>
-          <input type="file" id="pick" accept="video/*" hidden>
-          <p class="note" id="uploadNote" role="status" hidden></p>
+          <div id="uploadBox" class="stack">
+            <input id="pick" type="file" accept="video/*,.mp4,.mov,.webm,.mkv" hidden>
+            <button type="button" id="choose" aria-describedby="uploadHelp">
+              <svg class="icon" aria-hidden="true"><use href="#uploadIcon"/></svg>
+              <span data-en="Choose video">Video auswählen</span>
+            </button>
+            <p class="note" id="uploadHelp" data-en="Your own videos only · MP4, MOV, WebM or MKV · up to 6 GiB">Nur eigene Videos · MP4, MOV, WebM oder MKV · bis 6 GiB</p>
+            <p class="note" id="uploadName" dir="auto" hidden></p>
+            <progress id="uploadProgress" max="100" value="0" aria-label="Upload" hidden></progress>
+            <div class="row wrap" id="uploadActions" hidden>
+              <button type="button" id="upload" class="primary" data-en="Upload">Hochladen</button>
+              <button type="button" id="cancelUpload" data-en="Cancel">Abbrechen</button>
+            </div>
+            <p class="note" id="uploadStatus" role="status" hidden></p>
+          </div>
           <div id="files"></div>
           <div class="location">
             <div class="row apart">
@@ -282,7 +300,7 @@
             <div id="folder" class="code" tabindex="0"></div>
           </div>
           <p class="note" id="copied" role="status"></p>
-          <p class="note" data-en="Only put your own videos here. Allow two minutes after copying.">Lege hier nur eigene Videos ab. Warte nach dem Kopieren zwei Minuten.</p>
+          <p class="note" data-en="You can also copy videos directly to this folder. Allow two minutes after copying.">Du kannst Videos auch direkt in diesen Ordner kopieren. Warte danach zwei Minuten.</p>
           <p class="note"><a class="night" href="/nachtschicht" data-en="Turn automatic processing on or off in Night shift ↗">Automatische Verarbeitung in der Nachtschicht ein- oder ausschalten ↗</a></p>
         </aside>
         <div id="empty" class="panel stack empty">
@@ -396,8 +414,9 @@
 
   // Session boundary. Read an existing dashboard key, never persist a newly typed one.
   let key = "", session = 0, selected = "", data = null, poll, posting = "", timer;
+  let transfer = null, uploaded = "";
   let rendition = "", mediaController, frameIndex = 0;
-  let orphanUrls = [];                              // ADR-0183: object URLs of orphan previews
+  let orphanUrls = [], orphanRevision = 0;
   const drafts = new Map(), urls = new Map();
   const current = () => data?.items.find(i => i.id === selected);
   const hasOutput = item => item.result && /^[0-9a-f]{16}$/.test(item.version);
@@ -406,11 +425,14 @@
     clearTimeout(timer);
     key = selected = "";
     data = null;
+    uploaded = "";
+    resetUpload();
     poll?.abort();
     poll = null;
     posting = "";
     drafts.clear();
     clearMedia();
+    orphanRevision++;
     for (const u of orphanUrls) URL.revokeObjectURL(u);
     orphanUrls = [];
     $("orphansPanel").hidden = true;
@@ -440,11 +462,13 @@
   // ADR-0183: orphaned drafts in their own panel, independent of the main view.
   // Their source left the inbox; show a preview and delete on the owner's request.
   async function ladeVerwaiste() {
+    const revision = ++orphanRevision;
     const panel = $("orphansPanel"), box = $("orphans");
     let info;
     try {
       info = await (await request("/verwaist")).json();
     } catch { return; }                       // a transient error leaves the panel as it was
+    if (revision !== orphanRevision) return;
     const items = (info && info.ready && Array.isArray(info.items))
       ? info.items.filter(i => /^[0-9a-f]{32}$/.test(i.id)) : [];
     for (const u of orphanUrls) URL.revokeObjectURL(u);
@@ -477,16 +501,23 @@
       if (/^[0-9a-f]{16}$/.test(item.version || "")) {
         request("/verwaist/" + item.id + "/" + item.version + "/thumb-1.jpg")
           .then(response => response.blob())
-          .then(blob => { const url = URL.createObjectURL(blob); orphanUrls.push(url); img.src = url; })
+          .then(blob => {
+            if (!img.isConnected) return;
+            const url = URL.createObjectURL(blob);
+            orphanUrls.push(url);
+            img.src = url;
+          })
           .catch(() => {});                   // a missing preview just leaves the placeholder
       }
     }
   }
   async function entferneVerwaist(id, title) {
+    const token = session;
     if (!confirm(T("Diesen verwaisten Entwurf wirklich löschen?\n\n", "Really delete this orphaned draft?\n\n") + title)) return;
     try {
       await request("/verwaist/" + id + "/entfernen", {method:"POST"});
     } catch (error) {
+      if (token !== session) return;
       message("warning", error.message === "409"
         ? T("Gerade nicht löschbar. Bitte später erneut.", "Cannot delete right now. Please try again later.")
         : T("Löschen fehlgeschlagen.", "Delete failed."));
@@ -642,8 +673,8 @@
       clearMedia();
       $("emptyTitle").textContent = data.ready ? T("Der Eingang ist leer", "Your inbox is empty") : T("Ordner nicht verfügbar", "Folder unavailable");
       $("emptyHelp").textContent = data.ready
-        ? T("Kopiere ein eigenes Video in den Serverordner. Sobald es bereit ist, kannst du Titelbilder, einen Clip und eine Schnittliste erstellen.",
-            "Copy your own video to the server folder. Once it’s ready, you can create thumbnails, a clip and a cut list.")
+        ? T("Wähle ein eigenes Video und tippe auf „Hochladen“. Anschließend kannst du Titelbilder, einen Clip und eine Schnittliste erstellen.",
+            "Choose your own video and tap “Upload”. Then create thumbnails, a clip and a cut list.")
         : T("Prüfe, ob der Serverordner eingerichtet und erreichbar ist. Lade den Eingang danach neu.",
             "Check that the server folder is set up and accessible. Then refresh the inbox.");
       return;
@@ -665,6 +696,10 @@
     message("folder", next.folder);
     $("copy").hidden = !next.folder;
     $("count").textContent = next.items.length;
+    uploadControls();
+    const justUploaded = uploaded && next.items.some(i => i.id === uploaded);
+    if (justUploaded) selected = uploaded;
+    uploaded = "";
     if (!current()) selected = next.items[0]?.id || "";
     if (JSON.stringify(old?.items) !== JSON.stringify(next.items)) {
       const previousFocus = document.activeElement?.dataset.id;
@@ -690,6 +725,10 @@
       $("files").scrollTop = scroll;
     }
     show();
+    if (justUploaded) {
+      const active = $("files").querySelector('[aria-pressed="true"]');
+      if (active) $("files").scrollTop += active.getBoundingClientRect().top - $("files").getBoundingClientRect().top - 4;
+    }
   }
   function schedule() {
     clearTimeout(timer);
@@ -721,7 +760,112 @@
     }
   }
 
-  // The browser never accepts or moves a file. Rendering is the sole write action.
+  // ADR-0184: Only an explicit second click sends the file. The browser streams the
+  // original File directly, without multipart encoding or a copy in JS memory.
+  function uploadControls() {
+    const chosen = $("pick").files.length > 0;
+    $("choose").disabled = !!transfer || !data?.ready;
+    $("uploadActions").hidden = !chosen;
+    $("upload").disabled = !!transfer || !chosen || !data?.ready;
+    $("uploadProgress").hidden = !transfer;
+  }
+  function uploadStatus(text, state = "") {
+    $("uploadStatus").dataset.state = state;
+    message("uploadStatus", text);
+  }
+  function resetUpload() {
+    const previous = transfer;
+    transfer = null;
+    previous?.abort();
+    $("pick").value = "";
+    $("uploadProgress").value = 0;
+    message("uploadName");
+    uploadStatus("");
+    uploadControls();
+  }
+  function uploadError(status) {
+    const errors = {
+      400:T("Prüfe den Dateinamen und ob das Video vollständig ist.", "Check the filename and make sure the video is complete."),
+      409:T("Eingang belegt. Versuche es gleich noch einmal.", "Inbox busy. Try again shortly."),
+      413:T("Das Video darf höchstens 6 GiB groß sein.", "The video must be no larger than 6 GiB."),
+      415:T("Wähle ein Video im Format MP4, MOV, WebM oder MKV.", "Choose an MP4, MOV, WebM or MKV video."),
+      429:T("Zu viele Anfragen. Warte vor dem nächsten Versuch.", "Too many requests. Wait before trying again."),
+      503:T("Der Serverordner ist nicht verfügbar.", "The server folder is unavailable."),
+      507:T("Auf dem Server ist zu wenig Speicherplatz frei.", "There is not enough space on the server.")
+    };
+    uploadStatus(errors[status] || T("Übertragung fehlgeschlagen. Prüfe den Eingang und deine Verbindung.", "Upload failed. Check your inbox and connection."), "error");
+  }
+  $("choose").onclick = () => $("pick").click();
+  $("pick").onchange = () => {
+    const file = $("pick").files[0];
+    if (!file) return resetUpload();
+    const error = !file.size ? 400 : file.size > 6 * 1024 ** 3 ? 413 : !/\.(mp4|mov|webm|mkv)$/i.test(file.name) ? 415 : 0;
+    if (error) {
+      resetUpload();
+      uploadError(error);
+      return;
+    }
+    message("uploadName", file.name + " · " + sizeText(file.size));
+    uploadStatus(T("Das Video wird auf deinem Server gespeichert. Gleiche Namen werden automatisch ergänzt.",
+                   "The video will be saved on your server. Duplicate names are renamed automatically."));
+    uploadControls();
+  };
+  $("cancelUpload").onclick = () => {
+    const active = !!transfer;
+    resetUpload();
+    if (active) uploadStatus(T("Übertragung abgebrochen.", "Upload cancelled."));
+  };
+  $("upload").onclick = () => {
+    const file = $("pick").files[0];
+    if (!key || !file || transfer || !data?.ready) return;
+    const xhr = new XMLHttpRequest();
+    transfer = xhr;
+    $("uploadProgress").value = 0;
+    uploadControls();
+    uploadStatus(T("0 % · Lass das Studio geöffnet.", "0% · Keep the studio open."));
+    xhr.upload.onprogress = event => {
+      if (xhr !== transfer || !event.lengthComputable) return;
+      const percent = Math.floor(event.loaded / event.total * 100);
+      $("uploadProgress").value = percent;
+      uploadStatus(percent === 100 ? T("Video wird gespeichert …", "Saving video…")
+                                   : percent + T(" % · Lass das Studio geöffnet.", "% · Keep the studio open."));
+    };
+    xhr.onloadend = () => {
+      if (xhr !== transfer) return;
+      transfer = null;
+      uploadControls();
+      if (xhr.status === 401 || xhr.status === 403) {
+        lock(T("Bitte prüfe deinen Verwalterschlüssel.", "Check your administrator key."));
+        return;
+      }
+      const result = xhr.response;
+      if (xhr.status !== 201 || !/^[0-9a-f]{32}$/.test(result?.id) || typeof result?.name !== "string") {
+        uploadError(xhr.status);
+        return;
+      }
+      resetUpload();
+      uploadStatus(T("Hochgeladen · ", "Uploaded · ") + result.name, "ready");
+      uploaded = result.id;
+      // Discard any listing that was requested before the file was published.
+      poll?.abort();
+      poll = null;
+      sync();
+    };
+    try {
+      xhr.open("POST", "/v1/studio/eingang");
+      xhr.responseType = "json";
+      xhr.setRequestHeader("Content-Type", "application/octet-stream");
+      xhr.setRequestHeader("X-Mnemo-Api-Key", key);
+      xhr.setRequestHeader("X-Studio-Dateiname", encodeURIComponent(file.name));
+      xhr.send(file);
+    } catch {
+      transfer = null;
+      uploadControls();
+      uploadError(0);
+    }
+  };
+
+  // Rendering is a separate, explicit action for the currently selected video.
   $("render").onsubmit = async event => {
     event.preventDefault();
     if ($("run").disabled || !current()) return;
@@ -755,50 +899,6 @@
   };
   $("title").oninput = () => { drafts.set(selected, $("title").value); updateForm(); };
   $("refresh").onclick = sync;
-
-  // ADR-0184: upload a video into the inbox. accept="video/*" offers Photos and
-  // Files on iOS. XHR is used for an upload progress reading; the body is the file.
-  $("upload").onclick = () => { if (key && !posting) $("pick").click(); };
-  $("pick").onchange = () => {
-    const file = $("pick").files[0];
-    $("pick").value = "";                           // allow re-picking the same file
-    if (!file || !key) return;
-    if (file.size <= 0 || file.size > 6 * 1024 ** 3) {
-      message("uploadNote", T("Datei ist leer oder größer als 6 GB.", "File is empty or larger than 6 GB."));
-      return;
-    }
-    const token = session, request = new XMLHttpRequest();
-    request.open("POST", "/v1/studio/eingang");
-    request.setRequestHeader("X-Mnemo-Api-Key", key);
-    request.setRequestHeader("X-Studio-Dateiname", encodeURIComponent(file.name));
-    $("upload").disabled = true;
-    request.upload.onprogress = event => {
-      if (event.lengthComputable)
-        message("uploadNote", T("Hochladen … ", "Uploading … ") + Math.round(event.loaded / event.total * 100) + "%");
-    };
-    request.onload = () => {
-      $("upload").disabled = false;
-      if (token !== session) return;
-      if (request.status === 201) {
-        message("uploadNote", T("Hochgeladen.", "Uploaded."));
-        setTimeout(() => message("uploadNote"), 4000);
-        sync();
-      } else if (request.status === 401 || request.status === 403) {
-        lock(T("Bitte prüfe deinen Verwalterschlüssel.", "Check your administrator key."));
-      } else {
-        message("uploadNote", request.status === 507
-          ? T("Zu wenig Speicher auf dem Server.", "Not enough space on the server.")
-          : request.status === 400
-            ? T("Datei abgelehnt (nur Videos, bis 6 GB).", "File rejected (videos only, up to 6 GB).")
-            : T("Hochladen fehlgeschlagen.", "Upload failed."));
-      }
-    };
-    request.onerror = () => {
-      $("upload").disabled = false;
-      if (token === session) message("uploadNote", T("Hochladen fehlgeschlagen.", "Upload failed."));
-    };
-    request.send(file);
-  };
   $("copy").onclick = async () => {
     try {
       await navigator.clipboard.writeText(data.folder);

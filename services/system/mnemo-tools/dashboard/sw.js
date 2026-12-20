@@ -11,7 +11,7 @@
 "use strict";
 
 /* --- Configuration --- */
-var VERSION = "mnemo-app-v2";  // v2: notificationclick opens external links (ADR-0123)
+var VERSION = "mnemo-app-v3";  // Refresh the offline screen (ADR-0184).
 var OFFLINE = "/offline.html";
 var SHELL = [OFFLINE, "/favicon.svg", "/icon-192.png", "/apple-touch-icon.png", "/manifest.webmanifest"];
 var NAV_TIMEOUT_MS = 12000;

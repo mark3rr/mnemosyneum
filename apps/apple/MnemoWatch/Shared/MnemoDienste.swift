@@ -150,7 +150,7 @@ struct ServiceSearchField: View {
             #if os(iOS)
             .padding(.leading, 12)
             .frame(minHeight: 46)
-            .background(M.panel, in: RoundedRectangle(cornerRadius: 14))
+            .background(M.bg2, in: RoundedRectangle(cornerRadius: 10))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(M.line2, lineWidth: 1))
             #endif
             if let count = resultCount {
@@ -257,7 +257,6 @@ enum DienstIcon {
         Image("svc-\(schluessel(d.iconName.isEmpty ? d.name : d.iconName) ?? "globe")")
             .resizable().scaledToFit().frame(width: groesse, height: groesse)
             .foregroundStyle(M.cyan)
-            .shadow(color: M.cyan.opacity(0.45), radius: 4)
     }
 }
 

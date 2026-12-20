@@ -3,31 +3,39 @@
 🇬🇧 [English](../../en/wiki/04-betrieb/kreativstudio.md) · 🇩🇪 **Deutsch**
 
 Das Kreativstudio erstellt auf deinem Server drei Titelbilder, einen
-Hochformatclip und eine Liste mit Schnittvorschlägen. Das Original bleibt
-unverändert. Du entscheidest, welche Vorschläge du übernimmst. Das Studio
-lädt nichts hoch und veröffentlicht nichts.
+Hochformatclip und eine Schnittliste. Dein Original bleibt unverändert.
+Das Studio veröffentlicht nichts und sendet keine Dateien automatisch an Dritte.
 
-## Ein Video vorbereiten
+## Studio öffnen
 
-1. Öffne im Dashboard **Kreativstudio** (`/studio.html`). Gib den
-   **API-Schlüssel für Verwalter** ein und wähle **Studio öffnen**.
-2. Kopiere ausschließlich eigene Videos direkt in den Serverordner
-   `Archive/Kreativstudio`. Unter **Eingang** kannst du den Pfad kopieren.
-   Verwende keine fremden Aufnahmen oder Daten Dritter.
-3. Warte nach dem Kopieren mindestens **120 Sekunden**, ohne die Datei zu
-   ändern. Wähle im **Eingang** bei Bedarf **Neu laden**.
+- **Browser oder Web-App** – Öffne im Dashboard **Kreativstudio** (`/studio.html`).
+- **Mac** – Wähle im App-Menü **Dashboard öffnen** und dann **Kreativstudio**.
+- **iPhone** – Tippe im Dashboard auf **Dienste** → **Kreativstudio**.
+- **Apple Watch** – Wähle unter **Dienste** das **Kreativstudio**. Die
+  Studio-Seite öffnet sich auf dem iPhone.
 
-**Vom iPhone, iPad oder Mac:** Statt zu kopieren tippst (bzw. klickst) du im
-**Eingang** auf das Hochladen-Symbol (Pfeil nach oben) und wählst ein Video aus
-**Dateien** oder **Fotos**. Es landet direkt im Eingang (bis 6 GB). Am Mac
-nutzt du dafür das **Dashboard-Fenster der Mnemosyneum-App** (der Browser lädt
-die Seite dort oft nicht); der Datei-Dialog zeigt den Finder und über die
-Seitenleiste „Medien" die Fotos-Mediathek. Danach gilt die kurze Wartezeit aus
-Schritt 3.
+Gib den **API-Schlüssel für Verwalter** ein und wähle **Studio öffnen**.
+Verwende nur eigene Videos ohne Daten Dritter. Der Server verarbeitet
+**MP4, MOV, WebM und MKV** mit einer Laufzeit von höchstens **2 Stunden**.
 
-Das Studio berücksichtigt nur sichtbare, reguläre Dateien im Format
-MP4, MOV, WebM oder MKV. Unterordner, versteckte Dateien und symbolische
-Links werden übersprungen. Pro Video gelten **maximal 8 GiB und 2 Stunden**.
+## Videos bis 6 GiB direkt hochladen
+
+1. Wähle im **Eingang** die Schaltfläche **Video auswählen**. Auf dem
+   iPhone oder iPad kannst du **Fotos** oder **Dateien** verwenden.
+2. Wähle **Hochladen**. Erst jetzt startet die Übertragung in deinen
+   Eingang auf dem Server (`Archive/Kreativstudio`). Lass die Seite im
+   Vordergrund. Mit **Abbrechen** stoppst du die Übertragung.
+3. Nach dem Upload ist das Video ausgewählt. Du kannst sofort
+   **Entwürfe erstellen**. Gibt es bereits eine Datei namens `Film.mp4`,
+   erhält die neue Aufnahme einen freien Namen wie `Film (2).mp4`.
+   Beide Dateien bleiben erhalten.
+
+## Videos bis 8 GiB über den Dateimanager kopieren
+
+Kopiere das Video direkt nach `Archive/Kreativstudio`. Über **Pfad kopieren**
+im **Eingang** erhältst du den Ordnerpfad. Nur bei diesem Weg muss die
+Datei nach dem Kopieren **zwei Minuten** unverändert bleiben. Wähle bei Bedarf
+**Neu laden**. Das Studio überspringt Unterordner, versteckte Dateien und Links.
 
 ## Entwürfe erstellen
 
@@ -67,6 +75,7 @@ Rückfrage – endgültig. Nichts wird von selbst gelöscht; du entscheidest.
 
 ## Wenn etwas fehlt
 
-Ist der Eingang leer, prüfe Ordner, Dateityp und Wartezeit. Läuft bereits
-ein Auftrag, warte auf dessen Abschluss und lade den Eingang neu. Bei einem
-Video ohne Tonspur oder ohne längere Tonpausen bleibt die Schnittliste leer.
+Ist der Eingang leer, prüfe Ordner und Dateityp. Läuft bereits ein Auftrag,
+warte auf dessen Abschluss. Schlägt die Verarbeitung fehl, prüfe Länge und
+Abspielbarkeit des Videos und wähle **Erneut versuchen**. Ohne Tonspur oder
+längere Tonpausen bleibt die Schnittliste leer.

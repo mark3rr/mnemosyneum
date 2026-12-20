@@ -5,6 +5,7 @@ and clock, and run manual jobs inline so failures reach the test process.
 """
 import importlib.util
 import io
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,10 @@ import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
+
+
+MOV = b"\x00\x00\x00\x18ftypisom" + b"\x00" * 24
+WEBM = b"\x1aE\xdf\xa3" + b"\x00" * 24
 
 
 class Cancelled(Exception):
@@ -30,7 +35,7 @@ class StudioManagerTests(unittest.TestCase):
         self.addCleanup(private.cleanup)
         self.root = Path(private.name)
         self.folder = self.root / "Kreativstudio"
-        self.folder.mkdir()
+        self.folder.mkdir(mode=0o700)
         self.source = self.folder / "Take 1.MOV"
         self.source.write_bytes(b"synthetic")
         self.manifest = {"duration": 4.0, "width": 640, "height": 360, "audio": False,
@@ -335,20 +340,66 @@ class StudioManagerTests(unittest.TestCase):
         self.assertEqual(m.forget("a" * 32), {"removed": 1})
         self.assertFalse(stray.exists())
 
+    def test_settling_and_replacement(self):
+        m = self.manager
+        m.time = time
+        item = m.receive("Süden.mp4", io.BytesIO(MOV).read, len(MOV))
+        rows = {r["name"]: r for r in m.listing()["items"]}
+        self.assertEqual(rows[item["name"]]["status"], "new")
+        path = self.folder / item["name"]
+        path.write_bytes(MOV + b"edited")
+        self.assertEqual(next(x for x in m.listing()["items"] if x["name"] == item["name"])["status"], "waiting")
+        path.unlink()
+        self.assertEqual(m.orphans()["items"], [])
+
+    def test_upload_does_not_replace_link_or_partial(self):
+        m = self.manager
+        name = "clip.mp4"
+        (self.folder / name).symlink_to(self.source)
+        body = MOV + b"x" * (m.CHUNK+2)
+        source = io.BytesIO(body)
+        def read(n):
+            self.assertLessEqual(n, m.CHUNK)
+            self.assertEqual(len(m.listing()["items"]), 1)
+            return source.read(n)
+        result = m.receive(name, read, len(body))
+        self.assertEqual(result["name"], "clip (2).mp4")
+        self.assertTrue((self.folder / name).is_symlink())
+        self.assertEqual((self.folder / result["name"]).read_bytes(), body)
+
+    def test_busy_space_type_and_disconnect(self):
+        m = self.manager
+        fd = os.open(self.folder, os.O_DIRECTORY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            with self.assertRaisesRegex(ValueError, "busy"):
+                m.receive("a.mp4", io.BytesIO(MOV).read, len(MOV))
+        finally:
+            os.close(fd)
+        with patch.object(m, "RESERVE", 2**64), self.assertRaisesRegex(ValueError, "space"):
+            m.receive("a.mp4", io.BytesIO(MOV).read, len(MOV))
+        with self.assertRaisesRegex(ValueError, "format"):
+            m.receive("a.mp4", io.BytesIO(WEBM).read, len(WEBM))
+        with self.assertRaises(ConnectionResetError):
+            m.receive("a.mp4", Mock(side_effect=[MOV, ConnectionResetError()]), len(MOV)+1)
+        self.assertEqual(list(self.folder.iterdir()), [self.source])
+
     def test_upload_stores_a_video_as_a_source(self):
         m = self.manager
-        data = b"synthetic-upload" * 32
-        self.assertEqual(m.receive("Clip 2.mp4", io.BytesIO(data).read, len(data)), {"name": "Clip 2.mp4"})
+        data = MOV + b"synthetic-upload" * 32
+        result = m.receive("Clip 2.mp4", io.BytesIO(data).read, len(data))
+        self.assertEqual(result["name"], "Clip 2.mp4")
+        self.assertRegex(result["id"], "^[0-9a-f]{32}$")
         stored = self.folder / "Clip 2.mp4"
         self.assertEqual(stored.read_bytes(), data)
-        self.assertEqual(stored.stat().st_mode & 0o777, 0o644)
+        self.assertEqual(stored.stat().st_mode & 0o777, 0o600)
         self.assertIn("Clip 2.mp4", {i["name"] for i in m.listing()["items"]})
         self.assertFalse(any(n.name.startswith(".upload-") for n in self.folder.iterdir()))
 
     def test_upload_basenames_paths_and_never_escapes(self):
         m = self.manager
-        self.assertEqual(m.receive("../escape.mov", io.BytesIO(b"x").read, 1)["name"], "escape.mov")
-        self.assertEqual(m.receive("sub/clip.mkv", io.BytesIO(b"x").read, 1)["name"], "clip.mkv")
+        self.assertEqual(m.receive("../escape.mov", io.BytesIO(MOV).read, len(MOV))["name"], "escape.mov")
+        self.assertEqual(m.receive("sub/clip.mkv", io.BytesIO(WEBM).read, len(WEBM))["name"], "clip.mkv")
         self.assertTrue((self.folder / "escape.mov").exists())
         self.assertFalse((self.folder.parent / "escape.mov").exists())
 
@@ -375,9 +426,9 @@ class StudioManagerTests(unittest.TestCase):
         self.assertFalse(any(n.name.startswith(".upload-") for n in self.folder.iterdir()))
         # A name that already exists is stored under a distinct name.
         (self.folder / "dup.mp4").write_bytes(b"first")
-        stored = m.receive("dup.mp4", io.BytesIO(b"second").read, 6)["name"]
+        stored = m.receive("dup.mp4", io.BytesIO(MOV).read, len(MOV))["name"]
         self.assertTrue(stored.startswith("dup (") and stored.endswith(").mp4"))
-        self.assertEqual((self.folder / stored).read_bytes(), b"second")
+        self.assertEqual((self.folder / stored).read_bytes(), MOV)
         self.assertEqual((self.folder / "dup.mp4").read_bytes(), b"first")
 
 

@@ -17,8 +17,10 @@
 #   Ask-Dienst   POST http://127.0.0.1:5060/v1/ask, /v1/search  (Schlüssel nötig,
 #                aus config/mnemo/api-clients.json)
 #   Job-API      GET  http://127.0.0.1:5070/v1/stats  (keyless Statusabfrage)
+#   SearXNG      GET  http://127.0.0.1:8888/search?format=json  (keyless, lokal,
+#                die eigene Suchmaschine aus ADR-0102/0174 -- kein externes Konto)
 # Überschreibbar über die Umgebung (so setzt ein Client Adresse/Schlüssel):
-#   MNEMO_ASK_URL, MNEMO_JOB_URL, MNEMO_API_KEY
+#   MNEMO_ASK_URL, MNEMO_JOB_URL, MNEMO_API_KEY, MNEMO_SEARXNG
 # Der Schlüssel (MNEMO_API_KEY) wird den Ask-Werkzeugen mitgegeben; der
 # Statusabruf braucht keinen. Es werden nur LESENDE Werkzeuge angeboten --
 # nichts wird verändert. (Karte/Erinnerungen folgen in v2, eigener Schlüsselraum.)
@@ -31,12 +33,16 @@ from __future__ import annotations
 import json
 import os
 import sys
+import urllib.parse
 import urllib.request
 
 # --- Konfiguration (aus der Umgebung) ----------------------------------------
 ASK_URL = os.environ.get("MNEMO_ASK_URL", "http://127.0.0.1:5060").rstrip("/")
 JOB_URL = os.environ.get("MNEMO_JOB_URL", "http://127.0.0.1:5070").rstrip("/")
 API_KEY = os.environ.get("MNEMO_API_KEY", "").strip()
+# Die eigene Suchmaschine; gleiche Vorgabe wie der Recherche-Worker
+# (scripts/jobs/wissen_worker.py), damit es nur eine Adresse gibt.
+SEARXNG_URL = os.environ.get("MNEMO_SEARXNG", "http://127.0.0.1:8888").rstrip("/")
 
 PROTOCOL = "2024-11-05"                      # von Claude Desktop/mcpo unterstützt
 SERVER_INFO = {"name": "mnemosyneum", "version": "0.1.0"}
@@ -92,6 +98,48 @@ def _wissen_suchen(args) -> str:
     return "\n".join(zeilen)
 
 
+def _web_suchen(args) -> str:
+    """Live-Websuche über die eigene SearXNG-Instanz.
+
+    Gibt die Treffer SOFORT zurück (Titel · Adresse · Auszug) -- im Gegensatz zur
+    „Recherche" (wissen_worker.py), die Seiten in die Wissensbasis ingestiert.
+    Keyless: SearXNG hört nur auf localhost. Nichts wird gespeichert.
+    """
+    anfrage = str(args.get("query", "")).strip()
+    if not anfrage:
+        return "Keine Suchanfrage angegeben."
+    try:
+        max_n = max(1, min(10, int(args.get("max", 5))))
+    except (TypeError, ValueError):
+        max_n = 5
+    sprache = str(args.get("language", "de")).strip() or "de"
+    url = SEARXNG_URL + "/search?" + urllib.parse.urlencode(
+        {"q": anfrage, "format": "json", "language": sprache})
+    try:
+        r = _http("GET", url, timeout=20)
+    except Exception as exc:  # noqa: BLE001 -- als Ergebnis melden, nicht abstürzen
+        return f"Suchmaschine nicht erreichbar ({exc}) -- läuft der Container searxng?"
+    zeilen: list[str] = []
+    gesehen: set[tuple[str, str]] = set()
+    for t in r.get("results") or []:
+        ziel = str(t.get("url") or "")
+        teile = urllib.parse.urlsplit(ziel)
+        # Manche Engines (z. B. Brave) liefern nur eine hostlose Weiterleitung
+        # (http:///go/v1/...); solche Treffer sind unbrauchbar -> überspringen.
+        if teile.scheme not in ("http", "https") or not teile.netloc:
+            continue
+        schluessel = (teile.netloc, teile.path)      # grobe Dublettenprüfung
+        if schluessel in gesehen:
+            continue
+        gesehen.add(schluessel)
+        titel = str(t.get("title") or ziel).strip()
+        auszug = str(t.get("content") or "").strip().replace("\n", " ")
+        zeilen.append(f"- {titel}\n  {ziel}" + (f"\n  {auszug[:200]}" if auszug else ""))
+        if len(zeilen) >= max_n:
+            break
+    return "\n".join(zeilen) if zeilen else "Keine Treffer."
+
+
 def _system_status(_args) -> str:
     r = _http("GET", JOB_URL + "/v1/stats")
     cpu = r.get("cpu") or {}
@@ -129,6 +177,18 @@ def werkzeuge() -> list[dict]:
                                         "top_k": {"type": "integer", "description": "Anzahl Treffer (1–20)"}},
                          "required": ["query"]},
          "_run": _wissen_suchen},
+        {"name": "web_suchen",
+         "description": "Sucht live im Web über die eigene Suchmaschine (SearXNG) und gibt "
+                        "Titel, Adresse und Auszug der besten Treffer zurück. Kein externes "
+                        "Konto, nichts wird gespeichert. Für aktuelle/externe Fragen, die nicht "
+                        "in der Wissensbasis stehen.",
+         "inputSchema": {"type": "object",
+                         "properties": {"query": {"type": "string", "description": "Suchbegriff"},
+                                        "max": {"type": "integer", "description": "Anzahl Treffer (1–10)"},
+                                        "language": {"type": "string",
+                                                     "description": "Sprachcode, z. B. de oder en"}},
+                         "required": ["query"]},
+         "_run": _web_suchen},
         {"name": "system_status",
          "description": "Live-Systemzustand des Servers: CPU, RAM, GPUs und Container.",
          "inputSchema": {"type": "object", "properties": {}},

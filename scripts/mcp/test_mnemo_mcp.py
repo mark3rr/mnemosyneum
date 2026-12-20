@@ -27,7 +27,8 @@ class McpServerTests(unittest.TestCase):
         self.assertEqual(init["serverInfo"]["name"], "mnemosyneum")
         self.assertIn("tools", init["capabilities"])
         tools = mcp.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]
-        self.assertEqual([t["name"] for t in tools], ["wissen_fragen", "wissen_suchen", "system_status"])
+        self.assertEqual([t["name"] for t in tools],
+                         ["wissen_fragen", "wissen_suchen", "web_suchen", "system_status"])
         self.assertTrue(all("_run" not in t for t in tools))
         self.assertTrue(all(t["inputSchema"]["type"] == "object" for t in tools))
 
@@ -56,6 +57,30 @@ class McpServerTests(unittest.TestCase):
         self.assertIn("T1", text)
         self.assertIn("abc", text)
         self.assertIn("s2", text)
+
+    @mock.patch.object(mcp, "_http")
+    def test_web_suchen_filters_and_dedupes(self, http):
+        # Zwei saubere Treffer (einer doppelt) und eine hostlose Brave-Weiterleitung,
+        # die verworfen werden muss. Erwartet: ein sauberer Treffer, kein go/v1.
+        http.return_value = {"results": [
+            {"title": "Echt", "url": "https://de.wikipedia.org/wiki/X", "content": "Inhalt"},
+            {"title": "Weiterleitung", "url": "http:///go/v1/ABC", "content": "weg"},
+            {"title": "Dublette", "url": "https://de.wikipedia.org/wiki/X", "content": "nochmal"},
+        ]}
+        text = self.call("web_suchen", {"query": "x", "max": 5})["result"]["content"][0]["text"]
+        self.assertIn("Echt", text)
+        self.assertIn("https://de.wikipedia.org/wiki/X", text)
+        self.assertNotIn("go/v1", text)          # hostlose Weiterleitung gefiltert
+        self.assertEqual(text.count("de.wikipedia.org/wiki/X"), 1)   # dedupliziert
+        # SearXNG wird per GET mit format=json angefragt
+        self.assertEqual(http.call_args.args[0], "GET")
+        self.assertIn("format=json", http.call_args.args[1])
+
+    @mock.patch.object(mcp, "_http")
+    def test_web_suchen_error_is_a_result(self, http):
+        http.side_effect = OSError("down")
+        text = self.call("web_suchen", {"query": "x"})["result"]["content"][0]["text"]
+        self.assertIn("nicht erreichbar", text)
 
     @mock.patch.object(mcp, "_http")
     def test_system_status_summary(self, http):

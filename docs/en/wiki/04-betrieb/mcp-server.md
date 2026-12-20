@@ -12,6 +12,9 @@ capability.
 - **wissen_fragen** – ask the knowledge base a question and get the answer with
   its sources.
 - **wissen_suchen** – list matching sources for a query (without an answer).
+- **web_suchen** – search the web live via the own search engine (SearXNG) and
+  return title, address and a snippet. No external account, nothing is stored;
+  for current/external questions outside the knowledge base.
 - **system_status** – live server state: CPU, RAM, GPUs, containers.
 
 Nothing is changed. Map and reminders follow later.
@@ -28,9 +31,10 @@ python3 /Mnemosyneum/scripts/mcp/mnemo_mcp.py
 The client sets two environment variables:
 
 - `MNEMO_API_KEY` – a key from `config/mnemo/api-clients.json` (for the knowledge
-  tools). Without it only `system_status` returns data.
-- optionally `MNEMO_ASK_URL` / `MNEMO_JOB_URL` if the services do not run locally
-  on `127.0.0.1:5060` and `:5070`.
+  tools). Without it only `web_suchen` and `system_status` return data.
+- optionally `MNEMO_ASK_URL` / `MNEMO_JOB_URL` / `MNEMO_SEARXNG` if the Ask
+  service, Job API or the search engine do not run locally on `127.0.0.1:5060`,
+  `:5070` and `:8888`.
 
 **Local (same server, e.g. Open WebUI via mcpo or Claude Code):** register the
 command above, with `MNEMO_API_KEY` set, as an MCP server.

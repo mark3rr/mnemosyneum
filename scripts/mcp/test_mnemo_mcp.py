@@ -1,0 +1,81 @@
+"""Offline checks for the MCP server (ADR-0186). Run: python3 -IB scripts/mcp/test_mnemo_mcp.py.
+
+The HTTP layer is mocked, so no service needs to run. Verifies the JSON-RPC
+handshake, the tool list and that each tool shapes the backend answer and never
+crashes on a backend error."""
+import importlib.util
+from pathlib import Path
+import unittest
+from unittest import mock
+
+
+spec = importlib.util.spec_from_file_location("mnemo_mcp", Path(__file__).with_name("mnemo_mcp.py"))
+mcp = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mcp)
+
+
+class McpServerTests(unittest.TestCase):
+    def call(self, name, arguments):
+        return mcp.handle({"jsonrpc": "2.0", "id": 9, "method": "tools/call",
+                           "params": {"name": name, "arguments": arguments}})
+
+    def test_initialize_and_tools_list(self):
+        init = mcp.handle({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                           "params": {"protocolVersion": mcp.PROTOCOL, "capabilities": {},
+                                      "clientInfo": {"name": "t", "version": "1"}}})["result"]
+        self.assertEqual(init["protocolVersion"], mcp.PROTOCOL)
+        self.assertEqual(init["serverInfo"]["name"], "mnemosyneum")
+        self.assertIn("tools", init["capabilities"])
+        tools = mcp.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]
+        self.assertEqual([t["name"] for t in tools], ["wissen_fragen", "wissen_suchen", "system_status"])
+        self.assertTrue(all("_run" not in t for t in tools))
+        self.assertTrue(all(t["inputSchema"]["type"] == "object" for t in tools))
+
+    def test_notifications_ping_and_unknowns(self):
+        self.assertIsNone(mcp.handle({"jsonrpc": "2.0", "method": "notifications/initialized"}))
+        self.assertEqual(mcp.handle({"jsonrpc": "2.0", "id": 5, "method": "ping"})["result"], {})
+        self.assertIn("error", mcp.handle({"jsonrpc": "2.0", "id": 6, "method": "foo/bar"}))
+        self.assertIn("error", self.call("gibt_es_nicht", {}))
+        self.assertIsNone(mcp.handle({"not": "jsonrpc"}))
+
+    @mock.patch.object(mcp, "_http")
+    def test_wissen_fragen_shapes_answer_and_sources(self, http):
+        http.return_value = {"answer": "42", "sources": [{"title": "Quelle A"}, {"uri": "u2"}]}
+        result = self.call("wissen_fragen", {"question": "Was?", "kurz": True})["result"]
+        self.assertFalse(result["isError"])
+        text = result["content"][0]["text"]
+        self.assertIn("42", text)
+        self.assertIn("Quelle A", text)
+        self.assertEqual(http.call_args.args[0], "POST")
+        self.assertTrue(http.call_args.args[1].endswith("/v1/ask"))
+
+    @mock.patch.object(mcp, "_http")
+    def test_wissen_suchen_reads_hits(self, http):
+        http.return_value = {"hits": [{"title": "T1", "chunk_text": "abc"}, {"source_uri": "s2"}]}
+        text = self.call("wissen_suchen", {"query": "x", "top_k": 2})["result"]["content"][0]["text"]
+        self.assertIn("T1", text)
+        self.assertIn("abc", text)
+        self.assertIn("s2", text)
+
+    @mock.patch.object(mcp, "_http")
+    def test_system_status_summary(self, http):
+        http.return_value = {"hostname": "H", "uptime": 7200, "cpu": {"pct": 5},
+                             "mem": {"pct": 20, "used": 1e9, "total": 4e9},
+                             "gpus": [{"index": 0, "util": 1, "temp": 40, "mem_used": 100,
+                                       "mem_total": 200, "name": "L4"}],
+                             "containers": {"healthy": 3, "total": 3}}
+        text = self.call("system_status", {})["result"]["content"][0]["text"]
+        self.assertIn("H", text)
+        self.assertIn("GPU 0", text)
+        self.assertIn("3/3", text)
+
+    @mock.patch.object(mcp, "_http")
+    def test_backend_error_is_a_result_not_a_crash(self, http):
+        http.side_effect = OSError("boom")
+        result = self.call("wissen_fragen", {"question": "x"})["result"]
+        self.assertTrue(result["isError"])
+        self.assertIn("Fehler", result["content"][0]["text"])
+
+
+if __name__ == "__main__":
+    unittest.main()

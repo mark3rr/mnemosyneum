@@ -55,6 +55,7 @@ import llm_import  # same directory (scripts/jobs/), see there
 import backup_manager  # likewise, ADR-0079
 import publish_manager  # likewise, ADR-0081
 import system_stats  # likewise, ADR-0089 (live values for the dashboard)
+import web_render  # ADR-0193: render a public web page (JS) for web_seite_rendern
 import icloud_manager  # likewise, ADR-0092 (iCloud without a Mac)
 import health_manager  # likewise, ADR-0099 (health data)
 import webflyer_manager  # ADR-0142: flyer -> small website (customer data sandboxed)
@@ -868,6 +869,17 @@ class Handler(BaseHTTPRequestHandler):
         # served from a cached snapshot, so also exempt from the rate limit.
         if route == "/stats" and self.command == "GET":
             return self._json_response(200, system_stats.snapshot(), cache=False)
+        # ADR-0193: render a PUBLIC web page with JavaScript and return its text.
+        # Key-less like /stats (localhost/ai-network only, not public); the SSRF
+        # defense is in the browser helper (private/loopback hosts are aborted),
+        # so a URL can never reach the local services. Used by the MCP tool
+        # web_seite_rendern, which reaches this from the mcpo container too.
+        if route == "/web/rendern" and self.command == "POST":
+            try:
+                b = self._read_json()
+            except (json.JSONDecodeError, ValueError, TypeError):
+                return self._error(400, "bad_request", t("ungültige Anfrage", "invalid request"))
+            return self._json_response(200, web_render.rendern(str(b.get("url", "")), b.get("max", 4000)), cache=False)
         # ADR-0156: tile groups -- read without a key (the dashboard has none; only
         # group and tile names inside), saving below with an administrator key.
         if route == "/dashboard/gruppen" and self.command == "GET":

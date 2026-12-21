@@ -17,6 +17,8 @@
 #   Ask-Dienst   POST http://127.0.0.1:5060/v1/ask, /v1/search  (Schlüssel nötig,
 #                aus config/mnemo/api-clients.json)
 #   Job-API      GET  http://127.0.0.1:5070/v1/stats  (keyless Statusabfrage)
+#                POST http://127.0.0.1:5070/v1/web/rendern  (keyless; rendert eine
+#                öffentliche Seite mit JS auf dem Host, ADR-0193)
 #   SearXNG      GET  http://127.0.0.1:8888/search?format=json  (keyless, lokal,
 #                die eigene Suchmaschine aus ADR-0102/0174 -- kein externes Konto)
 #   Web-Seite    GET  beliebige ÖFFENTLICHE http(s)-Seite (web_seite_lesen), mit
@@ -257,6 +259,32 @@ def _web_seite_lesen(args) -> str:
     return kopf + text[:grenze] + ("…" if len(text) > grenze else "")
 
 
+def _web_seite_rendern(args) -> str:
+    """Render a public page WITH JavaScript via the Job API (ADR-0193).
+
+    Unlike web_seite_lesen (a plain fetch, no JS), this loads the page in a real
+    browser on the host and returns the rendered text. The browser lives only on
+    the host (Job API /v1/web/rendern), so this works from the mcpo container too.
+    """
+    url = str(args.get("url", "")).strip()
+    if not url:
+        return "Keine Adresse angegeben."
+    try:
+        maxz = max(200, min(8000, int(args.get("max_zeichen", 4000))))
+    except (TypeError, ValueError):
+        maxz = 4000
+    try:
+        r = _http("POST", JOB_URL + "/v1/web/rendern", {"url": url, "max": maxz}, timeout=70)
+    except Exception as exc:  # noqa: BLE001 -- als Ergebnis melden, nicht abstürzen
+        return f"Konnte die Seite nicht rendern: {exc}"
+    if r.get("error"):
+        return f"Konnte die Seite nicht rendern: {r['error']}"
+    titel = str(r.get("title") or "").strip()
+    text = str(r.get("text") or "").strip()
+    ziel = str(r.get("url") or url)
+    return (f"{titel}\n{ziel}\n\n" if titel else f"{ziel}\n\n") + text
+
+
 def _system_status(_args) -> str:
     r = _http("GET", JOB_URL + "/v1/stats")
     cpu = r.get("cpu") or {}
@@ -316,6 +344,17 @@ def werkzeuge() -> list[dict]:
                                                         "description": "Textlänge (200–8000)"}},
                          "required": ["url"]},
          "_run": _web_seite_lesen},
+        {"name": "web_seite_rendern",
+         "description": "Rendert eine öffentliche Webseite MIT JavaScript in einem echten Browser "
+                        "und gibt den sichtbaren Text zurück. Für JS-aufgebaute Seiten, die "
+                        "web_seite_lesen (reiner Abruf, ohne JS) leer lässt. Mit SSRF-Schutz: "
+                        "private/lokale Adressen sind blockiert.",
+         "inputSchema": {"type": "object",
+                         "properties": {"url": {"type": "string", "description": "http(s)-Adresse"},
+                                        "max_zeichen": {"type": "integer",
+                                                        "description": "Textlänge (200–8000)"}},
+                         "required": ["url"]},
+         "_run": _web_seite_rendern},
         {"name": "system_status",
          "description": "Live-Systemzustand des Servers: CPU, RAM, GPUs und Container.",
          "inputSchema": {"type": "object", "properties": {}},

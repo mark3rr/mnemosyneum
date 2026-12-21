@@ -18,6 +18,10 @@ capability.
 - **web_seite_lesen** – fetch a public web page and return its readable text
   (without JavaScript). With SSRF protection: private/local addresses are
   blocked. For reading up on a hit from `web_suchen`.
+- **web_seite_rendern** – render a public page **with JavaScript** in a real
+  browser (on the server) and return the visible text; for pages that
+  `web_seite_lesen` leaves empty. Also SSRF-protected (every request the page
+  makes to a private/local address is aborted).
 - **system_status** – live server state: CPU, RAM, GPUs, containers.
 
 Nothing is changed. Map and reminders follow later.

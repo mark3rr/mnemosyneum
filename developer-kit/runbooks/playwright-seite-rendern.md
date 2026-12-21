@@ -8,6 +8,16 @@ mirror sync, so an interruption leaves a consistent repo.
 This complements, not replaces, `web_seite_lesen` (ADR-0190, a stdlib fetch with
 no JS). Prefer the stdlib tool; this one is for pages that need rendering.
 
+> **Status 21.12.2026: DONE and verified (ADR-0193).** Built on this server:
+> `scripts/web/seite_rendern.mjs` (render helper with the in-browser request
+> allowlist), `scripts/jobs/web_render.py` + Job API `POST /v1/web/rendern`
+> (host service), and the MCP tool `web_seite_rendern` calling it (works from the
+> mcpo container too). The key change from the plan below: the SSRF defense is
+> the **in-browser request allowlist**, NOT systemd IP filtering — the latter was
+> found ineffective here (loopback still reachable in this nested host). Verified:
+> renders example.com, blocks 127.0.0.1/localhost/file://. The steps below are
+> the original design record.
+
 ## The core risk — read first
 
 A rendered browser **executes the page's JavaScript** and can make its own

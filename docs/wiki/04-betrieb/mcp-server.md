@@ -18,6 +18,10 @@ Fähigkeit eine eigene Anbindung.
 - **web_seite_lesen** – holt eine öffentliche Webseite und gibt ihren lesbaren
   Text zurück (ohne JavaScript). Mit SSRF-Schutz: private/lokale Adressen sind
   blockiert. Zum Nachlesen eines Treffers aus `web_suchen`.
+- **web_seite_rendern** – rendert eine öffentliche Seite **mit JavaScript** in
+  einem echten Browser (auf dem Server) und gibt den sichtbaren Text zurück; für
+  Seiten, die `web_seite_lesen` leer lässt. Ebenfalls mit SSRF-Schutz (jede
+  Anfrage der Seite an private/lokale Adressen wird abgebrochen).
 - **system_status** – Live-Zustand des Servers: CPU, RAM, GPUs, Container.
 
 Es wird nichts verändert. Karte und Erinnerungen folgen später.

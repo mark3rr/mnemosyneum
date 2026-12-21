@@ -29,7 +29,7 @@ class McpServerTests(unittest.TestCase):
         tools = mcp.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]
         self.assertEqual([t["name"] for t in tools],
                          ["wissen_fragen", "wissen_suchen", "web_suchen",
-                          "web_seite_lesen", "system_status"])
+                          "web_seite_lesen", "web_seite_rendern", "system_status"])
         self.assertTrue(all("_run" not in t for t in tools))
         self.assertTrue(all(t["inputSchema"]["type"] == "object" for t in tools))
 
@@ -107,6 +107,23 @@ class McpServerTests(unittest.TestCase):
         self.assertIn("Welt", text)
         self.assertNotIn("evil", text)          # <script> entfernt
         self.assertIn("https://example.com/x", text)
+
+    @mock.patch.object(mcp, "_http")
+    def test_web_seite_rendern_shapes_result(self, http):
+        http.return_value = {"title": "T", "text": "Inhalt der Seite", "url": "https://x.example/a"}
+        text = self.call("web_seite_rendern", {"url": "https://x.example/a"})["result"]["content"][0]["text"]
+        self.assertIn("T", text)
+        self.assertIn("Inhalt der Seite", text)
+        self.assertIn("https://x.example/a", text)
+        self.assertEqual(http.call_args.args[0], "POST")
+        self.assertTrue(http.call_args.args[1].endswith("/v1/web/rendern"))
+
+    @mock.patch.object(mcp, "_http")
+    def test_web_seite_rendern_error_is_a_result(self, http):
+        http.return_value = {"error": "Adresse nicht öffentlich erreichbar (blockiert)"}
+        text = self.call("web_seite_rendern", {"url": "http://127.0.0.1/"})["result"]["content"][0]["text"]
+        self.assertIn("nicht rendern", text)
+        self.assertIn("blockiert", text)
 
     @mock.patch.object(mcp, "_http")
     def test_system_status_summary(self, http):

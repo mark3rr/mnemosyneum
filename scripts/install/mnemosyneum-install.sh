@@ -147,7 +147,7 @@ run_long() {
 # (info instead of warning) -- requested in the tester feedback. The core
 # (Ollama, proxy, dashboard) can't be deselected. Choose via --ohne a,b or
 # interactively; remembered in install.conf (OHNE=...).
-COMPONENTS=(zigbee smarthome sprache musik matter wiki medien vaultwarden suche code 3d)
+COMPONENTS=(zigbee smarthome sprache musik matter wiki medien vaultwarden suche code 3d mcpo)
 declare -A COMPONENT_TEXT=(
   [zigbee]="Zigbee2MQTT (braucht einen Zigbee-USB-Stick)"
   [smarthome]="Home Assistant + MQTT"
@@ -160,6 +160,7 @@ declare -A COMPONENT_TEXT=(
   [suche]="Websuche (SearXNG, auch für den Chat)"
   [code]="Code-Ausführung für den Chat (Jupyter-Container, ohne Sonderrechte)"
   [3d]="3D aus Fotos (kompiliert beim ersten Mal 20-40 min)"
+  [mcpo]="MCP-Werkzeuge im lokalen Chat (mcpo/OpenAPI, ADR-0191)"
 )
 wanted() { [[ ",$OHNE," != *",$1,"* ]]; }
 # Part of the current run? With --hinzufuegen (NUR set) only the named
@@ -730,6 +731,7 @@ stack_component() {
     compose/security/vaultwarden.yml) echo vaultwarden ;;
     compose/ki/searxng.yml) echo suche ;;
     compose/ki/werkzeuge.yml) echo code ;;
+    compose/ki/mcpo.yml) echo mcpo ;;
   esac
 }
 # Building block -> its stacks ("project:file" per line), for overview/removal.
@@ -740,7 +742,7 @@ component_files() {
   done
 }
 # Order: AI, smart home, wiki, media, security, the proxy last
-STACKS=(ki:compose/ki/ollama.yml ki:compose/ki/searxng.yml ki-werkzeuge:compose/ki/werkzeuge.yml
+STACKS=(ki:compose/ki/ollama.yml ki:compose/ki/searxng.yml ki:compose/ki/mcpo.yml ki-werkzeuge:compose/ki/werkzeuge.yml
         smarthome:compose/smarthome/mosquitto.yml smarthome:compose/smarthome/zigbee2mqtt.yml
         smarthome:compose/smarthome/sprache.yml smarthome:compose/smarthome/homeassistant.yml
         smarthome:compose/smarthome/musik.yml smarthome:compose/smarthome/matter.yml
@@ -791,6 +793,35 @@ phase_stacks() {
     run cp "$REPO_ROOT/config/mnemo/privacy.example.json" "$REPO_ROOT/config/mnemo/privacy.json" && ok "Privat-Freigabe angelegt (config/mnemo/privacy.json, noch leer)"
   fi
 
+  # ADR-0191: mcpo exposes the MCP tools to the local chat. Its env_file with a
+  # dedicated "mcpo" Ask-API key must exist before `compose up` (env_file), so
+  # create the client (if missing) and write the env. The owner still adds the
+  # OpenAPI server http://mcpo:8000 in Open WebUI -> Werkzeuge (manual, wiki).
+  if wanted mcpo && [ ! -f "$REPO_ROOT/compose/ki/mcpo.env" ] && [ "$DRY_RUN" = 0 ]; then
+    local ac="$REPO_ROOT/config/mnemo/api-clients.json"
+    if [ -f "$ac" ]; then
+      # Append an "mcpo" client with a fresh key if there is none yet.
+      MCPO_KEY=$(python3 - "$ac" <<'PY'
+import json, secrets, sys
+p = sys.argv[1]
+d = json.load(open(p))
+if "mcpo" not in d:
+    d["mcpo"] = {"key": "mcpo-" + secrets.token_urlsafe(24),
+                 "rate_limit_per_minute": 60, "enabled": True,
+                 "note": "mcpo -> local Open WebUI chat (ADR-0191)"}
+    json.dump(d, open(p, "w"), ensure_ascii=False, indent=2)
+print(d["mcpo"]["key"])
+PY
+)
+      (umask 077; printf 'MNEMO_API_KEY=%s\n' "$MCPO_KEY" > "$REPO_ROOT/compose/ki/mcpo.env")
+      ok "mcpo-Schlüssel angelegt (config/mnemo/api-clients.json, compose/ki/mcpo.env)"
+      # The Ask API reads the client list at start -- reload it so the new key works.
+      command -v systemctl >/dev/null && systemctl try-reload-or-restart mnemo-ask-api.service 2>/dev/null || true
+    else
+      warn "mcpo übersprungen -- erst der Ask-API-Schlüssel (config/mnemo/api-clients.json)"
+    fi
+  fi
+
   # ADR-0174: code execution for the chat -- token for Open WebUI and a work folder the
   # notebook user (UID 1000) may write. Created once, never in the package.
   if wanted code && [ ! -f "$REPO_ROOT/config/mnemo/zugaenge/jupyter.env" ]; then
@@ -827,6 +858,11 @@ phase_stacks() {
     fi
     if [ "$file" = compose/wiki/mediawiki.yml ] && [ ! -f "$REPO_ROOT/services/wiki/mediawiki/LocalSettings.php" ] && [ "$DRY_RUN" = 0 ]; then
       warn "MediaWiki übersprungen -- erst Phase wiki"; continue
+    fi
+    # mcpo needs its secret env_file (created above when selected); without it
+    # `compose up` would fail -- skip cleanly when it is not configured.
+    if [ "$file" = compose/ki/mcpo.yml ] && [ ! -f "$REPO_ROOT/compose/ki/mcpo.env" ]; then
+      info "mcpo übersprungen (keine mcpo.env)"; continue
     fi
     # On the first run Docker downloads the images here (some several GB) -- hence
     # with visible running time instead of silently into the log (ADR-0128).

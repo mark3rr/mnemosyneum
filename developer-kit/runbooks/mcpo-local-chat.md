@@ -11,6 +11,13 @@ Context: the MCP server is `scripts/mcp/mnemo_mcp.py` (stdio, ADR-0186/0188/0190
 mcpo spawns that stdio server and serves it as OpenAPI over HTTP. Decision and
 rationale: ADR-0191.
 
+> **Status 21.12.2026: steps 1–3 and 5 are DONE and verified** —
+> `compose/ki/mcpo.yml` (digest-pinned), the installer baustein `mcpo`
+> (`mnemo bausteine hinzufuegen mcpo`), the `.gitignore` for `mcpo.env`, and the
+> wiki section exist; the service was run end-to-end (openapi + real tool calls).
+> **Only step 4 is left: the manual Open WebUI admin OpenAPI entry.** The steps
+> below are kept as the record and for a from-scratch rebuild.
+
 ## Overall steps (Gesamtschritte)
 
 1. Pin an mcpo container image (owner provides / confirms).

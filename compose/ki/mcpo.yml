@@ -1,0 +1,60 @@
+# =============================================================================
+# mcpo -- the MCP tools of mnemo_mcp.py as an OpenAPI service for the local chat
+# -----------------------------------------------------------------------------
+# Decision: ADR-0191 (MCP v2). mcpo (MCP->OpenAPI, from Open WebUI) wraps the
+# stdio server scripts/mcp/mnemo_mcp.py and serves its tools over HTTP, so the
+# LOCAL Open WebUI chat can use them -- data stays on the server, no cloud, and
+# only the already-safe tools (wissen_*, web_*, system_status). The private
+# tools ruled out in ADR-0191 are NOT part of this.
+#
+# Start:  docker compose -p ki -f compose/ki/mcpo.yml up -d
+# Reached only inside the ai-network as http://mcpo:8000 (no published port);
+# Open WebUI is pointed at it in Admin -> Werkzeuge (OpenAPI), see the wiki page
+# 04-betrieb/mcp-server.md.
+#
+# Image pin: mcpo publishes no stable version/date tags (only moving main/latest/
+# git-<sha>), so it is pinned by DIGEST -- the strongest, immutable reference.
+# Digest below = the :main build created 2026-12-18 (revision 355e38b). Replace
+# it with a newer vetted digest the same way (docker pull, then @sha256 of it).
+# =============================================================================
+services:
+  mcpo:
+    image: ghcr.io/open-webui/mcpo@sha256:325fd1f6638c8f92af9017da51632f677b80f69229db678ad67e0651b8748583
+    container_name: mcpo
+    restart: unless-stopped
+    # MNEMO_API_KEY (a key for the "mcpo" client from api-clients.json) comes
+    # from this file; it is a secret, created by the installer, not in Git.
+    env_file: mcpo.env
+    environment:
+      # The stdio server runs INSIDE this container, so point it at the backends:
+      # the Ask and Job APIs run on the HOST (reached via the host gateway),
+      # SearXNG is a neighbour in the ai-network.
+      - MNEMO_ASK_URL=http://host.docker.internal:5060
+      - MNEMO_JOB_URL=http://host.docker.internal:5070
+      - MNEMO_SEARXNG=http://searxng:8080
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # Default entrypoint is mcpo; these args wrap our stdio server. The server
+    # inherits the MNEMO_* environment above.
+    entrypoint: ["mcpo"]
+    command: ["--host", "0.0.0.0", "--port", "8000", "--name", "mnemosyneum",
+              "--", "python3", "/srv/mcp/mnemo_mcp.py"]
+    volumes:
+      # The server code, read-only -- stdlib only, no install step needed.
+      - ../../scripts/mcp:/srv/mcp:ro
+    networks:
+      - ai-network
+    cap_drop: [ALL]
+    healthcheck:
+      # The python image has no wget/curl; use the stdlib to poll the schema.
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/openapi.json', timeout=5).status==200 else 1)\""]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}
+
+networks:
+  ai-network:
+    external: true

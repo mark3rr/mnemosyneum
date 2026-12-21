@@ -46,5 +46,22 @@ command above, with `MNEMO_API_KEY` set, as an MCP server.
 the server's local services, e.g. as the command
 `ssh mnemosyneum "MNEMO_API_KEY=… python3 /Mnemosyneum/scripts/mcp/mnemo_mcp.py"`.
 
-Design and rationale: ADR-0186. The related **Mac status over MCP** is described
-in [Mac over MCP](mac-mcp.md).
+## Local chat via mcpo (ADR-0191)
+
+So the **local** Open WebUI chat can use the same tools (data stays on the server,
+no cloud), the stdio server runs behind **mcpo** (MCP→OpenAPI):
+
+1. **Start the building block:** `mnemo bausteine hinzufuegen mcpo` creates a
+   dedicated `mcpo` key in `api-clients.json`, writes `compose/ki/mcpo.env`
+   (secret, 0600, not in Git) and starts the `mcpo` container. It is reachable
+   only inside the `ai-network` (`http://mcpo:8000`, no published port).
+2. **Add it in Open WebUI (once, by hand):** Admin → Settings → Tools → add an
+   **OpenAPI server** `http://mcpo:8000` and enable it for yourself. The chat then
+   offers `wissen_fragen`, `wissen_suchen`, `web_suchen`, `web_seite_lesen` and
+   `system_status` as tools.
+
+The private/admin-only sources (reminders, map, knowledge map) are deliberately
+**not** included (ADR-0191).
+
+Design and rationale: ADR-0186/0191. The related **Mac status over MCP** is
+described in [Mac over MCP](mac-mcp.md).

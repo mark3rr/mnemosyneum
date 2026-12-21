@@ -46,5 +46,22 @@ Befehl oben mit gesetztem `MNEMO_API_KEY` als MCP-Server eintragen.
 Dienste des Servers erreichen muss, z. B. als Befehl
 `ssh mnemosyneum "MNEMO_API_KEY=… python3 /Mnemosyneum/scripts/mcp/mnemo_mcp.py"`.
 
-Technik und Entscheidung: ADR-0186. Der verwandte **Mac-Status über MCP** ist in
-[Mac über MCP](mac-mcp.md) beschrieben.
+## Lokaler Chat über mcpo (ADR-0191)
+
+Damit der **lokale** Open-WebUI-Chat dieselben Werkzeuge nutzt (Daten bleiben auf
+dem Server, keine Cloud), läuft der stdio-Server hinter **mcpo** (MCP→OpenAPI):
+
+1. **Baustein starten:** `mnemo bausteine hinzufuegen mcpo` legt einen eigenen
+   `mcpo`-Schlüssel in `api-clients.json` an, schreibt `compose/ki/mcpo.env`
+   (geheim, 0600, nicht in Git) und startet den Container `mcpo`. Er ist nur im
+   `ai-network` erreichbar (`http://mcpo:8000`, kein veröffentlichter Port).
+2. **In Open WebUI eintragen (einmalig, von Hand):** Admin → Einstellungen →
+   Werkzeuge → einen **OpenAPI-Server** `http://mcpo:8000` hinzufügen und für dich
+   freischalten. Danach bietet der Chat `wissen_fragen`, `wissen_suchen`,
+   `web_suchen`, `web_seite_lesen` und `system_status` als Werkzeuge an.
+
+Die privaten/verwalter-geschützten Quellen (Erinnerungen, Karte, Wissenskarte)
+sind bewusst **nicht** dabei (ADR-0191).
+
+Technik und Entscheidung: ADR-0186/0191. Der verwandte **Mac-Status über MCP** ist
+in [Mac über MCP](mac-mcp.md) beschrieben.

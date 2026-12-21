@@ -8,6 +8,9 @@ Everything runs **locally**: the wake word and the question are recognized on th
 Mac itself, and nothing but the question goes to your own server. It is **off**
 by default.
 
+> **Status 2026-12-21:** the app builds with this feature; it has **not yet been
+> tested** with a real voice (permission prompts, wake word, answer).
+
 ## Turn it on
 
 1. In the menu bar (the Mnemosyneum icon) switch on **"Sprachaktivierung"**

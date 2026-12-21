@@ -7,6 +7,9 @@ und die Antwort kommt aus der Wissensbasis — angezeigt und (optional) vorgeles
 Alles läuft **lokal**: Weckwort und Frage werden direkt auf dem Mac erkannt,
 nichts außer der Frage geht an deinen eigenen Server. Standardmäßig ist es **aus**.
 
+> **Stand 21.12.2026:** Die App baut mit dieser Funktion; mit echter Stimme
+> (Berechtigungsabfragen, Weckwort, Antwort) ist sie **noch nicht getestet**.
+
 ## Einschalten
 
 1. In der Menüleiste (das Mnemosyneum-Symbol) **„Sprachaktivierung"** einschalten.

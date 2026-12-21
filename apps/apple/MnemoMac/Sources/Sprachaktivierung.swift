@@ -7,12 +7,12 @@
 // and the server's own Ask service for the answer. Off by default; a menu toggle
 // turns it on, and a clear indicator shows when it is listening.
 //
-// >>> DRAFT, NOT YET BUILT. Written on Linux where no Xcode/Swift exists, so it
-// >>> is UNVERIFIED. Build and verify on a Mac: `cd apps/apple/MnemoMac &&
-// >>> xcodegen generate && open MnemoMac.xcodeproj`. The audio/speech pipeline
-// >>> and the macOS permission calls (AVCaptureDevice for the mic, SFSpeech for
-// >>> recognition) are the parts most likely to need small adjustments there.
-// >>> See developer-kit/runbooks/mac-sprachaktivierung.md.
+// Status 2026-12-21: builds on the Mac (Xcode, Release); the runtime path (mic and
+// speech prompts, wake word, answer) is NOT yet tested with a real voice. The
+// draft's lifecycle bugs found in review are fixed below (one tap at a time,
+// stale task callbacks ignored, listening resumes after speaking, the question
+// is only the text after the wake word). See
+// developer-kit/runbooks/mac-sprachaktivierung.md.
 //
 // Design notes:
 //   * The ANSWER comes through an injected closure (`antwortGeber`), so this file
@@ -36,7 +36,7 @@ extension FensterAnzeige {
 }
 
 @MainActor
-final class SprachModell: ObservableObject {
+final class SprachModell: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     enum Zustand: Equatable {
         case aus                 // listening disabled
         case bereit              // on, waiting for the wake word
@@ -68,9 +68,16 @@ final class SprachModell: ObservableObject {
     private let pauseSekunden: TimeInterval = 1.6
     private var frageBisher = ""
     private var imFrageModus = false
+    // Counts listening sessions; a callback from an older (cancelled) task carries
+    // an older number and is ignored, so our own cancel() never triggers a restart.
+    private var sitzung = 0
+    // Whether our tap is installed; inputNode is only touched when needed.
+    private var tapAktiv = false
 
     init(antwortGeber: @escaping (String) async throws -> String) {
         self.antwortGeber = antwortGeber
+        super.init()
+        stimme.delegate = self
     }
 
     // --- Turn listening on/off (the menu toggle calls this) ------------------
@@ -99,15 +106,27 @@ final class SprachModell: ObservableObject {
 
     func stoppen() {
         pausenTimer?.invalidate(); pausenTimer = nil
-        aufgabe?.cancel(); aufgabe = nil
-        anfrage?.endAudio(); anfrage = nil
-        if motor.isRunning { motor.stop(); motor.inputNode.removeTap(onBus: 0) }
+        lauschenBeenden()
+        stimme.stopSpeaking(at: .immediate)
         imFrageModus = false; frageBisher = ""
         zustand = .aus
     }
 
+    /// Ends the current recognition task and releases the microphone. Always called
+    /// before a new session: AVAudioEngine allows only ONE tap per bus, a second
+    /// installTap on a still-tapped bus raises an exception and ends the app.
+    private func lauschenBeenden() {
+        sitzung += 1                       // callbacks of the old task are now stale
+        aufgabe?.cancel(); aufgabe = nil
+        anfrage?.endAudio(); anfrage = nil
+        if motor.isRunning { motor.stop() }
+        if tapAktiv { motor.inputNode.removeTap(onBus: 0); tapAktiv = false }
+    }
+
     // --- The continuous on-device listening loop -----------------------------
     private func lauschenStarten() {
+        lauschenBeenden()
+        let meine = sitzung
         do {
             // A fresh request per listening session; interim results drive both the
             // wake-word check and the question capture.
@@ -118,14 +137,20 @@ final class SprachModell: ObservableObject {
 
             let eingang = motor.inputNode
             let format = eingang.outputFormat(forBus: 0)
-            eingang.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] puffer, _ in
-                self?.anfrage?.append(puffer)
+            // The tap runs on the audio thread: append to this session's request
+            // directly instead of reading main-actor state from there.
+            eingang.installTap(onBus: 0, bufferSize: 1024, format: format) { puffer, _ in
+                req.append(puffer)
             }
+            tapAktiv = true
             motor.prepare()
             try motor.start()
 
             aufgabe = erkenner?.recognitionTask(with: req) { [weak self] ergebnis, fehler in
-                Task { @MainActor in self?.verarbeiten(ergebnis, fehler) }
+                Task { @MainActor in
+                    guard let self, meine == self.sitzung else { return }   // stale task
+                    self.verarbeiten(ergebnis, fehler)
+                }
             }
             zustand = .bereit
             frageBisher = ""; imFrageModus = false
@@ -138,8 +163,10 @@ final class SprachModell: ObservableObject {
     private func verarbeiten(_ ergebnis: SFSpeechRecognitionResult?, _ fehler: Error?) {
         if fehler != nil || (ergebnis?.isFinal ?? false) {
             // The recognizer caps a single task's length; restart to keep listening,
-            // unless the owner switched us off.
-            if zustand != .aus { neuStarten() }
+            // unless the owner switched us off or a question is being answered.
+            if zustand == .bereit || zustand == .hoert {
+                if imFrageModus { frageAbschliessen() } else { neuStarten() }
+            }
             return
         }
         guard let text = ergebnis?.bestTranscription.formattedString else { return }
@@ -151,15 +178,13 @@ final class SprachModell: ObservableObject {
                 imFrageModus = true
                 frageBisher = ""
                 zustand = .hoert
-                // Everything AFTER the wake word in this utterance already counts.
-                if let r = norm.range(of: Self.normalisieren(weckwort)) {
-                    frageBisher = String(text[textIndex(text, norm, r.upperBound)...])
-                }
+                frageBisher = Self.nachWeckwort(text, norm, Self.normalisieren(weckwort))
                 pauseNeu()
             }
         } else {
-            // In question mode: keep the latest transcript and reset the pause timer.
-            frageBisher = text
+            // In question mode: the transcript keeps growing from the start of the
+            // task, so take only what follows the (last) wake word.
+            frageBisher = Self.nachWeckwort(text, norm, Self.normalisieren(weckwort))
             pauseNeu()
         }
     }
@@ -179,23 +204,29 @@ final class SprachModell: ObservableObject {
         letzteFrage = frage
         zustand = .fragt
         // Pause listening while we ask, so the spoken answer is not re-recognized.
-        aufgabe?.cancel(); aufgabe = nil
-        anfrage?.endAudio(); anfrage = nil
-        if motor.isRunning { motor.stop(); motor.inputNode.removeTap(onBus: 0) }
+        lauschenBeenden()
 
         Task { @MainActor in
             do {
                 let antwort = try await antwortGeber(frage)
+                guard zustand == .fragt else { return }     // switched off meanwhile
                 letzteAntwort = antwort
-                if sprichAntwort { sprechen(antwort) }
+                if sprichAntwort { sprechen(antwort); return }   // resumes in didFinish
             } catch {
+                guard zustand == .fragt else { return }
                 letzteAntwort = ""
                 zustand = .fehler(error.localizedDescription)
             }
-            // Resume listening for the next wake word (unless switched off or the
-            // synthesizer is still speaking -- it restarts in didFinish below).
-            if zustand != .aus, !stimme.isSpeaking { neuStarten() }
+            neuStarten()
         }
+    }
+
+    // Listening resumes only after the answer has been spoken (or was cut off).
+    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) {
+        Task { @MainActor in if self.zustand == .fragt { self.neuStarten() } }
+    }
+    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel u: AVSpeechUtterance) {
+        Task { @MainActor in if self.zustand == .fragt { self.neuStarten() } }
     }
 
     private func sprechen(_ text: String) {
@@ -215,10 +246,12 @@ final class SprachModell: ObservableObject {
         s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }
 
-    // Map an index in the normalized string back to the original (folding keeps
-    // length for these scripts; a guard keeps it safe if it ever doesn't).
-    private func textIndex(_ orig: String, _ norm: String, _ i: String.Index) -> String.Index {
-        let abstand = norm.distance(from: norm.startIndex, to: i)
-        return orig.index(orig.startIndex, offsetBy: min(abstand, orig.count))
+    /// The original text after the LAST occurrence of the wake word. Folding keeps
+    /// the character count for Latin scripts; the min() keeps it safe otherwise.
+    private static func nachWeckwort(_ orig: String, _ norm: String, _ wort: String) -> String {
+        guard let r = norm.range(of: wort, options: .backwards) else { return "" }
+        let abstand = min(norm.distance(from: norm.startIndex, to: r.upperBound), orig.count)
+        return String(orig[orig.index(orig.startIndex, offsetBy: abstand)...])
+            .trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
     }
 }

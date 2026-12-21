@@ -17,8 +17,9 @@ Important constraints:
 - Off by default: a menu toggle enables listening; the mic entitlement and a
   clear indicator are required.
 
-> **Status 21.12.2026: a DRAFT of the code exists** (ADR-0192), written on Linux
-> and therefore UNVERIFIED — it has not been compiled. Files:
+> **Status 21.12.2026: the code builds on the Mac** (ADR-0192); lifecycle bugs
+> found in review are fixed (see the ADR status). Still open: a test with a real
+> voice (prompts, wake word, answer). Files:
 > `Sources/Sprachaktivierung.swift` (wake word + on-device STT + state + TTS),
 > the wiring in `Sources/MnemoMacApp.swift` (`VoiceWiring`, `fragenUeberPostfach`),
 > the menu toggle in `Sources/Oberflaeche.swift`, the entitlement

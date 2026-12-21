@@ -47,21 +47,24 @@ enum VoiceWiring {
 /// Ask the knowledge base through the "sprachmodell" mailbox and wait for the
 /// reply. Reuses PostfachModell's public API only (session unlock via Touch ID,
 /// send, poll) -- the same route the window's chat uses.
-/// NOTE (Mac build): confirm the mailbox partner id "sprachmodell" and that an
-/// answer arrives as a message with von == "sprachmodell"; adjust if the server
-/// uses a different id.
+/// The partner id "sprachmodell" is the server's language-model mailbox
+/// (Postfach.swift); its replies arrive as messages with von == "sprachmodell".
 @MainActor
 func fragenUeberPostfach(_ frage: String, _ p: PostfachModell) async throws -> String {
     p.partner = "sprachmodell"
     if p.token == nil { await p.entsperren() }
     guard p.token != nil else { throw ServerFehler(text: "Postfach nicht entsperrt (Touch ID)") }
-    let vorher = Date().timeIntervalSince1970
+    // The answer is the first reply that was not there before sending. Comparing
+    // message ids, not timestamps: server time and Mac clock may differ.
+    await p.laden()
+    let bekannt = Set(p.nachrichten.map(\.id))
     guard await p.senden(frage) else { throw ServerFehler(text: "Frage konnte nicht gesendet werden") }
-    // Poll for the answer for up to ~30 s (the server answers asynchronously).
-    for _ in 0..<15 {
+    // Poll for the answer for up to ~60 s (the server answers asynchronously; a
+    // knowledge search plus the model can take longer than a plain chat reply).
+    for _ in 0..<30 {
         try? await Task.sleep(nanoseconds: 2_000_000_000)
         await p.laden()
-        if let antwort = p.nachrichten.last(where: { $0.von == "sprachmodell" && $0.zeit >= vorher }) {
+        if let antwort = p.nachrichten.last(where: { $0.von == "sprachmodell" && !bekannt.contains($0.id) }) {
             return antwort.text
         }
     }

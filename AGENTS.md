@@ -33,13 +33,17 @@ Bei jeder Änderung gelten folgende Grundsätze:
 
 Vor jeder Änderung wird folgender Ablauf eingehalten:
 
-1. Analysieren
-2. Entscheidung abstimmen
-3. Implementieren
-4. Verifizieren
-5. Dokumentieren
-6. Known Good State (KGS) abschließen
-7. Commit erstellen
+1. **Geteilten Kontext lesen (Pflicht, Schritt 1).** `developer-kit/CONTEXT.md`
+   (und `SESSION.md`) lesen: Woran arbeitet der/die andere Agent(in) gerade?
+   Nichts doppelt oder gegenläufig anfangen; bei Überschneidung abstimmen,
+   bevor du beginnst.
+2. Analysieren
+3. Entscheidung abstimmen
+4. Implementieren
+5. Verifizieren
+6. Dokumentieren
+7. Known Good State (KGS) abschließen
+8. Commit erstellen
 
 Keine Schritte werden übersprungen.
 
@@ -101,6 +105,13 @@ Erst danach erfolgt die Umsetzung.
 # Zusammenarbeit
 
 Für Codex, Claude Code und andere Projektassistenten gilt dieselbe Übergabe.
+
+> **Gemeinsame Regel (verbindlich für alle Agenten):** Bevor du Arbeit beginnst
+> oder fortsetzt, **lies `developer-kit/CONTEXT.md`** und sieh nach, woran der/die
+> andere Agent(in) gerade arbeitet. So vermeiden wir, dasselbe doppelt oder
+> gegenläufig zu bauen. Führe deinen eigenen Abschnitt dort **während** der
+> Arbeit, nicht erst am Ende, und respektiere fremde Einträge.
+
 Lies zu Beginn und nach einer Unterbrechung
 [`developer-kit/SESSION.md`](developer-kit/SESSION.md) und
 [`developer-kit/CONTEXT.md`](developer-kit/CONTEXT.md). Vergleiche den

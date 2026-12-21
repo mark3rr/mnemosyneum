@@ -190,10 +190,15 @@ final class SprachModell: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
                 pauseNeu()
             }
         } else {
-            // In question mode: the transcript keeps growing from the start of the
-            // task, so take only what follows the (last) wake word. Keep the text
-            // so far if this partial no longer shows the wake word.
-            if let wort = treffer { frageBisher = Self.nachWeckwort(text, norm, wort) }
+            // In question mode: take what follows the (last) wake word. The
+            // recognizer sometimes REVISES the wake word out of a later partial
+            // ("Nemo viele" -> "Wie viele gibt es"); then the whole current
+            // transcript is the question, so don't keep the old shorter rest.
+            if let wort = treffer {
+                frageBisher = Self.nachWeckwort(text, norm, wort)
+            } else {
+                frageBisher = text.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+            }
             pauseNeu()
         }
     }

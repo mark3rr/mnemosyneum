@@ -25,6 +25,7 @@
 //   * The wake word is matched loosely (the recognizer is not perfect); after it
 //     fires, the following words up to a short pause are taken as the question.
 // =============================================================================
+import AppKit          // NSWorkspace: screen sleep/wake, session active/resign
 import AVFoundation
 import Speech
 import SwiftUI
@@ -42,6 +43,7 @@ final class SprachModell: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
         case bereit              // on, waiting for the wake word
         case hoert               // wake word heard, capturing the question
         case fragt               // question sent, waiting for the answer
+        case pausiert            // switched on, but paused: screen off or locked
         case keineBerechtigung   // mic or speech permission missing
         case fehler(String)
     }
@@ -86,19 +88,72 @@ final class SprachModell: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     // Whether our tap is installed; inputNode is only touched when needed.
     private var tapAktiv = false
 
+    // --- Availability gate (ADR-0192): only listen while a user is actually at
+    // the Mac. `gewuenscht` = the owner's menu toggle; the three system flags mean
+    // the screen is unlocked, the login session is active (not fast-user-switched)
+    // and the displays are awake. We listen only when ALL of them hold, so the
+    // microphone is never open on a locked or sleeping machine.
+    private var gewuenscht = false
+    private var entsperrt = true
+    private var sessionAktiv = true
+    private var displaysAn = true
+    private var systemErlaubt: Bool { entsperrt && sessionAktiv && displaysAn }
+
     init(antwortGeber: @escaping (String) async throws -> String) {
         self.antwortGeber = antwortGeber
         super.init()
         stimme.delegate = self
+        systembeobachtung()
+    }
+
+    // Watch lock/unlock, session switch and display sleep; re-evaluate on each.
+    private func systembeobachtung() {
+        let setze: (@escaping () -> Void) -> (Notification) -> Void = { aktion in
+            { _ in Task { @MainActor in aktion(); self.anwenden() } }
+        }
+        let d = DistributedNotificationCenter.default()
+        d.addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main,
+                      using: setze { [weak self] in self?.entsperrt = false })
+        d.addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main,
+                      using: setze { [weak self] in self?.entsperrt = true })
+        let w = NSWorkspace.shared.notificationCenter
+        w.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main,
+                      using: setze { [weak self] in self?.displaysAn = false })
+        w.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main,
+                      using: setze { [weak self] in self?.displaysAn = true })
+        w.addObserver(forName: NSWorkspace.sessionDidResignActiveNotification, object: nil, queue: .main,
+                      using: setze { [weak self] in self?.sessionAktiv = false })
+        w.addObserver(forName: NSWorkspace.sessionDidBecomeActiveNotification, object: nil, queue: .main,
+                      using: setze { [weak self] in self?.sessionAktiv = true })
     }
 
     // --- Turn listening on/off (the menu toggle calls this) ------------------
     func setzen(aktiv: Bool) {
-        if aktiv { starten() } else { stoppen() }
+        gewuenscht = aktiv
+        anwenden()
     }
 
-    func starten() {
-        guard zustand == .aus || zustand == .keineBerechtigung else { return }
+    func starten() { setzen(aktiv: true) }     // MnemoMacApp autostart
+
+    // Reconcile desired state + system gate with what is actually running.
+    private func anwenden() {
+        if gewuenscht && systemErlaubt {
+            switch zustand {
+            case .aus, .pausiert, .keineBerechtigung, .fehler: lauschenAnfordern()
+            default: break                      // already bereit/hoert/fragt
+            }
+        } else {
+            // Not wanted, or the machine is locked/asleep: release the microphone.
+            pausenTimer?.invalidate(); pausenTimer = nil
+            lauschenBeenden()
+            stimme.stopSpeaking(at: .immediate)
+            spieler?.stop(); spieler = nil
+            imFrageModus = false; frageBisher = ""
+            zustand = gewuenscht ? .pausiert : .aus
+        }
+    }
+
+    private func lauschenAnfordern() {
         // Ask for both permissions, then begin. On-device recognition avoids any
         // cloud; if the device cannot do it on-device, we still refuse to fall
         // back to Apple's servers (privacy) and report an error instead.
@@ -117,12 +172,8 @@ final class SprachModell: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     }
 
     func stoppen() {
-        pausenTimer?.invalidate(); pausenTimer = nil
-        lauschenBeenden()
-        stimme.stopSpeaking(at: .immediate)
-        spieler?.stop(); spieler = nil
-        imFrageModus = false; frageBisher = ""
-        zustand = .aus
+        gewuenscht = false
+        anwenden()
     }
 
     /// Ends the current recognition task and releases the microphone. Always called
@@ -313,7 +364,11 @@ final class SprachModell: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     }
 
     private func neuStarten() {
-        guard zustand != .aus else { return }
+        // Don't resume if switched off, or the machine locked/slept meanwhile.
+        guard gewuenscht, systemErlaubt else {
+            zustand = gewuenscht ? .pausiert : .aus
+            return
+        }
         pausenTimer?.invalidate(); pausenTimer = nil
         lauschenStarten()
     }

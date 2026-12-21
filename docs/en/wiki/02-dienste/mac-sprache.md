@@ -29,6 +29,10 @@ the first time you unlock the mailbox with Touch ID.
 
 - **Local:** recognition runs on-device (no cloud). If the Mac cannot do it, the
   app reports an error instead of falling back to any external server.
+- **Only when you're there:** the microphone listens only while the screen is
+  **unlocked, the login session is active and the display is awake**. Locking the
+  Mac or the screen turning off pauses it automatically (status "paused"); it
+  resumes on unlock.
 - **Off means off:** nothing listens without the toggle; the state persists
   across restarts.
 - The wake word is "Nemo" (easy to recognize; variants like "Hey Nemo"

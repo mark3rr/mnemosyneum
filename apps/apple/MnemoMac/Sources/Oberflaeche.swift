@@ -137,6 +137,7 @@ struct MenueMenue: View {
         case .bereit: return "hört auf „\(sprache.weckwort)“"
         case .hoert: return "Frage wird aufgenommen …"
         case .fragt: return "fragt die Wissensbasis …"
+        case .pausiert: return "pausiert (Bildschirm aus oder gesperrt)"
         case .keineBerechtigung: return "Mikrofon/Spracherkennung nicht erlaubt"
         case .fehler(let m): return "Fehler: \(m)"
         }

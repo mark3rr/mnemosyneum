@@ -29,6 +29,10 @@ Die Antwort läuft über denselben Weg wie der Chat im Fenster (Postfach
   nicht, meldet die App einen Fehler, statt auf fremde Server auszuweichen.
 - **Aus heißt aus:** Ohne den Umschalter hört nichts zu; der Zustand bleibt über
   Neustarts erhalten.
+- **Nur wenn du da bist:** Das Mikrofon lauscht nur bei **entsperrtem Bildschirm,
+  aktiver Anmeldung und wachem Display**. Sperrst du den Mac oder geht der
+  Bildschirm aus, pausiert es automatisch (Status „pausiert") und läuft beim
+  Entsperren weiter.
 - Das Weckwort ist „Nemo" (leicht zu erkennen; Varianten wie „Hey Nemo"
   werden ebenfalls erkannt). Sprich es kurz und deutlich.
 

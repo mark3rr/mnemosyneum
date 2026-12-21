@@ -1,0 +1,17 @@
+# Mnemosyneum Fokus-Briefing -- Zeitplan (ADR-0194).
+# Einmal täglich, Standard 08:00. Persistent=true: war der Server zur Zeit aus,
+# wird das Briefing beim nächsten Start nachgeholt -- nichts geht verloren
+# (vergebend). Die Uhrzeit lässt sich per systemd-Override ändern:
+#   sudo systemctl edit mnemo-briefing.timer   (OnCalendar überschreiben)
+# Der Installer aktiviert den Timer nur, wenn config/mnemo/zugaenge/briefing.json
+# existiert.
+[Unit]
+Description=Mnemosyneum: tägliches Fokus-Briefing (ADR-0194)
+
+[Timer]
+OnCalendar=*-*-* 08:00:00
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

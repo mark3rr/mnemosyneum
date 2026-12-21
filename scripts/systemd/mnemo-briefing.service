@@ -1,0 +1,14 @@
+# Mnemosyneum Fokus-Briefing (ADR-0194): eine kurze, gebündelte Tagesnachricht mit
+# allem, was auf den Besitzer wartet -- statt vieler Einzel-Pushs (fokusfreundlich).
+# Oneshot, vom Timer mnemo-briefing.timer gestartet. Config-gated: ohne
+# config/mnemo/zugaenge/briefing.json tut briefing.py nichts (der Installer
+# aktiviert den Timer nur, wenn die Konfig vorhanden ist).
+[Unit]
+Description=Mnemosyneum: Fokus-Briefing senden (ADR-0194)
+After=network-online.target mnemo-job-api.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/Mnemosyneum
+ExecStart=/usr/bin/python3 /Mnemosyneum/scripts/jobs/briefing.py

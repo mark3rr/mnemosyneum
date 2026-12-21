@@ -997,7 +997,8 @@ phase_services() {
   fi
 
   local u units=() enable=()
-  for u in "$REPO_ROOT"/scripts/systemd/*.service "$REPO_ROOT"/services/system/*/*.service "$REPO_ROOT"/services/system/*/*.timer \
+  for u in "$REPO_ROOT"/scripts/systemd/*.service "$REPO_ROOT"/scripts/systemd/*.timer \
+           "$REPO_ROOT"/services/system/*/*.service "$REPO_ROOT"/services/system/*/*.timer \
            "$REPO_ROOT"/services/ki/*/*.service; do
     [ -f "$u" ] || continue
     local b; b=$(basename "$u")
@@ -1015,6 +1016,9 @@ phase_services() {
       # Telegram bridge (ADR-0187) only where a bot token is configured (config-gated secret).
       mnemo-telegram.service)
         [ -f "$REPO_ROOT"/config/mnemo/zugaenge/telegram.json ] || { info "übersprungen: $b (keine Telegram-Konfig)"; continue; } ;;
+      # Fokus-Briefing (ADR-0194): nur mit Konfig (config-gated, opt-in).
+      mnemo-briefing.timer|mnemo-briefing.service)
+        [ -f "$REPO_ROOT"/config/mnemo/zugaenge/briefing.json ] || { info "übersprungen: $b (kein Fokus-Briefing konfiguriert)"; continue; } ;;
       mnemosyneum-cpu-power.service) ls /sys/devices/system/cpu/cpufreq/policy0/energy_performance_preference >/dev/null 2>&1 || { info "übersprungen: $b (CPU ohne EPP)"; continue; } ;;
       # Snapshots and scrub require Btrfs data disks (reference server);
       # on ext4/xfs they would fail daily/monthly (VM test run, ADR-0110)

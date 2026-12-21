@@ -80,8 +80,11 @@ struct MnemoMacApp: App {
         Task { @MainActor in
             Agent.shared.starten()
             Mitteilungen.shared.starten()       // notifications for new messages to "mac"
-            // ADR-0192: resume voice activation if the owner left it on. Off by
-            // default; nothing listens until the menu toggle is switched on once.
+            // ADR-0192: speak answers in the Mnemosyneum's own voice (Piper, same
+            // as Assist) via the server; falls back to a local voice if offline.
+            VoiceWiring.sprache.stimmeGeber = { try await ServerAPI.tts($0) }
+            // Resume voice activation if the owner left it on. Off by default;
+            // nothing listens until the menu toggle is switched on once.
             if UserDefaults.standard.bool(forKey: FensterAnzeige.sprache) {
                 VoiceWiring.sprache.starten()
             }

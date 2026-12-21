@@ -3,7 +3,9 @@
 🇬🇧 [English](../../en/wiki/02-dienste/mac-sprache.md) · 🇩🇪 **Deutsch**
 
 Die Mac-App kann auf ein **Weckwort** hören: du sagst es, stellst deine Frage,
-und die Antwort kommt aus der Wissensbasis — angezeigt und (optional) vorgelesen.
+und die Antwort kommt aus der Wissensbasis — angezeigt und in der
+eigenen Mnemosyneum-Stimme vorgelesen (dieselbe wie bei Assist; ist der Server
+nicht erreichbar, eine lokale Stimme).
 Alles läuft **lokal**: Weckwort und Frage werden direkt auf dem Mac erkannt,
 nichts außer der Frage geht an deinen eigenen Server. Standardmäßig ist es **aus**.
 

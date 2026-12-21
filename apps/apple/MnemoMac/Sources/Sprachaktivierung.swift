@@ -36,7 +36,7 @@ extension FensterAnzeige {
 }
 
 @MainActor
-final class SprachModell: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
+final class SprachModell: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate {
     enum Zustand: Equatable {
         case aus                 // listening disabled
         case bereit              // on, waiting for the wake word
@@ -64,6 +64,11 @@ final class SprachModell: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
 
     // The injected answer provider (set by MnemoMacApp); returns the answer text.
     private let antwortGeber: (String) async throws -> String
+    /// Optional server text-to-speech: returns audio (the Mnemosyneum's own Piper
+    /// voice, the same as Assist) for the answer. Set by MnemoMacApp. When nil or
+    /// it fails, we fall back to a local macOS voice.
+    var stimmeGeber: ((String) async throws -> Data)?
+    private var spieler: AVAudioPlayer?
 
     private let erkenner = SFSpeechRecognizer(locale: Locale(identifier: "de-DE"))
     private let motor = AVAudioEngine()
@@ -115,6 +120,7 @@ final class SprachModell: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
         pausenTimer?.invalidate(); pausenTimer = nil
         lauschenBeenden()
         stimme.stopSpeaking(at: .immediate)
+        spieler?.stop(); spieler = nil
         imFrageModus = false; frageBisher = ""
         zustand = .aus
     }
@@ -235,15 +241,40 @@ final class SprachModell: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
         }
     }
 
-    // Listening resumes only after the answer has been spoken (or was cut off).
+    // Listening resumes only after the answer has been spoken (or was cut off) --
+    // whether via the server voice (AVAudioPlayer) or the local voice (synthesizer).
+    @MainActor private func nachDemSprechen() {
+        if zustand == .fragt { neuStarten() }
+    }
     nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) {
-        Task { @MainActor in if self.zustand == .fragt { self.neuStarten() } }
+        Task { @MainActor in self.nachDemSprechen() }
     }
     nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel u: AVSpeechUtterance) {
-        Task { @MainActor in if self.zustand == .fragt { self.neuStarten() } }
+        Task { @MainActor in self.nachDemSprechen() }
+    }
+    nonisolated func audioPlayerDidFinishPlaying(_ p: AVAudioPlayer, successfully flag: Bool) {
+        Task { @MainActor in self.nachDemSprechen() }
     }
 
+    // Speak the answer. Preferred: the Mnemosyneum's own voice from the server
+    // (same as Assist); if that is unset or unreachable, a local macOS voice.
     private func sprechen(_ text: String) {
+        guard let geber = stimmeGeber else { return lokalSprechen(text) }
+        Task { @MainActor in
+            do {
+                let audio = try await geber(text)
+                guard zustand == .fragt else { return }     // switched off meanwhile
+                let p = try AVAudioPlayer(data: audio)
+                p.delegate = self
+                spieler = p
+                p.play()
+            } catch {
+                lokalSprechen(text)       // server voice unavailable -> local voice
+            }
+        }
+    }
+
+    private func lokalSprechen(_ text: String) {
         let aeusserung = AVSpeechUtterance(string: text)
         aeusserung.voice = Self.besteDeutscheStimme()
         stimme.speak(aeusserung)

@@ -926,6 +926,31 @@ class Handler(BaseHTTPRequestHandler):
         if not _scope_allows(self.client_id, route):
             self._error(403, "forbidden", t("dieser Zugang ist nur für bestimmte Bereiche freigegeben", "this access is only enabled for certain areas"))
             return
+        # ADR-0192: text -> speech with the Mnemosyneum's own Piper voice (the same
+        # voice as Assist), so the Mac voice feature speaks in that voice instead
+        # of a macOS system voice. Proxies to the local TTS bridge (127.0.0.1:5050,
+        # OpenAI-compatible, ADR-0042/0157); the bridge picks the voice matching the
+        # answer language. Authenticated (the app's key); needs a valid client.
+        if route == "/tts" and self.command == "POST":
+            try:
+                b = self._read_json()
+            except (json.JSONDecodeError, ValueError, TypeError):
+                return self._error(400, "bad_request", t("ungültige Anfrage", "invalid request"))
+            text = str(b.get("text") or b.get("input") or "").strip()[:2000]
+            if not text:
+                return self._error(400, "bad_request", t("kein Text", "no text"))
+            nutz = {"input": text}
+            if b.get("voice"):
+                nutz["voice"] = str(b["voice"])
+            try:
+                req = urllib.request.Request("http://127.0.0.1:5050/v1/audio/speech",
+                                             headers={"Content-Type": "application/json"},
+                                             data=json.dumps(nutz).encode())
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    return self._send_bytes(r.read(), r.headers.get("Content-Type", "audio/mpeg"))
+            except OSError as exc:
+                return self._error(503, "tts", t(f"Sprachausgabe nicht erreichbar ({exc})",
+                                                 f"text-to-speech unavailable ({exc})"))
         if route == "/me" and self.command == "GET":
             c = _CLIENTS.get(self.client_id, {})
             return self._json_response(200, {"id": self.client_id, "name": c.get("name") or self.client_id,

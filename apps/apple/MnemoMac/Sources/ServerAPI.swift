@@ -132,6 +132,13 @@ enum ServerAPI {
         _ = try await anfrage("/mac/ssh", json: ["schluessel": oeffentlich])
     }
 
+    /// ADR-0192: text -> speech in the Mnemosyneum's own voice (Piper, the same
+    /// voice as Assist). Returns the audio bytes (the Job API proxies to the local
+    /// TTS bridge). `anfrage` returns the raw response body, which here is audio.
+    static func tts(_ text: String) async throws -> Data {
+        try await anfrage("/tts", json: ["text": text])
+    }
+
     static func selbst(_ werkzeug: String) async throws {
         _ = try await anfrage("/mac/selbst", json: ["werkzeug": werkzeug])
     }

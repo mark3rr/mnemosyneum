@@ -55,10 +55,13 @@ no cloud), the stdio server runs behind **mcpo** (MCP→OpenAPI):
    dedicated `mcpo` key in `api-clients.json`, writes `compose/ki/mcpo.env`
    (secret, 0600, not in Git) and starts the `mcpo` container. It is reachable
    only inside the `ai-network` (`http://mcpo:8000`, no published port).
-2. **Add it in Open WebUI (once, by hand):** Admin → Settings → Tools → add an
-   **OpenAPI server** `http://mcpo:8000` and enable it for yourself. The chat then
-   offers `wissen_fragen`, `wissen_suchen`, `web_suchen`, `web_seite_lesen` and
-   `system_status` as tools.
+2. **Open WebUI entry — automatic:** the seed script
+   (`scripts/openwebui_seed_config.py`, run by the installer) registers the
+   OpenAPI server `http://mcpo:8000` as soon as mcpo is configured (ADR-0191).
+   The chat then offers `wissen_fragen`, `wissen_suchen`, `web_suchen`,
+   `web_seite_lesen` and `system_status` as tools. If you ever need to add it by
+   hand: Admin → Settings → Tools → add the OpenAPI server `http://mcpo:8000`
+   (no authentication).
 
 The private/admin-only sources (reminders, map, knowledge map) are deliberately
 **not** included (ADR-0191).

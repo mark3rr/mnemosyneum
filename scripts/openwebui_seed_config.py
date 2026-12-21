@@ -634,6 +634,33 @@ def seed_tool(cur: sqlite3.Cursor, dry_run: bool) -> list[str]:
 
 
 # --- Start -------------------------------------------------------------------
+# ADR-0191: register the mcpo OpenAPI tool server so the local chat gets the
+# MCP tools (wissen_*, web_*, system_status). Only when mcpo is configured
+# (compose/ki/mcpo.env exists, created by the installer baustein "mcpo"). A
+# MERGE, not a plain set: any tool server an admin added by hand is kept; we only
+# add our own connection (info.id == "mnemosyneum") if it is missing.
+_MCPO_ENV = REPO_ROOT / "compose" / "ki" / "mcpo.env"
+_MCPO_CONNECTION = {
+    "url": "http://mcpo:8000", "path": "openapi.json", "type": "openapi",
+    "auth_type": "none", "forward_cookies": False, "headers": None, "key": "",
+    "config": {"enable": True},
+    "info": {"id": "mnemosyneum", "name": "Mnemosyneum",
+             "description": "Wissensfragen, Websuche, Seite lesen, Systemstatus (ADR-0191)"},
+}
+
+
+def seed_tool_server(cur: sqlite3.Cursor, dry_run: bool) -> list[str]:
+    if not _MCPO_ENV.exists():
+        return []                                  # mcpo not enabled -> nothing to wire
+    current = _get_config(cur, "tool_server.connections") or []
+    if any((c.get("info") or {}).get("id") == "mnemosyneum" for c in current):
+        return []                                  # already present -> idempotent
+    neu = current + [_MCPO_CONNECTION]
+    if not dry_run:
+        _set_config(cur, "tool_server.connections", neu)
+    return ["tool_server.connections: + mnemosyneum (mcpo)"]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true", help="Report what would change, write nothing")
@@ -652,6 +679,7 @@ def main() -> int:
             + seed_model_meta(cur, args.dry_run)
             + seed_filter(cur, args.dry_run)
             + seed_tool(cur, args.dry_run)
+            + seed_tool_server(cur, args.dry_run)      # ADR-0191: mcpo tool server
         )
         if not args.dry_run:
             con.commit()

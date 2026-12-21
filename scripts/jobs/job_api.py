@@ -265,7 +265,10 @@ def _scope_allows(client_id: str, route: str) -> bool:
     scopes = _CLIENTS.get(client_id, {}).get("scopes")
     if not scopes:
         return True
-    return route == "/me" or any(route == f"/{sc}" or route.startswith(f"/{sc}/") for sc in scopes)
+    # /me and /tts are allowed for every authenticated client regardless of scope:
+    # /tts (ADR-0192) just turns text into speech (the Assist voice) and is how the
+    # scoped Mac app ("mac") voices its answers.
+    return route in ("/me", "/tts") or any(route == f"/{sc}" or route.startswith(f"/{sc}/") for sc in scopes)
 
 
 def _add_user(uid: str, name: str, scopes: list) -> dict:

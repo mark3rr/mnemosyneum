@@ -34,6 +34,11 @@ final class Erinnerungen {
         guard let block, block.aktiv else { return }
         guard await zugriff() else { return }   // keine Berechtigung -> bleibt aus
 
+        // Erst den lokalen EventKit-Cache aus iCloud auffrischen: GETEILTE Listen
+        // (z. B. „Einkaufen") propagieren verzögert, sonst liest der Mac einen
+        // alten Stand und meldet neue Einträge (Brezel, Spundekäse) nicht.
+        speicher.refreshSourcesIfNecessary()
+
         // 1) Anstehende Änderungen anwenden (hinzufügen/abhaken).
         var ergebnisse: [[String: Any]] = []
         for a in block.offen ?? [] {

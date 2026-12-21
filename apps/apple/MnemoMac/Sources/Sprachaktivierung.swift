@@ -50,8 +50,15 @@ final class SprachModell: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     @Published private(set) var letzteFrage = ""
     @Published private(set) var letzteAntwort = ""
 
-    /// The wake phrase, matched case/diacritic-insensitively as a substring.
-    var weckwort = "mnemosyneum"
+    /// The wake phrase shown in the menu. "Nemo" is the Mnemosyneum wake word
+    /// (also on the Voice-PE device) and far easier for speech recognition to hit
+    /// than "Mnemosyneum", which the recognizer almost never transcribes exactly.
+    var weckwort = "Nemo"
+    /// Variants the recognizer commonly produces for the wake word; any of them
+    /// (plus `weckwort`) counts, matched case/diacritic-insensitively as a
+    /// substring. Tolerant on purpose -- a missed wake word is the main failure.
+    private static let weckwortVarianten = ["nemo", "hey nemo", "nemo,", "mnemo",
+                                            "mnemosyneum", "mnemosyne", "nämo", "nehmo"]
     /// Speak the answer aloud as well as showing it.
     var sprichAntwort = true
 
@@ -172,19 +179,21 @@ final class SprachModell: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
         guard let text = ergebnis?.bestTranscription.formattedString else { return }
         let norm = Self.normalisieren(text)
 
+        // Which wake-word variant appears latest in the transcript (if any)?
+        let treffer = Self.weckwortTreffer(norm, Self.normalisieren(weckwort))
         if !imFrageModus {
             // Still waiting for the wake word.
-            if norm.contains(Self.normalisieren(weckwort)) {
+            if let wort = treffer {
                 imFrageModus = true
-                frageBisher = ""
                 zustand = .hoert
-                frageBisher = Self.nachWeckwort(text, norm, Self.normalisieren(weckwort))
+                frageBisher = Self.nachWeckwort(text, norm, wort)
                 pauseNeu()
             }
         } else {
             // In question mode: the transcript keeps growing from the start of the
-            // task, so take only what follows the (last) wake word.
-            frageBisher = Self.nachWeckwort(text, norm, Self.normalisieren(weckwort))
+            // task, so take only what follows the (last) wake word. Keep the text
+            // so far if this partial no longer shows the wake word.
+            if let wort = treffer { frageBisher = Self.nachWeckwort(text, norm, wort) }
             pauseNeu()
         }
     }
@@ -244,6 +253,20 @@ final class SprachModell: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     // --- Helpers -------------------------------------------------------------
     private static func normalisieren(_ s: String) -> String {
         s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+    }
+
+    /// The wake-word variant that occurs LAST in the normalized transcript, or nil.
+    /// Latest-wins so the question is taken after the real wake word, even when an
+    /// earlier variant also appears.
+    private static func weckwortTreffer(_ norm: String, _ primaer: String) -> String? {
+        var beste: (wort: String, ende: String.Index)?
+        for w in ([primaer] + weckwortVarianten) where !w.isEmpty {
+            if let r = norm.range(of: w, options: .backwards),
+               beste == nil || r.upperBound > beste!.ende {
+                beste = (w, r.upperBound)
+            }
+        }
+        return beste?.wort
     }
 
     /// The original text after the LAST occurrence of the wake word. Folding keeps

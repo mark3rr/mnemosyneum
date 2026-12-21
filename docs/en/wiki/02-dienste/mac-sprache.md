@@ -17,7 +17,7 @@ by default.
    (voice activation).
 2. The first time, macOS asks for **microphone** and **speech recognition** —
    allow both.
-3. The status line shows it is listening for "Mnemosyneum". Say the wake word,
+3. The status line shows it is listening for "Nemo". Say the wake word,
    then your question. After a short pause the question goes to the knowledge base.
 
 The answer uses the same route as the window's chat (the "Sprachmodell" mailbox);
@@ -29,6 +29,7 @@ the first time you unlock the mailbox with Touch ID.
   app reports an error instead of falling back to any external server.
 - **Off means off:** nothing listens without the toggle; the state persists
   across restarts.
-- The wake word is "Mnemosyneum"; recognition is not perfect, so say it clearly.
+- The wake word is "Nemo" (easy to recognize; variants like "Hey Nemo"
+  also count). Say it short and clearly.
 
 Design and rationale: ADR-0192.

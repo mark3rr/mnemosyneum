@@ -15,7 +15,7 @@ nichts außer der Frage geht an deinen eigenen Server. Standardmäßig ist es **
 1. In der Menüleiste (das Mnemosyneum-Symbol) **„Sprachaktivierung"** einschalten.
 2. Beim ersten Mal fragt macOS nach **Mikrofon** und **Spracherkennung** — beides
    erlauben.
-3. Die Statuszeile zeigt „hört auf „Mnemosyneum"". Sag das Weckwort, dann deine
+3. Die Statuszeile zeigt „hört auf „Nemo"". Sag das Weckwort, dann deine
    Frage. Nach einer kurzen Pause wird die Frage an die Wissensbasis gestellt.
 
 Die Antwort läuft über denselben Weg wie der Chat im Fenster (Postfach
@@ -27,7 +27,7 @@ Die Antwort läuft über denselben Weg wie der Chat im Fenster (Postfach
   nicht, meldet die App einen Fehler, statt auf fremde Server auszuweichen.
 - **Aus heißt aus:** Ohne den Umschalter hört nichts zu; der Zustand bleibt über
   Neustarts erhalten.
-- Das Weckwort ist „Mnemosyneum"; die Erkennung ist nicht perfekt, sprich es
-  deutlich.
+- Das Weckwort ist „Nemo" (leicht zu erkennen; Varianten wie „Hey Nemo"
+  werden ebenfalls erkannt). Sprich es kurz und deutlich.
 
 Technik und Entscheidung: ADR-0192.

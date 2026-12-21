@@ -1,0 +1,89 @@
+# =============================================================================
+# ha_tts.py -- speak in the Assist voice via Home Assistant TTS (ADR-0192)
+# -----------------------------------------------------------------------------
+# The Job API route POST /v1/tts uses this to synthesize an answer in EXACTLY the
+# voice the owner chose for Home Assistant Assist. The Assist "Mnemosyneum"
+# pipeline uses the OmniVoice engine (tts.omnivoice) with voice "lena" -- a neural
+# voice, far nicer than the local Piper fallback. OmniVoice speaks only the
+# Wyoming protocol, so we go through HA's REST TTS, the same path Assist uses:
+#   POST /api/tts_get_url {engine_id, message, language, options:{voice}}
+#     -> {url, path};  then GET the audio.
+#
+# The engine/voice/language are read from HA's Assist pipeline config at call time
+# (so changing the Assist voice also changes the Mac's), with a fallback to
+# omnivoice/lena/de-DE. The HA token is the one the server already uses for HA
+# (config/mnemo/zugaenge/ha-kameras.secret). Standard library only; returns None
+# on any problem so the caller can fall back to the Piper bridge.
+# =============================================================================
+from __future__ import annotations
+
+import json
+import urllib.request
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+HA_URL = "http://127.0.0.1:8123"
+HA_TOKEN_DATEI = REPO_ROOT / "config" / "mnemo" / "zugaenge" / "ha-kameras.secret"
+PIPELINES = (REPO_ROOT / "services" / "smarthome" / "homeassistant"
+             / "config" / ".storage" / "assist_pipeline.pipelines")
+
+# Fallback if the pipeline config can't be read -- matches the Assist default.
+STANDARD = {"engine": "tts.omnivoice", "voice": "lena", "language": "de-DE"}
+
+
+def _assist_stimme() -> dict:
+    """Read engine/voice/language from HA's Assist pipelines: prefer a German
+    pipeline that actually sets a TTS engine (the "Mnemosyneum" one). Falls back
+    to STANDARD. Reading the store keeps the Mac in sync with whatever the owner
+    picks for Assist."""
+    try:
+        items = json.loads(PIPELINES.read_text(encoding="utf-8")).get("data", {}).get("items", [])
+    except (OSError, ValueError):
+        return STANDARD
+    deutsche = [p for p in items if p.get("tts_engine")
+                and str(p.get("tts_language") or p.get("language") or "").lower().startswith("de")]
+    p = deutsche[0] if deutsche else None
+    if not p:
+        return STANDARD
+    return {"engine": p["tts_engine"],
+            "voice": p.get("tts_voice") or STANDARD["voice"],
+            "language": p.get("tts_language") or STANDARD["language"]}
+
+
+def _token() -> str | None:
+    try:
+        return HA_TOKEN_DATEI.read_text(encoding="utf-8").strip() or None
+    except OSError:
+        return None
+
+
+def _http(method: str, url: str, token: str, body: dict | None = None, timeout: float = 30):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(url, data=data, method=method,
+                                 headers={"Authorization": f"Bearer {token}"})
+    if data is not None:
+        req.add_header("Content-Type", "application/json")
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read(), r.headers.get("Content-Type", "")
+
+
+def synthesize(text: str, voice: str | None = None, timeout: float = 30):
+    """Return (audio_bytes, content_type) in the Assist voice, or None on failure."""
+    text = (text or "").strip()
+    token = _token()
+    if not text or not token:
+        return None
+    cfg = _assist_stimme()
+    try:
+        roh, _ = _http("POST", HA_URL + "/api/tts_get_url", token, {
+            "engine_id": cfg["engine"], "message": text, "language": cfg["language"],
+            "options": {"voice": voice or cfg["voice"]},
+        }, timeout=timeout)
+        pfad = json.loads(roh or b"{}").get("path")
+        if not pfad:
+            return None
+        # Fetch the cached audio via localhost (the returned url may be a LAN IP).
+        audio, ctype = _http("GET", HA_URL + pfad, token, timeout=timeout)
+        return (audio, ctype or "audio/mpeg") if audio else None
+    except (OSError, ValueError):
+        return None

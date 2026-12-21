@@ -56,6 +56,7 @@ import backup_manager  # likewise, ADR-0079
 import publish_manager  # likewise, ADR-0081
 import system_stats  # likewise, ADR-0089 (live values for the dashboard)
 import web_render  # ADR-0193: render a public web page (JS) for web_seite_rendern
+import ha_tts  # ADR-0192: speak in the Assist voice (OmniVoice via Home Assistant)
 import icloud_manager  # likewise, ADR-0092 (iCloud without a Mac)
 import health_manager  # likewise, ADR-0099 (health data)
 import webflyer_manager  # ADR-0142: flyer -> small website (customer data sandboxed)
@@ -939,9 +940,15 @@ class Handler(BaseHTTPRequestHandler):
             text = str(b.get("text") or b.get("input") or "").strip()[:2000]
             if not text:
                 return self._error(400, "bad_request", t("kein Text", "no text"))
+            wunsch_stimme = str(b["voice"]) if b.get("voice") else None
+            # Preferred: the Assist voice (OmniVoice via Home Assistant, ADR-0192).
+            assist = ha_tts.synthesize(text, voice=wunsch_stimme)
+            if assist is not None:
+                return self._send_bytes(assist[0], assist[1])
+            # Fallback: the local Piper bridge (de_DE-thorsten-medium).
             nutz = {"input": text}
-            if b.get("voice"):
-                nutz["voice"] = str(b["voice"])
+            if wunsch_stimme:
+                nutz["voice"] = wunsch_stimme
             try:
                 req = urllib.request.Request("http://127.0.0.1:5050/v1/audio/speech",
                                              headers={"Content-Type": "application/json"},

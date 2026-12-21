@@ -4,8 +4,8 @@
 
 Die Mac-App kann auf ein **Weckwort** hören: du sagst es, stellst deine Frage,
 und die Antwort kommt aus der Wissensbasis — angezeigt und in der
-eigenen Mnemosyneum-Stimme vorgelesen (dieselbe wie bei Assist; ist der Server
-nicht erreichbar, eine lokale Stimme).
+Stimme von Voice Assist vorgelesen (OmniVoice „lena", dieselbe wie im
+Sprachassistenten; ist der Server nicht erreichbar, eine lokale Stimme).
 Alles läuft **lokal**: Weckwort und Frage werden direkt auf dem Mac erkannt,
 nichts außer der Frage geht an deinen eigenen Server. Standardmäßig ist es **aus**.
 

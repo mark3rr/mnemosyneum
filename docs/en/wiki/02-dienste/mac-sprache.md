@@ -4,8 +4,8 @@
 
 The Mac app can listen for a **wake word**: say it, ask your question, and the
 answer comes from the knowledge base — shown and spoken aloud in the
-Mnemosyneum's own voice (the same as Assist; a local voice if the server is
-unreachable).
+Voice Assist voice (OmniVoice "lena", the same as the voice assistant; a local
+voice if the server is unreachable).
 Everything runs **locally**: the wake word and the question are recognized on the
 Mac itself, and nothing but the question goes to your own server. It is **off**
 by default.

@@ -3,7 +3,10 @@
 <!-- Mnemosyneum macOS app (ADR-0172): no App Sandbox (rsync/ssh as child
      processes), hardened runtime. Photos access for the tool fotos_sync; calendars
      access for EventKit (ADR-0178, reminder sync); the calendars entitlement also
-     covers Reminders. Without it the hardened runtime refuses EventKit quietly. -->
+     covers Reminders. Without it the hardened runtime refuses EventKit quietly.
+     Audio input for the local voice activation (ADR-0192): the hardened runtime
+     needs this entitlement before AVAudioEngine may open the microphone. Speech
+     recognition itself is gated by its Info.plist usage string and runs on-device. -->
 <plist version="1.0">
 <dict>
 	<key>com.apple.security.app-sandbox</key>
@@ -11,6 +14,8 @@
 	<key>com.apple.security.personal-information.photos-library</key>
 	<true/>
 	<key>com.apple.security.personal-information.calendars</key>
+	<true/>
+	<key>com.apple.security.device.audio-input</key>
 	<true/>
 </dict>
 </plist>

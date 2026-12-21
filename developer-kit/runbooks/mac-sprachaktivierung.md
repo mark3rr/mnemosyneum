@@ -17,6 +17,17 @@ Important constraints:
 - Off by default: a menu toggle enables listening; the mic entitlement and a
   clear indicator are required.
 
+> **Status 21.12.2026: a DRAFT of the code exists** (ADR-0192), written on Linux
+> and therefore UNVERIFIED — it has not been compiled. Files:
+> `Sources/Sprachaktivierung.swift` (wake word + on-device STT + state + TTS),
+> the wiring in `Sources/MnemoMacApp.swift` (`VoiceWiring`, `fragenUeberPostfach`),
+> the menu toggle in `Sources/Oberflaeche.swift`, the entitlement
+> (`device.audio-input`) and the Info.plist usage strings in `project.yml`, and
+> the wiki page `02-dienste/mac-sprache.md` DE/EN. **On a Mac:** `xcodegen
+> generate`, build, and verify/adjust the audio/speech pipeline, the macOS
+> permission prompts and the mailbox partner id "sprachmodell". The steps below
+> are the design record; most are now reflected in the draft.
+
 Reuse what exists: the Ask service answers questions
 (`POST /v1/ask {question, kurz, language}`, see `scripts/rag/api_server.py`); the
 Mac app already talks to the server via `ServerAPI.swift` with the installation's

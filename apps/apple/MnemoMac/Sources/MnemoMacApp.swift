@@ -31,6 +31,43 @@ enum MnemoMacEntry {
     }
 }
 
+// --- Voice activation wiring (ADR-0192) --------------------------------------
+// Composition root for the local voice feature: one shared SprachModell whose
+// answer provider reuses the existing mailbox path ("sprachmodell", the Ask-API
+// with knowledge search) via a dedicated PostfachModell. Keeping it here keeps
+// Sprachaktivierung.swift free of server/networking details.
+@MainActor
+enum VoiceWiring {
+    static let postfach = PostfachModell()
+    static let sprache = SprachModell { frage in
+        try await fragenUeberPostfach(frage, postfach)
+    }
+}
+
+/// Ask the knowledge base through the "sprachmodell" mailbox and wait for the
+/// reply. Reuses PostfachModell's public API only (session unlock via Touch ID,
+/// send, poll) -- the same route the window's chat uses.
+/// NOTE (Mac build): confirm the mailbox partner id "sprachmodell" and that an
+/// answer arrives as a message with von == "sprachmodell"; adjust if the server
+/// uses a different id.
+@MainActor
+func fragenUeberPostfach(_ frage: String, _ p: PostfachModell) async throws -> String {
+    p.partner = "sprachmodell"
+    if p.token == nil { await p.entsperren() }
+    guard p.token != nil else { throw ServerFehler(text: "Postfach nicht entsperrt (Touch ID)") }
+    let vorher = Date().timeIntervalSince1970
+    guard await p.senden(frage) else { throw ServerFehler(text: "Frage konnte nicht gesendet werden") }
+    // Poll for the answer for up to ~30 s (the server answers asynchronously).
+    for _ in 0..<15 {
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
+        await p.laden()
+        if let antwort = p.nachrichten.last(where: { $0.von == "sprachmodell" && $0.zeit >= vorher }) {
+            return antwort.text
+        }
+    }
+    throw ServerFehler(text: "Keine Antwort erhalten")
+}
+
 struct MnemoMacApp: App {
     @StateObject private var agent = Agent.shared
 
@@ -40,6 +77,11 @@ struct MnemoMacApp: App {
         Task { @MainActor in
             Agent.shared.starten()
             Mitteilungen.shared.starten()       // notifications for new messages to "mac"
+            // ADR-0192: resume voice activation if the owner left it on. Off by
+            // default; nothing listens until the menu toggle is switched on once.
+            if UserDefaults.standard.bool(forKey: FensterAnzeige.sprache) {
+                VoiceWiring.sprache.starten()
+            }
         }
     }
 
@@ -47,6 +89,7 @@ struct MnemoMacApp: App {
         // The menu bar only opens the window (and quits); everything else is in the window.
         MenuBarExtra {
             MenueMenue()
+                .environmentObject(VoiceWiring.sprache)
         } label: {
             // The Mnemosyneum logo; the nodes grow while a tool runs. MenueSymbol also
             // opens the window when a notification asks for it (Oberflaeche.swift).

@@ -1,0 +1,31 @@
+# Ask the Mac by voice
+
+🇬🇧 **English** · 🇩🇪 [Deutsch](../../../wiki/02-dienste/mac-sprache.md)
+
+The Mac app can listen for a **wake word**: say it, ask your question, and the
+answer comes from the knowledge base — shown and (optionally) spoken aloud.
+Everything runs **locally**: the wake word and the question are recognized on the
+Mac itself, and nothing but the question goes to your own server. It is **off**
+by default.
+
+## Turn it on
+
+1. In the menu bar (the Mnemosyneum icon) switch on **"Sprachaktivierung"**
+   (voice activation).
+2. The first time, macOS asks for **microphone** and **speech recognition** —
+   allow both.
+3. The status line shows it is listening for "Mnemosyneum". Say the wake word,
+   then your question. After a short pause the question goes to the knowledge base.
+
+The answer uses the same route as the window's chat (the "Sprachmodell" mailbox);
+the first time you unlock the mailbox with Touch ID.
+
+## Notes
+
+- **Local:** recognition runs on-device (no cloud). If the Mac cannot do it, the
+  app reports an error instead of falling back to any external server.
+- **Off means off:** nothing listens without the toggle; the state persists
+  across restarts.
+- The wake word is "Mnemosyneum"; recognition is not perfect, so say it clearly.
+
+Design and rationale: ADR-0192.

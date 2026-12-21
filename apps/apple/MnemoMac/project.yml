@@ -62,6 +62,10 @@ targets:
         # Wichtig: schliessendes typografisches „-Zeichen; ein gerades " wuerde den
         # YAML-String beenden und xcodegen stumm scheitern lassen (Fund MacBook, d5b951f7).
         INFOPLIST_KEY_NSRemindersFullAccessUsageDescription: "Mnemosyneum gleicht die von dir freigegebene Erinnerungsliste (z. B. „KI-Aufgaben“) mit deinem eigenen Server ab. Andere Listen bleiben unberührt."
+        # ADR-0192: local voice activation. Same quoting rule as above -- only
+        # typographic „…“, never a straight double quote inside the YAML string.
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Mnemosyneum hört nur nach dem Weckwort zu, erkennt deine Frage auf dem Gerät und schickt nichts außer der Frage an deinen eigenen Server."
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "Mnemosyneum erkennt deine gesprochene Frage direkt auf diesem Mac (ohne Cloud), um sie an die Wissensbasis zu stellen."
         INFOPLIST_KEY_NSHumanReadableCopyright: "Mnemosyneum"
         ENABLE_HARDENED_RUNTIME: YES
         CODE_SIGN_ENTITLEMENTS: Resources/MnemoMac.entitlements

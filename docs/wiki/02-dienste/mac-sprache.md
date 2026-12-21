@@ -1,0 +1,30 @@
+# Mac per Sprache fragen
+
+🇬🇧 [English](../../en/wiki/02-dienste/mac-sprache.md) · 🇩🇪 **Deutsch**
+
+Die Mac-App kann auf ein **Weckwort** hören: du sagst es, stellst deine Frage,
+und die Antwort kommt aus der Wissensbasis — angezeigt und (optional) vorgelesen.
+Alles läuft **lokal**: Weckwort und Frage werden direkt auf dem Mac erkannt,
+nichts außer der Frage geht an deinen eigenen Server. Standardmäßig ist es **aus**.
+
+## Einschalten
+
+1. In der Menüleiste (das Mnemosyneum-Symbol) **„Sprachaktivierung"** einschalten.
+2. Beim ersten Mal fragt macOS nach **Mikrofon** und **Spracherkennung** — beides
+   erlauben.
+3. Die Statuszeile zeigt „hört auf „Mnemosyneum"". Sag das Weckwort, dann deine
+   Frage. Nach einer kurzen Pause wird die Frage an die Wissensbasis gestellt.
+
+Die Antwort läuft über denselben Weg wie der Chat im Fenster (Postfach
+„Sprachmodell"); beim ersten Mal entsperrst du das Postfach per Touch ID.
+
+## Hinweise
+
+- **Lokal:** Die Erkennung läuft auf dem Gerät (ohne Cloud). Kann der Mac das
+  nicht, meldet die App einen Fehler, statt auf fremde Server auszuweichen.
+- **Aus heißt aus:** Ohne den Umschalter hört nichts zu; der Zustand bleibt über
+  Neustarts erhalten.
+- Das Weckwort ist „Mnemosyneum"; die Erkennung ist nicht perfekt, sprich es
+  deutlich.
+
+Technik und Entscheidung: ADR-0192.

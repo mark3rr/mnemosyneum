@@ -114,13 +114,32 @@ struct MenueSymbol: View {
 /// The menu under the menu bar icon. Everything else lives in the one window (Hauptfenster.swift).
 struct MenueMenue: View {
     @Environment(\.openWindow) private var fensterOeffnen
+    // ADR-0192: the voice-activation toggle. The model is injected by the app.
+    @EnvironmentObject private var sprache: SprachModell
+    @AppStorage(FensterAnzeige.sprache) private var spracheAktiv = false
 
     var body: some View {
         Button("Fenster öffnen") { NSApp.activate(ignoringOtherApps: true); fensterOeffnen(id: HauptfensterID.wert) }
         Button("Dashboard öffnen") { NSApp.activate(ignoringOtherApps: true); fensterOeffnen(id: DashboardFensterID.wert) }
         Button("Postfächer öffnen (Touch ID)") { FensterBefehl.fensterZeigen(entsperren: true) }
         Divider()
+        // Local wake word -> question -> answer; off by default.
+        Toggle("Sprachaktivierung", isOn: $spracheAktiv)
+            .onChange(of: spracheAktiv) { _, an in sprache.setzen(aktiv: an) }
+        Text(sprachStatus).font(.caption).foregroundStyle(.secondary)
+        Divider()
         Button("Beenden") { NSApp.terminate(nil) }
+    }
+
+    private var sprachStatus: String {
+        switch sprache.zustand {
+        case .aus: return "aus"
+        case .bereit: return "hört auf „\(sprache.weckwort)“"
+        case .hoert: return "Frage wird aufgenommen …"
+        case .fragt: return "fragt die Wissensbasis …"
+        case .keineBerechtigung: return "Mikrofon/Spracherkennung nicht erlaubt"
+        case .fehler(let m): return "Fehler: \(m)"
+        }
     }
 }
 

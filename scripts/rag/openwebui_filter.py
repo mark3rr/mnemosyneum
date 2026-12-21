@@ -230,7 +230,13 @@ class Filter:
             # ADR-0157: language of the question, also for short questions
             "Antworte in der Sprache, in der die Frage gestellt ist (auch bei "
             "kurzen Fragen); nur im Zweifel auf Deutsch. Sprich den Nutzer immer "
-            "mit „du“ an bzw. in der jeweiligen Sprache vertraut, nie förmlich."
+            "mit „du“ an bzw. in der jeweiligen Sprache vertraut, nie förmlich. "
+            # ADR-0194: fokusfreundlich -- Kernaussage zuerst, knapp, keine Textwände.
+            "Antworte fokusfreundlich: beginne mit der Kernaussage in 1–2 Sätzen, "
+            "dann nur die nötigen Details; nutze kurze Absätze oder Listen statt "
+            "Textwänden und lass Wiederholungen und Füllfloskeln weg. Bei Aufgaben, "
+            "die ein vollständiges Ergebnis brauchen (Code, Texte, Grafiken), liefere "
+            "dieses vollständig, aber ohne überflüssiges Drumherum."
         )
         # Date/time and weather come from the shared core (also used by the Ask
         # API for Assist/Alexa); weather/date questions skip the knowledge search,

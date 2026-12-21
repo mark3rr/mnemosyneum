@@ -171,6 +171,22 @@ def leeren() -> dict:
     return {"entfernt": n}
 
 
+def loeschen(eintrag_id: str, adresse: str) -> dict:
+    """ADR-0180: eine einzelne Nachricht löschen (Wischen in der App). Nur Nachrichten,
+    an denen die entsperrte Adresse beteiligt ist (Absender oder Empfänger)."""
+    with _lock:
+        daten = _laden()
+        behalten = [n for n in daten.get("nachrichten", [])
+                    if not (n.get("id") == eintrag_id and (n.get("von") == adresse or n.get("an") == adresse))]
+        entfernt = len(daten.get("nachrichten", [])) - len(behalten)
+        if entfernt:
+            daten["nachrichten"] = behalten
+            _speichern(daten)
+    if not entfernt:
+        raise NachrichtenFehler("Nachricht nicht gefunden", 404)
+    return {"entfernt": entfernt}
+
+
 def hinweis(adresse: str) -> dict:
     """The newest message to a device, without its text: enough for a local notification
     ("new message from X") without opening a session. The app remembers the last id it

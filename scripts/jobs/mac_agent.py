@@ -521,6 +521,30 @@ def auftraege_leeren() -> dict:
     return {"entfernt": len(alle) - len(behalten)}
 
 
+def nachricht_loeschen(eintrag_id: str) -> dict:
+    """ADR-0180: eine einzelne Mac-Nachricht löschen (Papierkorb je Zeile auf /mac)."""
+    with _lock:
+        daten = _laden()
+        behalten = [n for n in daten.get("nachrichten", []) if n.get("id") != eintrag_id]
+        entfernt = len(daten.get("nachrichten", [])) - len(behalten)
+        if entfernt:
+            daten["nachrichten"] = behalten
+            _speichern(daten)
+    return {"entfernt": entfernt}
+
+
+def auftrag_loeschen(eintrag_id: str) -> dict:
+    """ADR-0180: einen einzelnen Auftrag aus dem Verlauf löschen (Papierkorb je Zeile)."""
+    with _lock:
+        daten = _laden()
+        behalten = [a for a in daten.get("auftraege", []) if a.get("id") != eintrag_id]
+        entfernt = len(daten.get("auftraege", [])) - len(behalten)
+        if entfernt:
+            daten["auftraege"] = behalten
+            _speichern(daten)
+    return {"entfernt": entfernt}
+
+
 def uebersicht() -> dict:
     with _lock:
         daten = _laden()

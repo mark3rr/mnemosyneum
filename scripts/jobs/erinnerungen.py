@@ -154,6 +154,20 @@ def offene_aenderungen(ziel: str = "alle") -> list[dict]:
     return offen
 
 
+def vorschlag_loeschen(eintrag_id: str) -> dict:
+    """ADR-0180: einen einzelnen Änderungsvorschlag löschen (Wischen in der App)."""
+    with _lock:
+        daten = _laden()
+        behalten = [e for e in daten.get("schreiben", []) if e.get("id") != eintrag_id]
+        entfernt = len(daten.get("schreiben", [])) - len(behalten)
+        if entfernt:
+            daten["schreiben"] = behalten
+            _speichern(daten)
+    if not entfernt:
+        raise ErinnerungFehler("Vorschlag nicht gefunden", 404)
+    return {"entfernt": entfernt}
+
+
 def ergebnis(eintrag_id: str, ok: bool, grund: str = "") -> dict:
     """The app reports what happened after the owner's answer. ok=false is "declined" or
     "failed"; grund (optional) says which, e.g. "abgelehnt" or "schreiben fehlgeschlagen"."""

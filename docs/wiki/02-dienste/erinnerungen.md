@@ -1,8 +1,11 @@
 # Geteilte Erinnerungen
 
+🇬🇧 [English](../../en/wiki/02-dienste/erinnerungen.md) · 🇩🇪 **Deutsch**
+
 Erinnerungslisten vom iPhone – auch mit anderen geteilte, etwa eine
-Einkaufsliste – im Chat abfragen und ergänzen lassen. Geschrieben wird nur
-nach deinem „Ja“.
+Einkaufsliste – im Chat abfragen und ergänzen lassen. Auf dem iPhone
+bestätigst du Änderungen. Für den Mac kannst du einzelne Listen ausdrücklich
+für die automatische Bearbeitung freigeben.
 
 ---
 
@@ -46,8 +49,24 @@ Modell etwas ergänzen und bestätigst die Änderung auf dem iPhone.
   Hintergrund ohne Face ID. Vorschläge ansehen und bestätigen geht nur entsperrt.
 - **Geteilte Listen enthalten Einträge anderer Personen.** Sie liegen danach auch
   auf deinem Server (`config/mnemo/erinnerungen/`, nicht in Git).
-- **Wie oft im Hintergrund** abgeglichen wird, bestimmt iOS – meist mehrmals am
-  Tag. Beim Öffnen der App ist der Stand sofort aktuell.
+- **Wie oft im Hintergrund** abgeglichen wird, bestimmt iOS. Beim Öffnen
+  versucht die App einen Abgleich mit dem lokal verfügbaren Stand.
+
+## Wenn offene Einträge fehlen
+
+Die Serverkopie enthält höchstens 300 Einträge pro Liste. Offene Einträge
+haben Vorrang, auch wenn davor bereits Hunderte erledigte stehen. Bei mehr
+als 300 offenen Einträgen werden die ersten 300 in der Reihenfolge des
+Geräts übernommen. Die Originalliste in Apple Erinnerungen bleibt erhalten.
+Das Fokus-Briefing zählt die offenen Einträge der Serverkopie.
+
+Ein frischer Zeitstempel bestätigt den Empfang vom Gerät. Ob iCloud alle
+Änderungen an einer geteilten Liste schon an dieses Gerät übertragen hat,
+lässt sich daran nicht erkennen. Wähle eine Liste nur auf einem Gerät für
+den Abgleich aus. Bei mehreren Listen mit demselben Namen überspringt der
+aktualisierte Mac-Agent den Abgleich dieser Listen. Verwende eindeutige Namen.
+Hinweise und Listenübertragungen haben getrennte Anfragelimits. Nach einer
+Ablehnung mit HTTP 429 kann der nächste Abgleich wieder gelingen.
 
 ---
 

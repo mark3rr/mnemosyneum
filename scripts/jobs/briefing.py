@@ -67,10 +67,12 @@ def zusammenstellen() -> dict:
     """
     offen = _sicher(lambda: erinnerungen.offene_aenderungen("iphone"), [])
     listen = _sicher(erinnerungen.listen, {}) or {}
-    # Count of unfinished entries across the reminder lists (if the snapshot
-    # marks done-state; fall back to total entries).
+    # ADR-0178: current snapshots wrap rows and a timestamp in a dictionary.
+    # Continue accepting a plain list from earlier adapters.
     offene_aufgaben = 0
     for eintraege in (listen.values() if isinstance(listen, dict) else []):
+        if isinstance(eintraege, dict):
+            eintraege = eintraege.get("eintraege")
         if isinstance(eintraege, list):
             offene_aufgaben += sum(1 for e in eintraege
                                    if not (isinstance(e, dict) and e.get("erledigt")))

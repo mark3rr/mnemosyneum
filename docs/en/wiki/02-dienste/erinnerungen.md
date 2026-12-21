@@ -3,8 +3,9 @@
 🇬🇧 **English** · 🇩🇪 [Deutsch](../../../wiki/02-dienste/erinnerungen.md)
 
 Ask about reminder lists from the iPhone – including lists shared with others,
-such as a shopping list – in the chat and let the model add to them. Nothing is
-written without your "yes".
+such as a shopping list – in the chat and let the model propose additions.
+On iPhone you approve changes. On Mac you can explicitly enable automatic
+changes for individual lists.
 
 ---
 
@@ -48,8 +49,22 @@ something and confirm the change on the iPhone.
   app.
 - **Shared lists contain other people's items.** They are then on your server too
   (`config/mnemo/erinnerungen/`, not in git).
-- **How often it syncs in the background** is up to iOS – usually several times a
-  day. Opening the app always brings it up to date.
+- **Background sync frequency** is up to iOS. Opening the app triggers a
+  sync attempt using the copy available on the device.
+
+## When open reminders are missing
+
+The server stores up to 300 reminders per list. Open items take priority,
+even after hundreds of completed items. If more than 300 are open, the
+first 300 in device order are included. The original Apple Reminders list
+stays intact. The focus briefing counts open rows in the server copy.
+
+A recent timestamp confirms delivery from the device. It cannot tell
+you whether iCloud has already delivered every update to that device.
+Select a list for sync on only one device. The updated Mac agent skips
+lists when several have the same title. Give each list a distinct name.
+Notification checks and snapshot uploads have separate rate limits.
+After HTTP 429 the next sync can succeed.
 
 ---
 

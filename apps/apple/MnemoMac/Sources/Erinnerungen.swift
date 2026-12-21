@@ -1,25 +1,7 @@
-// =============================================================================
-// Erinnerungen.swift -- reminder sync on the Mac via EventKit (ADR-0178)
-// -----------------------------------------------------------------------------
-// Der Mac ist für die vom Server benannten Listen (Standard „KI-Aufgaben") der
-// AUTONOME Ausführer: er liest sie aus der Erinnerungen-App (EventKit), wendet
-// die vom Server anstehenden Änderungen an (hinzufügen/abhaken) und meldet den
-// Stand zurück. iCloud synchronisiert das dann auf iPhone und iPad -- ohne
-// iPhone-Brücke und ohne „Ja" pro Änderung (das ist der bewusste Unterschied
-// zur iPhone-Lösung aus ADR-0173; jede Liste läuft über genau EINEN Weg).
-//
-// Aufgerufen nach jeder Server-Meldung aus Agent.swift mit dem `erinnerungen`-
-// Block der Antwort. Opt-in: der Block ist nur aktiv, wenn der Eigentümer den
-// Schalter auf der Seite /mac eingeschaltet hat. Berechtigung „Erinnerungen:
-// Voller Zugriff" wird einmal angefragt (Nutzungstext in project.yml); ohne sie
-// passiert nichts.
-//
-// Nicht sandboxed, aber Hardened Runtime: EventKit braucht daher das Entitlement
-// com.apple.security.personal-information.calendars (deckt Erinnerungen mit ab),
-// sonst verweigert macOS den Zugriff stumm -- so wie photos-library für Fotos
-// (Resources/MnemoMac.entitlements). Dazu der Nutzungstext in project.yml.
-// (Fund der MacBook-Sitzung, 2026-12-15.)
-// =============================================================================
+// Mac reminder bridge for the agent heartbeat (ADR-0178).
+// Requires full EventKit reminder access and the calendars entitlement.
+// Only lists explicitly routed to this Mac may be read or changed. iCloud
+// propagation is asynchronous. A fresh upload cannot force a cloud refresh.
 import Foundation
 import EventKit
 
@@ -34,9 +16,7 @@ final class Erinnerungen {
         guard let block, block.aktiv else { return }
         guard await zugriff() else { return }   // keine Berechtigung -> bleibt aus
 
-        // Erst den lokalen EventKit-Cache aus iCloud auffrischen: GETEILTE Listen
-        // (z. B. „Einkaufen") propagieren verzögert, sonst liest der Mac einen
-        // alten Stand und meldet neue Einträge (Brezel, Spundekäse) nicht.
+        // Refresh the local store before reading shared calendars.
         speicher.refreshSourcesIfNecessary()
 
         // 1) Anstehende Änderungen anwenden (hinzufügen/abhaken).
@@ -45,22 +25,24 @@ final class Erinnerungen {
             let r = await anwenden(a)
             ergebnisse.append(["id": a.id, "ok": r.ok, "grund": r.grund])
         }
-        // 2) Jede verwaltete Liste auslesen (Snapshot für Server/Chat).
+        // Never replace a valid server snapshot after a failed EventKit read.
         var snapshots: [[String: Any]] = []
         for name in block.listen ?? [] {
             if let eintraege = await eintraege(liste: name) {
                 snapshots.append(["name": name, "eintraege": eintraege])
             }
         }
-        // 3) Alle Listennamen melden, damit die Seite /mac sie als Ein-Klick-
-        //    Häkchen anbietet (reines Lesen -- nichts wird synchronisiert, solange
-        //    der Eigentümer die Liste nicht anhakt).
+        // Discovery does not upload the contents of unselected calendars.
         let verfuegbar = verfuegbareListen()
-        // 4) Zurückmelden (sobald es etwas zu melden gibt -- auch nur die Listennamen).
-        if !snapshots.isEmpty || !ergebnisse.isEmpty || !verfuegbar.isEmpty {
-            try? await ServerAPI.erinnerungenMelden(listen: snapshots, ergebnisse: ergebnisse, verfuegbar: verfuegbar)
+        guard !snapshots.isEmpty || !ergebnisse.isEmpty || !verfuegbar.isEmpty else { return }
+        do {
+            try await ServerAPI.erinnerungenMelden(listen: snapshots, ergebnisse: ergebnisse, verfuegbar: verfuegbar)
+            if snapshots.count == (block.listen ?? []).count {
+                Zustand.setzen("erinnerungen", uhrzeit())
+            }
+        } catch {
+            // Keep the last successful time. The next heartbeat retries the read.
         }
-        Zustand.setzen("erinnerungen", uhrzeit())
     }
 
     // --- Berechtigung ------------------------------------------------------------
@@ -99,22 +81,30 @@ final class Erinnerungen {
         return (try? speicher.saveCalendar(neu, commit: true)) != nil ? neu : nil
     }
 
-    // --- Lesen -------------------------------------------------------------------
+    // MARK: - Snapshots
     private func eintraege(liste name: String) async -> [[String: Any]]? {
-        guard let kal = kalender(name) else { return nil }   // noch nicht vorhanden -> nichts melden
-        let reminders = await holen(kalender: kal)
-        return reminders.map { ["titel": $0.title ?? "", "erledigt": $0.isCompleted] }
+        let matches = speicher.calendars(for: .reminder).filter { $0.title == name }
+        guard matches.count == 1, let kal = matches.first,
+              let reminders = await holen(kalender: kal) else { return nil }
+        return reminderWindow(reminders, completed: { $0.isCompleted }).map {
+            ["titel": $0.title ?? "", "erledigt": $0.isCompleted]
+        }
     }
 
-    private func holen(kalender kal: EKCalendar) async -> [EKReminder] {
+    private func holen(kalender kal: EKCalendar) async -> [EKReminder]? {
         let pred = speicher.predicateForReminders(in: [kal])
         return await withCheckedContinuation { fertig in
-            speicher.fetchReminders(matching: pred) { fertig.resume(returning: $0 ?? []) }
+            speicher.fetchReminders(matching: pred) { fertig.resume(returning: $0) }
         }
     }
 
     // --- Schreiben ---------------------------------------------------------------
     private func anwenden(_ a: MeldeAntwort.Erinnerungen.Aenderung) async -> (ok: Bool, grund: String) {
+        // A shared and a personal list can have the same title. Never pick
+        // an arbitrary one for an autonomous edit.
+        if speicher.calendars(for: .reminder).filter({ $0.title == a.liste }).count > 1 {
+            return (false, "Listenname nicht eindeutig")
+        }
         switch a.aktion {
         case "hinzufuegen":
             guard let kal = kalenderOderNeu(a.liste) else { return (false, "Liste nicht gefunden") }
@@ -126,7 +116,7 @@ final class Erinnerungen {
         case "abhaken":
             guard let kal = kalender(a.liste) else { return (false, "Liste nicht gefunden") }
             // Den ersten offenen Eintrag mit diesem Titel abhaken.
-            let offen = await holen(kalender: kal).first { $0.title == a.titel && !$0.isCompleted }
+            let offen = await holen(kalender: kal)?.first { $0.title == a.titel && !$0.isCompleted }
             guard let r = offen else { return (false, "nicht gefunden") }
             r.isCompleted = true
             do { try speicher.save(r, commit: true); return (true, "") }

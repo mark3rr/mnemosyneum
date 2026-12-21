@@ -19,6 +19,14 @@ spec.loader.exec_module(br)
 
 
 class BriefingTests(unittest.TestCase):
+    def test_nested_snapshot_excludes_history(self):
+        # Match the actual server shape, not just the legacy list fixture.
+        data = {"A": {"stand": 1, "eintraege": [{"erledigt": True}, {"erledigt": False}]},
+                "B": {"stand": 1, "eintraege": [{"erledigt": False}]}}
+        with mock.patch.object(br.erinnerungen, "offene_aenderungen", return_value=[]), \
+                mock.patch.object(br.erinnerungen, "listen", return_value=data):
+            self.assertEqual(br.zusammenstellen()["posten"]["aufgaben"], 2)
+
     def test_bundles_open_items_scannable(self):
         with mock.patch.object(br.erinnerungen, "offene_aenderungen",
                                return_value=[{"titel": "Zahnarzt anrufen", "liste": "KI-Aufgaben"},

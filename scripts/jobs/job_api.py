@@ -382,15 +382,15 @@ except Exception as _exc:  # noqa: BLE001
     sys.stderr.write(f"[job-api] Migration Gesundheitsdaten: {_exc}\n")
 
 _rate_lock = threading.Lock()
-_rate_windows: dict[str, deque] = defaultdict(deque)
+_rate_windows: dict[tuple[str, str], deque] = defaultdict(deque)
 
 
 # --- Rate limit and request log ----------------------------------------------
-def _check_rate_limit(client_id: str) -> bool:
+def _check_rate_limit(client_id: str, *, bucket: str = "general") -> bool:
     limit = _CLIENTS.get(client_id, {}).get("rate_limit_per_minute", DEFAULT_RATE_LIMIT_PER_MINUTE)
     now = time.monotonic()
     with _rate_lock:
-        window = _rate_windows[client_id]
+        window = _rate_windows[(client_id, bucket)]
         while window and now - window[0] > 60:
             window.popleft()
         if len(window) >= limit:
@@ -1001,7 +1001,17 @@ class Handler(BaseHTTPRequestHandler):
             or route == "/karte" or route.startswith("/karte/"))  # ADR-0177: the map loads many photo thumbnails  # ADR-0172: the Mac app reports every 30 s, the page polls
         # ADR-0119: 3D photos arrive as many single uploads in a row
         is_status_poll = is_status_poll or (self.command == "POST" and re.fullmatch(r"/3d/[0-9a-f]{32}/foto", route) is not None)
-        if not (is_import_poll or is_backup_read or is_status_poll) and not _check_rate_limit(self.client_id):
+        # ADR-0178. The phone polls for notifications in the background. Keep
+        # those reads and list uploads independently bounded, so polling cannot
+        # consume the next upload. Never derive bucket names from user input.
+        bucket = "general"
+        if self.command == "GET" and (route == "/erinnerungen/hinweis" or
+                                      route in ("/nachrichten/hinweis/mac", "/nachrichten/hinweis/iphone",
+                                                "/nachrichten/hinweis/watch")):
+            bucket = "notification"
+        elif self.command == "POST" and route in ("/erinnerungen/listen", "/mac/erinnerungen"):
+            bucket = "reminder_upload"
+        if not (is_import_poll or is_backup_read or is_status_poll) and not _check_rate_limit(self.client_id, bucket=bucket):
             self._error(429, "rate_limited", "too many requests, slow down")
             return
 

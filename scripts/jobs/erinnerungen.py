@@ -56,14 +56,33 @@ def _speichern(daten: dict) -> None:
     tmp.replace(DATEI)
 
 
+def _snapshot_rows(entries: list[dict]) -> list[dict]:
+    """ADR-0178. Older Macs send the entire EventKit history in arbitrary order.
+
+    Bound the working set, preserve duplicates and source order within each
+    group, and never let completed history displace an open reminder.
+    """
+    pending, history = [], []
+    for entry in entries:
+        done = bool(entry.get("erledigt"))
+        if done and len(history) == MAX_EINTRAEGE:
+            continue
+        row = {"titel": str(entry.get("titel", ""))[:MAX_TEXT], "erledigt": done}
+        if done:
+            history.append(row)
+        else:
+            pending.append(row)
+            if len(pending) == MAX_EINTRAEGE:
+                break
+    return pending + history[:MAX_EINTRAEGE - len(pending)]
+
+
 def snapshot(name: str, eintraege: list[dict]) -> dict:
-    """The app's copy of one list: name and open/closed items. Replaces the last snapshot."""
+    """Replace one server snapshot. This does not change the source list."""
     name = str(name or "").strip()[:80]
     if not name:
         raise ErinnerungFehler("Listenname fehlt")
-    saubere = []
-    for e in (eintraege or [])[:MAX_EINTRAEGE]:
-        saubere.append({"titel": str(e.get("titel", ""))[:MAX_TEXT], "erledigt": bool(e.get("erledigt"))})
+    saubere = _snapshot_rows(eintraege or [])
     with _lock:
         daten = _laden()
         daten["listen"][name] = {"stand": time.time(), "eintraege": saubere}

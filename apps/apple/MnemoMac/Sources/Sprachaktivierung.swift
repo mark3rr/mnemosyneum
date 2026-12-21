@@ -26,6 +26,7 @@
 //     fires, the following words up to a short pause are taken as the question.
 // =============================================================================
 import AppKit          // NSWorkspace: screen sleep/wake, session active/resign
+import CoreGraphics    // CGSessionCopyCurrentDictionary: lock/console state at launch
 import AVFoundation
 import Speech
 import SwiftUI
@@ -103,7 +104,18 @@ final class SprachModell: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
         self.antwortGeber = antwortGeber
         super.init()
         stimme.delegate = self
+        // Start from the real state: a launch while already locked or switched
+        // away (login item, agent restart) must not listen until the next unlock.
+        (entsperrt, sessionAktiv) = Self.konsoleZustand()
         systembeobachtung()
+    }
+
+    /// Lock/console state at launch, read from the window-server session.
+    private static func konsoleZustand() -> (entsperrt: Bool, aktiv: Bool) {
+        guard let d = CGSessionCopyCurrentDictionary() as? [String: Any] else { return (true, true) }
+        let gesperrt = (d["CGSSessionScreenIsLocked"] as? Int) ?? 0
+        let aufKonsole = (d[kCGSSessionOnConsoleKey as String] as? Bool) ?? true
+        return (gesperrt == 0, aufKonsole)
     }
 
     // Watch lock/unlock, session switch and display sleep; re-evaluate on each.
@@ -164,6 +176,12 @@ final class SprachModell: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
                     guard status == .authorized, mikro else { self.zustand = .keineBerechtigung; return }
                     guard let e = self.erkenner, e.isAvailable, e.supportsOnDeviceRecognition else {
                         self.zustand = .fehler("Spracherkennung offline nicht verfügbar"); return
+                    }
+                    // The permission dialog is async: the machine may have locked or
+                    // the owner switched off while it was open. Re-check the gate
+                    // before opening the mic, so we never listen on a locked screen.
+                    guard self.gewuenscht, self.systemErlaubt else {
+                        self.zustand = self.gewuenscht ? .pausiert : .aus; return
                     }
                     self.lauschenStarten()
                 }

@@ -93,12 +93,12 @@ final class MnemoVertrauen: NSObject, URLSessionDelegate {
 
 // --- Client --------------------------------------------------------------------
 enum ServerAPI {
-    private static func anfrage(_ pfad: String, json: [String: Any]) async throws -> Data {
+    private static func anfrage(_ pfad: String, json: [String: Any], timeout: TimeInterval = 30) async throws -> Data {
         guard let url = URL(string: Einstellungen.server + "/v1" + pfad), url.scheme == "https" else {
             // ATS is relaxed in project.yml, so plain http is refused here instead.
             throw ServerFehler(text: "Server-Adresse ungültig (nur https://)")
         }
-        var r = URLRequest(url: url, timeoutInterval: 30)
+        var r = URLRequest(url: url, timeoutInterval: timeout)
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.setValue(Einstellungen.appSchluessel, forHTTPHeaderField: "X-Mnemo-Api-Key")
@@ -136,7 +136,9 @@ enum ServerAPI {
     /// voice as Assist). Returns the audio bytes (the Job API proxies to the local
     /// TTS bridge). `anfrage` returns the raw response body, which here is audio.
     static func tts(_ text: String) async throws -> Data {
-        try await anfrage("/tts", json: ["text": text])
+        // Short timeout: on a server hang, fall back to the local voice quickly
+        // instead of leaving the owner in silence.
+        try await anfrage("/tts", json: ["text": text], timeout: 8)
     }
 
     static func selbst(_ werkzeug: String) async throws {

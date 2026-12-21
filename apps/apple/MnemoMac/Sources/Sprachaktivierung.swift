@@ -255,6 +255,10 @@ final class SprachModell: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     nonisolated func audioPlayerDidFinishPlaying(_ p: AVAudioPlayer, successfully flag: Bool) {
         Task { @MainActor in self.nachDemSprechen() }
     }
+    // A decode error mid-MP3 calls only this, not didFinish -- resume anyway.
+    nonisolated func audioPlayerDecodeErrorDidOccur(_ p: AVAudioPlayer, error: Error?) {
+        Task { @MainActor in self.nachDemSprechen() }
+    }
 
     // Speak the answer. Preferred: the Mnemosyneum's own voice from the server
     // (same as Assist); if that is unset or unreachable, a local macOS voice.
@@ -267,7 +271,9 @@ final class SprachModell: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
                 let p = try AVAudioPlayer(data: audio)
                 p.delegate = self
                 spieler = p
-                p.play()
+                // play() can fail (e.g. no output device) with NO delegate call,
+                // which would hang listening in .fragt -> fall back to the local voice.
+                if !p.play() { spieler = nil; lokalSprechen(text) }
             } catch {
                 lokalSprechen(text)       // server voice unavailable -> local voice
             }

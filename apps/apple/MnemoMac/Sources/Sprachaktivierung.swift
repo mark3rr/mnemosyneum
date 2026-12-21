@@ -245,8 +245,34 @@ final class SprachModell: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
 
     private func sprechen(_ text: String) {
         let aeusserung = AVSpeechUtterance(string: text)
-        aeusserung.voice = AVSpeechSynthesisVoice(language: "de-DE")
+        aeusserung.voice = Self.besteDeutscheStimme()
         stimme.speak(aeusserung)
+    }
+
+    /// Pick the best-sounding installed German voice: an explicit voice id in
+    /// UserDefaults ("sprachaktivierung_stimme") wins, otherwise the highest
+    /// quality (premium > enhanced > compact). macOS's default de-DE voice is the
+    /// compact one and sounds tinny; a better (enhanced/premium) voice is a
+    /// one-time download in Systemeinstellungen → Bedienungshilfen → Gesprochene
+    /// Inhalte → Systemstimme. Evaluated per answer, so a newly installed voice is
+    /// used without restarting the app.
+    private static func besteDeutscheStimme() -> AVSpeechSynthesisVoice? {
+        if let id = UserDefaults.standard.string(forKey: "sprachaktivierung_stimme"),
+           !id.isEmpty, let v = AVSpeechSynthesisVoice(identifier: id) {
+            return v
+        }
+        func rang(_ q: AVSpeechSynthesisVoiceQuality) -> Int {
+            switch q {
+            case .premium: return 3
+            case .enhanced: return 2
+            default: return 1
+            }
+        }
+        let de = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("de") }
+        return de.sorted {
+            rang($0.quality) != rang($1.quality) ? rang($0.quality) > rang($1.quality)
+                                                 : $0.identifier < $1.identifier
+        }.first ?? AVSpeechSynthesisVoice(language: "de-DE")
     }
 
     private func neuStarten() {

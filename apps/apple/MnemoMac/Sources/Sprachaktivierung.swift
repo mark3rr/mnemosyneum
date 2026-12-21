@@ -112,10 +112,12 @@ final class SprachModell: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
 
     /// Lock/console state at launch, read from the window-server session.
     private static func konsoleZustand() -> (entsperrt: Bool, aktiv: Bool) {
+        // Both keys are C macros not imported into Swift, so use the string names;
+        // both values bridge to Bool (NSCFBoolean).
         guard let d = CGSessionCopyCurrentDictionary() as? [String: Any] else { return (true, true) }
-        let gesperrt = (d["CGSSessionScreenIsLocked"] as? Int) ?? 0
-        let aufKonsole = (d[kCGSSessionOnConsoleKey as String] as? Bool) ?? true
-        return (gesperrt == 0, aufKonsole)
+        let gesperrt = (d["CGSSessionScreenIsLocked"] as? Bool) ?? false
+        let aufKonsole = (d["kCGSSessionOnConsoleKey"] as? Bool) ?? true
+        return (!gesperrt, aufKonsole)
     }
 
     // Watch lock/unlock, session switch and display sleep; re-evaluate on each.

@@ -769,6 +769,7 @@ STACKS=(ki:compose/ki/ollama.yml ki:compose/ki/searxng.yml ki:compose/ki/mcpo.ym
         wiki:compose/wiki/mediawiki.yml
         medien:compose/medien/immich.yml medien:compose/medien/navidrome.yml medien:compose/medien/jellyfin.yml
         security:compose/security/vaultwarden.yml
+        system:compose/system/fritzing.yml
         system:compose/system/proxy.yml)
 phase_stacks() {
   head1 "Docker-Stacks starten"

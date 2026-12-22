@@ -74,6 +74,7 @@ services:
       - "1443:1443"
       - "10443:10443"  # iCloud-Fotos-Anmeldung (ADR-0092)
       - "11443:11443"  # Music Assistant (ADR-0116)
+      - "12443:12443"  # Fritzing (Desktop im Browser, ADR-0203)
     volumes:
       - ../../services/system/proxy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ../../services/system/proxy/data:/data

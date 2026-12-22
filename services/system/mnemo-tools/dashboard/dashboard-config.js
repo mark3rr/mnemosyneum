@@ -195,13 +195,13 @@ window.DASHBOARD_CONFIG = {
       description_en: "3D printing · STL to G-code",
     },
     {
-      // Fritzing (ADR-0203, Test): Desktop-App über einen Browser-Desktop
-      // (compose/system/fritzing.yml, Selkies/webtop). Noch auf Testport :3100
-      // mit selbstsigniertem Zertifikat -- später hinter den Proxy. Am Computer
-      // gedacht (Maus-Werkzeug). Öffnet extern in neuem Tab.
+      // Fritzing (ADR-0203): Desktop-App über einen Browser-Desktop
+      // (compose/system/fritzing.yml, Selkies/webtop) hinter dem Proxy auf
+      // :12443 (vertrauenswürdiges lokales Zertifikat). Am Computer gedacht
+      // (Maus-Werkzeug). Öffnet extern in neuem Tab.
       name: "Fritzing",
       name_en: "Fritzing",
-      url: "https://{host}:3100/",
+      url: "https://{host}:12443/",
       description: "Elektronik · Schaltplan & Platine (Desktop im Browser)",
       description_en: "Electronics · schematic & PCB (desktop in the browser)",
     },

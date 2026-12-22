@@ -28,8 +28,14 @@ services:
       - INSTALL_PACKAGES=fritzing    # beim ersten Start installiert
     volumes:
       - fritzing-config:/config      # /config = Desktop-Home (Sketches, Einstellungen)
-    ports:
-      - "3100:3001"                  # 3001 = HTTP-Zugang des Desktops (LAN-Test)
+    networks:
+      - medien-network               # gemeinsames Netz mit mnemo-proxy -> reverse_proxy per Name
+    # Kein eigener Host-Port mehr: Zugang über den Proxy auf :12443 (vertrauens-
+    # würdiges Zertifikat, Caddyfile-vhost). Selkies-HTTP laeuft intern auf 3000.
+
+networks:
+  medien-network:
+    external: true
 
 volumes:
   fritzing-config:

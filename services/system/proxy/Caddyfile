@@ -271,6 +271,16 @@ http://127.0.0.1:5999 {
 	reverse_proxy host.docker.internal:8095
 }
 
+:12443 {
+	# ADR-0203: Fritzing als Desktop im Browser (Container mnemo-fritzing,
+	# Selkies auf HTTP 3000). Verschlüsselt mit dem lokalen CA; WebSockets
+	# (Desktop-Stream) reicht reverse_proxy automatisch durch.
+	tls internal {
+		on_demand
+	}
+	reverse_proxy mnemo-fritzing:3000
+}
+
 :1443 {
 	tls internal {
 		on_demand

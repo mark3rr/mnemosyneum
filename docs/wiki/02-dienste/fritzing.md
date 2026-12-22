@@ -11,17 +11,13 @@ Schaltplan, Platine) — nützlich für eigene ESP-/Bastelprojekte. Es ist eine
 **Desktop im Browser**: ein kleiner Container zeigt einen Arbeitsplatz mit
 Fritzing, den du im Browser bedienst. Deine Entwürfe liegen lokal auf dem Server.
 
-> **Noch im Test.** Für den großen Bildschirm (Computer/Laptop) gedacht –
-> Fritzing ist ein Maus-Werkzeug, am Handy unpraktisch.
+> **Für den großen Bildschirm (Computer/Laptop) gedacht** – Fritzing ist ein
+> Maus-Werkzeug, am Handy nur die Notfall-Ansicht.
 
 ## Öffnen
-- Kachel **„Fritzing"** oder `https://<server>:3100/`.
-- Beim ersten Mal warnt der Browser wegen des (noch) eigenen Zertifikats →
-  **„Details → trotzdem öffnen"** (im Test normal; später hinter dem
-  Mnemosyneum-Proxy mit vertrauenswürdigem Zertifikat).
-- Im Browser-Desktop **Fritzing aus dem Programm-Menü** starten (Kategorie
-  Bildung/Elektronik). Dann wie gewohnt arbeiten; Speichern landet im Container.
-
-## Hinweis
-Dies ist ein erster Test. Wenn es sich bewährt, kommt es hinter den Proxy
-(vertrauenswürdiges Zertifikat), ggf. mit automatischem Start von Fritzing.
+- Kachel **„Fritzing"** oder `https://<server>:12443/` (hinter dem
+  Mnemosyneum-Proxy, vertrauenswürdiges Zertifikat – keine Warnung).
+- **Fritzing startet von selbst** im Browser-Desktop. Dann wie gewohnt arbeiten;
+  Speichern landet im Container (auf eigener Platte, Volume `fritzing-config`).
+- Falls du Fritzing schließt, öffnest du es wieder über das Programm-Menü des
+  Desktops (Kategorie Bildung/Elektronik).

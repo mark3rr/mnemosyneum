@@ -11,17 +11,13 @@ version. So on Mnemosyneum it runs as a **desktop in the browser**: a small
 container shows a workspace with Fritzing that you operate in the browser. Your
 designs stay locally on the server.
 
-> **Still a test.** Meant for a big screen (computer/laptop) – Fritzing is a
-> mouse tool and awkward on a phone.
+> **Meant for a big screen (computer/laptop)** – Fritzing is a mouse tool and
+> only an emergency view on a phone.
 
 ## Opening
-- The **"Fritzing"** tile, or `https://<server>:3100/`.
-- The first time the browser warns about the (still) own certificate →
-  **"Details → open anyway"** (normal during the test; later behind the
-  Mnemosyneum proxy with a trusted certificate).
-- In the browser desktop, start **Fritzing from the application menu** (category
-  Education/Electronics). Then work as usual; saving goes into the container.
-
-## Note
-This is a first test. If it proves useful, it moves behind the proxy (trusted
-certificate), possibly with Fritzing starting automatically.
+- The **"Fritzing"** tile, or `https://<server>:12443/` (behind the Mnemosyneum
+  proxy, trusted certificate – no warning).
+- **Fritzing starts on its own** in the browser desktop. Then work as usual;
+  saving goes into the container (on your own disk, volume `fritzing-config`).
+- If you close Fritzing, reopen it from the desktop's application menu (category
+  Education/Electronics).

@@ -32,7 +32,7 @@ new firmware and where the source code is.
    open `http://192.168.4.1`, enter Wi-Fi name and password. The band
    restarts.
 2. **Change pages:** the big M5 button on the front turns the screen on and
-   pages through **Clock → Server → Shopping → Focus**.
+   pages through **Clock → Server → Shopping → Focus → Settings**.
 3. **Clock:** time, date, battery, and a dot for server health. A long press
    of the side button turns **offline mode** on or off (Wi-Fi fully off).
 4. **Server:** CPU with temperature, RAM, services (healthy/total), night
@@ -44,8 +44,12 @@ new firmware and where the source code is.
 6. **Focus:** timer 25 / 15 / 5 / 50 min. Side button = start / pause, long
    press = other length or reset. At the end the screen pulses and the LED
    blinks.
-7. **Raise the wrist** to turn the screen on. The power key turns it off at
-   once.
+7. **Raise the wrist** to turn the screen on (screen turns up within 2 s).
+   It goes dark after 10 s. The power key turns it off at once.
+8. **Settings:** side button = next item, long press = change value.
+   **Orientation** auto / fixed 1 / fixed 2 (fixed picture direction for
+   the wrist you wear it on), **raise** normal / sensitive / off, **Wi-Fi**
+   on / off. The firmware version is shown top right.
 
 ---
 
@@ -113,7 +117,7 @@ one. While a focus timer runs, the restart waits.
 | Firmware | ESP-IDF v5.5.5 (target `esp32`), LVGL 8.4; version shown briefly after start |
 | Updates | over Wi-Fi from `extra-projekte/mnemo-band-ota/` (two OTA slots, rollback) |
 | Network | Wi-Fi, outgoing HTTPS to the server only |
-| Status | In development. Tested: display, Wi-Fi setup, time, Wi-Fi update, orientation. Open: raise to wake, offline mode, shopping page, battery life. |
+| Status | In development. Tested: display, Wi-Fi setup, time, Wi-Fi update, orientation. Shopping list fetch (1.1.0). Open: raise to wake from 1.1.2 (1.1.1 was too strict), offline mode, ticking, battery life. |
 | Project archive | [`mnemo-band.zip`](https://mnemosyneum.fritz.box/extra-projekte/mnemo-band.zip) (source, docs DE/EN, no credentials) |
 
 ### Backup and restore

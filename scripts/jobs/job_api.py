@@ -1069,7 +1069,7 @@ class Handler(BaseHTTPRequestHandler):
             self._error(429, "rate_limited", "too many requests, slow down")
             return
 
-        if route == "/slicer":
+        if route == "/slicer" or route.startswith("/slicer/"):   # ADR-0205: /slicer/profil, /slicer/cura
             return self._handle_slicer()
         if route == "/studio" or route.startswith("/studio/"):
             return self._handle_studio(route)
@@ -2103,12 +2103,55 @@ class Handler(BaseHTTPRequestHandler):
         client = _CLIENTS.get(self.client_id)
         if client is None or not client.get("enabled", True) or not _is_admin(self.client_id):
             return self._error(403, "forbidden", t("Verwalterschlüssel erforderlich.", "Administrator key required."))
-        if self.path != f"/{API_VERSION}/slicer":
+        # ADR-0201 sliced at exactly /v1/slicer. ADR-0205 adds three siblings for
+        # the profile store and Cura import; nothing else under /slicer is valid.
+        bare = self.path.split("?", 1)[0]
+        base = f"/{API_VERSION}/slicer"
+        if "?" in self.path or bare not in (base, base + "/profil", base + "/profil/loeschen", base + "/cura"):
             return self._error(400, "invalid_request", t("Ungültige Adresse.", "Invalid address."))
         if self.command == "GET":
+            if bare != base:
+                return self._error(405, "method", t("Nur GET und POST.", "GET and POST only."))
             return self._json_response(200, slicer_manager.catalog(), cache=False)
         if self.command != "POST":
             return self._error(405, "method", t("Nur GET und POST.", "GET and POST only."))
+
+        # ADR-0205: save/delete a named profile (small JSON) and import a Cura
+        # profile (the raw .curaprofile/.cfg). The actual slice (an STL body)
+        # keeps the strict octet-stream checks further below.
+        if bare in (base + "/profil", base + "/profil/loeschen"):
+            if int(self.headers.get("Content-Length", 0) or 0) > 4096:
+                return self._error(413, "too_large", t("Anfrage zu groß.", "Request too large."))
+            try:
+                body = self._read_json()
+                if not isinstance(body, dict):
+                    raise ValueError
+            except (json.JSONDecodeError, ValueError, TypeError):
+                return self._error(400, "invalid_request", t("Ungültige Anfrage", "invalid request"))
+            try:
+                if bare.endswith("/loeschen"):
+                    slicer_manager.delete_profile(str(body.get("id", "")))
+                else:
+                    slicer_manager.save_profile(str(body.get("label", "")), body.get("settings") or {})
+            except slicer_manager.SliceError as exc:
+                return self._error(exc.code, "invalid_options", str(exc))
+            return self._json_response(200, slicer_manager.catalog(), cache=False)
+        if bare == base + "/cura":
+            lengths = self.headers.get_all("Content-Length", [])
+            if ("Transfer-Encoding" in self.headers or len(lengths) != 1
+                    or not re.fullmatch(r"[1-9][0-9]{0,6}", lengths[0])):
+                return self._error(400, "invalid_length", t("Ungültige Dateigröße.", "Invalid file size."))
+            size = int(lengths[0])
+            if size > 512 * 1024:
+                return self._error(413, "too_large", t("Maximal 512 KiB.", "Maximum 512 KiB."))
+            raw = self.rfile.read(size)
+            if len(raw) != size:
+                return self._error(400, "incomplete", t("Datei unvollständig.", "Incomplete file."))
+            try:
+                settings = slicer_manager.import_cura(raw)
+            except slicer_manager.SliceError as exc:
+                return self._error(exc.code, "invalid_options", str(exc))
+            return self._json_response(200, {"settings": settings}, cache=False)
 
         def unique(pairs):
             if len(dict(pairs)) != len(pairs):

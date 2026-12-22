@@ -193,25 +193,52 @@
             </label>
             <p id="filename" dir="auto">STL · max. 16 MiB</p>
           </div>
-          <div>
-            <label><span data-en="Print profile">Druckprofil</span><select id="profile" required></select></label>
-            <p id="profileInfo" class="note"></p>
-          </div>
-          <label><span data-en="Layer height">Schichthöhe</span>
-            <select id="layer">
-              <option value="0.12" data-en="0.12 mm · Fine">0,12 mm · Fein</option>
-              <option value="0.2" selected data-en="0.20 mm · Standard">0,20 mm · Standard</option>
-              <option value="0.28" data-en="0.28 mm · Coarse">0,28 mm · Grob</option>
-            </select>
-          </label>
+
+          <!-- ADR-0205: start from a built-in preset or a saved profile, or import from Cura. -->
           <div class="group">
-            <label><span data-en="Scale (%)">Maßstab (%)</span><input id="scale" type="number" min="10" max="300" step="any" value="100" required></label>
+            <label><span data-en="Preset">Voreinstellung</span><select id="preset"></select></label>
+            <label><span data-en="Saved profile">Gespeichertes Profil</span><select id="saved"></select></label>
+          </div>
+          <div class="row" style="gap:8px;flex-wrap:wrap">
+            <button type="button" id="saveProfile" data-en="Save as profile">Als Profil speichern</button>
+            <button type="button" id="deleteProfile" disabled data-en="Delete">Löschen</button>
+            <label class="button" style="position:relative;margin:0" data-en="Import from Cura">Aus Cura importieren
+              <input id="cura" type="file" accept=".curaprofile,.cfg,.ini,.txt" style="position:absolute;inset:0;width:100%;opacity:0;cursor:pointer">
+            </label>
+          </div>
+
+          <div class="group">
+            <label><span data-en="Printer">Drucker</span><select id="profile" required></select></label>
+            <label><span data-en="Material">Material</span><select id="material"></select></label>
+          </div>
+          <p id="profileInfo" class="note"></p>
+
+          <div class="group">
+            <label><span data-en="Layer height (mm)">Schichthöhe (mm)</span><input id="layer" type="number" min="0.06" max="0.3" step="0.02" value="0.2" required></label>
             <label><span data-en="Infill (%)">Füllung (%)</span><input id="infill" type="number" min="0" max="100" step="1" value="15" required></label>
-            <label class="row option"><input id="supports" type="checkbox"><span data-en="Supports">Stützmaterial</span></label>
-            <label class="row option"><input id="brim" type="checkbox"><span data-en="Brim">Haftrand</span></label>
+            <label><span data-en="Infill pattern">Füllmuster</span><select id="pattern"></select></label>
+            <label><span data-en="Scale (%)">Maßstab (%)</span><input id="scale" type="number" min="10" max="300" step="any" value="100" required></label>
+            <label><span data-en="Walls">Wände</span><input id="perimeters" type="number" min="1" max="6" step="1" value="2"></label>
+            <label><span data-en="Top/bottom">Boden/Deckel</span><input id="top_bottom" type="number" min="0" max="8" step="1" value="3"></label>
+            <label><span data-en="Speed (mm/s)">Geschwindigkeit (mm/s)</span><input id="speed" type="number" min="10" max="150" step="1" value="50"></label>
+            <label><span data-en="Brim (mm)">Haftrand (mm)</span><input id="brim" type="number" min="0" max="10" step="1" value="0"></label>
+          </div>
+
+          <!-- Temperatures default to the material and can be overridden within safe bounds. -->
+          <div class="group">
+            <label><span data-en="Nozzle temp. (°C)">Düsentemperatur (°C)</span><input id="nozzle_temp" type="number" min="150" max="300" step="1" value="205"></label>
+            <label><span data-en="Bed temp. (°C)">Betttemperatur (°C)</span><input id="bed_temp" type="number" min="0" max="120" step="1" value="60"></label>
+          </div>
+
+          <label class="row option"><input id="supports" type="checkbox"><span data-en="Supports">Stützmaterial</span></label>
+          <div class="group" id="supportOptions" hidden>
+            <label><span data-en="Overhang angle (°)">Überhang-Winkel (°)</span><input id="support_angle" type="number" min="0" max="90" step="1" value="55"></label>
+            <label><span data-en="Support density (%)">Stützdichte (%)</span><input id="support_density" type="number" min="0" max="100" step="1" value="15"></label>
+            <label><span data-en="Support pattern">Stützmuster</span><select id="support_pattern"></select></label>
+            <label class="row option"><input id="support_buildplate_only" type="checkbox"><span data-en="From build plate only">Nur vom Druckbett</span></label>
           </div>
         </fieldset>
-        <p id="warning" class="note" data-en="Generic Marlin profiles for PLA and a 0.4 mm nozzle. Check dimensions, temperatures and G-code against your printer before use.">Allgemeine Marlin-Profile für PLA und eine 0,4-mm-Düse. Prüfe Bauraum, Temperaturen und G-Code vor dem Einsatz an deinem Drucker.</p>
+        <p id="warning" class="note" data-en="Freely configurable profiles (printer, material, supports). Check build volume, temperatures and G-code against your printer before use.">Frei konfigurierbare Profile (Drucker, Material, Stützen). Prüfe Bauraum, Temperaturen und G-Code vor dem Einsatz an deinem Drucker.</p>
         <button id="slice" class="primary" disabled data-en="Generate G-code">G-Code erzeugen</button>
         <p id="status" role="status"></p>
         <p class="note" data-en="Only generating G-code sends the STL to your server. No print is started.">Erst beim Erzeugen des G-Codes wird die STL an deinen Server gesendet. Es wird kein Druck gestartet.</p>
@@ -255,7 +282,7 @@
   const number = new Intl.NumberFormat(window.mnemoLang || "de", {maximumFractionDigits:2});
   const maxBytes = 16 * 1024 * 1024;
   const colors = ["--cyan","--violet","--hot"].map(name => getComputedStyle(document.documentElement).getPropertyValue(name).trim());
-  let key = "", profiles = [], model, request, worker, bounds, paths, downloadURL;
+  let key = "", profiles = [], model, request, worker, bounds, paths, downloadURL, catalog = null;
   let session = 0, pendingLayer = false;
   function status(text = "", alert = false) {
     $("status").textContent = text;
@@ -301,6 +328,67 @@
     const p = profiles.find(p => p.id === $("profile").value);
     $("profileInfo").textContent = p ? [p.width, p.depth, p.height].join(" × ") + " mm · " +
       T("Düse ", "Nozzle ") + number.format(p.nozzle) + " mm" : "";
+  }
+
+  // --- ADR-0205: materials, presets, saved profiles, Cura import ------------
+  // The layer height can never exceed 0.75 x the selected nozzle (PrusaSlicer's
+  // usual safe maximum); the server enforces the same, this only guides the UI.
+  function layerCap() {
+    const p = profiles.find(p => p.id === $("profile").value);
+    const cap = p ? Math.min(0.6, 0.75 * p.nozzle) : 0.3;
+    $("layer").max = cap.toFixed(2);
+    if ($("layer").valueAsNumber > cap + 1e-9) $("layer").value = cap.toFixed(2);
+  }
+  function fillOptions(id, items, label) {
+    $(id).replaceChildren(...items.map(i => new Option(label(i), i.id)));
+  }
+  // Load a full settings dict into the form (from a preset, a saved profile or Cura).
+  function fillForm(s) {
+    if (!s) return;
+    if (s.profile && profiles.some(p => p.id === s.profile)) $("profile").value = s.profile;
+    if (s.material) { $("material").value = s.material; setMaterialTemps(); }  // temps follow material unless overridden below
+    for (const id of ["layer","infill","perimeters","top_bottom","speed","brim","nozzle_temp","bed_temp","support_angle","support_density"]) {
+      if (s[id] !== undefined && s[id] !== null) $(id).value = s[id];
+    }
+    if (s.scale !== undefined) $("scale").value = Math.round(s.scale * 100);
+    if (s.pattern) $("pattern").value = s.pattern;
+    if (s.support_pattern) $("support_pattern").value = s.support_pattern;
+    $("supports").checked = !!s.supports;
+    $("support_buildplate_only").checked = !!s.support_buildplate_only;
+    $("supportOptions").hidden = !s.supports;
+    layerCap(); profileInfo();
+  }
+  // Read the form into a settings dict for /v1/slicer and the profile store.
+  function readForm() {
+    return {
+      profile: $("profile").value, material: $("material").value,
+      layer: $("layer").valueAsNumber, infill: $("infill").valueAsNumber, pattern: $("pattern").value,
+      scale: $("scale").valueAsNumber / 100, perimeters: $("perimeters").valueAsNumber,
+      top_bottom: $("top_bottom").valueAsNumber, speed: $("speed").valueAsNumber,
+      brim: $("brim").valueAsNumber, nozzle_temp: $("nozzle_temp").valueAsNumber,
+      bed_temp: $("bed_temp").valueAsNumber, supports: $("supports").checked,
+      support_angle: $("support_angle").valueAsNumber, support_density: $("support_density").valueAsNumber,
+      support_pattern: $("support_pattern").value, support_buildplate_only: $("support_buildplate_only").checked,
+    };
+  }
+  // Rebuild all choice menus from a fresh catalog (also after saving/deleting a profile).
+  function applyCatalog(data) {
+    catalog = data;
+    profiles = data.profiles || [];
+    fillOptions("profile", profiles, p => p.label);
+    fillOptions("material", data.materials || [], m => m.label);
+    fillOptions("pattern", (data.fill_patterns || []).map(x => ({id: x})), p => p.id);
+    fillOptions("support_pattern", (data.support_patterns || []).map(x => ({id: x})), p => p.id);
+    $("preset").replaceChildren(new Option(T("— Voreinstellung wählen —", "— choose preset —"), ""),
+      ...(data.presets || []).map(p => new Option(p.label, p.id)));
+    $("saved").replaceChildren(new Option(T("— keins —", "— none —"), ""),
+      ...(data.profiles_saved || []).map(p => new Option(p.label, p.id)));
+    $("deleteProfile").disabled = true;
+    layerCap();
+  }
+  function setMaterialTemps() {
+    const m = (catalog?.materials || []).find(m => m.id === $("material").value);
+    if (m) { $("nozzle_temp").value = m.nozzle_temp; $("bed_temp").value = m.bed_temp; }
   }
 
   // A single read/write transaction lets only one tab accept the model.
@@ -431,11 +519,11 @@
     $("loginError").textContent = message;
     $("loginError").hidden = !message;
   }
-  async function api(options = {}) {
+  async function api(options = {}, path = "/v1/slicer", expect = "") {
     const controller = request = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), options.body ? 240000 : 15000);
+    const timeout = setTimeout(() => controller.abort(), options.body && expect !== "json" ? 240000 : 15000);
     try {
-      const response = await fetch("/v1/slicer", {...options, mode:"same-origin", cache:"no-store", redirect:"error",
+      const response = await fetch(path, {...options, mode:"same-origin", cache:"no-store", redirect:"error",
         signal:controller.signal, headers:{"X-Mnemo-Api-Key":key, ...options.headers}});
       if (controller.signal.aborted) throw new Error();
       if (response.status === 401 || response.status === 403) {
@@ -446,7 +534,7 @@
         const error = await response.json().catch(() => null);
         throw new Error(error?.error?.message || T("Anfrage fehlgeschlagen", "Request failed") + " (HTTP " + response.status + ")");
       }
-      if (!options.body) return await response.json();
+      if (!options.body || expect === "json") return await response.json();
       const blob = await response.blob();
       if (!blob.size || !blob.type.startsWith("text/plain")) {
         throw new Error(T("Keine G-Code-Datei erhalten.", "No G-code file received."));
@@ -470,8 +558,7 @@
       $("welcome").hidden = true;
       $("workspace").hidden = $("change").hidden = false;
       resetOutput();
-      profiles = data.profiles || [];
-      $("profile").replaceChildren(...profiles.map(p => new Option(p.label, p.id)));
+      applyCatalog(data);
       profileInfo();
       if (!data.available || !profiles.length) {
         busy(false);
@@ -497,9 +584,7 @@
     event.preventDefault();
     if (!model || $("slice").disabled) return;
     const token = session;
-    const settings = {profile:$("profile").value, layer:Number($("layer").value),
-      infill:$("infill").valueAsNumber, scale:$("scale").valueAsNumber / 100,
-      supports:$("supports").checked, brim:$("brim").checked};
+    const settings = readForm();
     resetOutput();
     busy(true);
     status(T("Server erzeugt G-Code …", "Generating G-code on the server …"));
@@ -519,8 +604,64 @@
     } finally { if (token === session) busy(false); }
   };
   $("controls").oninput = event => {
-    if (event.target !== $("file")) resetOutput();
-    if (event.target === $("profile")) profileInfo();
+    const t = event.target;
+    if (t !== $("file") && t !== $("cura")) resetOutput();
+    if (t === $("profile")) { layerCap(); profileInfo(); }
+    if (t === $("material")) setMaterialTemps();
+    if (t === $("supports")) $("supportOptions").hidden = !$("supports").checked;
+  };
+  // Starting points: a built-in preset or one of the saved profiles.
+  $("preset").onchange = () => {
+    const p = (catalog?.presets || []).find(p => p.id === $("preset").value);
+    if (p) { fillForm(p.settings); $("saved").value = ""; $("deleteProfile").disabled = true; }
+  };
+  $("saved").onchange = () => {
+    $("deleteProfile").disabled = !$("saved").value;
+    const p = (catalog?.profiles_saved || []).find(p => p.id === $("saved").value);
+    if (p) { fillForm(p.settings); $("preset").value = ""; }
+  };
+  function listSaved(saved) {               // rebuild only the saved menu; keep the form
+    if (catalog) catalog.profiles_saved = saved || [];
+    $("saved").replaceChildren(new Option(T("— keins —", "— none —"), ""),
+      ...(saved || []).map(p => new Option(p.label, p.id)));
+  }
+  $("saveProfile").onclick = async () => {
+    const label = (prompt(T("Name für das Profil:", "Name for the profile:")) || "").trim();
+    if (!label) return;
+    busy(true);
+    try {
+      const data = await api({method:"POST", body:JSON.stringify({label, settings:readForm()}),
+        headers:{"Content-Type":"application/json"}}, "/v1/slicer/profil", "json");
+      listSaved(data.profiles_saved);
+      $("saved").value = (data.profiles_saved.find(p => p.label === label) || {}).id || "";
+      $("deleteProfile").disabled = !$("saved").value;
+      status(T("Profil gespeichert.", "Profile saved."));
+    } catch (error) { status(error.message, true); } finally { busy(false); }
+  };
+  $("deleteProfile").onclick = async () => {
+    if (!$("saved").value) return;
+    busy(true);
+    try {
+      const data = await api({method:"POST", body:JSON.stringify({id:$("saved").value}),
+        headers:{"Content-Type":"application/json"}}, "/v1/slicer/profil/loeschen", "json");
+      listSaved(data.profiles_saved);
+      $("deleteProfile").disabled = true;
+      status(T("Profil gelöscht.", "Profile deleted."));
+    } catch (error) { status(error.message, true); } finally { busy(false); }
+  };
+  $("cura").onchange = async () => {
+    const file = $("cura").files[0];
+    $("cura").value = "";
+    if (!file) return;
+    if (file.size > 512 * 1024) { return status(T("Cura-Datei zu groß (max. 512 KiB).", "Cura file too large (max 512 KiB)."), true); }
+    busy(true);
+    try {
+      const data = await api({method:"POST", body:await file.arrayBuffer(),
+        headers:{"Content-Type":"application/octet-stream"}}, "/v1/slicer/cura", "json");
+      fillForm(data.settings);
+      $("preset").value = $("saved").value = "";
+      status(T("Aus Cura übernommen. Werte prüfen, dann als Profil speichern.", "Imported from Cura. Check the values, then save as a profile."));
+    } catch (error) { status(error.message, true); } finally { busy(false); }
   };
   $("file").onchange = () => {
     const file = $("file").files[0];

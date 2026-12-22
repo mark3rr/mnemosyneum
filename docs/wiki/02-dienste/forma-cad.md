@@ -37,20 +37,35 @@ beginne bei Schritt 5.
 5. Für den manuellen Weg wähle in Forma **Exportieren → STL** oder nutze
    eine vorhandene STL-Datei. Öffne **Erstellen → Slicer** (`/slicer.html`)
    und gib bei Bedarf deinen Verwalterschlüssel ein. Nutze **STL auswählen** (maximal **16 MiB**).
-6. Wähle ein **Druckprofil**. Die Vorgaben gelten allgemein für Marlin,
-   PLA und eine 0,4-mm-Düse. Behalte für den Quader 100 % Maßstab bei.
+6. Wähle einen **Drucker** (generisch Marlin oder deinen **Anet ET5 X** mit
+   0,4- oder 0,8-mm-Düse) und ein **Material** (PLA/PETG/ABS/TPU) – oder starte
+   von einer **Voreinstellung**. Behalte für den Quader 100 % Maßstab bei.
 7. Wähle **G-Code erzeugen**.
 8. Prüfe die **Schichtvorschau** und wähle **G-Code herunterladen**.
 
 ## Druckprofil anpassen
 
+Alle Werte sind frei einstellbar und werden serverseitig auf sichere Grenzen geprüft.
+
 | Einstellung | Wirkung |
 |---|---|
-| Schichthöhe | 0,12, 0,20 oder 0,28 mm. Dünnere Schichten bilden Rundungen feiner ab. |
+| Drucker | Bauraum und Düse (generisch Marlin oder Anet ET5 X · 0,4/0,8 mm). |
+| Material | PLA, PETG, ABS, TPU – setzt die Vorgabe-Temperaturen (überschreibbar). |
+| Schichthöhe | 0,06–0,30 mm (bzw. bis 0,75 × Düse bei großen Düsen). Dünner = feiner. |
+| Füllung + Muster | Dichte 0–100 % und Muster (Gitter, Gyroid, Wabe, Würfel …). |
+| Wände / Boden/Deckel | Anzahl der Außenwände bzw. der massiven Boden- und Deckelschichten. |
+| Geschwindigkeit | Druckgeschwindigkeit; weitere Geschwindigkeiten werden daraus abgeleitet. |
 | Maßstab | 10–300 %. Bei 100 % bleiben die Abmessungen erhalten. |
-| Füllung | 0–100 %. Bestimmt, wie dicht das Innere gefüllt wird. |
-| Stützmaterial | Stützt Überhänge während des Drucks. |
-| Haftrand | Verbreitert die erste Schicht für mehr Kontakt mit dem Druckbett. |
+| Haftrand | Breite in mm; verbreitert die erste Schicht für mehr Bett-Kontakt. |
+| Stützmaterial | An/aus plus Überhang-Winkel, Dichte, Muster und „nur vom Druckbett". |
+| Temperaturen | Düse und Bett – Vorgabe aus dem Material, im sicheren Rahmen überschreibbar. |
+
+**Profile:** Starte von einer **Voreinstellung** (z. B. „PETG · Standard"),
+passe die Werte an und sichere sie mit **Als Profil speichern**. Gespeicherte
+Profile gelten geräteübergreifend (zentral auf dem Server). Mit **Aus Cura
+importieren** liest der Slicer ein Cura-Profil (`.curaprofile` oder `.cfg`) ein
+und übernimmt Schichthöhe, Füllung, Wände, Temperaturen, Stützen und Haftrand –
+auf die sicheren Grenzen geklemmt.
 
 ## Erfolgskontrolle
 

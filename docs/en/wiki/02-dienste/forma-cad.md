@@ -36,20 +36,34 @@ G-code. If you already have your own STL file, start at step 5.
 5. For a manual transfer, choose **Export → STL** in Forma or use
    an existing STL file. Open **Erstellen → Slicer** (`/slicer.html`)
    and enter your administrator key if prompted. Use **Choose STL** (up to **16 MiB**).
-6. Select a **Print profile**. The generic defaults assume Marlin, PLA
-   and a 0.4 mm nozzle. Keep the scale at 100% for the sample box.
+6. Choose a **printer** (generic Marlin or your **Anet ET5 X** with a 0.4 or
+   0.8 mm nozzle) and a **material** (PLA/PETG/ABS/TPU) — or start from a
+   **preset**. Keep the scale at 100% for the sample box.
 7. Choose **Generate G-code**.
 8. Inspect the **Layer preview** and choose **Download G-code**.
 
 ## Adjust the print profile
 
+Every value is freely configurable and checked against safe bounds on the server.
+
 | Setting | Effect |
 |---|---|
-| Layer height | 0.12, 0.20 or 0.28 mm. Thinner layers capture finer curves. |
+| Printer | Build volume and nozzle (generic Marlin or Anet ET5 X · 0.4/0.8 mm). |
+| Material | PLA, PETG, ABS, TPU — sets the default temperatures (overridable). |
+| Layer height | 0.06–0.30 mm (up to 0.75 × nozzle for larger nozzles). Thinner = finer. |
+| Infill + pattern | Density 0–100% and pattern (grid, gyroid, honeycomb, cubic …). |
+| Walls / top & bottom | Number of outer walls and of solid bottom/top layers. |
+| Speed | Print speed; the other speeds are derived from it. |
 | Scale | 10–300%. Keep 100% for the original dimensions. |
-| Infill | 0–100%. Sets how densely the interior is filled. |
-| Supports | Hold up overhangs during printing. |
-| Brim | Widens the first layer for more contact with the print bed. |
+| Brim | Width in mm; widens the first layer for more contact with the print bed. |
+| Supports | On/off plus overhang angle, density, pattern and “from build plate only”. |
+| Temperatures | Nozzle and bed — default from the material, overridable within safe bounds. |
+
+**Profiles:** Start from a **preset** (e.g. “PETG · Standard”), adjust the
+values and keep them with **Save as profile**. Saved profiles apply across
+devices (stored centrally on the server). **Import from Cura** reads a Cura
+profile (`.curaprofile` or `.cfg`) and takes over layer height, infill, walls,
+temperatures, supports and brim — clamped to the safe bounds.
 
 ## Check the result
 

@@ -105,6 +105,11 @@ ENGLISCH = {
     "Gesundheit · Vaultwarden": "Health · Vaultwarden",
     "System &amp; Netz": "System &amp; network",
     "Sprints · Pi-hole · Container": "Sprints · Pi-hole · containers",
+    # Werkstatt + Musik (Kreativ/Maker)
+    "Werkstatt": "Workshop",
+    "CAD · Fritzing · 3D-Druck": "CAD · Fritzing · 3D print",
+    "Musik machen": "Make music",
+    "TidalCycles · Strudel": "TidalCycles · Strudel",
     # Speicher + Backup
     "Archive · Private · Public": "Archive · Private · Public",
     "eigene Platten · optional OpenMediaVault": "your own disks · optional OpenMediaVault",
@@ -136,14 +141,19 @@ def png_aus_svg(svg_datei: Path, png_datei: Path) -> bool:
     if not chromium:
         print("schaubild-exportieren: kein chromium -- PNG übersprungen", file=sys.stderr)
         return False
-    breite, hoehe = map(float, re.search(r'width="([\d.]+)" height="([\d.]+)"', svg_datei.read_text()).groups())
+    svg_text = svg_datei.read_text()
+    breite, hoehe = map(float, re.search(r'width="([\d.]+)" height="([\d.]+)"', svg_text).groups())
     faktor = PNG_BREITE / breite
     with tempfile.TemporaryDirectory() as tmp:
         seite = Path(tmp) / "s.html"
-        # Animations off for the still picture (dashes in their start position).
-        seite.write_text(f'<html><body style="margin:0;background:transparent">'
-                         f'<style>*{{animation:none!important}}</style>'
-                         f'<img src="{svg_datei.resolve().as_uri()}" style="display:block;width:{breite}px"></body></html>')
+        # The SVG is INLINED, not loaded via <img>: an <img>-referenced SVG is
+        # rendered isolated and headless Chromium there dropped all <text> (the
+        # German and English PNGs came out pixel-identical, 2026-12-22). Inlined,
+        # the labels render, and the page's "animation:none" reaches the diagram's
+        # own keyframes -> a clean still (dashes in their start position).
+        seite.write_text(f'<!doctype html><meta charset="utf-8">'
+                         f'<style>*{{animation:none!important}} body{{margin:0;background:transparent}} '
+                         f'svg{{display:block;width:{breite}px;height:{hoehe}px}}</style>{svg_text}')
         subprocess.run([chromium, "--headless=new", "--no-sandbox", "--disable-gpu", "--hide-scrollbars",
                         "--allow-file-access-from-files", f"--force-device-scale-factor={faktor}",
                         "--default-background-color=00000000",

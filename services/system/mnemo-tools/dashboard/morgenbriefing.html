@@ -52,7 +52,7 @@
       <div><input type="password" id="apiKey" autocomplete="off" spellcheck="false"></div>
       <div style="flex:0 0 auto"><button class="primary" id="laden">Laden</button></div>
     </div>
-    <p class="hinweis">Der Schlüssel bleibt nur im Browser. WhatsApp und iMessage sind geplant, aber noch nicht verfügbar (brauchen eine Geräte-Brücke).</p>
+    <p class="hinweis">Der Schlüssel bleibt nur im Browser. Push, Telegram und iMessage (über den Mac) stehen bereit; WhatsApp ist noch geplant.</p>
   </div>
 
   <div id="liste"></div>
@@ -102,7 +102,9 @@ function karte(e, i) {
       <div class="chk"><input type="checkbox" class="f-push" ${hatKanal(e, "push") ? "checked" : ""}> Push (alle Geräte)</div>
       <div class="chk"><input type="checkbox" class="f-tg" ${hatKanal(e, "telegram") ? "checked" : ""}> Telegram</div>
       <div><label>Telegram chat_id</label><input type="number" class="f-chat" value="${kanal(e, "telegram").chat_id ?? ""}" placeholder="z. B. 123456789"></div>
-      <p class="hinweis">WhatsApp / iMessage: bald (Geräte-Brücke nötig).</p>
+      <div class="chk"><input type="checkbox" class="f-im" ${hatKanal(e, "imessage") ? "checked" : ""}> iMessage (über den Mac)</div>
+      <div><label>Apple-ID (E-Mail)</label><input type="email" class="f-imziel" value="${kanal(e, "imessage").ziel ?? ""}" placeholder="name@icloud.com"></div>
+      <p class="hinweis">iMessage adressiert man per Apple-ID (E-Mail) oder Telefonnummer; das Handle muss in der Freigabeliste der Mac-App stehen. WhatsApp: noch geplant.</p>
     </fieldset>
     <fieldset><legend>Inhalte</legend>
       <label>Erinnerungslisten</label>
@@ -134,6 +136,13 @@ function sammeln() {
       const alt = (EMPFAENGER[+k.dataset.i] || {});
       const altTg = (alt.kanaele || []).find((x) => x.typ === "telegram") || {};
       kanaele.push({ typ: "telegram", chat_id: Number(g(".f-chat").value) || altTg.chat_id || null });
+    }
+    if (g(".f-im").checked) {
+      // Wie bei Telegram: ein leeres Feld darf eine schon gesetzte Apple-ID
+      // nicht löschen -- sonst ginge das Ziel beim nächsten Speichern verloren.
+      const alt = (EMPFAENGER[+k.dataset.i] || {});
+      const altIm = (alt.kanaele || []).find((x) => x.typ === "imessage") || {};
+      kanaele.push({ typ: "imessage", ziel: g(".f-imziel").value.trim() || altIm.ziel || null });
     }
     const inhalte = [];
     const listen = vals(".f-listen"); if (listen.length) inhalte.push({ typ: "listen", listen });

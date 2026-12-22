@@ -1,0 +1,13 @@
+# Mnemosyneum Workflow-Register -- Zeitplan (ADR-0198).
+# Alle 10 Minuten prüfen, ob ein aktiviertes Rezept fällig ist (seine Uhrzeit
+# heute erreicht, heute noch nicht gelaufen). Inert, wenn nichts aktiviert ist,
+# daher ohne Config-Gate. Persistent: ein verpasster Lauf wird nachgeholt.
+[Unit]
+Description=Mnemosyneum: Workflow-Zeitplan (ADR-0198)
+
+[Timer]
+OnCalendar=*-*-* *:00/10:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

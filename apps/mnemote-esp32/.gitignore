@@ -1,0 +1,28 @@
+# ESP-IDF build artifacts
+build/
+sdkconfig
+sdkconfig.old
+managed_components/
+dependencies.lock
+
+# ESP-IDF tooling
+.idf_tools_json
+.espressif/
+
+# secrets: never commit Wi-Fi credentials, HA tokens, API keys
+firmware/**/secrets.h
+firmware/**/*.local.h
+*.env
+.env.local
+
+# macOS
+.DS_Store
+
+# editor
+.vscode/
+.idea/
+*.swp
+
+# Python
+__pycache__/
+*.pyc

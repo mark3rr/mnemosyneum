@@ -315,6 +315,8 @@ struct VerlaufChart: View {
 struct Abschnitt: View {
     let titel: String
     var zusatz: String = ""
+    /// Shown after the rule, like the web's .netz in the Telemetry title row.
+    var rechts: AnyView? = nil
     var body: some View {
         HStack(spacing: 10) {
             MonoLabel(text: titel)
@@ -322,6 +324,7 @@ struct Abschnitt: View {
                 Text(zusatz).font(.system(size: 11, design: .monospaced)).foregroundStyle(M.muted)
             }
             M.line.frame(height: 1)
+            if let rechts { rechts.fixedSize() }
         }
         .padding(.top, 18).padding(.bottom, 4)
     }
@@ -465,10 +468,13 @@ struct PrimaryButton: View {
 struct Seite<Inhalt: View>: View {
     let titel: String
     var rechts: AnyView? = nil
+    /// Replaces the default title block (the dashboard uses the hero card).
+    var kopf: AnyView? = nil
     @ViewBuilder var inhalt: Inhalt
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
+                if let kopf { kopf } else {
                 // Kopf wie die schmale Web-Ansicht: Titel ueber die volle Breite,
                 // darunter links "node …", rechts Uhr + Live-Pille.
                 VStack(alignment: .leading, spacing: 6) {
@@ -487,6 +493,7 @@ struct Seite<Inhalt: View>: View {
                     }
                 }
                 .padding(.bottom, 6)
+                }
                 inhalt
                 Text("MNEMOSYNEUM · LOKAL · DOKUMENTIERT · PORTABEL")
                     .font(.system(size: 9, design: .monospaced)).tracking(1.2)
@@ -543,34 +550,123 @@ struct ContentView: View {
 // Dashboard: Telemetrie + Speicher + Laufzeit + Dienste.
 /// Network rate under the logo, at the right edge: two small glowing green columns
 /// (down, up) whose height follows the rate, each with its white label.
+// Live traffic as in the web's .netz line: "↑ up  ↓ down", in the Telemetry title row.
 struct NetzAnzeige: View {
     let rx: Double?
     let tx: Double?
     var body: some View {
-        HStack(alignment: .bottom, spacing: 18) {
-            kanal(tx ?? 0)      // left: sending (upload)
-            kanal(rx ?? 0)      // right: receiving (download)
+        HStack(spacing: 10) {
+            kanal("↑", M.ok, tx ?? 0)      // sending (upload)
+            kanal("↓", M.cyan, rx ?? 0)    // receiving (download)
         }
-        .font(.system(size: 9, weight: .ultraLight, design: .monospaced))
+        .font(.system(size: 10.5, design: .monospaced))
         .monospacedDigit()
+        .foregroundStyle(M.muted)
     }
 
-    /// One channel: the rate sits on the top end of a column (10 pt wide, 8 to 34 pt high; full at 2 MB/s, square-root scale).
-    private func kanal(_ bytes: Double) -> some View {
-        let hoehe = 8 + 26 * min(1, (bytes / 2_097_152).squareRoot())
-        return VStack(spacing: 3) {
+    private func kanal(_ pfeil: String, _ farbe: Color, _ bytes: Double) -> some View {
+        HStack(spacing: 4) {
+            Text(pfeil).foregroundStyle(farbe)
             Text(W.rate(bytes))
-                .foregroundStyle(.white)
-            Capsule()
-                .fill(M.ok)
-                .frame(width: 10, height: hoehe)
         }
+        .lineLimit(1)
     }
 }
 
 /// What the dashboard shows; chosen in Einstellungen -> Anzeige (stored on this device).
 enum Anzeige {
     static let logo = "anzeige_logo", netz = "anzeige_netz", verlauf = "anzeige_verlauf", gpu2 = "anzeige_gpu2"
+}
+
+// Dashboard hero, 1:1 with the web <header> at phone width (index.html, max-width
+// 640px): the landscape behind two dark veils, the small ASCII mark and the clock
+// pill in the top row, then the title and the typed "node … · up …" line.
+struct HeroKopf: View {
+    let stats: Stats?
+    let live: Bool
+    var zeigeLogo = true
+    @State private var getippt = ""
+    @State private var cursorAn = true
+
+    private var zeile: String {
+        guard let s = stats else { return "" }
+        let c = s.containers
+        return "node \((s.hostname ?? "").lowercased()) · online · \(c?.healthy ?? 0)"
+            + mnemoT(" dienste aktiv · up ", " services active · up ") + W.dur(s.uptime ?? 0)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .top) {
+                if zeigeLogo {
+                    // The logo field is 43 x 23 characters (0.62 x 1.05 of the font size), so
+                    // 1.65 pt fits it whole into the 44 pt corner -- no clipping.
+                    ASCIILogo(schrift: 1.65).frame(width: 44, height: 44).opacity(0.6)   // quiet, like the web .mark
+                } else { Color.clear.frame(width: 44, height: 44) }
+                Spacer(minLength: 8)
+                HStack(spacing: 8) {
+                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                        Text(ctx.date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).second(.twoDigits))
+                            .font(.system(size: 14, design: .monospaced)).monospacedDigit()
+                            .foregroundStyle(M.fg)
+                    }
+                    HStack(spacing: 6) {
+                        LiveDot(live: live)
+                        Text(live ? "live" : "offline").font(.system(size: 10.5, design: .monospaced)).foregroundStyle(M.muted)
+                    }
+                }
+                .padding(.horizontal, 9).padding(.vertical, 5)
+                .background(Color(hex: 0x0a1221, 0.75), in: RoundedRectangle(cornerRadius: 10))
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Mnemosyneum")
+                    .font(.system(size: 27, weight: .bold)).tracking(-0.8)
+                    .foregroundStyle(M.fg).lineLimit(1).minimumScaleFactor(0.7)
+                (Text(getippt) + Text(cursorAn ? "▍" : " ").foregroundColor(M.cyan))
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(Color(hex: 0xc8d6ed))
+                    .shadow(color: Color(hex: 0x0a1125), radius: 2.5, y: 1)
+                    .frame(maxWidth: .infinity, minHeight: 33, alignment: .topLeading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(17)
+        .frame(maxWidth: .infinity, minHeight: 140, alignment: .topLeading)
+        .background {
+            ZStack {
+                Color(hex: 0x10192b)
+                Image("hero-landscape").resizable().aspectRatio(contentMode: .fill)
+                LinearGradient(stops: [.init(color: Color(hex: 0x121d33, 0.92), location: 0),
+                                       .init(color: Color(hex: 0x121d33, 0.65), location: 0.38),
+                                       .init(color: .clear, location: 0.84)], startPoint: .leading, endPoint: .trailing)
+                LinearGradient(stops: [.init(color: Color(hex: 0x10192b), location: 0),
+                                       .init(color: Color(hex: 0x10192b, 0.59), location: 0.42),
+                                       .init(color: .clear, location: 0.79)], startPoint: .bottom, endPoint: .top)
+            }
+            .accessibilityHidden(true)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(M.line, lineWidth: 1))
+        .task(id: zeile) { await tippen() }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 550_000_000)
+                cursorAn.toggle()
+            }
+        }
+    }
+
+    // Types the status line once, like the web's typeLine(); later updates replace it.
+    private func tippen() async {
+        let ziel = zeile
+        if ziel.isEmpty { return }
+        if !getippt.isEmpty { getippt = ziel; return }
+        for i in 1...ziel.count {
+            if Task.isCancelled { return }
+            getippt = String(ziel.prefix(i))
+            try? await Task.sleep(nanoseconds: 22_000_000)
+        }
+    }
 }
 
 struct DashboardView: View {
@@ -591,25 +687,20 @@ struct DashboardView: View {
     private let spalten = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
 
     var body: some View {
-        Seite(titel: "node \(modell.stats?.hostname?.lowercased() ?? "…")", rechts: AnyView(uhr)) {
+        Seite(titel: "node \(modell.stats?.hostname?.lowercased() ?? "…")", rechts: AnyView(uhr),
+              kopf: AnyView(HeroKopf(stats: modell.stats, live: modell.live, zeigeLogo: zeigeLogo))) {
             // Aufbau 1:1 wie render(s) im Web-Dashboard (index.html):
             // Telemetrie -> Verlauf+Kerne -> System -> Laufzeit -> Dienste.
             // Header: the animated logo (ASCIILogo, shared with the Mac app), kept small for the phone.
-            if zeigeLogo || zeigeNetz {
-                VStack(alignment: .leading, spacing: 4) {
-                    if zeigeLogo {
-                        ASCIILogo(schrift: 5.5)
-                            .frame(maxWidth: .infinity)
-                    }
-                    // Own line below the logo, at the right edge of the screen.
-                    if zeigeNetz {
-                        NetzAnzeige(rx: modell.stats?.net?.rx, tx: modell.stats?.net?.tx)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                    }
-                }
-                .padding(.vertical, 6)
+            // Search right under the hero, as on the web; results show here.
+            let matches = Dienst.matches(in: dienste, query: serviceQuery)
+            if !dienste.isEmpty {
+                ServiceSearchField(query: $serviceQuery, resultCount: matches?.count)
+                    .padding(.top, 2)
             }
-            Abschnitt(titel: mnemoT("Telemetrie", "Telemetry"))
+            if let matches { kacheln(matches) }
+            Abschnitt(titel: mnemoT("Telemetrie", "Telemetry"),
+                      rechts: zeigeNetz ? AnyView(NetzAnzeige(rx: modell.stats?.net?.rx, tx: modell.stats?.net?.tx)) : nil)
             let s = modell.stats
             let gpu = s?.gpu, mem = s?.mem, t = s?.temps
             // One ring per card (Server: gpus); a single card keeps the plain "GPU" ring.
@@ -677,15 +768,9 @@ struct DashboardView: View {
             if diensteFehler && dienste.isEmpty {
                 Text(mnemoT("Dienste nicht erreichbar.", "Services unreachable.")).font(.footnote).foregroundStyle(M.muted)
             }
-            // Search the original list, even when a group is collapsed. Clearing
-            // the field returns to the saved open/closed state without a write.
-            let matches = Dienst.matches(in: dienste, query: serviceQuery)
-            if !dienste.isEmpty {
-                ServiceSearchField(query: $serviceQuery, resultCount: matches?.count)
-            }
-            if let matches {
-                kacheln(matches)
-            } else if gruppen.isEmpty {
+            // The search (under the hero) covers the whole list, even collapsed
+            // groups; the groups below keep their saved open/closed state.
+            if gruppen.isEmpty {
                 kacheln(dienste)
             } else {
                 // Collapsible groups like the web dashboard (dashboard-gruppen.js)

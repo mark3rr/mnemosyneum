@@ -1,0 +1,178 @@
+<!doctype html>
+<!--
+  morgenbriefing.html -- Konfiguration des Morgenbriefings (ADR-0197).
+  Dashboard-Kachel „Morgenbriefing". Bearbeitet pro Person Zeit, Kanäle (Push/
+  Telegram) und Inhalte (Erinnerungslisten, Kalender-Termine) und speichert über
+  die Job-API (/v1/morgenbriefing/konfig, Verwalter-Schlüssel). „Testen" schickt
+  der Person sofort ein Briefing. Statische Seite, vom Dashboard-Server ausgeliefert
+  (wie studio.html); spricht nur die eigene Herkunft an.
+-->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Morgenbriefing</title>
+<style>
+  :root { color-scheme: dark; --bg:#060912; --karte:rgba(16,24,44,.72); --linie:rgba(120,160,255,.18);
+          --text:#e6ecff; --gedaempft:#9fb0d8; --akzent:#48e0ff; --akzent2:#9b7bff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 -apple-system,system-ui,sans-serif; padding:16px; }
+  h1 { font-size:22px; margin:.2em 0 .1em; }
+  .sub { color:var(--gedaempft); margin:0 0 1em; }
+  .karte { background:var(--karte); border:1px solid var(--linie); border-radius:12px; padding:14px; margin:0 0 14px; }
+  label { display:block; color:var(--gedaempft); font-size:13px; margin:.6em 0 .2em; }
+  input[type=text], input[type=time], input[type=number], input[type=password] {
+    width:100%; background:#0b1222; color:var(--text); border:1px solid var(--linie); border-radius:8px; padding:8px; }
+  .reihe { display:flex; gap:12px; flex-wrap:wrap; }
+  .reihe > div { flex:1 1 140px; }
+  .chk { display:flex; align-items:center; gap:8px; color:var(--text); margin:.3em 0; }
+  .chk input { width:auto; }
+  select[multiple] { width:100%; min-height:88px; background:#0b1222; color:var(--text); border:1px solid var(--linie); border-radius:8px; padding:6px; }
+  button { background:#12203c; color:var(--text); border:1px solid var(--linie); border-radius:8px; padding:9px 14px; cursor:pointer; font-size:14px; }
+  button.primary { background:linear-gradient(90deg,var(--akzent),var(--akzent2)); color:#05101f; border:0; font-weight:600; }
+  button.weg { background:transparent; color:var(--gedaempft); }
+  .kopf { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .hinweis { color:var(--gedaempft); font-size:12px; margin-top:.3em; }
+  .leiste { position:sticky; bottom:0; background:linear-gradient(transparent,var(--bg) 40%); padding:12px 0; display:flex; gap:10px; align-items:center; }
+  #meldung { color:var(--akzent); min-height:1.3em; }
+  fieldset { border:1px solid var(--linie); border-radius:10px; margin:.6em 0 0; padding:8px 12px; }
+  legend { color:var(--gedaempft); font-size:12px; padding:0 6px; }
+</style>
+<script src="/push-ziel.js" defer></script>
+  <script src="/admin-key.js" defer></script>
+</head>
+<body>
+  <h1>Morgenbriefing</h1>
+  <p class="sub">Pro Person einstellen: wann, worüber und auf welchem Weg.</p>
+
+  <!-- Verwalter-Schlüssel (wie andere Admin-Seiten) -->
+  <div class="karte" id="anmeldung">
+    <label for="apiKey">Verwalter-Schlüssel (Job-API)</label>
+    <div class="reihe">
+      <div><input type="password" id="apiKey" autocomplete="off" spellcheck="false"></div>
+      <div style="flex:0 0 auto"><button class="primary" id="laden">Laden</button></div>
+    </div>
+    <p class="hinweis">Der Schlüssel bleibt nur im Browser. WhatsApp und iMessage sind geplant, aber noch nicht verfügbar (brauchen eine Geräte-Brücke).</p>
+  </div>
+
+  <div id="liste"></div>
+
+  <div class="leiste" id="aktionen" hidden>
+    <button id="hinzufuegen">+ Person</button>
+    <button class="primary" id="speichern">Speichern</button>
+    <span id="meldung"></span>
+  </div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let VERFUEGBAR = { listen: [], kalender: [] };
+let EMPFAENGER = [];
+
+// --- API (eigene Herkunft, Verwalter-Schlüssel) ---------------------------------
+async function api(pfad, options = {}) {
+  const key = $("apiKey").value.trim();
+  const headers = { "X-Mnemo-Api-Key": key };
+  if (options.body) headers["Content-Type"] = "application/json";
+  const r = await fetch("/v1/morgenbriefing" + pfad, { ...options, headers, cache: "no-store", mode: "same-origin", redirect: "error" });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error?.message || ("Fehler " + r.status));
+  return r.json();
+}
+
+// --- Rendern -------------------------------------------------------------------
+function optionen(auswahl, alle) {
+  return alle.map((v) => `<option value="${v}" ${auswahl.includes(v) ? "selected" : ""}>${v}</option>`).join("");
+}
+function hatKanal(e, typ) { return (e.kanaele || []).some((k) => k.typ === typ); }
+function kanal(e, typ) { return (e.kanaele || []).find((k) => k.typ === typ) || {}; }
+function inhalt(e, typ) { return (e.inhalte || []).find((i) => i.typ === typ) || {}; }
+
+function karte(e, i) {
+  const l = inhalt(e, "listen"), t = inhalt(e, "termine");
+  return `<div class="karte" data-i="${i}">
+    <div class="kopf">
+      <input type="text" class="f-name" placeholder="Name" value="${e.name || ""}" style="max-width:220px">
+      <button class="weg f-weg">entfernen</button>
+    </div>
+    <div class="reihe">
+      <div><label>Uhrzeit</label><input type="time" class="f-zeit" value="${e.zeit || "07:00"}"></div>
+      <div><label>Aktiv</label><div class="chk"><input type="checkbox" class="f-aktiv" ${e.aktiv ? "checked" : ""}> sendet</div></div>
+    </div>
+    <fieldset><legend>Kanäle</legend>
+      <div class="chk"><input type="checkbox" class="f-push" ${hatKanal(e, "push") ? "checked" : ""}> Push (alle Geräte)</div>
+      <div class="chk"><input type="checkbox" class="f-tg" ${hatKanal(e, "telegram") ? "checked" : ""}> Telegram</div>
+      <div><label>Telegram chat_id</label><input type="number" class="f-chat" value="${kanal(e, "telegram").chat_id ?? ""}" placeholder="z. B. 123456789"></div>
+      <p class="hinweis">WhatsApp / iMessage: bald (Geräte-Brücke nötig).</p>
+    </fieldset>
+    <fieldset><legend>Inhalte</legend>
+      <label>Erinnerungslisten</label>
+      <select multiple class="f-listen">${optionen(l.listen || [], VERFUEGBAR.listen)}</select>
+      <label>Kalender (Termine)</label>
+      <select multiple class="f-kal">${optionen(t.kalender || [], VERFUEGBAR.kalender)}</select>
+      <div style="max-width:160px"><label>Termine für … Tage</label><input type="number" class="f-tage" min="1" max="14" value="${t.tage || 1}"></div>
+    </fieldset>
+    <div style="margin-top:10px"><button class="f-test">Testen (jetzt senden)</button></div>
+  </div>`;
+}
+
+function render() {
+  $("liste").innerHTML = EMPFAENGER.map(karte).join("");
+  $("aktionen").hidden = false;
+  document.querySelectorAll(".f-weg").forEach((b, i) => b.onclick = () => { EMPFAENGER.splice(i, 1); render(); });
+  document.querySelectorAll(".f-test").forEach((b, i) => b.onclick = () => testen(i));
+}
+
+function sammeln() {
+  return [...document.querySelectorAll("#liste .karte")].map((k) => {
+    const g = (c) => k.querySelector(c);
+    const vals = (c) => [...g(c).selectedOptions].map((o) => o.value);
+    const kanaele = [];
+    if (g(".f-push").checked) kanaele.push({ typ: "push" });
+    if (g(".f-tg").checked) {
+      // Eine bereits gesetzte chat_id nicht durch ein leeres Feld verlieren:
+      // ist das Feld leer, den vorher geladenen Wert dieses Empfängers behalten.
+      const alt = (EMPFAENGER[+k.dataset.i] || {});
+      const altTg = (alt.kanaele || []).find((x) => x.typ === "telegram") || {};
+      kanaele.push({ typ: "telegram", chat_id: Number(g(".f-chat").value) || altTg.chat_id || null });
+    }
+    const inhalte = [];
+    const listen = vals(".f-listen"); if (listen.length) inhalte.push({ typ: "listen", listen });
+    const kal = vals(".f-kal"); if (kal.length) inhalte.push({ typ: "termine", kalender: kal, tage: Number(g(".f-tage").value) || 1 });
+    return { name: g(".f-name").value.trim(), aktiv: g(".f-aktiv").checked, zeit: g(".f-zeit").value || "07:00", kanaele, inhalte };
+  });
+}
+
+// --- Aktionen ------------------------------------------------------------------
+async function laden() {
+  try {
+    const d = await api("/konfig");
+    VERFUEGBAR = d.verfuegbar || { listen: [], kalender: [] };
+    EMPFAENGER = (d.konfig && d.konfig.empfaenger) || [];
+    render();
+    $("meldung").textContent = "geladen";
+  } catch (e) { $("meldung").textContent = e.message; }
+}
+async function speichern() {
+  EMPFAENGER = sammeln();
+  try {
+    const d = await api("/konfig", { method: "POST", body: JSON.stringify({ empfaenger: EMPFAENGER }) });
+    $("meldung").textContent = "gespeichert (" + d.gespeichert + " Personen)";
+  } catch (e) { $("meldung").textContent = e.message; }
+}
+async function testen(i) {
+  await speichern();                       // erst speichern, dann testen
+  const name = EMPFAENGER[i] && EMPFAENGER[i].name;
+  try {
+    const r = await api("/test", { method: "POST", body: JSON.stringify({ name }) });
+    const k = Object.entries(r.kanaele || {}).map(([n, v]) => n + ": " + (v.fehler || "ok")).join(" · ");
+    $("meldung").textContent = "Test an " + name + " → " + (k || "gesendet");
+  } catch (e) { $("meldung").textContent = e.message; }
+}
+
+$("laden").onclick = laden;
+$("speichern").onclick = speichern;
+$("hinzufuegen").onclick = () => { EMPFAENGER.push({ name: "", aktiv: false, zeit: "07:00", kanaele: [{ typ: "push" }], inhalte: [] }); render(); };
+$("apiKey").addEventListener("keydown", (e) => { if (e.key === "Enter") laden(); });
+</script>
+</body>
+</html>

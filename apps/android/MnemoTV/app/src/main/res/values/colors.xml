@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Marken-Hintergrund wie im Web-Dashboard (bg-Token). -->
+    <color name="bg">#060912</color>
+    <color name="cyan">#67E4FF</color>
+    <color name="violet">#B59AFF</color>
+</resources>

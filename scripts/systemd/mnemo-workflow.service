@@ -1,0 +1,14 @@
+# Mnemosyneum Workflow-Register (ADR-0198): führt fällige, aktivierte Rezepte aus.
+# Oneshot, vom Timer mnemo-workflow.timer alle ~10 min gestartet; läuft nur
+# aktivierte Rezepte, deren Zeit heute erreicht ist und die heute noch nicht
+# liefen (Zustand in generated/workflow-register.json). Inert, wenn nichts
+# aktiviert ist.
+[Unit]
+Description=Mnemosyneum: fällige Workflows ausführen (ADR-0198)
+After=network-online.target mnemo-job-api.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/Mnemosyneum
+ExecStart=/usr/bin/python3 /Mnemosyneum/scripts/jobs/workflow.py faellig

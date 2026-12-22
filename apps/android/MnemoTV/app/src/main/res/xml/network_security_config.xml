@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Vertraut zusaetzlich zum System dem gebuendelten Mnemosyneum-Root-Zertifikat
+  (res/raw/mnemo_root_ca.pem, oeffentlich). So laedt die WebView das Dashboard
+  ueber HTTPS ohne Zertifikatswarnung, egal ob ueber Hostname oder IP, weil die
+  Server-Zertifikate von dieser CA signiert sind. Klartext bleibt verboten.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/mnemo_root_ca" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

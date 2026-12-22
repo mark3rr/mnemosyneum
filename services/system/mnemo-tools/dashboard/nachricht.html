@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060912">
+<title>Mnemosyneum – Nachricht</title>
+<!-- Full text of a tapped push notification (e.g. the morning briefing,
+     ADR-0197). The service worker (sw.js, notificationclick) opens this page
+     with the notification's title and text in the URL FRAGMENT, which the
+     browser never sends to the server: the page only renders what the device
+     already received. Self-contained and pre-cached, so it also opens offline.
+     Text is set with textContent only (never as HTML). -->
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; background: #060912; color: #f2f5ff; }
+  body {
+    min-height: 100vh; box-sizing: border-box;
+    padding: max(28px, env(safe-area-inset-top)) 20px max(28px, env(safe-area-inset-bottom));
+    font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: radial-gradient(ellipse at 68% 0%, #171c3a, transparent 58%) #060912;
+  }
+  main { max-width: 560px; margin: 0 auto; }
+  .kopf { color: #a5b3cf; font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; }
+  .balken { width: 32px; height: 3px; border-radius: 2px; background: #c1b6ff; margin: 8px 0 18px; }
+  h1 { font-size: 1.45rem; letter-spacing: -.02em; line-height: 1.25; margin: 0 0 16px; }
+  .card { padding: 16px 18px; border-radius: 16px; white-space: pre-wrap; overflow-wrap: anywhere;
+          background: linear-gradient(133deg,#131e33,#0d1526); border: 1px solid #283853; }
+  .leer { color: #a5b3cf; }
+  a.weiter { display: block; margin-top: 22px; padding: 14px; border-radius: 12px; text-align: center;
+             font-weight: 600; text-decoration: none; color: #052034; background: #67e4ff; }
+</style>
+<script src="/push-ziel.js" defer></script>
+</head>
+<body>
+<main>
+  <div class="kopf" id="kopf">Mitteilung</div>
+  <div class="balken"></div>
+  <h1 id="titel">Mnemosyneum</h1>
+  <div class="card" id="text"></div>
+  <a class="weiter" id="weiter" href="/">Zum Dashboard</a>
+</main>
+<script>
+(function () {
+  var en = !/^de/i.test(navigator.language || "de");
+  var d = {};
+  try { d = JSON.parse(decodeURIComponent(location.hash.slice(1))) || {}; } catch (e) { d = {}; }
+  var titel = typeof d.t === "string" && d.t ? d.t : "Mnemosyneum";
+  var text = typeof d.b === "string" ? d.b : "";
+  document.getElementById("kopf").textContent = en ? "Notification" : "Mitteilung";
+  document.getElementById("titel").textContent = titel;
+  document.title = titel;
+  var box = document.getElementById("text");
+  if (text) { box.textContent = text; }
+  else { box.textContent = en ? "No text received." : "Kein Text übermittelt."; box.className = "card leer"; }
+  var weiter = document.getElementById("weiter");
+  weiter.textContent = en ? "Open dashboard" : "Zum Dashboard";
+  // The optional follow-up link must stay on this origin.
+  if (typeof d.u === "string" && /^\/(?!\/)/.test(d.u)) weiter.href = d.u;
+})();
+</script>
+</body>
+</html>

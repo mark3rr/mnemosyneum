@@ -134,13 +134,13 @@ struct ServiceSearchField: View {
             HStack(spacing: 6) {
                 #if os(iOS)
                 Image(systemName: "magnifyingglass").foregroundStyle(M.muted).accessibilityHidden(true)
-                TextField(mnemoT("Dienste suchen", "Search services"), text: $query)
+                TextField(mnemoT("Dienste durchsuchen", "Search services"), text: $query)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .submitLabel(.search)
                 #else
                 TextField(mnemoT("Suchen", "Search"), text: $query)
-                    .accessibilityLabel(mnemoT("Dienste suchen", "Search services"))
+                    .accessibilityLabel(mnemoT("Dienste durchsuchen", "Search services"))
                 #endif
                 if !query.isEmpty {
                     Button { query = "" } label: {
@@ -220,6 +220,8 @@ enum DienstIcon {
         ("esphome", "chip"),
         ("logo|svg|vektor", "pen"),
         ("^kreativstudio$|^creative studio$", "studio"),
+        ("^forma cad$", "forma"),
+        ("^slicer$", "slicer"),
         ("\\bcsr\\b|zertifikat|certificate", "cert"),
         ("werkstatt|workshop", "tools"),
         ("netzwerk-scan|netzscan|network scan", "radar"),
@@ -237,7 +239,7 @@ enum DienstIcon {
         ("navidrome|musik|music assistant", "music"),
         ("jellyfin|video", "video"),
         ("vault|passw", "vault"),
-        ("n8n|automat", "flow"),
+        ("n8n|automat|workflow|rezept", "flow"),
         ("sprint|task|job", "rocket"),
         ("wissenskarte|karte|wissen visual", "map"),
         ("wissen|knowledge", "brain"),
@@ -252,7 +254,7 @@ enum DienstIcon {
         ("home assistant|homeassistant", "home"),
         ("kamera|camera|webcam", "camera"),
         ("openmediavault|\\bomv\\b|nas", "nas"),
-        ("alarm|wecker|benachrichtig", "bell"),
+        ("alarm|wecker|benachrichtig|morgenbrief|briefing", "bell"),
         // ICON-REGELN-ENDE
     ]
     static func schluessel(_ name: String) -> String? {

@@ -1,0 +1,19 @@
+// Mnemosyneum Fire-TV-App -- Gradle-Projektdefinition (ADR-0199).
+// Baut mit der Server-Toolchain (scripts/install/android-toolchain.sh):
+//   source /etc/profile.d/android.sh && cd apps/android/MnemoTV && gradle assembleDebug
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "MnemoTV"
+include ":app"

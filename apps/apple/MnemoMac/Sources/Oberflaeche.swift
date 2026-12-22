@@ -159,6 +159,7 @@ struct EinstellungenView: View {
     @State private var appSchluessel = Einstellungen.appSchluessel
     @State private var dashboard = Einstellungen.dashboard
     @State private var immichSchluessel = Einstellungen.immichSchluessel
+    @AppStorage(IMessageFreigabe.schluessel) private var imessageEmpfaenger = ""
     @State private var beiAnmeldung = SMAppService.mainApp.status == .enabled
     @State private var sshOeffentlich = ""
     @State private var hinweis = ""
@@ -181,6 +182,14 @@ struct EinstellungenView: View {
                 SecureField("Eigener Immich-API-Schlüssel", text: $immichSchluessel)
                 Text("Bleibt im Schlüsselbund dieses Macs; die Bilder landen in deinem eigenen Immich-Konto.")
                     .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("iMessage (Morgenbriefing)") {
+                TextEditor(text: $imessageEmpfaenger)
+                    .font(.system(size: 12, design: .monospaced))
+                    .frame(minHeight: 46)
+                Text("Freigegebene Empfänger, einer pro Zeile (Telefonnummer oder Apple-ID-E-Mail). Der Mac sendet nur an diese – Aufträge an andere lehnt er ab. Leer = kein Versand.")
+                    .font(.caption).foregroundStyle(.secondary)
+                KontakteAuswahl(freigabe: $imessageEmpfaenger)
             }
             Section("Betrieb") {
                 Toggle("Bei der Anmeldung starten", isOn: $beiAnmeldung)
@@ -208,7 +217,7 @@ struct EinstellungenView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 520, height: 610)
+        .frame(width: 560, height: 780)
         .task { sshOeffentlich = (try? await SSHSchluessel.oeffentlich()) ?? "" }
     }
 }

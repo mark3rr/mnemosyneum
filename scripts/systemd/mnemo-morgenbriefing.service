@@ -1,0 +1,14 @@
+# Mnemosyneum Morgenbriefing (ADR-0197): konfigurierbares Briefing je Person über
+# die gewählten Kanäle (Push/Telegram). Oneshot, vom Timer mnemo-morgenbriefing.timer
+# alle ~10 min gestartet; das Skript sendet nur an fällige Empfänger (Uhrzeit heute
+# erreicht, heute noch nichts bekommen). Config-gated: ohne
+# config/mnemo/zugaenge/morgenbriefing.json tut es nichts.
+[Unit]
+Description=Mnemosyneum: Morgenbriefing senden (ADR-0197)
+After=network-online.target mnemo-job-api.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/Mnemosyneum
+ExecStart=/usr/bin/python3 /Mnemosyneum/scripts/jobs/morgenbriefing.py

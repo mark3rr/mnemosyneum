@@ -39,6 +39,7 @@ kommt, und teste die Änderungen im Alltag auf meinem Heimserver.
 | Websites | Webflyer-Agent: kleine Website aus einem Flyer (Produkte, Karte, Impressum, Datenschutz), geschützter Testmodus, Veröffentlichen auf den Webspace, Pflege im WYSIWYG-Editor mit eigenem Logo, Bildern und Codeblöcken |
 | Medien | Immich (Fotos/Videos), Navidrome (Musik), Jellyfin (Videos), Music Assistant, 3D-Modelle aus Fotos |
 | [Kreativstudio](docs/wiki/04-betrieb/kreativstudio.md) | Lade eigene Videos bis 6 GiB im Browser, in der Web-App, am Mac oder auf dem iPhone direkt auf deinen Server. Dateien bis 8 GiB kannst du nach `Archive/Kreativstudio` kopieren. Auf Knopfdruck oder in der [Nachtschicht](docs/wiki/04-betrieb/nachtschicht.md) erhältst du drei JPG-Titelbilder mit optionalem Text, eine CSV-Datei mit Tonpausen ab 1,2 Sekunden und einen 9:16-Clip von bis zu 30 Sekunden Länge. Das Studio sendet keine Dateien automatisch an Dritte. |
+| [Forma CAD und Slicer](docs/wiki/02-dienste/forma-cad.md) | Konstruiere Bauteile im Browser mit Forma CAD aus dem öffentlichen Paket. Übergib ein Modell oder eine eigene STL-Datei an PrusaSlicer auf deinem Server, sieh dir die Schichten an und lade den G-Code zur Prüfung herunter. Es startet kein Druck. |
 | Sicherheit | Vaultwarden (Passwörter), lokale TLS-Zertifizierungsstelle (Caddy), Daten Dritter strikt abgekapselt, Netzwerk-Scan des eigenen Netzes (Geräte finden, nicht zerstörende Schwachstellenprüfung) |
 | Smart Home | Home Assistant, Zigbee2MQTT, Mosquitto, Matter, lokale Sprachsteuerung mit eigenem Weckwort, ESP-Geräte erst nach Freigabe geflasht |
 | Dokumentation | MediaWiki, automatisch aus `docs/wiki/` veröffentlicht (deutsch und englisch) |
@@ -47,7 +48,7 @@ kommt, und teste die Änderungen im Alltag auf meinem Heimserver.
 ## So hängt alles zusammen
 
 <p align="center">
-  <img src="docs/assets/schaubild.png" alt="Schaubild: iPhone, Mac, Apple Watch und Sprach-Satelliten verbinden sich zu Hause direkt und unterwegs über ein dauerhaft aktives VPN über den Router mit dem Mnemosyneum-Server; dort verteilt ein HTTPS-Proxy auf KI-Chat, Wissen, Fotos und Medien, Smart Home, Passwörter und Wiki; Daten auf eigenen Platten, optional verschlüsseltes Backup auf einen Webspace." width="420">
+  <img src="docs/assets/schaubild.png" alt="Schaubild: iPhone, Mac, Apple Watch und ein Sprach-Satellit erreichen den Mnemosyneum-Server auf zwei Wegen – zuhause direkt über WLAN/LAN, unterwegs über ein dauerhaft aktives VPN – jeweils über den Router; dort verteilt ein HTTPS-Proxy auf KI & Chat, Wissen & Wiki, Fotos & Medien, Smart Home, Persönliches und System & Netz; Daten auf eigenen Platten, optional verschlüsseltes Backup auf einen Webspace." width="420">
 </p>
 
 Zu Hause verbinden sich die Geräte direkt über das WLAN, unterwegs hält ein

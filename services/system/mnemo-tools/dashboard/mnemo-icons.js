@@ -43,6 +43,9 @@
     home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
     camera: '<path d="M3 7h3l2-2h8l2 2h3v12H3z"/><circle cx="12" cy="13" r="3.5"/>',
     cube: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',          // ADR-0119: 3D from photos
+    // ADR-0201: a drafting square for design, a nozzle above the print layers for slicing.
+    forma: '<path d="M3 3v18h18zM8 13v4h4zM3 9h2M3 13h2M3 17h2"/>',
+    slicer: '<path d="M8 3h8v4l-3 3v2h-2v-2L8 7zM8 7h8M3 13l9 4 9-4M3 17l9 4 9-4"/>',
     chip: '<rect x="7" y="7" width="10" height="10" rx="1.5"/><rect x="10" y="10" width="4" height="4"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/>',  // ADR-0121: externes LLM
     mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21M8.5 21h7"/>',
     sliders: '<path d="M4 6h8M16 6h4M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="14" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
@@ -64,6 +67,7 @@
     var key = /3d aus|3d-modell/.test(n) ? "cube" : /esphome/.test(n) ? "chip" :
       /logo|svg|vektor/.test(n) ? "pen" :  // ADR-0153
       /^kreativstudio$|^creative studio$/.test(n) ? "studio" :  // ADR-0183
+      /^forma cad$/.test(n) ? "forma" : /^slicer$/.test(n) ? "slicer" :  // ADR-0201
       /\bcsr\b|zertifikat|certificate/.test(n) ? "cert" :
       /werkstatt|workshop/.test(n) ? "tools" :  // ADR-0175
       /netzwerk-scan|netzscan|network scan/.test(n) ? "radar" :  // ADR-0176
@@ -74,11 +78,11 @@
       /weckwort|mikrofon|aufnehmen/.test(n) ? "mic" : /steuern|fernbedienung/.test(n) ? "sliders" : /container|docker/.test(n) ? "stack" :
       /webui|chat-ober|^chat$/.test(n) ? "chat" : /chat-import|import/.test(n) ? "import" : /wiki/.test(n) ? "wiki" :
       /immich|foto/.test(n) ? "photo" : /navidrome|musik|music assistant/.test(n) ? "music" : /jellyfin|video/.test(n) ? "video" :
-      /vault|passw/.test(n) ? "vault" : /n8n|automat/.test(n) ? "flow" : /sprint|task|job/.test(n) ? "rocket" :
+      /vault|passw/.test(n) ? "vault" : /n8n|automat|workflow|rezept/.test(n) ? "flow" : /sprint|task|job/.test(n) ? "rocket" :  // ADR-0198: Workflow-Register
       /wissenskarte|karte|wissen visual/.test(n) ? "map" : /wissen|knowledge/.test(n) ? "brain" : /backup/.test(n) ? "backup" : /icloud/.test(n) ? "cloud" : /gesundheit|health/.test(n) ? "health" : /nachtschicht/.test(n) ? "moon" :
       /coding|coder/.test(n) ? "code" : /webprojekt|website/.test(n) ? "globe" : /pi-hole|pihole|dns|sicherheit/.test(n) ? "shield" : /octoprint|octopi|3d-druck|drucker/.test(n) ? "printer" :
       /home assistant|homeassistant/.test(n) ? "home" : /kamera|camera|webcam/.test(n) ? "camera" : /openmediavault|\bomv\b|nas/.test(n) ? "nas" :
-      /alarm|wecker|benachrichtig/.test(n) ? "bell" : null;  // ADR-0123: alarms/price alerts
+      /alarm|wecker|benachrichtig|morgenbrief|briefing/.test(n) ? "bell" : null;  // ADR-0123: alarms/price alerts; ADR-0197: Morgenbriefing
     return key ? '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[key] + "</svg>" : null;
   }
 

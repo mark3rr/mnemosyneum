@@ -1,0 +1,553 @@
+<!doctype html>
+<!--
+  Mnemosyneum Slicer (ADR-0201), served as /slicer.html by the dashboard.
+  Opens an STL locally, including one offered by /forma-cad/ via #forma.
+  Only a submitted form sends the model to /v1/slicer. The browser previews the
+  G-code via /slicer.js. Also uses the dashboard's i18n, admin key and navigation.
+-->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060912">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="base-uri 'none'; connect-src 'self'; worker-src 'self'">
+<title>Slicer · Mnemosyneum</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script src="/mnemo-i18n.js"></script>
+<script src="/admin-key.js" defer></script>
+<style>
+  /* Match the dashboard studio, with filament colours shared by canvas and legend. */
+  :root {
+    color-scheme:dark; --bg:#060912; --field:#0a1221; --line:#283853; --ink:#f2f5ff; --muted:#a5b3cf;
+    --cyan:#67e4ff; --violet:#b8a0ff; --hot:#ffae82; --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box }
+  [hidden] { display:none !important }
+  body { margin:0; color:var(--ink); min-height:100vh;
+    background:radial-gradient(ellipse at 68% 0%,#171c3a,transparent 58%) var(--bg);
+    font:15px/1.5 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif;
+    padding:env(safe-area-inset-top) max(16px,env(safe-area-inset-right)) calc(30px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left)) }
+  header,main { max-width:1210px; margin:auto }
+  header { padding:18px 0; border-bottom:1px solid var(--line) }
+  .row,.button,button { display:flex; align-items:center; gap:10px }
+  .apart { justify-content:space-between }
+  .brand { font-weight:700; letter-spacing:-.02em; font-size:17px }
+  .brand img { width:30px }
+  a { text-decoration:none; color:inherit }
+  a:hover,button:not(:disabled):hover { color:var(--cyan) }
+  h1,h2,p,dl,dd { margin:0 }
+  h1,h2 { letter-spacing:-.03em; line-height:1.16 }
+  h1 { font-size:clamp(1.8rem,4vw,2.7rem) }
+  h2 { font-size:1.15rem }
+  .intro { padding:22px 0; flex-wrap:wrap }
+  .back { color:var(--cyan); font-weight:600; padding:10px 0 }
+  p,.muted,dt { color:var(--muted) }
+  .note,dt,.legend { font-size:.82rem }
+  .eyebrow { font:600 .75rem var(--mono); color:var(--cyan); letter-spacing:.12em; text-transform:uppercase; margin-bottom:7px }
+  .icon { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; flex:none }
+  input,select,.button,button { font:inherit; color:inherit; background:var(--field); border:1px solid var(--line); border-radius:10px; min-height:44px }
+  .button,button { justify-content:center; padding:9px 14px; cursor:pointer; font-size:.88rem; font-weight:600 }
+  .button:hover,button:not(:disabled):hover { border-color:#4d708e }
+  button:disabled,fieldset:disabled .button { opacity:.5; cursor:default }
+  .primary { color:#052034; background:var(--cyan); border-color:transparent }
+  .primary:not(:disabled):hover { color:#031421; background:#a1efff }
+  .ghost { background:transparent; color:var(--muted); border-color:transparent; padding:8px }
+  input,select { width:100%; min-width:0; padding:9px 10px; font-size:16px; accent-color:var(--cyan) }
+  label { display:block; font-size:.88rem; font-weight:600 }
+  label select,label input:not([type=checkbox]) { margin-top:6px; font-weight:400 }
+  input[type=checkbox] { width:18px; height:18px; min-height:0; margin:0 }
+  :focus-visible,.choose:focus-within { outline:3px solid var(--cyan); outline-offset:3px }
+  .panel { border:1px solid var(--line); border-radius:18px; padding:22px;
+    background:linear-gradient(133deg,#131e33,#0d1526); min-width:0 }
+  .stack,#workspace form { display:grid; gap:16px; min-width:0; grid-template-columns:minmax(0,1fr) }
+  #welcome { display:grid; grid-template-columns:1fr 1fr; align-items:center; max-width:980px; margin:6vh auto; overflow:hidden }
+  #login { padding:clamp(6px,3vw,34px) }
+  .art { display:block; width:100%; max-width:420px; margin:auto; filter:drop-shadow(0 10px 26px #445dff36) }
+  #workspace form { grid-template-columns:minmax(335px,.92fr) minmax(0,1.65fr); align-items:start }
+  fieldset { padding:0; border:none; margin:0; min-width:0 }
+  .choose { position:relative; border:1px dashed #4d708e; background:#0a192d; color:var(--cyan); min-height:54px }
+  #file { position:absolute; inset:0; height:100%; opacity:0; cursor:pointer }
+  #filename,#status,#loginError,#profileInfo { overflow-wrap:anywhere }
+  #filename { margin-top:7px; font-size:.85rem }
+  #filename.ready { color:var(--cyan) }
+  #profileInfo { margin-top:5px }
+  .group { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+  .option { cursor:pointer; min-height:40px }
+  .alert { color:var(--hot) }
+  #warning { border-left:2px solid var(--hot); padding-left:11px; color:#e7d6cf }
+  #status { font-size:.88rem }
+  #status:empty { display:none }
+  #previewPanel { gap:14px }
+  #position,#height,dd { font:600 .92rem var(--mono); color:var(--cyan); overflow-wrap:anywhere }
+  #height { color:var(--muted); font-weight:400 }
+  .stage { position:relative; overflow:hidden; min-height:280px; height:clamp(320px,44vh,540px);
+    border-radius:12px; border:1px solid var(--line); background-color:#080e1d;
+    background-image:linear-gradient(#1b2b454f 1px,transparent 1px),linear-gradient(90deg,#1b2b454f 1px,transparent 1px),
+      radial-gradient(ellipse,#18294a77,transparent 75%); background-size:24px 24px,24px 24px,100% 100% }
+  #preview,#placeholder { position:absolute; inset:0; width:100%; height:100% }
+  #placeholder { text-align:center; display:grid; align-content:center; padding:16px }
+  #placeholder .art { max-width:275px; margin-bottom:10px }
+  #placeholder p { max-width:36ch; margin:auto }
+  .legend { flex-wrap:wrap; gap:16px; color:var(--muted) }
+  .legend span:before { content:""; display:inline-block; width:15px; height:3px; border-radius:2px; background:var(--cyan); vertical-align:middle; margin-right:6px }
+  .legend span:nth-child(2):before { background:var(--violet) }
+  .legend span:nth-child(3):before { background:var(--hot) }
+  #slider { flex:1; padding:0; margin:0; cursor:pointer }
+  .stats { border-top:1px solid var(--line); padding-top:14px; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px }
+  dd { margin-top:4px; color:var(--ink) }
+  #download { color:var(--cyan); border-color:#3a7189 }
+  @media(max-width:820px) {
+    #workspace form,#welcome { grid-template-columns:minmax(0,1fr) }
+    #welcome { margin:24px auto; max-width:510px }
+    #welcome .art { max-width:240px }
+    .stage { height:clamp(285px,70vw,410px) }
+    .panel { padding:16px }
+    .intro { padding:16px 0 }
+  }
+  @media(max-width:520px) {
+    #changeLabel { display:none }
+    .row { gap:7px }
+    .legend { gap:7px 13px }
+    .brand { font-size:15px }
+    .brand img { width:25px }
+    .stats { grid-template-columns:1fr 1fr }
+    .stats div:last-child { grid-column:1 / -1 }
+    #placeholder .art { max-width:210px }
+    #previewTitle { flex-wrap:wrap }
+  }
+</style>
+</head>
+<body>
+<!-- An exploded part above an isometric build plate, used only in the empty state. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="5"/><path d="M12 12 21 3m-4 4 3 3m-6 0 2 2"/></symbol>
+    <symbol id="part" viewBox="0 0 360 245">
+      <linearGradient id="edge"><stop stop-color="#6475f8"/><stop offset=".5" stop-color="#57d4ee"/><stop offset="1" stop-color="#8173f7"/></linearGradient>
+      <linearGradient id="face" x2="1" y2="1"><stop stop-color="#8efaff"/><stop offset="1" stop-color="#7377ed"/></linearGradient>
+      <g fill="none" stroke="#435487" stroke-linejoin="round">
+        <path fill="#13254b" d="M18 157 180 81l162 76-162 76z"/>
+        <path d="m18 157 162 76 162-76v6l-162 76-162-76z"/>
+        <path d="m45 144 162 76M72 132l162 76M99 119l162 76M126 106l162 76M153 94l162 76
+          M45 170l162-76M72 182l162-76M99 195l162-76M126 208l162-76M153 220l162-76"/>
+      </g>
+      <g stroke="url(#edge)" stroke-linejoin="round" stroke-width="1.6">
+        <path id="ring" fill-rule="evenodd" d="m180 12 94 43v29l-94 43-94-43V55zM144 69a36 17 0 1 0 72 0 36 17 0 1 0-72 0"/>
+        <use href="#ring" fill="#192441" y="76"/>
+        <use href="#ring" fill="#213575" y="70"/>
+        <use href="#ring" fill="#253965" y="64"/>
+        <use href="#ring" fill="#252964" y="58"/>
+        <use href="#ring" fill="#22376b" y="52"/>
+        <use href="#ring" fill="#272667" y="46"/>
+        <use href="#ring" fill="#3c449b" y="23"/>
+        <use href="#ring" fill="#0b415e" y="0"/>
+        <path fill="url(#face)" fill-rule="evenodd" d="m180 12 94 43v29l-94 43-94-43V55zM144 69a36 17 0 1 0 72 0 36 17 0 1 0-72 0"/>
+      </g>
+      <g fill="none" stroke="#aff9ff" stroke-width="1.4">
+        <ellipse cx="180" cy="69" rx="45" ry="22"/>
+        <path d="M180 127v76M86 84v76M274 84v76" stroke-dasharray="3 5"/>
+        <path d="M294 55h15m-7 0v75m-8 0h15M45 87h16m-8-8v16"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+<header class="row apart">
+  <a class="brand row" href="/"><img src="/favicon.svg" alt="">Mnemosyneum</a>
+  <div class="row">
+    <button id="change" class="ghost" hidden aria-label="Schlüssel wechseln" data-en-aria-label="Change API key">
+      <svg class="icon" aria-hidden="true"><use href="#key"/></svg><span id="changeLabel" data-en="Change key">Schlüssel wechseln</span>
+    </button>
+    <button id="lang" data-en="DE" lang="en" aria-label="Switch to English" data-en-aria-label="Auf Deutsch wechseln">EN</button>
+  </div>
+</header>
+<main>
+  <section id="welcome" class="panel">
+    <svg class="art" viewBox="0 0 360 245" aria-hidden="true"><use href="#part"/></svg>
+    <form id="login" class="stack">
+      <div>
+        <div class="eyebrow" data-en="3D printing">3D-Druck</div>
+        <h1>Slicer</h1>
+      </div>
+      <p data-en="Turn an STL model into G-code on your server and inspect each layer in the browser.">Erzeuge aus einer STL-Datei G-Code auf deinem Server und prüfe jede Schicht im Browser.</p>
+      <label><span data-en="Administrator API key">API-Schlüssel für Verwalter</span>
+        <input type="password" id="apiKey" required autocomplete="off" spellcheck="false" autocapitalize="off">
+      </label>
+      <p id="loginError" class="alert" role="alert" hidden></p>
+      <button class="primary" id="enter" data-en="Open slicer">Slicer öffnen</button>
+    </form>
+  </section>
+  <section id="workspace" hidden>
+    <div class="row apart intro">
+      <h1>Slicer</h1>
+      <a class="back" href="/forma-cad/" data-en="← Back to Forma CAD">← Zurück zu Forma CAD</a>
+    </div>
+    <form id="settings">
+      <div class="panel stack">
+        <fieldset id="controls" class="stack" disabled>
+          <div>
+            <label class="choose button">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5h7l3 3h8v11ZM12 11v5m-2.5-2.5h5"/></svg>
+              <span data-en="Choose STL">STL auswählen</span>
+              <input id="file" type="file" accept=".stl,model/stl">
+            </label>
+            <p id="filename" dir="auto">STL · max. 16 MiB</p>
+          </div>
+          <div>
+            <label><span data-en="Print profile">Druckprofil</span><select id="profile" required></select></label>
+            <p id="profileInfo" class="note"></p>
+          </div>
+          <label><span data-en="Layer height">Schichthöhe</span>
+            <select id="layer">
+              <option value="0.12" data-en="0.12 mm · Fine">0,12 mm · Fein</option>
+              <option value="0.2" selected data-en="0.20 mm · Standard">0,20 mm · Standard</option>
+              <option value="0.28" data-en="0.28 mm · Coarse">0,28 mm · Grob</option>
+            </select>
+          </label>
+          <div class="group">
+            <label><span data-en="Scale (%)">Maßstab (%)</span><input id="scale" type="number" min="10" max="300" step="any" value="100" required></label>
+            <label><span data-en="Infill (%)">Füllung (%)</span><input id="infill" type="number" min="0" max="100" step="1" value="15" required></label>
+            <label class="row option"><input id="supports" type="checkbox"><span data-en="Supports">Stützmaterial</span></label>
+            <label class="row option"><input id="brim" type="checkbox"><span data-en="Brim">Haftrand</span></label>
+          </div>
+        </fieldset>
+        <p id="warning" class="note" data-en="Generic Marlin profiles for PLA and a 0.4 mm nozzle. Check dimensions, temperatures and G-code against your printer before use.">Allgemeine Marlin-Profile für PLA und eine 0,4-mm-Düse. Prüfe Bauraum, Temperaturen und G-Code vor dem Einsatz an deinem Drucker.</p>
+        <button id="slice" class="primary" disabled data-en="Generate G-code">G-Code erzeugen</button>
+        <p id="status" role="status"></p>
+        <p class="note" data-en="Only generating G-code sends the STL to your server. No print is started.">Erst beim Erzeugen des G-Codes wird die STL an deinen Server gesendet. Es wird kein Druck gestartet.</p>
+      </div>
+      <section class="panel stack" id="previewPanel">
+        <div class="row apart" id="previewTitle">
+          <h2 data-en="Layer preview">Schichtvorschau</h2>
+          <span id="position"></span>
+        </div>
+        <div class="stage">
+          <canvas id="preview" hidden aria-label="Extrusionswege von oben" data-en-aria-label="Extrusion paths from above"></canvas>
+          <div id="placeholder">
+            <svg class="art" viewBox="0 0 360 245" aria-hidden="true"><use href="#part"/></svg>
+            <p id="empty"></p>
+          </div>
+        </div>
+        <div class="row apart" id="details" hidden>
+          <div class="row legend"><span data-en="Walls">Wände</span><span data-en="Infill">Füllung</span><span data-en="Supports">Stützen</span></div>
+          <span id="height"></span>
+        </div>
+        <div class="row" id="navigation" hidden>
+          <button type="button" id="previous" aria-label="Vorige Schicht" data-en-aria-label="Previous layer">−</button>
+          <input type="range" min="1" max="1" value="1" id="slider" aria-label="Schicht" data-en-aria-label="Layer">
+          <button type="button" id="next" aria-label="Nächste Schicht" data-en-aria-label="Next layer">+</button>
+        </div>
+        <dl class="stats">
+          <div><dt data-en="Layers">Schichten</dt><dd id="count">—</dd></div>
+          <div><dt data-en="Print time (est.)">Druckzeit (ca.)</dt><dd id="duration">—</dd></div>
+          <div><dt data-en="Filament (est.)">Filament (ca.)</dt><dd id="filament">—</dd></div>
+        </dl>
+        <a id="download" class="button" hidden download data-en="Download G-code">G-Code herunterladen</a>
+      </section>
+    </form>
+  </section>
+</main>
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const T = window.mnemoT || (de => de);
+  const number = new Intl.NumberFormat(window.mnemoLang || "de", {maximumFractionDigits:2});
+  const maxBytes = 16 * 1024 * 1024;
+  const colors = ["--cyan","--violet","--hot"].map(name => getComputedStyle(document.documentElement).getPropertyValue(name).trim());
+  let key = "", profiles = [], model, request, worker, bounds, paths, downloadURL;
+  let session = 0, pendingLayer = false;
+  function status(text = "", alert = false) {
+    $("status").textContent = text;
+    $("status").classList.toggle("alert", alert);
+  }
+  function busy(value) {
+    $("controls").disabled = value;
+    $("slice").disabled = value || !model || !profiles.length;
+    $("settings").setAttribute("aria-busy", String(value));
+  }
+
+  // Any new input invalidates the previous output, including the download URL.
+  function resetOutput() {
+    worker?.terminate();
+    worker = paths = bounds = null;
+    pendingLayer = false;
+    if (downloadURL) URL.revokeObjectURL(downloadURL);
+    downloadURL = "";
+    $("download").removeAttribute("href");
+    $("download").removeAttribute("download");
+    for (const id of ["download","navigation","details","preview"]) $(id).hidden = true;
+    $("preview").width = 1;
+    $("placeholder").hidden = false;
+    $("empty").textContent = T("Erzeuge G-Code, um die Druckbahnen jeder Schicht zu sehen.", "Generate G-code to see the print paths for each layer.");
+    $("position").textContent = $("height").textContent = "";
+    for (const id of ["duration","filament","count"]) $(id).textContent = "—";
+    status();
+  }
+  function choose(blob, name) {
+    resetOutput();
+    model = null;
+    if (blob instanceof Blob && blob.size && blob.size <= maxBytes && typeof name === "string" && /\.stl$/i.test(name)) {
+      model = {blob, name};
+    } else if (blob) {
+      status(T("Wähle eine nicht leere STL-Datei bis 16 MiB.", "Choose a non-empty STL file up to 16 MiB."), true);
+    }
+    $("filename").textContent = model ? name + " · " + number.format(Math.ceil(blob.size / 1024)) + " KiB" : "STL · max. 16 MiB";
+    $("filename").classList.toggle("ready", !!model);
+    busy(false);
+    return !!model;
+  }
+  function profileInfo() {
+    const p = profiles.find(p => p.id === $("profile").value);
+    $("profileInfo").textContent = p ? [p.width, p.depth, p.height].join(" × ") + " mm · " +
+      T("Düse ", "Nozzle ") + number.format(p.nozzle) + " mm" : "";
+  }
+
+  // A single read/write transaction lets only one tab accept the model.
+  // Never send it here. The user must still submit the settings form.
+  function fromForma(token) {
+    return new Promise((resolve, reject) => {
+      const open = indexedDB.open("mnemo-fabrication-v1", 1);
+      open.onupgradeneeded = () => open.result.createObjectStore("models");
+      open.onerror = open.onblocked = () => reject(new Error());
+      open.onsuccess = () => {
+        const db = open.result;
+        if (token !== session || !$("controls").disabled || !db.objectStoreNames.contains("models")) {
+          db.close();
+          reject(new Error());
+          return;
+        }
+        const tx = db.transaction("models", "readwrite");
+        const store = tx.objectStore("models");
+        const read = store.get("forma");
+        let taken = false;
+        read.onsuccess = () => {
+          const item = read.result;
+          if (!item || token !== session) return;
+          const age = Date.now() - item.created;
+          if (!Number.isFinite(item.created) || age < 0 || age > 15 * 60 * 1000) {
+            store.delete("forma");
+          } else {
+            taken = choose(item.blob, item.name);
+            if (taken) store.delete("forma");
+          }
+        };
+        tx.oncomplete = () => resolve(taken);
+        tx.onabort = () => reject(new Error());
+        db.close();
+      };
+    });
+  }
+
+  // Browser preview. Keep up to one worker request in flight while scrubbing.
+  function draw() {
+    if (!paths || !bounds) return;
+    const canvas = $("preview");
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const w = canvas.width = Math.round(canvas.clientWidth * ratio);
+    const h = canvas.height = Math.round(canvas.clientHeight * ratio);
+    if (!w || !h) return;
+    const ctx = canvas.getContext("2d");
+    const {left, bottom, right, top} = bounds;
+    const zoom = 0.88 * Math.min(w / Math.max(0.1, right-left), h / Math.max(0.1, top-bottom));
+    ctx.translate(w/2, h/2);
+    ctx.scale(zoom, -zoom);
+    ctx.translate(-(left+right)/2, -(top+bottom)/2);
+    ctx.lineWidth = Math.max(ratio / zoom, 0.4);
+    ctx.lineCap = "round";
+    // Batch short paths to bound the rasterizer's working set on dense layers.
+    for (let i = 0; i < paths.length;) {
+      const kind = paths[i];
+      ctx.strokeStyle = colors[kind];
+      ctx.beginPath();
+      for (let n = 0; n < 800 && paths[i] === kind; n++, i += 5) {
+        ctx.moveTo(paths[i+1], paths[i+2]);
+        ctx.lineTo(paths[i+3], paths[i+4]);
+      }
+      ctx.stroke();
+    }
+  }
+  function showLayer() {
+    if (pendingLayer || !worker || !bounds) return;
+    pendingLayer = true;
+    worker.postMessage({layer:$("slider").valueAsNumber - 1});
+  }
+  function previewError() {
+    worker?.terminate();
+    worker = null;
+    $("empty").textContent = T("Keine Schichtvorschau verfügbar. Du kannst den G-Code trotzdem herunterladen.", "No layer preview available. You can still download the G-code.");
+    $("placeholder").hidden = false;
+    $("navigation").hidden = $("details").hidden = $("preview").hidden = true;
+  }
+  function preview(gcode) {
+    $("empty").textContent = T("Schichten werden im Browser gelesen …", "Reading layers in the browser …");
+    try {
+      worker = new Worker("/slicer.js");
+      worker.onerror = previewError;
+      worker.onmessage = ({data}) => {
+        if (data.count !== undefined) {
+          const filament = [];
+          if (data.grams) filament.push(number.format(data.grams) + " g");
+          if (data.mm) filament.push(number.format(data.mm / 1000) + " m");
+          $("filament").textContent = filament.join(" · ") || "—";
+          $("duration").textContent = data.duration || "—";
+          if (!data.count) return previewError();
+          bounds = data.bounds;
+          $("count").textContent = number.format(data.count);
+          $("slider").max = data.count;
+          $("slider").value = 1;
+          showLayer();
+          return;
+        }
+        pendingLayer = false;
+        if (data.layer + 1 !== $("slider").valueAsNumber) return showLayer();
+        paths = data.paths;
+        $("placeholder").hidden = true;
+        $("navigation").hidden = $("details").hidden = $("preview").hidden = false;
+        $("position").textContent = T("Schicht ", "Layer ") + (data.layer + 1) + " / " + $("slider").max;
+        $("height").textContent = "Z " + number.format(data.z) + " mm";
+        $("previous").disabled = data.layer === 0;
+        $("next").disabled = $("slider").value === $("slider").max;
+        draw();
+      };
+      worker.postMessage({gcode});
+    } catch { previewError(); }
+  }
+
+  // Same-origin Job API. Changing keys or leaving also clears private files.
+  function lock(message = "") {
+    session++;
+    request?.abort();
+    key = "";
+    profiles = [];
+    $("profile").replaceChildren();
+    profileInfo();
+    $("settings").reset();
+    choose(null);
+    $("workspace").hidden = $("change").hidden = true;
+    $("welcome").hidden = false;
+    $("enter").disabled = false;
+    $("apiKey").value = "";
+    $("loginError").textContent = message;
+    $("loginError").hidden = !message;
+  }
+  async function api(options = {}) {
+    const controller = request = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), options.body ? 240000 : 15000);
+    try {
+      const response = await fetch("/v1/slicer", {...options, mode:"same-origin", cache:"no-store", redirect:"error",
+        signal:controller.signal, headers:{"X-Mnemo-Api-Key":key, ...options.headers}});
+      if (controller.signal.aborted) throw new Error();
+      if (response.status === 401 || response.status === 403) {
+        lock(T("Bitte prüfe deinen Verwalterschlüssel.", "Check your administrator key."));
+        throw new Error();
+      }
+      if (!response.ok) {
+        const error = await response.json().catch(() => null);
+        throw new Error(error?.error?.message || T("Anfrage fehlgeschlagen", "Request failed") + " (HTTP " + response.status + ")");
+      }
+      if (!options.body) return await response.json();
+      const blob = await response.blob();
+      if (!blob.size || !blob.type.startsWith("text/plain")) {
+        throw new Error(T("Keine G-Code-Datei erhalten.", "No G-code file received."));
+      }
+      return blob;
+    } catch (error) {
+      if (controller.signal.aborted) throw new Error(T("Zeitlimit überschritten.", "Request timed out."));
+      if (error instanceof TypeError || error instanceof SyntaxError) {
+        throw new Error(T("Slicer nicht erreichbar.", "Cannot reach the slicer."));
+      }
+      throw error;
+    } finally { clearTimeout(timeout); }
+  }
+  async function connect() {
+    const token = ++session;
+    $("enter").disabled = true;
+    $("loginError").hidden = true;
+    try {
+      const data = await api();
+      if (token !== session) return;
+      $("welcome").hidden = true;
+      $("workspace").hidden = $("change").hidden = false;
+      resetOutput();
+      profiles = data.profiles || [];
+      $("profile").replaceChildren(...profiles.map(p => new Option(p.label, p.id)));
+      profileInfo();
+      if (!data.available || !profiles.length) {
+        busy(false);
+        $("slice").disabled = $("controls").disabled = true;
+        status(T("Der Slicer ist auf dem Server nicht verfügbar.", "The slicer is unavailable on the server."), true);
+        return;
+      }
+      if (location.hash === "#forma") {
+        busy(true);
+        const accepted = await fromForma(token).catch(() => false);
+        if (token !== session) return;
+        if (accepted) {
+          history.replaceState(null, "", location.pathname + location.search);
+          status(T("Modell aus Forma CAD übernommen.", "Model loaded from Forma CAD."));
+        } else {
+          status(T("Übergabe fehlt oder ist abgelaufen. Exportiere erneut aus Forma CAD oder wähle eine STL-Datei.", "Transfer missing or expired. Export again from Forma CAD or choose an STL file."), true);
+        }
+      }
+      busy(false);
+    } catch (error) { if (token === session) lock(error.message); }
+  }
+  $("settings").onsubmit = async event => {
+    event.preventDefault();
+    if (!model || $("slice").disabled) return;
+    const token = session;
+    const settings = {profile:$("profile").value, layer:Number($("layer").value),
+      infill:$("infill").valueAsNumber, scale:$("scale").valueAsNumber / 100,
+      supports:$("supports").checked, brim:$("brim").checked};
+    resetOutput();
+    busy(true);
+    status(T("Server erzeugt G-Code …", "Generating G-code on the server …"));
+    try {
+      const gcode = await api({method:"POST", body:model.blob, headers:{
+        "Content-Type":"application/octet-stream", "X-Mnemo-Slice":JSON.stringify(settings)
+      }});
+      if (token !== session) return;
+      downloadURL = URL.createObjectURL(gcode);
+      $("download").href = downloadURL;
+      $("download").download = model.name.replace(/\.stl$/i, ".gcode");
+      $("download").hidden = false;
+      status(T("G-Code ist bereit.", "G-code is ready."));
+      preview(gcode);
+    } catch (error) {
+      if (token === session) status(error.message, true);
+    } finally { if (token === session) busy(false); }
+  };
+  $("controls").oninput = event => {
+    if (event.target !== $("file")) resetOutput();
+    if (event.target === $("profile")) profileInfo();
+  };
+  $("file").onchange = () => {
+    const file = $("file").files[0];
+    if (file) choose(file, file.name);
+    $("file").value = "";
+  };
+  $("slider").oninput = showLayer;
+  $("previous").onclick = () => { $("slider").stepDown(); showLayer(); };
+  $("next").onclick = () => { $("slider").stepUp(); showLayer(); };
+  new ResizeObserver(draw).observe($("preview").parentElement);
+  $("login").onsubmit = event => {
+    event.preventDefault();
+    key = $("apiKey").value.trim();
+    $("apiKey").value = "";
+    if (key) connect();
+  };
+  $("change").onclick = () => { lock(); $("apiKey").focus(); };
+  $("lang").onclick = () => window.mnemoSetLang(window.mnemoLang === "de" ? "en" : "de");
+  function useDashboardKey() {
+    try { key = localStorage.getItem("mnemoJobApiKey") || ""; } catch { /* Storage can be disabled. */ }
+    if (key) connect();
+  }
+  window.addEventListener("pagehide", () => lock());
+  window.addEventListener("pageshow", event => { if (event.persisted) useDashboardKey(); });
+  useDashboardKey();
+})();
+</script>
+<script src="/app-nav.js"></script>
+</body>
+</html>

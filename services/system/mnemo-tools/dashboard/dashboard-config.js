@@ -85,6 +85,22 @@ window.DASHBOARD_CONFIG = {
       description_en: "Video editing · Thumbnails · Shorts",
     },
     {
+      // ADR-0197: Morgenbriefing je Person konfigurieren (Zeit, Kanäle, Inhalte).
+      name: "Morgenbriefing",
+      name_en: "Morning briefing",
+      app: "/morgenbriefing.html",
+      description: "Pro Person: wann, worüber, welcher Weg",
+      description_en: "Per person: when, what, which channel",
+    },
+    {
+      // ADR-0198: benannte Rezepte ansehen, ausführen, planen.
+      name: "Workflows",
+      name_en: "Workflows",
+      app: "/workflow.html",
+      description: "Rezepte: ausführen & planen",
+      description_en: "Recipes: run & schedule",
+    },
+    {
       name: "Navidrome",
       description: "Musik-Streaming",
       description_en: "Music streaming",
@@ -154,6 +170,21 @@ window.DASHBOARD_CONFIG = {
       local: "https://mnemo-jobs.local/3d",
       vpn: "https://mnemo-jobs.fritz.box/3d",
       port: "https://mnemosyneum.fritz.box:9443/3d",
+    },
+    {
+      // ADR-0201: keep both pages on this origin for local model handoff.
+      name: "Forma CAD",
+      name_en: "Forma CAD",
+      app: "/forma-cad/",
+      description: "3D-Konstruktion · STEP · STL · 3DM",
+      description_en: "3D design · STEP · STL · 3DM",
+    },
+    {
+      name: "Slicer",
+      name_en: "Slicer",
+      app: "/slicer.html",
+      description: "3D-Druck · STL zu G-Code",
+      description_en: "3D printing · STL to G-code",
     },
     {
       // Wake word recording page (recorder.py, service on port 5071, Caddy

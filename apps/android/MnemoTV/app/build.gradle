@@ -1,0 +1,34 @@
+// App-Modul der Fire-TV-App (ADR-0199): eine schlanke Vollbild-WebView, die das
+// Mnemosyneum-Dashboard zeigt. Bewusst ohne AppCompat/Leanback-Abhängigkeiten --
+// nur eine Activity mit WebView, damit das APK klein und der Build simpel bleibt.
+plugins {
+    id "com.android.application"
+    id "org.jetbrains.kotlin.android"
+}
+
+android {
+    namespace "de.mnemosyneum.tv"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "de.mnemosyneum.tv"
+        minSdk 22            // Fire OS 5 (Fire TV Stick Gen 2) und neuer
+        targetSdk 34
+        versionCode 1
+        versionName "1.0.0"
+    }
+
+    buildTypes {
+        release {
+            // Sideload: Debug-Signatur reicht fuers eigene Geraet. Fuer eine
+            // signierte Release-APK hier einen signingConfig ergaenzen.
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+}

@@ -1,0 +1,30 @@
+<!--
+  App-Icon (ADR-0199): das Mnemosyneum-M in einem Sechseck, Markenfarbe Cyan auf
+  dunklem Grund. Vektor, skaliert fuer jede Launcher-Groesse.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <!-- dunkler Hintergrund -->
+    <path
+        android:fillColor="#060912"
+        android:pathData="M0,0h96v96h-96z" />
+    <!-- Sechseck-Umriss -->
+    <path
+        android:strokeColor="#67E4FF"
+        android:strokeWidth="5"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M10,48 L29,15.1 L67,15.1 L86,48 L67,80.9 L29,80.9 Z" />
+    <!-- M -->
+    <path
+        android:strokeColor="#67E4FF"
+        android:strokeWidth="7"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M28,64 L28,36 L48,54 L68,36 L68,64" />
+</vector>

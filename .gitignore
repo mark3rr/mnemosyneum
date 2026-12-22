@@ -352,3 +352,7 @@ services/system/mnemo-tools/dashboard/dashboard-skills.js
 
 # mcpo client key (ADR-0191): secret, created on enable, never in Git.
 compose/ki/mcpo.env
+
+# Mnemote-OTA: Firmware wird zur Laufzeit in HAs www ausgeliefert, nie in Git
+# (Binär-Artefakt; Quelle liegt in apps/mnemote-esp32/). Siehe mac/mnemote.
+services/smarthome/homeassistant/config/www/mnemote/

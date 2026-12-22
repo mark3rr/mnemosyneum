@@ -25,6 +25,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import fcntl
 import secrets
 import shutil
 import subprocess
@@ -57,6 +58,11 @@ WERKZEUGE = {
     # Photos library -> Immich (owner's wish 2026-12-07). Adds pictures, deletes
     # nothing; only when switched on for this installation (fotos_setzen).
     "fotos_sync": {"titel": "Fotos nach Immich übertragen", "titel_en": "Transfer photos to Immich", "aendert": False},
+    # iMessage-Versand (ADR-0197): Apple hat keine Server-API, iMessage geht nur
+    # vom Mac. Der Server reiht {ziel, text} ein, die Mac-App sendet via Messages
+    # (osascript). "aendert": True -- es verlässt das Gerät. Bis die Mac-App das
+    # Werkzeug kennt, bleibt der Auftrag einfach "wartet" (meldet es nicht).
+    "imessage": {"titel": "iMessage senden", "titel_en": "Send iMessage", "aendert": True},
 }
 IMMICH_CONTAINER = "immich-server"   # its /data mount = where uploads land (free space shown on /mac)
 _URL = re.compile(r"^https?://[A-Za-z0-9.-]+(:\d{1,5})?(/[\w./-]*)?$")
@@ -78,7 +84,43 @@ ZEITPLAN_STANDARD = {"icloud_sync": 3, "fotos_sync": 4}   # hour of the day; Non
 WAECHTER_TAGE = 3                  # no successful run for this many days -> push
 WAECHTER_INTERVALL = 3600          # seconds between watchdog checks
 
-_lock = threading.Lock()
+# Thread- UND prozessübergreifende Sperre für zustand.json. Nötig, seit nicht nur
+# die Job-API einreiht (Heartbeat/Auftrag), sondern auch der eigenständige
+# Morgenbriefing-Dienst Mac-Aufträge anlegt (iMessage-Kanal, ADR-0197). Ein reiner
+# threading.Lock schützt nur innerhalb eines Prozesses -> hier zusätzlich fcntl.flock
+# auf eine Sperrdatei. Alle `with _lock:`-Stellen (Lesen→Ändern→Schreiben) werden so
+# unverändert auch zwischen Prozessen serialisiert. Fällt flock aus, greift wenigstens
+# der Thread-Lock.
+class _ProzessSperre:
+    def __init__(self, sperrdatei: Path):
+        self._thread = threading.Lock()
+        self._pfad = sperrdatei
+        self._fh = None
+
+    def __enter__(self):
+        self._thread.acquire()
+        try:
+            self._pfad.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            self._fh = open(self._pfad, "a+")  # noqa: SIM115 -- im __exit__ geschlossen
+            fcntl.flock(self._fh, fcntl.LOCK_EX)
+        except OSError:
+            if self._fh is not None:
+                self._fh.close()
+            self._fh = None  # ohne Datei-Lock bleibt der Thread-Lock
+        return self
+
+    def __exit__(self, *_):
+        if self._fh is not None:
+            try:
+                fcntl.flock(self._fh, fcntl.LOCK_UN)
+                self._fh.close()
+            except OSError:
+                pass
+            self._fh = None
+        self._thread.release()
+
+
+_lock = _ProzessSperre(ORDNER / ".zustand.lock")
 
 
 class MacFehler(Exception):

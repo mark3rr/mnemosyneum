@@ -57,6 +57,8 @@ import publish_manager  # likewise, ADR-0081
 import system_stats  # likewise, ADR-0089 (live values for the dashboard)
 import web_render  # ADR-0193: render a public web page (JS) for web_seite_rendern
 import ha_tts  # ADR-0192: speak in the Assist voice (OmniVoice via Home Assistant)
+import morgenbriefing  # ADR-0197: per-person configurable morning briefing
+import workflow  # ADR-0198: named recipe/workflow register
 import icloud_manager  # likewise, ADR-0092 (iCloud without a Mac)
 import health_manager  # likewise, ADR-0099 (health data)
 import webflyer_manager  # ADR-0142: flyer -> small website (customer data sandboxed)
@@ -74,6 +76,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sprachen"))
 import sprachpakete  # ADR-0157: language packs (voices, HA pipelines) for page /sprachen
 import logo_manager  # ADR-0153: logo & SVG page (picture -> vector with sliders, sandboxed vectorizer)
 import studio_manager  # ADR-0183: private video drafts
+import slicer_manager  # ADR-0201: isolated STL conversion
 import mac_agent  # ADR-0172: Mac agent ("Nemo für den Mac"), tools run by the macOS app
 import nachrichten  # ADR-0173: message module (mailboxes, 30-minute sessions)
 import erinnerungen  # ADR-0173: shared reminder lists, changes only after the owner's yes on the phone
@@ -250,6 +253,8 @@ def _reload_clients_if_changed() -> None:
 
 def _mask_path(path: str) -> str:
     """Never write a key from the URL (?key=..., for apps without custom headers) into the log."""
+    if path.startswith(f"/{API_VERSION}/slicer"):
+        return f"/{API_VERSION}/slicer"
     if path.startswith(f"/{API_VERSION}/studio"):
         return f"/{API_VERSION}/studio"  # No media IDs or rejected query strings in the log.
     path = re.sub(r"(/health/apple/auto/)[A-Za-z0-9_-]{20,}", r"\1***", path)
@@ -732,7 +737,7 @@ class Handler(BaseHTTPRequestHandler):
         data = json.dumps(body).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
-        if not cache or self.path.startswith(f"/{API_VERSION}/studio"):
+        if not cache or self.path.startswith((f"/{API_VERSION}/studio", f"/{API_VERSION}/slicer")):
             self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("X-Request-Id", self.request_id)
@@ -961,6 +966,19 @@ class Handler(BaseHTTPRequestHandler):
             except OSError as exc:
                 return self._error(503, "tts", t(f"Sprachausgabe nicht erreichbar ({exc})",
                                                  f"text-to-speech unavailable ({exc})"))
+        # ADR-0197: Morgenbriefing-Konfiguration (pro Person: Zeit, Kanäle, Inhalte)
+        # und ein Testversand. Nur für Verwalter -- es steuert, wer worüber
+        # benachrichtigt wird, und kann eine echte Nachricht auslösen.
+        if route == "/morgenbriefing/konfig" or route == "/morgenbriefing/test":
+            if not _is_admin(self.client_id):
+                return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
+            return self._handle_morgenbriefing(route)
+        # ADR-0198: Workflow-Register (Rezepte ansehen, ausführen, planen). Nur für
+        # Verwalter -- ein Rezept kann senden und (mit darf_steuern) steuern.
+        if route.startswith("/workflow/"):
+            if not _is_admin(self.client_id):
+                return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
+            return self._handle_workflow(route)
         if route == "/me" and self.command == "GET":
             c = _CLIENTS.get(self.client_id, {})
             return self._json_response(200, {"id": self.client_id, "name": c.get("name") or self.client_id,
@@ -1015,6 +1033,8 @@ class Handler(BaseHTTPRequestHandler):
             self._error(429, "rate_limited", "too many requests, slow down")
             return
 
+        if route == "/slicer":
+            return self._handle_slicer()
         if route == "/studio" or route.startswith("/studio/"):
             return self._handle_studio(route)
         if m_site_up and self.command == "POST":
@@ -1453,6 +1473,91 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(daten)
+
+    def _ha_kalender(self) -> list:
+        """HA-Kalender-Entities (best effort) für die Inhalts-Auswahl der Seite."""
+        try:
+            token = (REPO_ROOT / "config" / "mnemo" / "zugaenge" / "ha-kameras.secret").read_text(encoding="utf-8").strip()
+            req = urllib.request.Request("http://127.0.0.1:8123/api/calendars",
+                                         headers={"Authorization": f"Bearer {token}"})
+            with urllib.request.urlopen(req, timeout=8) as r:
+                return [c.get("entity_id") for c in json.loads(r.read() or b"[]") if c.get("entity_id")]
+        except Exception:  # noqa: BLE001
+            return []
+
+    def _handle_workflow(self, route: str):
+        """ADR-0198: Rezepte auflisten, ausführen (Trockenlauf/senden) und planen."""
+        try:
+            if route == "/workflow/liste" and self.command == "GET":
+                reg, rez = workflow._registry(), workflow.rezepte()
+                out = []
+                for name, r in sorted(rez.items()):
+                    e = reg.get(name, {})
+                    out.append({"name": name, "titel": r.get("titel", name),
+                                "beschreibung": r.get("beschreibung", ""),
+                                "schritte": [s.get("typ") for s in r.get("schritte", [])],
+                                "darf_steuern": bool(r.get("darf_steuern")),
+                                "aktiv": bool(e.get("aktiv")), "zeit": e.get("zeit", ""),
+                                "letzter_lauf": e.get("letzter_lauf", "")})
+                return self._json_response(200, {"rezepte": out}, cache=False)
+            if route == "/workflow/run" and self.command == "POST":
+                b = self._read_json()
+                r = workflow.rezepte().get(str(b.get("name", "")))
+                if not r:
+                    return self._error(404, "not_found", t("Rezept nicht gefunden", "recipe not found"))
+                return self._json_response(200, {"spur": workflow.ausfuehren(r, trocken=not bool(b.get("senden")))},
+                                           cache=False)
+            if route == "/workflow/enable" and self.command == "POST":
+                b = self._read_json()
+                return self._json_response(200, workflow.enable(str(b.get("name", "")), b.get("zeit") or None), cache=False)
+            if route == "/workflow/disable" and self.command == "POST":
+                return self._json_response(200, workflow.disable(str(self._read_json().get("name", ""))), cache=False)
+        except (json.JSONDecodeError, ValueError, TypeError):
+            return self._error(400, "bad_request", t("ungültige Anfrage", "invalid request"))
+        return self._error(404, "not_found", f"{self.command} {route}")
+
+    def _handle_morgenbriefing(self, route: str):
+        """ADR-0197: Morgenbriefing-Konfig lesen/schreiben + Testversand (Verwalter)."""
+        konfig_datei = REPO_ROOT / "config" / "mnemo" / "zugaenge" / "morgenbriefing.json"
+        vorlage = REPO_ROOT / "config" / "mnemo" / "morgenbriefing.example.json"
+        try:
+            if route == "/morgenbriefing/konfig" and self.command == "GET":
+                try:
+                    cfg = json.loads(konfig_datei.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    try:
+                        cfg = json.loads(vorlage.read_text(encoding="utf-8"))
+                    except (OSError, ValueError):
+                        cfg = {"empfaenger": []}
+                try:
+                    d = erinnerungen._laden()
+                    listen = sorted(set((d.get("mac_verfuegbar") or []) + list((d.get("listen") or {}).keys())))
+                except Exception:  # noqa: BLE001
+                    listen = []
+                return self._json_response(200, {"konfig": {"empfaenger": cfg.get("empfaenger", [])},
+                                                 "verfuegbar": {"listen": listen, "kalender": self._ha_kalender()}},
+                                           cache=False)
+            if route == "/morgenbriefing/konfig" and self.command == "POST":
+                empf = self._read_json().get("empfaenger")
+                if not isinstance(empf, list):
+                    return self._error(400, "bad_request", t("empfaenger fehlt", "empfaenger missing"))
+                konfig_datei.parent.mkdir(parents=True, exist_ok=True)
+                konfig_datei.write_text(json.dumps({"empfaenger": empf}, ensure_ascii=False, indent=2), encoding="utf-8")
+                os.chmod(konfig_datei, 0o600)
+                return self._json_response(200, {"gespeichert": len(empf)}, cache=False)
+            if route == "/morgenbriefing/test" and self.command == "POST":
+                name = str(self._read_json().get("name", ""))
+                try:
+                    cfg = json.loads(konfig_datei.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    cfg = {"empfaenger": []}
+                e = next((x for x in cfg.get("empfaenger", []) if x.get("name") == name), None)
+                if not e:
+                    return self._error(404, "not_found", t("Empfänger nicht gefunden", "recipient not found"))
+                return self._json_response(200, morgenbriefing.senden_an(e), cache=False)
+        except (json.JSONDecodeError, ValueError, TypeError):
+            return self._error(400, "bad_request", t("ungültige Anfrage", "invalid request"))
+        return self._error(404, "not_found", f"{self.command} {route}")
 
     def _handle_erinnerungen(self, route: str):
         """ADR-0173 -- shared reminder lists (scripts/jobs/erinnerungen.py). Every route needs an open
@@ -1956,6 +2061,63 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError, RuntimeError):
             return self._error(503, "unavailable", t("Kreativstudio nicht verfügbar.", "Creative studio unavailable."))
         return self._json_response(201, result, cache=False)
+
+    def _handle_slicer(self):
+        """One binary STL per request. Never accept paths, commands or printer addresses."""
+        client = _CLIENTS.get(self.client_id)
+        if client is None or not client.get("enabled", True) or not _is_admin(self.client_id):
+            return self._error(403, "forbidden", t("Verwalterschlüssel erforderlich.", "Administrator key required."))
+        if self.path != f"/{API_VERSION}/slicer":
+            return self._error(400, "invalid_request", t("Ungültige Adresse.", "Invalid address."))
+        if self.command == "GET":
+            return self._json_response(200, slicer_manager.catalog(), cache=False)
+        if self.command != "POST":
+            return self._error(405, "method", t("Nur GET und POST.", "GET and POST only."))
+
+        def unique(pairs):
+            if len(dict(pairs)) != len(pairs):
+                raise ValueError
+            return dict(pairs)
+
+        lengths = self.headers.get_all("Content-Length", [])
+        if ("Transfer-Encoding" in self.headers or "Content-Encoding" in self.headers
+                or len(lengths) != 1 or not re.fullmatch(r"[1-9][0-9]{0,9}", lengths[0])):
+            return self._error(400, "invalid_length", t("Ungültige Dateigröße.", "Invalid file size."))
+        size = int(lengths[0])
+        if size > 16 * 1024**2:
+            return self._error(413, "too_large", t("Maximal 16 MiB.", "Maximum 16 MiB."))
+        if self.headers.get_all("Content-Type") != ["application/octet-stream"]:
+            return self._error(415, "invalid_type", t("STL als Binärdaten senden.", "Send STL as raw bytes."))
+        options = self.headers.get_all("X-Mnemo-Slice", [])
+        try:
+            if len(options) != 1 or len(options[0]) > 1024:
+                raise ValueError
+            settings = json.loads(options[0], object_pairs_hook=unique)
+            if not isinstance(settings, dict):
+                raise ValueError
+            json.dumps(settings, allow_nan=False)
+        except (ValueError, RecursionError):
+            return self._error(400, "invalid_options", t("Ungültige Druckoptionen.", "Invalid print settings."))
+
+        data = self.rfile.read(size)
+        if len(data) != size:
+            return self._error(400, "incomplete", t("STL ist unvollständig.", "Incomplete STL."))
+        try:
+            output = slicer_manager.slice_model(data, settings)
+        except slicer_manager.SliceError as exc:
+            return self._error(exc.code, "slicing_failed", str(exc))
+        except Exception:
+            return self._error(500, "slicing_failed", t("Slicing fehlgeschlagen.", "Slicing failed."))
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Disposition", 'attachment; filename="mnemosyneum.gcode"')
+        self.send_header("Content-Length", str(len(output)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Request-Id", self.request_id)
+        self.send_header("X-Api-Version", API_VERSION)
+        self.end_headers()
+        self.wfile.write(output)
 
     def _handle_studio(self, route: str):
         """ADR-0183: owner-only inbox, manual render and versioned downloads."""

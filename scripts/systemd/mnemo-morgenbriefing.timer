@@ -1,0 +1,15 @@
+# Mnemosyneum Morgenbriefing -- Zeitplan (ADR-0197).
+# Alle 10 Minuten prüfen, ob eine Person fällig ist (ihre Uhrzeit heute erreicht
+# und heute noch nichts bekommen). So kann jede Person eine eigene Uhrzeit haben,
+# ohne pro Person einen Timer zu brauchen. Persistent: ein verpasster Lauf wird
+# beim nächsten Start nachgeholt. Der Installer aktiviert den Timer nur, wenn
+# config/mnemo/zugaenge/morgenbriefing.json existiert.
+[Unit]
+Description=Mnemosyneum: Morgenbriefing-Zeitplan (ADR-0197)
+
+[Timer]
+OnCalendar=*-*-* *:00/10:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

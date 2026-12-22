@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060912">
+<title>Mnemosyneum – Push-Diagnose</title>
+<!-- Push diagnostics (ADR-0197): shows the steps the service worker and the
+     app pages recorded on THIS device (Cache Storage "mnemo-diagnose") for
+     the last pushes -- received, tapped, which windows were open, what was
+     done. Holds no notification text and sends nothing anywhere. -->
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; background: #060912; color: #f2f5ff; }
+  body { padding: max(24px, env(safe-area-inset-top)) 16px 32px; font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  h1 { font-size: 1.2rem; margin: 0 0 6px; } .balken { width: 32px; height: 3px; border-radius: 2px; background: #c1b6ff; margin: 0 0 14px; }
+  .info { color: #a5b3cf; font-size: .85rem; margin-bottom: 14px; overflow-wrap: anywhere; }
+  ol { list-style: none; padding: 0; margin: 0; }
+  li { padding: 10px 12px; margin-bottom: 8px; border-radius: 12px; background: #10192b; border: 1px solid #283853; }
+  .zeit { color: #67e4ff; font: .78rem ui-monospace, Menlo, monospace; } .quelle { color: #a5b3cf; font-size: .78rem; }
+  .det { font: .78rem ui-monospace, Menlo, monospace; color: #c9d3f2; white-space: pre-wrap; overflow-wrap: anywhere; }
+  button { margin-top: 10px; padding: 10px 14px; border-radius: 10px; border: 1px solid #283853; background: #10192b; color: #f2f5ff; font: inherit; }
+</style>
+</head>
+<body>
+<h1>Push-Diagnose</h1><div class="balken"></div>
+<div class="info" id="info"></div>
+<ol id="liste"></ol>
+<button type="button" id="leeren">Liste leeren</button>
+<script>
+(function () {
+  var info = document.getElementById("info"), liste = document.getElementById("liste");
+  var sw = navigator.serviceWorker;
+  info.textContent = "Steuernder Service Worker: " + (sw && sw.controller ? sw.controller.scriptURL : "keiner") +
+    " · Mitteilungen: " + (window.Notification ? Notification.permission : "nicht verfügbar");
+  function zeigen() {
+    liste.textContent = "";
+    if (!window.caches) { liste.textContent = "Cache Storage nicht verfügbar."; return; }
+    // The worker and the pages keep separate lists (no write races); merged here.
+    caches.open("mnemo-diagnose").then(function (c) {
+      return Promise.all(["/diagnose.json", "/diagnose-seite.json"].map(function (k) {
+        return c.match(k).then(function (r) { return r ? r.json() : []; }).catch(function () { return []; });
+      }));
+    }).then(function (teile) {
+      var l = teile[0].concat(teile[1]).sort(function (a, b) { return a.zeit < b.zeit ? -1 : 1; });
+        if (!l.length) { liste.textContent = "Noch keine Einträge."; return; }
+        l.slice().reverse().forEach(function (e) {
+          var li = document.createElement("li");
+          var z = document.createElement("div"); z.className = "zeit"; z.textContent = new Date(e.zeit).toLocaleString("de-DE");
+          var q = document.createElement("div"); q.className = "quelle"; q.textContent = e.quelle;
+          var t = document.createElement("div"); t.textContent = e.ereignis;
+          var d = document.createElement("div"); d.className = "det"; d.textContent = JSON.stringify(e.details || {});
+          li.append(z, q, t, d); liste.appendChild(li);
+        });
+      }).catch(function (err) { liste.textContent = "Fehler: " + err; });
+  }
+  document.getElementById("leeren").onclick = function () {
+    caches.open("mnemo-diagnose").then(function (c) { return Promise.all([c.delete("/diagnose.json"), c.delete("/diagnose-seite.json")]); }).then(zeigen);
+  };
+  zeigen();
+})();
+</script>
+<script src="/push-ziel.js" defer></script>
+</body>
+</html>

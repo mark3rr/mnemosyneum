@@ -1185,6 +1185,9 @@ Verwendung: mnemo <befehl> [argumente...]
   mnemo skill <add|list|show|enable|disable|remove> ...
                         Erweiterungen (Dashboard-Kachel oder Open-WebUI-Werkzeug)
                         aus einem Git-Repo installieren -- erst prüfen, dann aktivieren (ADR-0189)
+  mnemo workflow <list|show|run|enable|disable|faellig> ...
+                        Benannte Rezepte (sichere Schritte: Liste/Websuche/Wissen/Agent/
+                        Benachrichtigen) ausführen und planen (ADR-0198)
   mnemo doctor          Ausführliche Systemprüfung
   mnemo help            Diese Übersicht
 
@@ -1232,6 +1235,8 @@ case "${1:-help}" in
   # Skill-Register (ADR-0189): Fremdcode wird geprüft, bevor er aktiv wird.
   # Reicht direkt an das Python-Modul weiter (eigene Unterbefehle, eigene Hilfe).
   skill) shift; exec python3 "$REPO_ROOT/scripts/skills/skill_register.py" "$@" ;;
+  # Workflow-/Rezept-Register (ADR-0198): benannte Abläufe aus sicheren Schritten.
+  workflow) shift; exec python3 "$REPO_ROOT/scripts/jobs/workflow.py" "$@" ;;
   _run-job) shift; cmd_run_job_internal "$@" ;;
   _api-start-job) shift; cmd_api_start_job "$@" ;;
   help|-h|--help) cmd_help ;;

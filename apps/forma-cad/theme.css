@@ -1,0 +1,50 @@
+:root{color-scheme:dark;--m-bg:#060912;--m-surface:#10192b;--m-accent:#67e4ff;--m-ink:#f2f5ff;--m-on:#052034;--m-radius:8px;--m-font:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+:root{--m-soft:color-mix(in srgb,var(--m-surface),var(--m-ink) 6%);--m-line:color-mix(in srgb,var(--m-surface),var(--m-ink) 17%);--m-muted:color-mix(in srgb,var(--m-surface),var(--m-ink) 75%);--m-tint:color-mix(in srgb,var(--m-surface),var(--m-accent) 15%)}
+body{background:var(--m-bg);color:var(--m-ink);font-family:var(--m-font,system-ui,sans-serif)}
+header,nav,aside,section,details div,.float,dialog,#sheet header,.sbar,.multi .pane button{background:var(--m-surface);color:var(--m-ink)}
+#head>a{color:inherit;display:flex;padding:7px;border-radius:var(--m-radius,6px)}
+#head>svg path{fill:var(--m-accent)}
+#head>svg path+path{fill:color-mix(in srgb,var(--m-accent),var(--m-ink) 35%)}
+header,nav,section,footer,aside,h3,i,.float,details div,#layers,input,select,#params textarea,.sbar,#sList .row,.multi .pane button{border-color:var(--m-line)!important}
+button,summary,input,select,.float,details div,dialog,#params textarea,.multi .pane button{border-radius:var(--m-radius,7px)}
+button:hover,summary:hover,#head>a:hover,.cp,#sAdd,.on{background:var(--m-tint)!important;color:var(--m-ink)}
+.on,#sAdd,#values,section>strong:first-child{color:var(--m-accent)!important}
+.primary,.primary:hover,.multi .current button,.multi .current button:hover{background:var(--m-accent)!important;color:var(--m-on)!important}
+.multi .current{box-shadow:inset 0 0 0 2px var(--m-accent)}
+.multi .current button{border-color:var(--m-accent)!important}
+#mark{border-color:var(--m-accent)}
+#busy progress{accent-color:var(--m-accent)}
+#hint,b span,small,label,#params p{color:var(--m-muted)}
+input,select,footer,#params textarea{background:var(--m-soft);color:var(--m-ink)}
+input::placeholder{color:var(--m-muted)}
+section input{background:none}
+article{background:radial-gradient(var(--m-soft),color-mix(in srgb,var(--m-surface),var(--m-ink) 12%))}
+dialog a{color:var(--m-accent)}
+#degrees,#sPreview text{color:#254c8a}
+:focus-visible{outline:2px solid var(--m-accent);outline-offset:1px}
+
+#head [data-a=Slicer]{background:var(--m-tint);color:var(--m-accent);font-weight:600}
+#head>a svg{width:20px;height:20px}
+#head b{white-space:nowrap}
+#head>button[title=Umbenennen],#head>button[title=Rename]{max-width:15vw;overflow:hidden;text-overflow:ellipsis}
+#sPreview{background-color:#f4f7fc}
+#paper{color:#18202a}
+@media(max-width:1100px){#head [data-a=Umbenennen],#head>i{display:none}}
+@media(max-width:920px){#head>svg,#head>b,#head>[data-a=Rückgängig],#head>[data-a=Wiederholen],#head>[data-a=Speichern]{display:none}}
+@media(max-width:750px){
+ body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 60px minmax(0,1fr) 40px 32px}
+ #head{flex-wrap:wrap;padding:6px;justify-content:center}
+ #head .grow,#head summary svg,section strong,#head details:last-child svg{display:none}
+ #head details div{position:fixed;top:82px;left:8px;right:auto;max-height:62vh}
+ #head details:last-child div{left:auto;right:8px}
+ #head summary,#head button{font-size:12px;padding:7px}
+ main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(160px,1fr) 24vh}
+ #panel{border-top:1px solid var(--m-line)}
+ #cam{top:8px!important;right:5px!important}
+ #views{top:8px!important;left:5px!important}
+ #axis{display:none}
+ #hint{max-width:44%}
+ footer{overflow-x:auto;white-space:nowrap}
+ .scontent{display:block}
+ #sPreview{max-height:24vh}
+}

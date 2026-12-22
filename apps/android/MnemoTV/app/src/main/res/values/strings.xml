@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mnemosyneum</string>
+    <!-- Set the dashboard URL to a host covered by this installation's certificate. -->
+    <string name="dashboard_url">https://mnemosyneum.fritz.box:1443/</string>
+    <string name="laden_fehler">Mnemosyneum ist nicht erreichbar. Netzwerk pruefen und mit der Fernbedienung erneut oeffnen.</string>
+</resources>

@@ -205,6 +205,11 @@
   headLink("manifest", "/manifest.webmanifest");
   headLink("apple-touch-icon", "/apple-touch-icon.png");
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(function () {});
+  // Push in the open app (ADR-0197): one shared implementation in push-ziel.js.
+  if (!document.querySelector('script[src="/push-ziel.js"]')) {
+    var pz = document.createElement("script"); pz.src = "/push-ziel.js"; pz.defer = true;
+    document.head.appendChild(pz);
+  }
 
   if (document.body) build(); else document.addEventListener("DOMContentLoaded", build);
 })();

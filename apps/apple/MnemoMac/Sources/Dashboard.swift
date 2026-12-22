@@ -1,18 +1,10 @@
 // =============================================================================
-// Dashboard.swift -- das Mnemosyneum-Dashboard als Fenster in der Mac-App
+// Dashboard.swift -- the Mnemosyneum dashboard in a Mac app window
 // -----------------------------------------------------------------------------
-// Zeigt das Web-Dashboard (und darüber alle Dienst-Seiten, u. a. /mac mit dem
-// Erinnerungs-Schalter) in einer WKWebView IN der App. Grund: der Safari/Browser
-// am Mac lädt die Seite oft nicht (die private Caddy-CA ist dort nicht als
-// vertrauenswürdig hinterlegt, teils auch ein DNS-Problem). Die App kennt die CA
-// (MnemoVertrauen) und erreicht denselben Host wie der Agent -- so lädt es hier
-// zuverlässig. Bewusst die echte Web-Seite statt eines nativen Nachbaus: neue
-// Kacheln und Funktionen erscheinen sofort (gleiche Entscheidung wie in der
-// iPhone-App, ADR-0162).
-//
-// Adresse: Einstellungen.dashboard (Standard: Proxy-Port 1443 am Server-Host).
-// Geöffnet über: MenueMenue ("Dashboard öffnen", Oberflaeche.swift) und die
-// Fenster-Szene in MnemoMacApp.swift.
+// The menu in Oberflaeche.swift opens the window scene in MnemoMacApp.swift.
+// WebKit uses Einstellungen.dashboard and the same CA as the agent, so new
+// tiles appear without a native rebuild (ADR-0162). The native file panels
+// are limited to named pages on that dashboard (ADR-0184, ADR-0201).
 // =============================================================================
 import AppKit
 import SwiftUI
@@ -70,9 +62,9 @@ struct DashboardWebView: NSViewRepresentable {
     func makeCoordinator() -> Koordinator { Koordinator(self) }
 
     func makeNSView(context: Context) -> WKWebView {
-        // Standard-Datenspeicher (persistent): ein auf /mac eingegebener
-        // Verwalter-Schlüssel bleibt so über Neustarts hinweg erhalten.
+        // The default data store keeps the /mac key and local Forma project.
         let w = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        w.allowsBackForwardNavigationGestures = true
         w.navigationDelegate = context.coordinator
         w.uiDelegate = context.coordinator
         w.load(URLRequest(url: url))
@@ -81,12 +73,12 @@ struct DashboardWebView: NSViewRepresentable {
 
     func updateNSView(_ w: WKWebView, context: Context) {}
 
-    final class Koordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+    final class Koordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
         let eltern: DashboardWebView
-        private weak var activePanel: NSOpenPanel?
+        private weak var activePanel: NSSavePanel?
         init(_ e: DashboardWebView) { eltern = e }
 
-        // Private Caddy-CA: gleiche Prüfung wie bei URLSession (ServerAPI.swift).
+        // Use the same CA checks as URLSession (ServerAPI.swift).
         func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,
                      completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
             MnemoVertrauen.pruefen(challenge, completionHandler)
@@ -103,52 +95,69 @@ struct DashboardWebView: NSViewRepresentable {
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { melden(error) }
         private func melden(_ e: Error) { eltern.laedt = false; eltern.fehler = e.localizedDescription }
 
-        // Links mit target="_blank" im selben Fenster laden -- der externe Browser
-        // des Nutzers funktioniert ja gerade nicht.
+        // Keep links with target="_blank" in this window and its trusted session.
         func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                      for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
             if let u = action.request.url { webView.load(URLRequest(url: u)) }
             return nil
         }
 
-        // ADR-0184: only dashboard pages with their own file inputs get a picker.
-        // Match the actual security origin as well as the visible document URL.
-        private static func allowsPicker(_ page: URL, dashboard: URL) -> Bool {
-            guard dashboard.scheme?.lowercased() == "https", let host = dashboard.host, !host.isEmpty,
-                  page.scheme?.lowercased() == "https", page.host?.lowercased() == host.lowercased(),
-                  (page.port ?? 443) == (dashboard.port ?? 443), page.user == nil, page.password == nil else {
-                return false
+        // Match both the actual security origin and the exact visible document.
+        private static func sameOrigin(_ url: URL, _ dashboard: URL) -> Bool {
+            guard dashboard.scheme?.lowercased() == "https", let host = dashboard.host, !host.isEmpty else { return false }
+            return url.scheme?.lowercased() == "https" && url.host?.lowercased() == host.lowercased()
+                && (url.port ?? 443) == (dashboard.port ?? 443) && url.user == nil && url.password == nil
+        }
+
+        private func trustedPage(_ webView: WKWebView, _ frame: WKFrameInfo) -> URL? {
+            let origin = frame.securityOrigin
+            guard frame.isMainFrame, !webView.isLoading,
+                  let page = webView.url, let source = frame.request.url,
+                  Self.sameOrigin(page, eltern.url), Self.sameOrigin(source, page),
+                  source.path(percentEncoded: true) == page.path(percentEncoded: true),
+                  origin.protocol == "https", origin.host.lowercased() == page.host?.lowercased(),
+                  (origin.port == 0 ? 443 : origin.port) == (page.port ?? 443) else { return nil }
+            return page
+        }
+
+        // Nil denies a picker. Unrestricted formats apply only to existing
+        // dashboard tools that handle several different file types.
+        private static func importFormats(_ path: String) -> [String]? {
+            switch path {
+            case "/studio.html": return ["mp4", "mov", "mkv", "webm"]
+            case "/forma-cad/", "/forma-cad/index.html": return ["forma", "json", "stl", "step", "stp", "3dm", "dwg", "dxf"]
+            case "/slicer.html": return ["stl"]
+            case "/3d", "/backup", "/gesundheit", "/import", "/karte", "/logo", "/webflyer": return []
+            default: return nil
             }
-            return ["/studio.html", "/3d", "/backup", "/gesundheit", "/import", "/karte", "/logo", "/webflyer"]
-                .contains(page.path(percentEncoded: true))
         }
 
         func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
                      initiatedByFrame frame: WKFrameInfo,
                      completionHandler: @escaping @MainActor ([URL]?) -> Void) {
-            let origin = frame.securityOrigin
-            guard frame.isMainFrame, !parameters.allowsDirectories, !webView.isLoading,
+            guard !parameters.allowsDirectories, activePanel == nil,
                   let window = webView.window, window.isVisible, window.attachedSheet == nil,
-                  let page = webView.url, let source = frame.request.url,
-                  Self.allowsPicker(page, dashboard: eltern.url),
-                  Self.allowsPicker(source, dashboard: eltern.url), source.path == page.path,
-                  origin.protocol == "https", origin.host.lowercased() == page.host?.lowercased(),
-                  (origin.port == 0 ? 443 : origin.port) == (page.port ?? 443) else {
+                  let page = trustedPage(webView, frame),
+                  let formats = Self.importFormats(page.path(percentEncoded: true)) else {
                 return completionHandler(nil)
             }
 
-            let studio = page.path == "/studio.html"
-            let formats = ["mp4", "mov", "mkv", "webm"]
             let panel = NSOpenPanel()
             panel.canChooseFiles = true
             panel.canChooseDirectories = false
-            panel.allowsMultipleSelection = !studio && parameters.allowsMultipleSelection
+            panel.allowsMultipleSelection = formats.isEmpty && parameters.allowsMultipleSelection
             panel.resolvesAliases = false
-            if studio {
-                let german = Locale.preferredLanguages.first?.hasPrefix("de") ?? true
+            let german = Locale.preferredLanguages.first?.hasPrefix("de") ?? true
+            if page.path == "/studio.html" {
                 panel.message = german
                     ? "Eigenes Video für das Kreativstudio auswählen (MP4, MOV, MKV oder WebM)"
                     : "Choose your own video for Creative studio (MP4, MOV, MKV or WebM)"
+            } else if page.path == "/slicer.html" {
+                panel.message = german ? "Eigene STL-Datei auswählen (bis 16 MiB)" : "Choose your own STL file (up to 16 MiB)"
+            } else if !formats.isEmpty {
+                panel.message = german ? "Projekt oder Modell in Forma CAD öffnen" : "Open a project or model in Forma CAD"
+            }
+            if !formats.isEmpty {
                 panel.allowedContentTypes = formats.compactMap { UTType(filenameExtension: $0) }
             }
             activePanel = panel
@@ -160,13 +169,81 @@ struct DashboardWebView: NSViewRepresentable {
                     return completionHandler(nil)
                 }
                 for file in panel.urls {
-                    guard file.isFileURL, !studio || formats.contains(file.pathExtension.lowercased()),
+                    guard file.isFileURL, formats.isEmpty || formats.contains(file.pathExtension.lowercased()),
                           let info = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .isAliasFileKey]),
                           info.isRegularFile == true, info.isSymbolicLink != true, info.isAliasFile != true else {
                         return completionHandler(nil)
                     }
                 }
                 completionHandler(panel.urls)
+            }
+        }
+
+        // ADR-0201: CAD and G-code exports are browser-generated blobs. Only
+        // the packaged offline copy is a direct HTTPS download.
+        private static func exportFormats(_ url: URL, from page: URL) -> [String] {
+            let path = page.path(percentEncoded: true)
+            let cad = path == "/forma-cad/" || path == "/forma-cad/index.html"
+            if cad, sameOrigin(url, page), url.path(percentEncoded: true) == "/forma-cad/Forma-Offline.zip",
+               url.query == nil, url.fragment == nil { return ["zip"] }
+            guard url.scheme == "blob", let origin = URL(string: String(url.absoluteString.dropFirst(5))),
+                  sameOrigin(origin, page) else { return [] }
+            if cad { return ["forma", "stl", "step", "3dm", "dxf", "svg"] }
+            return path == "/slicer.html" ? ["gcode"] : []
+        }
+
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                     decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+            guard action.shouldPerformDownload, let page = trustedPage(webView, action.sourceFrame),
+                  let url = action.request.url, !Self.exportFormats(url, from: page).isEmpty else {
+                return decisionHandler(.allow)
+            }
+            decisionHandler(.download)
+        }
+
+        func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+            download.delegate = self
+        }
+
+        func download(_ download: WKDownload, didReceive challenge: URLAuthenticationChallenge,
+                      completionHandler: @escaping @MainActor (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+            MnemoVertrauen.pruefen(challenge, completionHandler)
+        }
+
+        func download(_ download: WKDownload, willPerformHTTPRedirection response: HTTPURLResponse,
+                      newRequest request: URLRequest, decisionHandler: @escaping @MainActor (WKDownload.RedirectPolicy) -> Void) {
+            decisionHandler(.cancel)
+        }
+
+        func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
+                      suggestedFilename: String, completionHandler: @escaping @MainActor (URL?) -> Void) {
+            let name = (suggestedFilename as NSString).lastPathComponent
+            let ext = (name as NSString).pathExtension.lowercased()
+            guard activePanel == nil, let webView = download.webView, !webView.isLoading,
+                  let window = webView.window, window.isVisible, window.attachedSheet == nil,
+                  let page = webView.url, Self.sameOrigin(page, eltern.url),
+                  let request = download.originalRequest?.url,
+                  Self.exportFormats(request, from: page).contains(ext),
+                  request.scheme == "blob" || (response as? HTTPURLResponse)?.statusCode == 200,
+                  let type = UTType(filenameExtension: ext) else { return completionHandler(nil) }
+
+            // WebKit requires a new destination. Never remove an existing file.
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = name
+            panel.allowedContentTypes = [type]
+            panel.isExtensionHidden = false
+            panel.message = (Locale.preferredLanguages.first?.hasPrefix("de") ?? true)
+                ? "Als neue Datei speichern. Wähle einen freien Namen."
+                : "Save as a new file. Choose an unused name."
+            activePanel = panel
+            panel.beginSheetModal(for: window) { [weak self, weak webView] response in
+                defer { if self?.activePanel === panel { self?.activePanel = nil } }
+                guard response == .OK, self?.activePanel === panel, let webView, !webView.isLoading,
+                      webView.url == page, let file = panel.url, file.isFileURL,
+                      file.pathExtension.lowercased() == ext, !FileManager.default.fileExists(atPath: file.path) else {
+                    return completionHandler(nil)
+                }
+                completionHandler(file)
             }
         }
     }

@@ -61,6 +61,10 @@ def verify(package: Path) -> None:
                 if json.load(archive.extractfile(item)) != {}:
                     raise ValueError("Nonempty backup configuration")
                 empty_config.remove(name)
+            if name.startswith("apps/android/") and (
+                    path.suffix.lower() in LOCAL_FILES | {".crt", ".jks", ".keystore"}
+                    or path.name == "local.properties"):
+                raise ValueError("Local Android file in package")
             if name.startswith("apps/apple/"):
                 if path.suffix.lower() in LOCAL_FILES or "xcuserdata" in path.parts:
                     raise ValueError("Local Apple file in package")

@@ -39,6 +39,7 @@ my home server.
 | Websites | Webflyer agent: a small website from a flyer (products, map, imprint, privacy policy), protected test mode, publish to a webspace, WYSIWYG editing with own logo, pictures and code blocks |
 | Media | Immich (photos/videos), Navidrome (music), Jellyfin (movies), Music Assistant, 3D models from photos, map of places/routes (OSM/satellite, GPX & photo import) |
 | [Creative studio](docs/en/wiki/04-betrieb/kreativstudio.md) | Upload your own video to your server from a browser, the web app, a Mac or an iPhone (up to 6 GiB). You can also copy files up to 8 GiB into `Archive/Kreativstudio`. Create three JPG thumbnails with optional text, a CSV of audio pauses lasting at least 1.2 seconds and a 9:16 clip up to 30 seconds long, on demand or during [Night shift](docs/en/wiki/04-betrieb/nachtschicht.md). The studio never sends files to third parties automatically. |
+| [Forma CAD and slicer](docs/en/wiki/02-dienste/forma-cad.md) | Design parts in your browser with Forma CAD, included in the public package. Send a model or your own STL to PrusaSlicer on your server, preview layers and download G-code for review. No print starts automatically. |
 | Security | Vaultwarden (passwords), local TLS certificate authority (Caddy), third-party data strictly isolated, network scan of your own LAN (find devices, non-destructive weakness checks) |
 | Smart home | Home Assistant, Zigbee2MQTT, Mosquitto, Matter, local voice control with its own wake word, ESP devices flashed only after approval |
 | Documentation | MediaWiki, published automatically from `docs/wiki/` (German and English) |
@@ -47,7 +48,7 @@ my home server.
 ## How it fits together
 
 <p align="center">
-  <img src="docs/assets/schaubild-en.png" alt="Diagram: iPhone, Mac, Apple Watch and voice satellites connect at home directly and on the road through an always-on VPN via the router to the Mnemosyneum server; there an HTTPS proxy leads to AI chat, knowledge, photos and media, smart home, passwords and wiki; data on your own disks, optional encrypted backup to a webspace." width="420">
+  <img src="docs/assets/schaubild-en.png" alt="Diagram: iPhone, Mac, Apple Watch and a voice satellite reach the Mnemosyneum server two ways – at home directly over Wi-Fi/LAN, on the road through an always-on VPN – each via the router; there an HTTPS proxy leads to AI & chat, knowledge & wiki, photos & media, smart home, personal and system & network; data on your own disks, optional encrypted backup to a webspace." width="420">
 </p>
 
 At home your devices connect directly over Wi-Fi; on the road an always-on VPN

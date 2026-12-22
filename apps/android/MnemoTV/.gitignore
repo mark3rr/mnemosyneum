@@ -1,0 +1,15 @@
+# Android-Build-Artefakte und maschinenspezifische Dateien (ADR-0199).
+# Quellcode und Projektdateien bleiben versioniert, Gebautes nicht.
+.gradle/
+build/
+app/build/
+local.properties
+*.apk
+.idea/
+*.iml
+captures/
+# Installation-specific trust and signing files stay local in public checkouts.
+*.pem
+*.crt
+*.jks
+*.keystore

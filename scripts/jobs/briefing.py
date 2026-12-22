@@ -108,10 +108,10 @@ def senden() -> dict:
     inhalt = zusammenstellen()
     ergebnis: dict = {"gesendet": True, "posten": inhalt["posten"], "kanaele": {}}
     if "push" in cfg.get("kanaele", []):
-        # Tapping the push opens the dashboard; one tag so a new briefing
+        # Tapping the push shows its full text (nachricht.html); one tag so a new briefing
         # replaces the previous one instead of stacking.
         ergebnis["kanaele"]["push"] = _sicher(
-            lambda: push_notify.send_all(inhalt["titel"], inhalt["text"], url="/", tag="fokus-briefing"),
+            lambda: push_notify.send_all(inhalt["titel"], inhalt["text"], url="/nachricht", tag="fokus-briefing"),
             {"fehler": "push nicht verfügbar"})
     return ergebnis
 

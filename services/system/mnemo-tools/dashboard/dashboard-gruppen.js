@@ -25,7 +25,8 @@
   var VORSCHLAG = [
     { name: "KI & Chat", kacheln: ["Open WebUI", "Coding-Assistent", "Externes LLM", "Projektwerkstatt"] },
     { name: "Wissen", kacheln: ["Wissen hinzufügen", "Chat-Import", "Wissenskarte", "Wiki"] },
-    { name: "Erstellen", kacheln: ["Kreativstudio", "Logo & SVG", "3D aus Fotos", "Webprojekte"] },
+    // ADR-0201: keep the two steps together without overwriting custom groups.
+    { name: "Erstellen", kacheln: ["Kreativstudio", "Logo & SVG", "3D aus Fotos", "Forma CAD", "Slicer", "Webprojekte"] },
     { name: "Medien", kacheln: ["Immich", "Jellyfin", "Navidrome", "Music Assistant", "iCloud"] },
     { name: "Zuhause", kacheln: ["Home Assistant", "Kameras", "OctoPrint", "Weckwort aufnehmen"] },
     { name: "Persönlich", kacheln: ["Gesundheit", "Karte", "Vaultwarden", "Alarme"] },

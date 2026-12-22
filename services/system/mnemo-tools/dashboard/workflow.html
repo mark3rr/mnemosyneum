@@ -1,0 +1,127 @@
+<!doctype html>
+<!--
+  workflow.html -- Workflow-/Rezept-Register (ADR-0198). Dashboard-Kachel „Workflows".
+  Zeigt die verfügbaren Rezepte, führt sie aus (Trockenlauf oder senden) und plant
+  sie (an/aus + Uhrzeit). Spricht die Job-API /v1/workflow/* mit Verwalter-Schlüssel
+  an. Statische Seite, vom Dashboard-Server ausgeliefert (wie studio.html).
+-->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workflows</title>
+<style>
+  :root { color-scheme: dark; --bg:#060912; --karte:rgba(16,24,44,.72); --linie:rgba(120,160,255,.18);
+          --text:#e6ecff; --gedaempft:#9fb0d8; --akzent:#48e0ff; --akzent2:#9b7bff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 -apple-system,system-ui,sans-serif; padding:16px; }
+  h1 { font-size:22px; margin:.2em 0 .1em; }
+  .sub { color:var(--gedaempft); margin:0 0 1em; }
+  .karte { background:var(--karte); border:1px solid var(--linie); border-radius:12px; padding:14px; margin:0 0 14px; }
+  .reihe { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  input[type=time], input[type=password] { background:#0b1222; color:var(--text); border:1px solid var(--linie); border-radius:8px; padding:8px; }
+  input[type=password] { width:100%; }
+  button { background:#12203c; color:var(--text); border:1px solid var(--linie); border-radius:8px; padding:8px 13px; cursor:pointer; font-size:14px; }
+  button.primary { background:linear-gradient(90deg,var(--akzent),var(--akzent2)); color:#05101f; border:0; font-weight:600; }
+  .chip { display:inline-block; background:#0b1222; border:1px solid var(--linie); border-radius:999px; padding:2px 9px; font-size:12px; margin:2px 4px 2px 0; color:var(--gedaempft); }
+  .badge { background:#3a1f2f; color:#ffb4c8; border-color:#6b3a4f; }
+  .kopf { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .titel { font-weight:600; font-size:16px; }
+  .hinweis { color:var(--gedaempft); font-size:12px; }
+  .spur { white-space:pre-wrap; background:#0b1222; border:1px solid var(--linie); border-radius:8px; padding:10px; margin-top:8px; font-size:13px; max-height:260px; overflow:auto; }
+  .chk { display:flex; align-items:center; gap:6px; }
+  #meldung { color:var(--akzent); min-height:1.3em; margin-left:6px; }
+</style>
+<script src="/push-ziel.js" defer></script>
+  <script src="/admin-key.js" defer></script>
+</head>
+<body>
+  <h1>Workflows</h1>
+  <p class="sub">Benannte Rezepte: ansehen, ausführen, planen. Schritte sind sicher (nur lesen + benachrichtigen; steuern nur mit Rezept-Freigabe).</p>
+
+  <div class="karte" id="anmeldung">
+    <label for="apiKey" class="hinweis">Verwalter-Schlüssel (Job-API)</label>
+    <div class="reihe">
+      <input type="password" id="apiKey" autocomplete="off" spellcheck="false" style="flex:1">
+      <button class="primary" id="laden">Laden</button>
+      <span id="meldung"></span>
+    </div>
+  </div>
+
+  <div id="liste"></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;" }[c]));
+
+async function api(pfad, options = {}) {
+  const headers = { "X-Mnemo-Api-Key": $("apiKey").value.trim() };
+  if (options.body) headers["Content-Type"] = "application/json";
+  const r = await fetch("/v1/workflow" + pfad, { ...options, headers, cache:"no-store", mode:"same-origin", redirect:"error" });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error?.message || ("Fehler " + r.status));
+  return r.json();
+}
+
+function karte(r) {
+  const chips = r.schritte.map(s => `<span class="chip">${esc(s)}</span>`).join("");
+  const steuer = r.darf_steuern ? `<span class="chip badge">steuert</span>` : "";
+  return `<div class="karte" data-name="${esc(r.name)}">
+    <div class="kopf">
+      <span class="titel">${esc(r.titel)} ${steuer}</span>
+      <div class="chk"><input type="checkbox" class="f-aktiv" ${r.aktiv ? "checked" : ""}>
+        <input type="time" class="f-zeit" value="${r.zeit || "07:00"}"> <span class="hinweis">planen</span></div>
+    </div>
+    <div class="hinweis">${esc(r.beschreibung || "")}</div>
+    <div style="margin:.5em 0">${chips}</div>
+    <div class="reihe">
+      <button class="f-dry">Ausführen (Vorschau)</button>
+      <button class="f-send primary">Jetzt senden</button>
+      <span class="hinweis">${r.letzter_lauf ? "zuletzt: " + esc(r.letzter_lauf) : "noch nie gelaufen"}</span>
+    </div>
+    <div class="spur" hidden></div>
+  </div>`;
+}
+
+function spurText(spur) {
+  return spur.map(s => `▶ ${s.id} [${s.typ}]:\n${s.ergebnis}`).join("\n\n");
+}
+
+async function laden() {
+  try {
+    const d = await api("/liste");
+    $("liste").innerHTML = (d.rezepte || []).map(karte).join("") || `<p class="hinweis">Keine Rezepte gefunden.</p>`;
+    binden();
+    $("meldung").textContent = "geladen";
+  } catch (e) { $("meldung").textContent = e.message; }
+}
+
+function binden() {
+  document.querySelectorAll("#liste .karte").forEach((k) => {
+    const name = k.dataset.name, spur = k.querySelector(".spur");
+    const lauf = async (senden) => {
+      $("meldung").textContent = senden ? "sende …" : "führe aus …";
+      try {
+        const d = await api("/run", { method:"POST", body: JSON.stringify({ name, senden }) });
+        spur.hidden = false; spur.textContent = spurText(d.spur || []);
+        $("meldung").textContent = senden ? "gesendet" : "Vorschau";
+      } catch (e) { $("meldung").textContent = e.message; }
+    };
+    k.querySelector(".f-dry").onclick = () => lauf(false);
+    k.querySelector(".f-send").onclick = () => lauf(true);
+    const plan = async () => {
+      const aktiv = k.querySelector(".f-aktiv").checked, zeit = k.querySelector(".f-zeit").value;
+      try { await api(aktiv ? "/enable" : "/disable", { method:"POST", body: JSON.stringify({ name, zeit }) });
+            $("meldung").textContent = aktiv ? ("geplant " + zeit) : "nicht geplant"; }
+      catch (e) { $("meldung").textContent = e.message; }
+    };
+    k.querySelector(".f-aktiv").onchange = plan;
+    k.querySelector(".f-zeit").onchange = () => { if (k.querySelector(".f-aktiv").checked) plan(); };
+  });
+}
+
+$("laden").onclick = laden;
+$("apiKey").addEventListener("keydown", (e) => { if (e.key === "Enter") laden(); });
+</script>
+</body>
+</html>

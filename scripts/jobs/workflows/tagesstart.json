@@ -1,0 +1,12 @@
+{
+  "name": "tagesstart",
+  "titel": "Tagesstart",
+  "beschreibung": "Einkaufsliste + Wetter-Websuche, als Push-Vorschau (Skizze, ADR-0198-Entwurf).",
+  "parameter": { "ort": "Dresden" },
+  "schritte": [
+    { "id": "einkauf", "typ": "liste", "liste": "Einkaufen" },
+    { "id": "wetter", "typ": "web_suchen", "query": "Wetter {ort} heute", "max": 2 },
+    { "id": "melden", "typ": "benachrichtigen", "titel": "Tagesstart",
+      "text": "Einkaufen offen: {einkauf}\n\nWetter {ort}:\n{wetter}", "kanaele": [{ "typ": "push" }] }
+  ]
+}

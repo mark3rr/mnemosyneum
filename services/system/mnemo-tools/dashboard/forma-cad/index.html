@@ -1,0 +1,116 @@
+<!doctype html><html lang="de"><meta charset=utf-8><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'; object-src 'none'"><title>Forma CAD · Mnemosyneum</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:#273246;display:grid;grid-template-rows:56px 74px 1fr 44px 32px;height:100dvh;overflow:hidden}header,nav,footer,section,.row,button,summary,h3{display:flex;align-items:center;gap:8px}header,nav,section,footer{padding:0 16px;border-bottom:1px solid #dce1ea}button,summary,input,select{font:inherit;color:inherit;border:0;background:none;border-radius:6px;padding:8px;cursor:pointer;white-space:nowrap}button:hover,summary:hover{background:#edf1f8}svg{width:18px;height:18px;stroke-width:1.75}b{font-size:19px;letter-spacing:-.7px}b span{font-weight:400;color:#697589}i{height:25px;border-left:1px solid #dce1ea;margin:0 7px}.grow{flex:1}.primary{background:#285de4;color:white;padding:10px 15px}.primary:hover{background:#1949be}details{position:relative}summary{list-style:none}summary::-webkit-details-marker{display:none}details div{position:absolute;background:white;box-shadow:0 6px 24px #17294324;border:1px solid #ddd;border-radius:9px;padding:5px;min-width:170px;z-index:8;top:100%}details button{width:100%}header details:last-child div{right:0}nav{gap:4px;overflow-x:auto}nav button{flex-direction:column;font-size:11px;gap:6px;min-width:57px}nav svg{width:22px;height:22px}nav i{height:37px}.on{background:#e5edff!important;color:#215bdf}main{display:grid;grid-template-columns:1fr 272px;min-height:0}article{position:relative;background:radial-gradient(#f9fafc,#e2e7ef);overflow:hidden}canvas{position:absolute;inset:0;touch-action:none}aside{overflow:auto;border-left:1px solid #cfd6e1}h3{margin:0;padding:13px 15px;border-bottom:1px solid #e6eaf0;font-size:13px}h3 button{padding:3px}aside .row{padding:3px 14px;height:36px}aside button{padding:4px}aside svg{width:16px;height:16px}.chip{width:12px;height:12px;border-radius:3px}#layers{padding:8px 0 16px;border-bottom:1px solid #ddd}#props{padding:14px}input,select{background:#f3f5f8;min-width:0;width:100%;cursor:text;border:1px solid #e1e6ee}label{display:flex;align-items:center;gap:6px;margin:9px 0;color:#606c80;font-size:12px}label span{min-width:61px}label input{padding:7px 4px;color:#21314b}small{color:#738097;font-size:11px}.float{position:absolute;display:flex;align-items:center;background:#fffffff2;border:1px solid #d6dce5;box-shadow:0 2px 6px #23365a0e;border-radius:9px;padding:3px;gap:2px}.float summary{font-size:12px;font-weight:600}section{border-top:1px solid #dce1ea}section input{background:none;border:none;outline:none}footer{background:#f8f9fc;font-size:12px}footer button{padding:4px 9px}footer svg{width:14px;height:14px}dialog{border:none;border-radius:14px;max-width:470px;padding:26px;line-height:1.65}dialog::backdrop{background:#12213955}#hint{max-width:50%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#tree{max-height:24vh;overflow:auto;padding:6px 0}#tree button{width:100%;padding:8px 16px;border-radius:0}#tree span{overflow:hidden;text-overflow:ellipsis}#axis{position:absolute;bottom:15px;left:15px;width:94px;height:94px;pointer-events:none} @media(max-width:950px){main{grid-template-columns:1fr 225px}header{gap:2px}.optional{display:none}nav{padding:0 6px}}
+
+header details div{max-height:80vh;overflow:auto}
+header details button{padding:9px 12px}
+#panel input[type=number]{appearance:textfield}
+#panel input::-webkit-inner-spin-button{appearance:none}
+.cp{background:#edf4ff;padding:12px;border-radius:8px;margin-bottom:12px}
+.cp b{font-size:14px;letter-spacing:0}
+#busy progress{width:100%;accent-color:#285de4}
+dialog{max-height:88vh;overflow:auto}
+dialog label span{min-width:132px}
+dialog form>.row{justify-content:end;margin-top:18px}
+#hint{font-size:12px;color:#425875}
+#props .row{padding:0}
+@media(max-width:1150px){header{gap:1px;padding:0 6px}header b span,header i{display:none}header button[title=Umbenennen]{max-width:122px;overflow:hidden}}
+@media(max-width:980px){header button[title=Umbenennen],header b{display:none}header summary{padding:5px}}
+#mark{position:absolute;width:10px;height:10px;transform:translate(-50%,-50%);border:2px solid #1852dc;background:#fff9;pointer-events:none} @media(max-width:980px){footer{gap:2px;padding:0 4px}footer button{padding:4px}footer svg{display:none}}
+
+#sheet{width:min(96vw,1350px);max-width:96vw;padding:0;max-height:97vh;background:#e4e9f1}
+#sheet header{background:white;position:sticky;top:0;padding:10px 16px}
+#sheet label{white-space:nowrap;margin-right:10px}
+#paper{width:min(100%,115vh);margin:16px auto;box-shadow:0 3px 14px #26416330;background:white}
+#paper svg{display:block;width:100%;height:auto;stroke-width:initial}
+#paper text{font-family:Arial,sans-serif;stroke:none}
+#paper text:not([fill]){fill:#172435}
+@page{size:A3 landscape;margin:0}
+@media print{body>*:not(#sheet),#sheet header{display:none!important}body,#sheet,#paper{padding:0!important;margin:0!important;position:static!important;max-width:none!important;max-height:none!important;width:420mm!important;height:297mm!important;overflow:visible!important;border-radius:0!important;box-shadow:none!important}#sheet::backdrop{background:none}body{display:block}}
+
+#params textarea{width:100%;height:100px;border:1px solid #c8d3e2;border-radius:6px;resize:vertical;padding:10px;font:14px/1.6 monospace}
+.expr{display:grid;grid-template-columns:65px repeat(3,minmax(0,1fr));align-items:center;gap:6px;font-size:12px}
+#values{color:#2358b8;margin:6px 0}
+#problem{color:#bc302d}
+#params h3{margin:8px 0;padding-left:0}
+#params p{color:#536078}
+
+.pane{position:absolute;inset:0;touch-action:none}
+.pane button{display:none}
+.multi .pane{inset:var(--top) auto auto var(--left);width:50%;height:50%;box-shadow:inset 0 0 0 .65px #bbc5d3}
+.multi .current{box-shadow:inset 0 0 0 1.6px #316af0}
+.multi .pane button{display:block;position:absolute;top:10px;left:10px;background:#ffffffed;font-size:12px;padding:6px 10px;border:1px solid #d6deea}
+.multi .current button{background:#285de4;color:white;border-color:#285de4}
+.multi #views,.multi #axis{display:none}
+.multi #modes{left:100%!important;transform:translateX(calc(-100% - 14px))!important}
+.multi #cam{right:10px!important;top:10px!important}
+
+#sketch{max-width:96vw;padding:0;width:910px}
+#sketch header{padding:14px 20px}
+.scontent{display:grid;grid-template-columns:1fr 315px;background:#f4f7fc}
+#sPreview{display:block;width:100%;height:auto;max-height:58vh;background-image:radial-gradient(#bed0e6 .8px,transparent 1px);background-size:16px 16px}
+#sPreview text{font:12px Arial;fill:#143578;text-anchor:middle;paint-order:stroke;stroke:#f4f7fc;stroke-width:5px}
+#degrees{padding:12px 20px;color:#1f56b4;font-weight:600}
+.sbar{background:white;padding:18px;border-left:1px solid #dfe5ec;display:grid;gap:8px;align-content:start}
+.sbar [hidden]{display:none}
+#sAdd{color:#245de4;justify-content:center;background:#ecf2ff}
+#sList{max-height:28vh;overflow:auto}
+#sList .row{border-bottom:1px solid #e8ebef;font-size:12px}
+#sList input{width:85px}
+#sError{color:#ac3037;margin:0}
+button:disabled{opacity:.5}
+:root{color-scheme:dark;--m-bg:#060912;--m-surface:#10192b;--m-accent:#67e4ff;--m-ink:#f2f5ff;--m-on:#052034;--m-radius:8px;--m-font:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+:root{--m-soft:color-mix(in srgb,var(--m-surface),var(--m-ink) 6%);--m-line:color-mix(in srgb,var(--m-surface),var(--m-ink) 17%);--m-muted:color-mix(in srgb,var(--m-surface),var(--m-ink) 75%);--m-tint:color-mix(in srgb,var(--m-surface),var(--m-accent) 15%)}
+body{background:var(--m-bg);color:var(--m-ink);font-family:var(--m-font,system-ui,sans-serif)}
+header,nav,aside,section,details div,.float,dialog,#sheet header,.sbar,.multi .pane button{background:var(--m-surface);color:var(--m-ink)}
+#head>a{color:inherit;display:flex;padding:7px;border-radius:var(--m-radius,6px)}
+#head>svg path{fill:var(--m-accent)}
+#head>svg path+path{fill:color-mix(in srgb,var(--m-accent),var(--m-ink) 35%)}
+header,nav,section,footer,aside,h3,i,.float,details div,#layers,input,select,#params textarea,.sbar,#sList .row,.multi .pane button{border-color:var(--m-line)!important}
+button,summary,input,select,.float,details div,dialog,#params textarea,.multi .pane button{border-radius:var(--m-radius,7px)}
+button:hover,summary:hover,#head>a:hover,.cp,#sAdd,.on{background:var(--m-tint)!important;color:var(--m-ink)}
+.on,#sAdd,#values,section>strong:first-child{color:var(--m-accent)!important}
+.primary,.primary:hover,.multi .current button,.multi .current button:hover{background:var(--m-accent)!important;color:var(--m-on)!important}
+.multi .current{box-shadow:inset 0 0 0 2px var(--m-accent)}
+.multi .current button{border-color:var(--m-accent)!important}
+#mark{border-color:var(--m-accent)}
+#busy progress{accent-color:var(--m-accent)}
+#hint,b span,small,label,#params p{color:var(--m-muted)}
+input,select,footer,#params textarea{background:var(--m-soft);color:var(--m-ink)}
+input::placeholder{color:var(--m-muted)}
+section input{background:none}
+article{background:radial-gradient(var(--m-soft),color-mix(in srgb,var(--m-surface),var(--m-ink) 12%))}
+dialog a{color:var(--m-accent)}
+#degrees,#sPreview text{color:#254c8a}
+:focus-visible{outline:2px solid var(--m-accent);outline-offset:1px}
+
+#head [data-a=Slicer]{background:var(--m-tint);color:var(--m-accent);font-weight:600}
+#head>a svg{width:20px;height:20px}
+#head b{white-space:nowrap}
+#head>button[title=Umbenennen],#head>button[title=Rename]{max-width:15vw;overflow:hidden;text-overflow:ellipsis}
+#sPreview{background-color:#f4f7fc}
+#paper{color:#18202a}
+@media(max-width:1100px){#head [data-a=Umbenennen],#head>i{display:none}}
+@media(max-width:920px){#head>svg,#head>b,#head>[data-a=Rückgängig],#head>[data-a=Wiederholen],#head>[data-a=Speichern]{display:none}}
+@media(max-width:750px){
+ body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 60px minmax(0,1fr) 40px 32px}
+ #head{flex-wrap:wrap;padding:6px;justify-content:center}
+ #head .grow,#head summary svg,section strong,#head details:last-child svg{display:none}
+ #head details div{position:fixed;top:82px;left:8px;right:auto;max-height:62vh}
+ #head details:last-child div{left:auto;right:8px}
+ #head summary,#head button{font-size:12px;padding:7px}
+ main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(160px,1fr) 24vh}
+ #panel{border-top:1px solid var(--m-line)}
+ #cam{top:8px!important;right:5px!important}
+ #views{top:8px!important;left:5px!important}
+ #axis{display:none}
+ #hint{max-width:44%}
+ footer{overflow-x:auto;white-space:nowrap}
+ .scontent{display:block}
+ #sPreview{max-height:24vh}
+}
+</style>
+<header id="head"></header><nav id="bar"></nav>
+<main><article id="view"><div hidden id="mark"></div><div id="views" class="float" style="left:16px;top:16px"></div><div id="cam" class="float" style="right:16px;top:16px"></div><svg id="axis" viewBox="-50 -50 100 100"></svg><div id="modes" class="float" style="bottom:16px;left:50%;transform:translateX(-50%)"></div></article><aside id="panel"></aside></main>
+<section><strong style="color:#275ddd;font: bold 18px monospace">›_</strong><strong>Befehl</strong><input id="cmd" placeholder="Befehl oder Koordinaten eingeben …" autocomplete="off"><small id="hint"></small><button id="help"></button></section>
+<footer id="status"></footer><dialog id="sketch"></dialog><dialog id="sheet"></dialog><dialog id="modal"></dialog><input hidden type=file id="file" accept=".json,.forma,.stl,.stp,.step,.3dm,.dwg,.dxf"><dialog id="busy"><b>Geometrie wird verarbeitet …</b><p>Beim ersten Aufruf wird das CAD-Modul geladen.</p><progress></progress></dialog><script type="module" src="./forma.js"></script></html>

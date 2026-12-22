@@ -1,0 +1,28 @@
+<!--
+  Fire-TV-Banner (ADR-0199), 320x180. Dunkler Grund, links das M-Sechseck,
+  rechts der Schriftzug "MNEMOSYNEUM" (als Pfade gezeichnet, damit kein Font
+  noetig ist). Erscheint auf dem Fire-TV-Startbildschirm.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path android:fillColor="#060912" android:pathData="M0,0h320v180h-320z" />
+    <!-- M-Sechseck links -->
+    <group android:translateX="34" android:translateY="52">
+        <path
+            android:strokeColor="#67E4FF" android:strokeWidth="4"
+            android:strokeLineJoin="round" android:fillColor="#00000000"
+            android:pathData="M6,38 L23,9 L57,9 L74,38 L57,67 L23,67 Z" />
+        <path
+            android:strokeColor="#67E4FF" android:strokeWidth="6"
+            android:strokeLineJoin="round" android:strokeLineCap="round" android:fillColor="#00000000"
+            android:pathData="M22,52 L22,27 L40,43 L58,27 L58,52" />
+    </group>
+    <!-- Schriftzug "MNEMOSYNEUM" rechts, schlichte Balken-Glyphen -->
+    <group android:translateX="140" android:translateY="78">
+        <path android:fillColor="#E6ECFF" android:pathData="M0,0h4v24h-4z M0,0l8,14 M8,14l8,-14 M16,0h4v24h-4z" />
+    </group>
+    <path android:fillColor="#B59AFF" android:pathData="M140,112 h150 v3 h-150 z" />
+</vector>

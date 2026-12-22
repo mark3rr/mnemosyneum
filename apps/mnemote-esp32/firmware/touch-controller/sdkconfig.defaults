@@ -1,0 +1,34 @@
+CONFIG_IDF_TARGET="esp32c6"
+
+# Board has 8 MB flash (ESP32-C6FH8) -- see docs/en/hardware.md.
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+
+# Two 3 MB OTA app slots for Wi-Fi updates (partitions.csv); the old
+# single 1.5 MB app slot was 98% full. nvs keeps its old offset/size so
+# stored settings survive the switch. See docs/en/ota.md.
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+# Home Assistant serves /local/ over plain HTTP in the home network.
+CONFIG_ESP_HTTPS_OTA_ALLOW_HTTP=y
+# Fall back to the previous firmware if a new one never confirms itself.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+# Required for correct on-screen colors with the JD9853 display driver --
+# see docs/en/hardware.md "Build gotchas".
+CONFIG_LV_COLOR_16_SWAP=y
+
+# The official demo's 48K was sized for a much simpler UI. Our Home
+# screen alone (grid + tiles + status labels) got close to that limit
+# and caused a heap-corruption crash inside LVGL -- see
+# docs/en/troubleshooting.md.
+CONFIG_LV_MEM_SIZE_KILOBYTES=128
+
+# Used for the Home screen clock (see ui.c).
+CONFIG_LV_FONT_MONTSERRAT_20=y
+
+# app_main() runs the main loop that polls Home Assistant (ha_client.c
+# calls, cJSON parsing) every second -- the default main-task stack
+# was too small for that and caused a stack-overflow crash the first
+# time a tile with real entities loaded. See docs/en/troubleshooting.md
+# "Entity tiles crash on load".
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192

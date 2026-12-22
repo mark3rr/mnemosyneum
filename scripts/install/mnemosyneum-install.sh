@@ -334,6 +334,11 @@ phase_base() {
               python3-venv python3-cryptography python3-websockets pciutils unzip ffmpeg python3-pil fonts-dejavu-core poppler-utils tesseract-ocr tesseract-ocr-deu php-cli)  # cryptography: Web Push, ADR-0105; websockets: sprache-einrichten.py, ADR-0115; pil/poppler/tesseract/php-cli: webflyer colours, PDF flyers, OCR, preview of the CMS pages (ADR-0142/0145)
   run apt-get update -qq
   run env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${pkgs[@]}" && ok "Grundpakete installiert"
+  # Optional headless FDM conversion. CAD remains usable on unsupported systems.
+  if ! command -v prusa-slicer >/dev/null 2>&1; then
+    run env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends prusa-slicer \
+      || warn "PrusaSlicer fehlt. Forma CAD funktioniert, die G-Code-Erzeugung bleibt aus."
+  fi
   # rclone >= 1.69 (iCloud backend, ADR-0092) -- Debian's 1.60 is too old
   local rv; rv=$(rclone version 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+' | head -1)
   if [ -n "$rv" ] && awk "BEGIN{exit !($rv >= 1.69)}"; then ok "rclone $rv"
@@ -1019,6 +1024,9 @@ phase_services() {
       # Fokus-Briefing (ADR-0194): nur mit Konfig (config-gated, opt-in).
       mnemo-briefing.timer|mnemo-briefing.service)
         [ -f "$REPO_ROOT"/config/mnemo/zugaenge/briefing.json ] || { info "übersprungen: $b (kein Fokus-Briefing konfiguriert)"; continue; } ;;
+      # Morgenbriefing (ADR-0197): nur mit Konfig (config-gated, opt-in).
+      mnemo-morgenbriefing.timer|mnemo-morgenbriefing.service)
+        [ -f "$REPO_ROOT"/config/mnemo/zugaenge/morgenbriefing.json ] || { info "übersprungen: $b (kein Morgenbriefing konfiguriert)"; continue; } ;;
       mnemosyneum-cpu-power.service) ls /sys/devices/system/cpu/cpufreq/policy0/energy_performance_preference >/dev/null 2>&1 || { info "übersprungen: $b (CPU ohne EPP)"; continue; } ;;
       # Snapshots and scrub require Btrfs data disks (reference server);
       # on ext4/xfs they would fail daily/monthly (VM test run, ADR-0110)

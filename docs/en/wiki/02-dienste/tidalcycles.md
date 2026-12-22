@@ -68,7 +68,9 @@ stack(
 
 **Style examples** in the menu as a starting point for your own tracks:
 **Acid (303)**, **Hardtechno**, **Synthwave**, **House**, **Ambient** and
-**Drum & Bass**.
+**Drum & Bass**. Plus three **complex, line-by-line commented** examples:
+**Progressive track**, **Dub techno** and **Berlin School** — good for learning
+layering, variation and effects. The editor wraps long lines (readable on a phone).
 
 ## Learn more
 The Strudel documentation (patterns, sounds, effects) is extensive; the basic

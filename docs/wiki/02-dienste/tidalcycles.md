@@ -68,6 +68,9 @@ stack(
 
 **Stil-Beispiele** im Menü als Startpunkt für eigene Tracks: **Acid (303)**,
 **Hardtechno**, **Synthwave**, **House**, **Ambient** und **Drum & Bass**.
+Dazu drei **komplexe, Zeile für Zeile kommentierte** Beispiele: **Progressiver
+Track**, **Dub Techno** und **Berlin School** — gut, um Schichtung, Variation und
+Effekte zu verstehen. Lange Zeilen bricht der Editor um (auch am Handy lesbar).
 
 ## Mehr lernen
 Die Strudel-Dokumentation (Muster, Klänge, Effekte) ist umfangreich; die

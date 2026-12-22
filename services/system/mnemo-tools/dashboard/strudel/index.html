@@ -17,19 +17,26 @@
   :root { color-scheme: dark; }
   html, body { margin:0; height:100%; background:#060912; color:#e6ecff;
                font:15px/1.4 -apple-system,BlinkMacSystemFont,system-ui,sans-serif; }
-  header { display:flex; align-items:center; gap:10px; padding:10px 14px;
+  header { display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; padding:9px 12px;
            border-bottom:1px solid rgba(120,160,255,.18); position:relative; z-index:3;
-           background:rgba(6,9,18,.82); backdrop-filter:blur(6px); }
-  header .titel { font-weight:600; }
+           background:rgba(6,9,18,.86); backdrop-filter:blur(6px); }
+  header .titel { font-weight:600; font-size:16px; }
   header .sub { color:#9fb0d8; font-size:12px; }
-  header .spacer { flex:1; }
+  header .spacer { flex:1 1 auto; }
+  header .ctrls { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
   header button { background:#12203c; color:#e6ecff; border:1px solid rgba(120,160,255,.28);
-                  border-radius:9px; padding:8px 14px; font-size:14px; cursor:pointer; }
+                  border-radius:9px; padding:8px 14px; font-size:14px; cursor:pointer; white-space:nowrap; }
   header button.play { background:linear-gradient(90deg,#48e0ff,#9b7bff); color:#05101f; border:0; font-weight:600; }
   header select { background:#0b1222; color:#e6ecff; border:1px solid rgba(120,160,255,.28);
-                  border-radius:9px; padding:8px 10px; font-size:14px; cursor:pointer; }
-  header a { color:#67e4ff; text-decoration:none; font-size:13px; margin-left:4px; }
-  .hint { color:#8898b6; font-size:11px; }
+                  border-radius:9px; padding:8px 10px; font-size:14px; cursor:pointer; max-width:160px; }
+  header a.dash { color:#67e4ff; text-decoration:none; font-size:13px; align-self:center; }
+  .hint { color:#8898b6; font-size:11px; padding:6px 12px; border-bottom:1px solid rgba(120,160,255,.08); }
+  /* Am Handy: Untertitel/Hinweis weg, Steuerung in eine eigene, volle Zeile. */
+  @media (max-width:640px) {
+    header .sub, header .spacer, .hint { display:none; }
+    header .ctrls { width:100%; justify-content:space-between; }
+    header select { flex:1 1 120px; max-width:none; }
+  }
   /* Der Editor wird vom Web-Component als Geschwister-Div eingefuegt; das
      <strudel-editor>-Element selbst zeigt nur den Rohtext -> ausblenden. */
   strudel-editor { display:none; }
@@ -40,16 +47,18 @@
 <body>
 <header>
   <span class="titel">TidalCycles</span>
-  <span class="sub">Live-Coding Musik · Strudel (lokal)</span>
-  <span class="hint">Strg/Cmd + Enter spielt · Strg/Cmd + . stoppt</span>
+  <span class="sub">Live-Coding · Strudel (lokal)</span>
   <span class="spacer"></span>
-  <select id="beispiel" title="Beispiel-Tracks laden">
-    <option value="">Beispiele …</option>
-  </select>
-  <button class="play" id="play">▶ Spielen</button>
-  <button id="stop">■ Stopp</button>
-  <a href="/">Dashboard</a>
+  <div class="ctrls">
+    <select id="beispiel" title="Beispiel-Tracks laden">
+      <option value="">Beispiele …</option>
+    </select>
+    <button class="play" id="play">▶ Spielen</button>
+    <button id="stop">■ Stopp</button>
+    <a href="/" class="dash">Dashboard</a>
+  </div>
 </header>
+<div class="hint">Strg/Cmd + Enter spielt · Strg/Cmd + . stoppt</div>
 
 <strudel-editor>note("c3 e3 g3 b3").sound("sawtooth").lpf(sine.range(300,1500).slow(4)).gain(.7)</strudel-editor>
 
@@ -148,6 +157,54 @@ stack(
   s("bd ~ ~ bd ~ ~ bd ~, ~ ~ sd ~ ~ ~ sd ~, hh*8").gain(.9),
   note("c1 ~ ~ c1 g0 ~ c1 ~").sound("sine").gain(.9)
 )`,
+
+    "Komplex · Progressiver Track": `// Progressiver House-Track: Akkordfolge Am–F–C–G, darueber Drums,
+// Bass, ein weicher Pad-Flaechenklang und ein Arpeggio. Alle 8 Takte
+// gibt es einen kurzen "Build" (alles doppelt so schnell).
+setcpm(124/4)
+
+// Die Akkordfolge als Variable: Kommas = gleichzeitig, < > = ein Akkord pro Takt.
+const prog = "<a2,c3,e3 f2,a2,c3 c3,e3,g3 g2,b2,d3>"
+
+stack(
+  // 1) Schlagzeug: Kick auf jede Zaehlzeit, Offbeat-Hi-Hat, Clap auf 2 & 4.
+  s("bd*4, [~ hh]*2, ~ cp").gain(.9),
+
+  // 2) Bass: der Grundton jedes Akkords, kurz und rhythmisch (struct = Rhythmus).
+  note("<a1 f1 c1 g1>").sound("sawtooth").struct("x ~ x x").lpf(500).gain(.8),
+
+  // 3) Pad: die vollen Akkorde, weich; der Filter oeffnet/schliesst langsam.
+  note(prog).sound("sawtooth").lpf(sine.range(400, 2000).slow(8)).room(.6).gain(.35),
+
+  // 4) Arpeggio: die Akkordtoene nacheinander (arp), doppelt so schnell, mit Echo.
+  note(prog).arp("up").sound("triangle").fast(2).delay(.3).gain(.45)
+).every(8, x => x.fast(2))`,
+
+    "Komplex · Dub Techno": `// Dub Techno: sehr sparsam. Ein tiefer Akkord-Stab mit langem, getaktetem
+// Echo und viel Hall traegt das Stueck; der Kick kommt nur selten.
+setcpm(120/4)
+stack(
+  // Minimaler Puls: Kick auf 1, eine Hi-Hat als Gegengewicht.
+  s("bd ~ ~ ~").gain(.9),
+  s("~ ~ hh ~").gain(.4),
+
+  // Der Dub-Chord: nur gelegentlich (struct), dumpf gefiltert, mit langem Echo.
+  note("<d3,f3,a3 c3,eb3,g3>").sound("sawtooth").struct("~ x ~ ~")
+    .lpf(900).lpq(6)
+    .delay(.6).delaytime(.375).delayfeedback(.6)   // getaktetes, langes Echo
+    .room(.85).gain(.5)
+)`,
+
+    "Komplex · Berlin School": `// Berlin School: eine laufende Sequenz (wie ein alter Analog-Sequenzer).
+// Der Filter wandert ueber 16 Takte ganz langsam -> hypnotischer "Sog".
+setcpm(110/4)
+n("0 7 3 10 5 12 7 14".add("<0 -2 -4 3>"))   // Sequenz, die pro Takt transponiert
+  .scale("D:minor")
+  .sound("sawtooth")
+  .lpf(sine.range(300, 2600).slow(16)).lpq(8)      // sehr langsamer Filter-Sog
+  .delay(.5).delaytime(.1875).delayfeedback(.55)   // getaktetes Echo
+  .room(.4).gain(.6)
+  .fast(2)`,
   };
 
   const sel = document.getElementById("beispiel");
@@ -160,6 +217,17 @@ stack(
     if (code) sicher(ed => ed.setCode(code));
     sel.selectedIndex = 0;   // zurück auf "Beispiele …"
   });
+
+  // Zeilenumbruch im Editor einschalten (bessere Lesbarkeit, v. a. am Handy).
+  // Der Editor wird asynchron erzeugt -> kurz darauf warten.
+  (function warteAufEditor(n) {
+    const e = el();
+    if (e && e.editor && e.editor.setLineWrappingEnabled) {
+      try { e.editor.setLineWrappingEnabled(true); } catch (_) {}
+    } else if ((n || 0) < 50) {
+      setTimeout(() => warteAufEditor((n || 0) + 1), 100);
+    }
+  })();
 </script>
 </body>
 </html>

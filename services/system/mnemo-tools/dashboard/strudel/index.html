@@ -104,6 +104,50 @@ stack(
   n("0 3 5 7".add("<0 2>")).scale("C:minor").sound("square").gain(.5)
     .sometimesBy(.3, x => x.fast(2))
 )`,
+
+    "Acid (303)": `// Acid: quäkende 303-Bassline. Der Resonanzfilter (lpq) wandert,
+// leichte Verzerrung (distort) macht den typischen säurigen Klang.
+setcpm(130/4)
+note("c1 c1 eb1 c1 g1 c1 bb0 c1*2")
+  .sound("sawtooth")
+  .lpf(perlin.range(200, 1600).fast(4)).lpq(15)
+  .distort(1.2).gain(.85)`,
+
+    "Hardtechno": `// Hardtechno: harter 4/4-Kick, Offbeat-Hats, dunkler Stab. Schnell & verzerrt.
+setcpm(150/4)
+stack(
+  s("bd*4").distort(1.4).gain(1),
+  s("~ hh ~ hh").gain(.55),
+  note("c2").sound("sawtooth").struct("~ x ~ ~").lpf(600).distort(.8).gain(.7)
+)`,
+
+    "Synthwave": `// Synthwave: breiter Pad-Akkord (Kommas = gleichzeitig) + Arpeggio, viel Hall.
+setcpm(100/4)
+stack(
+  note("<c3,eb3,g3 ab2,c3,eb3>").sound("sawtooth").lpf(1200).room(.7).gain(.5),
+  n("0 2 4 7 4 2").scale("C:minor").sound("square").delay(.4).gain(.45).fast(2)
+)`,
+
+    "House": `// House: Four-on-the-floor, Offbeat-Open-Hat, Clap auf 2 & 4, Akkord-Stab.
+setcpm(124/4)
+stack(
+  s("bd*4"),
+  s("~ hh").gain(.5),
+  s("~ cp"),
+  note("<c3,e3,g3>").sound("sawtooth").struct("~ x ~ x").lpf(1400).room(.3).gain(.5)
+)`,
+
+    "Ambient": `// Ambient: langsam atmender Pad, wandernder Filter, viel Raum. Zum Treiben lassen.
+setcpm(60/4)
+note("<c2,g2,c3 a1,e2,a2>").sound("sawtooth")
+  .lpf(sine.range(200, 900).slow(12)).room(.9).gain(.5).slow(2)`,
+
+    "Drum & Bass": `// Drum & Bass: schneller Break + tiefer Sub-Bass (Sinus).
+setcpm(174/4)
+stack(
+  s("bd ~ ~ bd ~ ~ bd ~, ~ ~ sd ~ ~ ~ sd ~, hh*8").gain(.9),
+  note("c1 ~ ~ c1 g0 ~ c1 ~").sound("sine").gain(.9)
+)`,
   };
 
   const sel = document.getElementById("beispiel");

@@ -66,6 +66,10 @@ stack(
 )
 ```
 
+**Style examples** in the menu as a starting point for your own tracks:
+**Acid (303)**, **Hardtechno**, **Synthwave**, **House**, **Ambient** and
+**Drum & Bass**.
+
 ## Learn more
 The Strudel documentation (patterns, sounds, effects) is extensive; the basic
 building blocks are `note`/`n`, `sound`/`s`, `stack`, `.scale`, filters (`lpf`),

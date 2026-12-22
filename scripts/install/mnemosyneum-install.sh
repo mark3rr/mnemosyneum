@@ -684,6 +684,21 @@ phase_python() {
         || warn "Wissenskarte-venv nicht eingerichtet -- Projektion nutzt PCA-Fallback"
     fi
   fi
+
+  # Strudel (TidalCycles im Browser, ADR-0202): ~5 MB Fremdcode, nicht im Paket,
+  # daher per Skript geholt. Braucht Internet; schlägt es fehl, fehlt nur die
+  # Kachel -- der Install bricht nicht ab.
+  if [ -f "$REPO_ROOT/scripts/install/strudel-einrichten.sh" ]; then
+    if [ -f "$REPO_ROOT/services/system/mnemo-tools/dashboard/strudel/index.mjs" ]; then
+      ok "TidalCycles/Strudel: Bundle vorhanden"
+    elif [ "$DRY_RUN" = 1 ]; then
+      info "[probelauf] würde das Strudel-Bundle (TidalCycles) holen"
+    else
+      run bash "$REPO_ROOT/scripts/install/strudel-einrichten.sh" >/dev/null \
+        && ok "TidalCycles/Strudel: Bundle eingerichtet (/strudel/)" \
+        || warn "Strudel-Bundle nicht geholt -- Kachel TidalCycles bleibt leer, später nachholen"
+    fi
+  fi
 }
 
 # ============================================================ Phase: wiki

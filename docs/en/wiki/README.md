@@ -129,6 +129,13 @@ If you open this wiki for the first time, read
 - [Alexa and Home Assistant](07-sprache-ueberall/alexa-home-assistant.md) – control lamps in both (Matterbridge)
 - [Voice in the terminal](07-sprache-ueberall/sprache-terminal.md) – how it fits next to the other ways
 
+### 11 – Extra projects
+
+Standalone home-network hobby projects — not a Mnemosyneum core function. Most are documented in German only; these two have an English page:
+
+- [Mnemo band (wrist companion)](11-extra-projekte/mnemo-band.md) — M5StickC with clock, server status, shopping list and focus timer, actively in development
+- [Mnemosyneum on the Fire TV](11-extra-projekte/firetv.md) — the dashboard on your television, a full-screen WebView driven by the remote
+
 ---
 
 ## How this wiki is structured

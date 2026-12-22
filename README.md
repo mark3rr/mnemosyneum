@@ -31,22 +31,19 @@ my home server.
 
 ## What's inside
 
-| Area | Services |
+| Area | What's inside |
 |---|---|
-| AI & knowledge | Ollama (local language models, e.g. qwen3), Open WebUI, Qdrant, n8n knowledge pipeline, your own search (RAG) with multilingual embeddings, local coding assistant, optional external model via API key |
-| Images, logos & SVG | Local image generation (Qwen-Image via ComfyUI): photos edited by text in the chat ("make it 90s style"), logos from a description or a sketch, changed by text, with a history of every state, turned into clean vector graphics (SVG) with colour and detail sliders |
-| Languages | Understands, writes and speaks more languages: installable language packs with their own voice and voice-assistant pipeline per language |
-| Websites | Webflyer agent: a small website from a flyer (products, map, imprint, privacy policy), protected test mode, publish to a webspace, WYSIWYG editing with own logo, pictures and code blocks |
-| Media | Immich (photos/videos), Navidrome (music), Jellyfin (movies), Music Assistant, 3D models from photos, map of places/routes (OSM/satellite, GPX & photo import) |
-| [Make music (code)](docs/en/wiki/02-dienste/tidalcycles.md) | TidalCycles (Strudel): build beats and sounds as short code in the browser, with examples from the first notes to a complete track — all local, nothing to install |
-| [3D & design](docs/en/wiki/02-dienste/forma-cad.md) | Forma CAD (3D design in the browser, no cloud · STEP/STL/3DM), slicer (PrusaSlicer on your server, STL to G-code; does not start a print), OctoPrint theme in the Mnemosyneum look |
-| [Electronics](docs/en/wiki/02-dienste/fritzing.md) | Fritzing as a desktop in the browser: design circuits, breadboards and PCBs for your own ESP and maker projects — local, designs stay on the server |
-| [Creative studio](docs/en/wiki/04-betrieb/kreativstudio.md) | Upload your own video to your server from a browser, the web app, a Mac or an iPhone (up to 6 GiB). You can also copy files up to 8 GiB into `Archive/Kreativstudio`. Create three JPG thumbnails with optional text, a CSV of audio pauses lasting at least 1.2 seconds and a 9:16 clip up to 30 seconds long, on demand or during [Night shift](docs/en/wiki/04-betrieb/nachtschicht.md). The studio never sends files to third parties automatically. |
-| [Forma CAD and slicer](docs/en/wiki/02-dienste/forma-cad.md) | Design parts in your browser with Forma CAD, included in the public package. Send a model or your own STL to PrusaSlicer on your server, preview layers and download G-code for review. No print starts automatically. |
-| Security | Vaultwarden (passwords), local TLS certificate authority (Caddy), third-party data strictly isolated, network scan of your own LAN (find devices, non-destructive weakness checks) |
-| Smart home | Home Assistant, Zigbee2MQTT, Mosquitto, Matter, local voice control with its own wake word, ESP devices flashed only after approval |
-| Documentation | MediaWiki, published automatically from `docs/wiki/` (German and English) |
-| Apps & browser tools | Dashboard with local service search, editable tile groups and live system load (also as a phone app with push), native iPhone, Apple Watch and Mac apps (Mac agent with a dedicated window and [optional read-only MCP status queries](docs/en/wiki/04-betrieb/mac-mcp.md)), project workshop (Claude plans, the local coding model builds against acceptance tests), chat import, backup manager, iCloud sync, CSR editor in the browser (split an openssl req command, create CSR and key), [OctoPrint theme in the Mnemosyneum look](apps/octoprint-theme/dist/octoprint-mnemosyneum-theme.zip) (zip for the plugin manager) |
+| AI & knowledge | Local language models (Ollama, Open WebUI), your own search (RAG) with multilingual embeddings (Qdrant), n8n knowledge pipeline, local coding assistant, optional external model by API key |
+| Images & SVG | Local image generation (ComfyUI · Qwen-Image): edit photos by text, logos from a description or a sketch, clean vector graphics with colour and detail sliders |
+| Media | Immich (photos/videos), Navidrome (music), Jellyfin (films), Music Assistant, 3D models from photos, map of places & routes (OSM/satellite, GPX & photo import) |
+| Make & build | In the browser: [Forma CAD + slicer](docs/en/wiki/02-dienste/forma-cad.md) (design → PrusaSlicer → G-code, no print started), [Fritzing](docs/en/wiki/02-dienste/fritzing.md) (circuits, breadboards, PCBs), [TidalCycles/Strudel](docs/en/wiki/02-dienste/tidalcycles.md) (music as code) |
+| [Creative studio](docs/en/wiki/04-betrieb/kreativstudio.md) | From your own video (up to 6 GiB): three thumbnails, a list of audio pauses and a 9:16 clip up to 30 s — on demand or during Night shift, nothing sent to third parties |
+| Smart home | Home Assistant, Zigbee2MQTT, Mosquitto, Matter, local voice control with its own wake word; ESP devices flashed only after approval |
+| Languages | Installable language packs, each with its own voice and voice-assistant pipeline |
+| Websites | Webflyer agent: a small website from a flyer (products, map, imprint, privacy policy), protected test mode, publish to a webspace, WYSIWYG editor |
+| Security & privacy | Vaultwarden (passwords), local TLS certificate authority (Caddy), third-party data strictly isolated, non-destructive scan of your own LAN |
+| Apps & tools | Dashboard (service search, tile groups, live load, push), native iPhone/Watch/Mac apps ([read-only MCP status](docs/en/wiki/04-betrieb/mac-mcp.md)), project workshop, chat import, backup manager, iCloud sync, CSR editor, [OctoPrint theme](apps/octoprint-theme/dist/octoprint-mnemosyneum-theme.zip) |
+| Documentation | MediaWiki, auto-published from `docs/wiki/` (German & English) |
 
 ## How it fits together
 

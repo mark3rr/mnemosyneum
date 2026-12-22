@@ -31,20 +31,19 @@ kommt, und teste die Änderungen im Alltag auf meinem Heimserver.
 
 ## Was drin ist
 
-| Bereich | Dienste |
+| Bereich | Was drin ist |
 |---|---|
-| KI & Wissen | Ollama (lokale Sprachmodelle, z. B. qwen3), Open WebUI, Qdrant, n8n-Wissenspipeline, eigene Suche (RAG) mit mehrsprachigem Embedding, lokaler Coding-Assistent, optional externes Modell per API-Key |
-| Bilder, Logos & SVG | Lokale Bilderzeugung (Qwen-Image über ComfyUI): Fotos im Chat per Text bearbeiten („im Stil der 90er“), Logos aus Beschreibung oder Skizze, per Text änderbar, mit Verlauf aller Stände, als saubere Vektorgrafik (SVG) mit Farb- und Detailregler |
-| Sprachen | Versteht, schreibt und spricht weitere Sprachen: nachinstallierbare Sprachpakete mit eigener Stimme und Sprachassistent je Sprache |
-| Websites | Webflyer-Agent: kleine Website aus einem Flyer (Produkte, Karte, Impressum, Datenschutz), geschützter Testmodus, Veröffentlichen auf den Webspace, Pflege im WYSIWYG-Editor mit eigenem Logo, Bildern und Codeblöcken |
-| Medien | Immich (Fotos/Videos), Navidrome (Musik), Jellyfin (Videos), Music Assistant, 3D-Modelle aus Fotos |
-| [3D & Konstruktion](docs/wiki/02-dienste/forma-cad.md) | Forma CAD (3D-Konstruktion im Browser, ohne Cloud · STEP/STL/3DM), Slicer (PrusaSlicer auf dem Server, STL → G-Code; startet keinen Druck), OctoPrint-Theme im Mnemosyneum-Look |
-| [Kreativstudio](docs/wiki/04-betrieb/kreativstudio.md) | Lade eigene Videos bis 6 GiB im Browser, in der Web-App, am Mac oder auf dem iPhone direkt auf deinen Server. Dateien bis 8 GiB kannst du nach `Archive/Kreativstudio` kopieren. Auf Knopfdruck oder in der [Nachtschicht](docs/wiki/04-betrieb/nachtschicht.md) erhältst du drei JPG-Titelbilder mit optionalem Text, eine CSV-Datei mit Tonpausen ab 1,2 Sekunden und einen 9:16-Clip von bis zu 30 Sekunden Länge. Das Studio sendet keine Dateien automatisch an Dritte. |
-| [Forma CAD und Slicer](docs/wiki/02-dienste/forma-cad.md) | Konstruiere Bauteile im Browser mit Forma CAD aus dem öffentlichen Paket. Übergib ein Modell oder eine eigene STL-Datei an PrusaSlicer auf deinem Server, sieh dir die Schichten an und lade den G-Code zur Prüfung herunter. Es startet kein Druck. |
-| Sicherheit | Vaultwarden (Passwörter), lokale TLS-Zertifizierungsstelle (Caddy), Daten Dritter strikt abgekapselt, Netzwerk-Scan des eigenen Netzes (Geräte finden, nicht zerstörende Schwachstellenprüfung) |
-| Smart Home | Home Assistant, Zigbee2MQTT, Mosquitto, Matter, lokale Sprachsteuerung mit eigenem Weckwort, ESP-Geräte erst nach Freigabe geflasht |
-| Dokumentation | MediaWiki, automatisch aus `docs/wiki/` veröffentlicht (deutsch und englisch) |
-| Apps & Werkzeuge | Dashboard mit lokaler Dienstesuche, bearbeitbaren Kachelgruppen und Live-Auslastung (auch als Handy-App mit Push), native Apps für iPhone, Apple Watch und Mac (Mac-Agent mit eigenem Fenster und [optionalen MCP-Statusabfragen mit Lesezugriff](docs/wiki/04-betrieb/mac-mcp.md)), Projektwerkstatt (Claude plant, das lokale Coding-Modell baut gegen Abnahmetests), Chat-Import, Backup-Manager, iCloud-Sync, CSR-Editor im Browser (openssl-req-Befehl zerlegen, CSR und Schlüssel erzeugen), [OctoPrint-Theme im Mnemosyneum-Look](apps/octoprint-theme/dist/octoprint-mnemosyneum-theme.zip) (Zip für den Plugin-Manager) |
+| KI & Wissen | Lokale Sprachmodelle (Ollama, Open WebUI), eigene Suche (RAG) mit mehrsprachigem Embedding (Qdrant), n8n-Wissenspipeline, lokaler Coding-Assistent, optional externes Modell per API-Key |
+| Bilder & SVG | Lokale Bilderzeugung (ComfyUI · Qwen-Image): Fotos per Text bearbeiten, Logos aus Beschreibung oder Skizze, saubere Vektorgrafik mit Farb- und Detailregler |
+| Medien | Immich (Fotos/Videos), Navidrome (Musik), Jellyfin (Filme), Music Assistant, 3D-Modelle aus Fotos, Karte von Orten & Routen (OSM/Satellit, GPX- & Foto-Import) |
+| Werkstatt | Im Browser: [Forma CAD + Slicer](docs/wiki/02-dienste/forma-cad.md) (Konstruktion → PrusaSlicer → G-Code, kein Druckstart), [Fritzing](docs/wiki/02-dienste/fritzing.md) (Schaltungen, Steckbretter, Platinen), [TidalCycles/Strudel](docs/wiki/02-dienste/tidalcycles.md) (Musik als Code) |
+| [Kreativstudio](docs/wiki/04-betrieb/kreativstudio.md) | Aus eigenem Video (bis 6 GiB): drei Titelbilder, eine Liste der Tonpausen und ein 9:16-Clip bis 30 s — auf Knopfdruck oder in der Nachtschicht, nichts geht automatisch an Dritte |
+| Smart Home | Home Assistant, Zigbee2MQTT, Mosquitto, Matter, lokale Sprachsteuerung mit eigenem Weckwort; ESP-Geräte erst nach Freigabe geflasht |
+| Sprachen | Nachinstallierbare Sprachpakete, je mit eigener Stimme und Sprachassistent |
+| Websites | Webflyer-Agent: kleine Website aus einem Flyer (Produkte, Karte, Impressum, Datenschutz), geschützter Testmodus, Veröffentlichen auf den Webspace, WYSIWYG-Editor |
+| Sicherheit & Datenschutz | Vaultwarden (Passwörter), lokale TLS-Zertifizierungsstelle (Caddy), Daten Dritter strikt abgekapselt, nicht zerstörender Scan des eigenen Netzes |
+| Apps & Werkzeuge | Dashboard (Dienstesuche, Kachelgruppen, Live-Auslastung, Push), native Apps für iPhone/Watch/Mac ([MCP-Status mit Lesezugriff](docs/wiki/04-betrieb/mac-mcp.md)), Projektwerkstatt, Chat-Import, Backup-Manager, iCloud-Sync, CSR-Editor, [OctoPrint-Theme](apps/octoprint-theme/dist/octoprint-mnemosyneum-theme.zip) |
+| Dokumentation | MediaWiki, automatisch aus `docs/wiki/` veröffentlicht (deutsch & englisch) |
 
 ## So hängt alles zusammen
 

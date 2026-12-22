@@ -217,7 +217,7 @@ enum DienstIcon {
     private static let regeln: [(String, String)] = [
         // ICON-REGELN-ANFANG (von tools/icons-abgleichen.py erzeugt, nicht von Hand aendern)
         ("3d aus|3d-modell", "cube"),
-        ("esphome", "chip"),
+        ("esphome|fritzing|elektronik|platine", "chip"),
         ("logo|svg|vektor", "pen"),
         ("^kreativstudio$|^creative studio$", "studio"),
         ("^forma cad$", "forma"),

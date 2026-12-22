@@ -195,6 +195,17 @@ window.DASHBOARD_CONFIG = {
       description_en: "3D printing · STL to G-code",
     },
     {
+      // Fritzing (ADR-0203, Test): Desktop-App über einen Browser-Desktop
+      // (compose/system/fritzing.yml, Selkies/webtop). Noch auf Testport :3100
+      // mit selbstsigniertem Zertifikat -- später hinter den Proxy. Am Computer
+      // gedacht (Maus-Werkzeug). Öffnet extern in neuem Tab.
+      name: "Fritzing",
+      name_en: "Fritzing",
+      url: "https://{host}:3100/",
+      description: "Elektronik · Schaltplan & Platine (Desktop im Browser)",
+      description_en: "Electronics · schematic & PCB (desktop in the browser)",
+    },
+    {
       // Wake word recording page (recorder.py, service on port 5071, Caddy
       // /nemo-sammeln). The family records wake words -> real training.
       // Runs on the dashboard origin, hence a relative app path.

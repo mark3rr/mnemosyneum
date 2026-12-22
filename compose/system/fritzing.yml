@@ -1,0 +1,35 @@
+# =============================================================================
+# fritzing.yml -- Fritzing als "Desktop im Browser" (Test, ADR-0203)
+# -----------------------------------------------------------------------------
+# Fritzing ist eine Desktop-App (Qt) ohne Web-Version. Daher ueber einen
+# KasmVNC-Desktop (linuxserver/webtop) im Browser, Fritzing aus den Debian-
+# Paketen (universal-package-install-Mod). Sketches/Einstellungen liegen im
+# persistenten Volume (eigene Platte). Nur im Heimnetz.
+#
+# Start:  docker compose -f compose/system/fritzing.yml up -d
+# Zugang (Test): http://<server>:3100/   (spaeter hinter den Mnemosyneum-Proxy
+#                mit vertrauenswuerdigem Zertifikat, dann Kachel auf :XXXX).
+# Hinweis: Maus-Werkzeug -> am Computer/Laptop gedacht, am Handy fummelig.
+# =============================================================================
+services:
+  fritzing:
+    image: lscr.io/linuxserver/webtop:debian-xfce
+    container_name: mnemo-fritzing
+    restart: unless-stopped
+    security_opt:
+      - seccomp:unconfined          # KasmVNC braucht das teilweise
+    shm_size: "1gb"                  # genug gemeinsamer Speicher fuer die GUI
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Europe/Berlin
+      - TITLE=Fritzing
+      - DOCKER_MODS=linuxserver/mods:universal-package-install
+      - INSTALL_PACKAGES=fritzing    # beim ersten Start installiert
+    volumes:
+      - fritzing-config:/config      # /config = Desktop-Home (Sketches, Einstellungen)
+    ports:
+      - "3100:3001"                  # 3001 = HTTP-Zugang des Desktops (LAN-Test)
+
+volumes:
+  fritzing-config:

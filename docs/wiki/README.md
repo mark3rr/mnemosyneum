@@ -54,6 +54,7 @@ Wenn du dieses Wiki zum ersten Mal aufschlägst: lies zuerst
 - [Kameras ansehen](02-dienste/kameras.md) — eigene Kameras als Standbild im Dashboard
 - [3D aus Fotos](02-dienste/3d-aus-fotos.md) — aus Fotos eines Gegenstands ein 3D-Modell erzeugen, lokal ohne Cloud
 - [Forma CAD und Slicer](02-dienste/forma-cad.md) — ein Bauteil im Browser konstruieren, Schichten prüfen und G-Code herunterladen
+- [Fritzing (Test)](02-dienste/fritzing.md) — Elektronik-Design (Desktop im Browser)
 - [Webflyer-Agent](02-dienste/webflyer.md) — aus einem Flyer eine kleine Kundenwebsite mit Impressum, Datenschutz und Karte
 - [MQTT/Mosquitto](02-dienste/mqtt.md) — Nachrichtenvermittlung
 - [Zigbee2MQTT](02-dienste/zigbee2mqtt.md) — Zigbee-Funkbrücke

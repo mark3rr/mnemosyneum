@@ -64,7 +64,7 @@
   // otherwise it would get the photo icon).
   function iconFor(name) {
     var n = (name || "").toLowerCase();
-    var key = /3d aus|3d-modell/.test(n) ? "cube" : /esphome/.test(n) ? "chip" :
+    var key = /3d aus|3d-modell/.test(n) ? "cube" : /esphome|fritzing|elektronik|platine/.test(n) ? "chip" :
       /logo|svg|vektor/.test(n) ? "pen" :  // ADR-0153
       /^kreativstudio$|^creative studio$/.test(n) ? "studio" :  // ADR-0183
       /^forma cad$/.test(n) ? "forma" : /^slicer$/.test(n) ? "slicer" :  // ADR-0201

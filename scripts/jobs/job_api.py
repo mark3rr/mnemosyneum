@@ -790,6 +790,35 @@ class Handler(BaseHTTPRequestHandler):
             return p[len(prefix):]
         return None
 
+    # --- Mnemo band (read-only shopping list, ADR-0204) ----------------------
+    def _handle_band_einkaufen(self):
+        """GET /v1/band/einkaufen -> open items of the "Einkaufen" list.
+
+        Titles only, open entries only, capped and shortened so a narrow
+        wristband display -- and the scoped "band" key -- never carry more than
+        the one thing the device is for. The list name is matched case-
+        insensitively and reported back as stored.
+        """
+        LISTE = "Einkaufen"
+        MAX_EINTRAEGE = 40      # most the band shows at once
+        MAX_TITEL = 40          # characters per title (the band's screen is narrow)
+        # Call listen() directly, not via _safe(): _safe runs a background task
+        # and always returns None. On a read error, answer with an empty list
+        # rather than a 500 -- the band then simply shows nothing.
+        try:
+            alle = erinnerungen.listen() or {}
+        except Exception:       # noqa: BLE001 -- never let a read error fault the device
+            alle = {}
+        name, daten = next(
+            ((n, d) for n, d in alle.items() if str(n).strip().lower() == LISTE.lower()),
+            (LISTE, {}))
+        offen = [str(r.get("titel", "")).strip()[:MAX_TITEL]
+                 for r in (daten.get("eintraege") or [])
+                 if not r.get("erledigt")][:MAX_EINTRAEGE]
+        return self._json_response(
+            200, {"liste": name, "stand": int(daten.get("stand", 0) or 0), "eintraege": offen},
+            cache=False)
+
     # --- Routing -------------------------------------------------------------
     def _dispatch(self):
         self.request_id = str(uuid.uuid4())
@@ -935,6 +964,13 @@ class Handler(BaseHTTPRequestHandler):
         if not _scope_allows(self.client_id, route):
             self._error(403, "forbidden", t("dieser Zugang ist nur für bestimmte Bereiche freigegeben", "this access is only enabled for certain areas"))
             return
+        # ADR-0204: shopping list for the Mnemo band (M5StickC wristband, ESP32).
+        # Read-only, open items only, titles only, only the "Einkaufen" list. A
+        # dedicated key with scope ["band"] reaches nothing else -- deliberately no
+        # admin key on the device. The band polls this over HTTPS (same Caddy CA as
+        # the dashboard, X-Mnemo-Api-Key) and shows the open items on its tiny screen.
+        if route == "/band/einkaufen" and self.command == "GET":
+            return self._handle_band_einkaufen()
         # ADR-0192: text -> speech with the Mnemosyneum's own Piper voice (the same
         # voice as Assist), so the Mac voice feature speaks in that voice instead
         # of a macOS system voice. Proxies to the local TTS bridge (127.0.0.1:5050,

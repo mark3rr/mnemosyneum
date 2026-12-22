@@ -1,0 +1,121 @@
+<!doctype html>
+<!--
+  TidalCycles im Browser via Strudel (ADR-0202), lokal gehostet.
+  Das Bundle (@strudel/repl) liegt in diesem /strudel/-Ordner und wird per
+  scripts/install/strudel-einrichten.sh geholt (gitignored, nicht im Paket).
+  Die Seite MUSS unter /strudel/ liegen: das Bundle laedt Teile relativ zur
+  baseURI. Synths laufen offline; Klangbibliotheken (Samples) kommen bei Bedarf
+  von GitHub. Eigene Play/Stop-Knoepfe, damit es auch ohne Tastatur (Touch) geht.
+-->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060912">
+<title>TidalCycles · Strudel</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin:0; height:100%; background:#060912; color:#e6ecff;
+               font:15px/1.4 -apple-system,BlinkMacSystemFont,system-ui,sans-serif; }
+  header { display:flex; align-items:center; gap:10px; padding:10px 14px;
+           border-bottom:1px solid rgba(120,160,255,.18); position:relative; z-index:3;
+           background:rgba(6,9,18,.82); backdrop-filter:blur(6px); }
+  header .titel { font-weight:600; }
+  header .sub { color:#9fb0d8; font-size:12px; }
+  header .spacer { flex:1; }
+  header button { background:#12203c; color:#e6ecff; border:1px solid rgba(120,160,255,.28);
+                  border-radius:9px; padding:8px 14px; font-size:14px; cursor:pointer; }
+  header button.play { background:linear-gradient(90deg,#48e0ff,#9b7bff); color:#05101f; border:0; font-weight:600; }
+  header select { background:#0b1222; color:#e6ecff; border:1px solid rgba(120,160,255,.28);
+                  border-radius:9px; padding:8px 10px; font-size:14px; cursor:pointer; }
+  header a { color:#67e4ff; text-decoration:none; font-size:13px; margin-left:4px; }
+  .hint { color:#8898b6; font-size:11px; }
+  /* Der Editor wird vom Web-Component als Geschwister-Div eingefuegt; das
+     <strudel-editor>-Element selbst zeigt nur den Rohtext -> ausblenden. */
+  strudel-editor { display:none; }
+  .cm-editor { min-height:46vh; font-size:15px; }
+  .cm-editor .cm-content { padding:14px 12px; }
+</style>
+</head>
+<body>
+<header>
+  <span class="titel">TidalCycles</span>
+  <span class="sub">Live-Coding Musik · Strudel (lokal)</span>
+  <span class="hint">Strg/Cmd + Enter spielt · Strg/Cmd + . stoppt</span>
+  <span class="spacer"></span>
+  <select id="beispiel" title="Beispiel-Tracks laden">
+    <option value="">Beispiele …</option>
+  </select>
+  <button class="play" id="play">▶ Spielen</button>
+  <button id="stop">■ Stopp</button>
+  <a href="/">Dashboard</a>
+</header>
+
+<strudel-editor>note("c3 e3 g3 b3").sound("sawtooth").lpf(sine.range(300,1500).slow(4)).gain(.7)</strudel-editor>
+
+<script type="module" src="./index.mjs"></script>
+<script>
+  // Eigene Knoepfe sprechen die Editor-Instanz der Web-Component an
+  // (StrudelMirror unter <strudel-editor>.editor: evaluate() / stop() / setCode()).
+  const el = () => document.querySelector("strudel-editor");
+  const sicher = (fn) => { try { const e = el(); if (e && e.editor) fn(e.editor); } catch (err) { console.error(err); } };
+  document.getElementById("play").addEventListener("click", () => sicher(ed => ed.evaluate()));
+  document.getElementById("stop").addEventListener("click", () => sicher(ed => ed.stop()));
+
+  // --- Beispiel-Tracks als Mini-Tutorials -----------------------------------
+  // Jedes Beispiel ist kommentiert; auswaehlen laedt es in den Editor (nicht
+  // automatisch abspielen -> erst lesen, dann "Spielen"). Synth-Beispiele laufen
+  // offline; Beispiele mit Schlagzeug (s("bd"...)) laden Klangproben bei Bedarf.
+  const BEISPIELE = {
+    "1 · Erste Töne": `// Melodie: Noten mit einem Synth-Klang spielen.
+// .lpf = Tiefpassfilter (dumpfer/heller), .slow = langsamer.
+note("c e g b a g e c").sound("sawtooth").lpf(900).slow(2)`,
+
+    "2 · Beat": `// Schlagzeug mit Euklid-Rhythmen: bd(3,8) = 3 Schläge auf 8 Schritte.
+// stack() legt Spuren übereinander, ~ ist eine Pause, *8 = acht Mal.
+stack(
+  s("bd(3,8)"),
+  s("hh*8").gain(.5),
+  s("~ sd ~ sd")
+)`,
+
+    "3 · Bass + Melodie": `// Zwei Schichten: Bass unten, Melodie oben.
+// <...> spielt pro Takt den nächsten Ton.
+stack(
+  note("c2 c2 g1 a1").sound("sawtooth").lpf(500),
+  note("<c4 e4 g4 b4>").sound("triangle").gain(.6)
+)`,
+
+    "4 · Tonleiter & Arpeggio": `// n() + .scale(): Zahlen werden zu Tönen einer Tonleiter.
+// sine.range(...) lässt den Filter langsam wandern.
+n("0 2 4 6 7 6 4 2").scale("C:minor").sound("sawtooth")
+  .lpf(sine.range(300, 1800).slow(4))`,
+
+    "5 · Effekte": `// Hall (room), Echo (delay) und Stereo-Spiegelung (jux rev).
+note("c e g b").sound("sawtooth")
+  .room(.6).delay(.4)
+  .jux(rev)`,
+
+    "6 · Kleiner Track": `// Alles zusammen: Beat + Bass + Arpeggio, mit kleiner Variation.
+// sometimesBy(.3, ...) macht gelegentlich etwas doppelt so schnell.
+stack(
+  s("bd(3,8), hh*8, ~ sd").gain(.9),
+  note("c2 ~ g1 ~").sound("sawtooth").lpf(400),
+  n("0 3 5 7".add("<0 2>")).scale("C:minor").sound("square").gain(.5)
+    .sometimesBy(.3, x => x.fast(2))
+)`,
+  };
+
+  const sel = document.getElementById("beispiel");
+  for (const name of Object.keys(BEISPIELE)) {
+    const o = document.createElement("option");
+    o.value = name; o.textContent = name; sel.appendChild(o);
+  }
+  sel.addEventListener("change", () => {
+    const code = BEISPIELE[sel.value];
+    if (code) sicher(ed => ed.setCode(code));
+    sel.selectedIndex = 0;   // zurück auf "Beispiele …"
+  });
+</script>
+</body>
+</html>

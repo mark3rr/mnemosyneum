@@ -77,7 +77,7 @@
       /externes llm|externes modell|\bllm\b/.test(n) ? "chip" :
       /weckwort|mikrofon|aufnehmen/.test(n) ? "mic" : /steuern|fernbedienung/.test(n) ? "sliders" : /container|docker/.test(n) ? "stack" :
       /webui|chat-ober|^chat$/.test(n) ? "chat" : /chat-import|import/.test(n) ? "import" : /wiki/.test(n) ? "wiki" :
-      /immich|foto/.test(n) ? "photo" : /navidrome|musik|music assistant/.test(n) ? "music" : /jellyfin|video/.test(n) ? "video" :
+      /immich|foto/.test(n) ? "photo" : /navidrome|musik|music assistant|tidalcycles|strudel/.test(n) ? "music" : /jellyfin|video/.test(n) ? "video" :
       /vault|passw/.test(n) ? "vault" : /n8n|automat|workflow|rezept/.test(n) ? "flow" : /sprint|task|job/.test(n) ? "rocket" :  // ADR-0198: Workflow-Register
       /wissenskarte|karte|wissen visual/.test(n) ? "map" : /wissen|knowledge/.test(n) ? "brain" : /backup/.test(n) ? "backup" : /icloud/.test(n) ? "cloud" : /gesundheit|health/.test(n) ? "health" : /nachtschicht/.test(n) ? "moon" :
       /coding|coder/.test(n) ? "code" : /webprojekt|website/.test(n) ? "globe" : /pi-hole|pihole|dns|sicherheit/.test(n) ? "shield" : /octoprint|octopi|3d-druck|drucker/.test(n) ? "printer" :

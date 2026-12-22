@@ -65,6 +65,7 @@ If you open this wiki for the first time, read
 - [Immich](02-dienste/immich.md) – your photo and video library
 - [Navidrome](02-dienste/navidrome.md) – your music streaming server
 - [Music Assistant](02-dienste/music-assistant.md) – music from Navidrome on all speakers, controllable in Home Assistant
+- [TidalCycles (Strudel)](02-dienste/tidalcycles.md) – live coding music in the browser, hosted locally, with example tracks
 - [Vaultwarden](02-dienste/vaultwarden.md) – your password manager
 - [Jellyfin](02-dienste/jellyfin.md) – your video media server
 

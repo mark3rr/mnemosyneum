@@ -356,3 +356,9 @@ compose/ki/mcpo.env
 # Mnemote-OTA: Firmware wird zur Laufzeit in HAs www ausgeliefert, nie in Git
 # (Binär-Artefakt; Quelle liegt in apps/mnemote-esp32/). Siehe mac/mnemote.
 services/smarthome/homeassistant/config/www/mnemote/
+
+# Strudel-Bundle (TidalCycles im Browser, ADR-0202): per
+# scripts/install/strudel-einrichten.sh geholt (~5 MB Fremdcode), nicht in
+# Git/Paket. Nur die eigene Seite index.html bleibt versioniert.
+services/system/mnemo-tools/dashboard/strudel/*
+!services/system/mnemo-tools/dashboard/strudel/index.html

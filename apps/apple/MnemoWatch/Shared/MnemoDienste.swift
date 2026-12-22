@@ -236,7 +236,7 @@ enum DienstIcon {
         ("chat-import|import", "import"),
         ("wiki", "wiki"),
         ("immich|foto", "photo"),
-        ("navidrome|musik|music assistant", "music"),
+        ("navidrome|musik|music assistant|tidalcycles|strudel", "music"),
         ("jellyfin|video", "video"),
         ("vault|passw", "vault"),
         ("n8n|automat|workflow|rezept", "flow"),

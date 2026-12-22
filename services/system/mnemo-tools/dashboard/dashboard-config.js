@@ -119,6 +119,14 @@ window.DASHBOARD_CONFIG = {
       url: "https://{host}:11443/",
     },
     {
+      // ADR-0202: TidalCycles im Browser via Strudel, lokal gehostet unter /strudel/.
+      name: "TidalCycles",
+      name_en: "TidalCycles",
+      app: "/strudel/",
+      description: "Live-Coding Musik · Strudel",
+      description_en: "Live coding music · Strudel",
+    },
+    {
       name: "Jellyfin",
       description: "Video-Mediaserver",
       description_en: "Video media server",

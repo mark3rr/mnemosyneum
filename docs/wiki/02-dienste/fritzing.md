@@ -1,9 +1,9 @@
 <!--
-  fritzing.md -- Benutzerdoku „Fritzing" (Test, ADR-0203).
+  fritzing.md -- Benutzerdoku „Fritzing" (ADR-0203).
   Spiegel: docs/en/wiki/02-dienste/fritzing.md (check-uebersetzungen.py).
-  Baustein: compose/system/fritzing.yml. Noch Test auf Port :3100.
+  Baustein: compose/system/fritzing.yml. Hinter dem Proxy auf :12443.
 -->
-# Fritzing (Test)
+# Fritzing
 
 **Fritzing** ist ein Programm zum Entwerfen von Elektronik (Steckbrett,
 Schaltplan, Platine) — nützlich für eigene ESP-/Bastelprojekte. Es ist eine

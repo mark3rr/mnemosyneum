@@ -1,9 +1,9 @@
 <!--
-  fritzing.md -- User doc "Fritzing" (test, ADR-0203).
+  fritzing.md -- User doc "Fritzing" (ADR-0203).
   Mirror of: docs/wiki/02-dienste/fritzing.md (checker check-uebersetzungen.py).
-  Compose: compose/system/fritzing.yml. Still a test on port :3100.
+  Compose: compose/system/fritzing.yml. Behind the proxy on :12443.
 -->
-# Fritzing (test)
+# Fritzing
 
 **Fritzing** is a program for designing electronics (breadboard, schematic, PCB)
 — handy for your own ESP/maker projects. It is a **desktop app** with no browser

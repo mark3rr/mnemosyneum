@@ -26,12 +26,12 @@
     { name: "KI & Chat", kacheln: ["Open WebUI", "Coding-Assistent", "Externes LLM", "Projektwerkstatt"] },
     { name: "Wissen", kacheln: ["Wissen hinzufügen", "Chat-Import", "Wissenskarte", "Wiki"] },
     // ADR-0201: keep the two steps together without overwriting custom groups.
-    { name: "Erstellen", kacheln: ["Kreativstudio", "Logo & SVG", "3D aus Fotos", "Forma CAD", "Slicer", "Webprojekte"] },
+    { name: "Erstellen", kacheln: ["Kreativstudio", "Logo & SVG", "3D aus Fotos", "Forma CAD", "Slicer", "Fritzing", "TidalCycles", "Webprojekte"] },
     { name: "Medien", kacheln: ["Immich", "Jellyfin", "Navidrome", "Music Assistant", "iCloud"] },
     { name: "Zuhause", kacheln: ["Home Assistant", "Kameras", "OctoPrint", "Weckwort aufnehmen"] },
-    { name: "Persönlich", kacheln: ["Gesundheit", "Karte", "Vaultwarden", "Alarme"] },
+    { name: "Persönlich", kacheln: ["Gesundheit", "Karte", "Vaultwarden", "Alarme", "Morgenbriefing"] },
     { name: "Sicherheit & Netz", kacheln: ["Netzwerk-Scan", "Sicherheit", "CSR-Editor", "Pi-hole 1", "Pi-hole 2"] },
-    { name: "System", kacheln: ["Container", "Backup", "OpenMediaVault", "Nachtschicht", "Sprint/Task starten", "n8n", "Sprachen", "Mac-Agent"] },
+    { name: "System", kacheln: ["Container", "Backup", "OpenMediaVault", "Nachtschicht", "Workflows", "Sprint/Task starten", "n8n", "Sprachen", "Mac-Agent"] },
   ];
 
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }

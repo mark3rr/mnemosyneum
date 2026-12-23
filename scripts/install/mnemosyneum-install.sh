@@ -147,7 +147,7 @@ run_long() {
 # (info instead of warning) -- requested in the tester feedback. The core
 # (Ollama, proxy, dashboard) can't be deselected. Choose via --ohne a,b or
 # interactively; remembered in install.conf (OHNE=...).
-COMPONENTS=(zigbee smarthome sprache musik matter wiki medien vaultwarden suche code 3d mcpo)
+COMPONENTS=(zigbee smarthome sprache musik matter wiki medien vaultwarden suche code 3d mcpo fritzing strudel slicer)
 declare -A COMPONENT_TEXT=(
   [zigbee]="Zigbee2MQTT (braucht einen Zigbee-USB-Stick)"
   [smarthome]="Home Assistant + MQTT"
@@ -161,6 +161,9 @@ declare -A COMPONENT_TEXT=(
   [code]="Code-Ausführung für den Chat (Jupyter-Container, ohne Sonderrechte)"
   [3d]="3D aus Fotos (kompiliert beim ersten Mal 20-40 min)"
   [mcpo]="MCP-Werkzeuge im lokalen Chat (mcpo/OpenAPI, ADR-0191)"
+  [fritzing]="Fritzing (Elektronik-Entwurf als Desktop im Browser, eigener Container)"
+  [strudel]="TidalCycles/Strudel (Musik als Code im Browser)"
+  [slicer]="Slicer (PrusaSlicer: STL -> G-Code für den 3D-Druck)"
 )
 wanted() { [[ ",$OHNE," != *",$1,"* ]]; }
 # Part of the current run? With --hinzufuegen (NUR set) only the named
@@ -334,8 +337,11 @@ phase_base() {
               python3-venv python3-cryptography python3-websockets pciutils unzip ffmpeg python3-pil fonts-dejavu-core poppler-utils tesseract-ocr tesseract-ocr-deu php-cli)  # cryptography: Web Push, ADR-0105; websockets: sprache-einrichten.py, ADR-0115; pil/poppler/tesseract/php-cli: webflyer colours, PDF flyers, OCR, preview of the CMS pages (ADR-0142/0145)
   run apt-get update -qq
   run env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${pkgs[@]}" && ok "Grundpakete installiert"
-  # Optional headless FDM conversion. CAD remains usable on unsupported systems.
-  if ! command -v prusa-slicer >/dev/null 2>&1; then
+  # Optional headless FDM conversion (Baustein "slicer", ADR-0205). CAD remains
+  # usable without it; deselecting skips only the PrusaSlicer package.
+  if ! wanted slicer; then info "Slicer abgewählt -- PrusaSlicer übersprungen"
+  elif ! in_scope slicer; then :
+  elif ! command -v prusa-slicer >/dev/null 2>&1; then
     run env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends prusa-slicer \
       || warn "PrusaSlicer fehlt. Forma CAD funktioniert, die G-Code-Erzeugung bleibt aus."
   fi
@@ -688,7 +694,9 @@ phase_python() {
   # Strudel (TidalCycles im Browser, ADR-0202): ~5 MB Fremdcode, nicht im Paket,
   # daher per Skript geholt. Braucht Internet; schlägt es fehl, fehlt nur die
   # Kachel -- der Install bricht nicht ab.
-  if [ -f "$REPO_ROOT/scripts/install/strudel-einrichten.sh" ]; then
+  if ! wanted strudel; then info "TidalCycles/Strudel abgewählt -- übersprungen"
+  elif ! in_scope strudel; then :
+  elif [ -f "$REPO_ROOT/scripts/install/strudel-einrichten.sh" ]; then
     if [ -f "$REPO_ROOT/services/system/mnemo-tools/dashboard/strudel/index.mjs" ]; then
       ok "TidalCycles/Strudel: Bundle vorhanden"
     elif [ "$DRY_RUN" = 1 ]; then
@@ -752,6 +760,7 @@ stack_component() {
     compose/ki/searxng.yml) echo suche ;;
     compose/ki/werkzeuge.yml) echo code ;;
     compose/ki/mcpo.yml) echo mcpo ;;
+    compose/system/fritzing.yml) echo fritzing ;;
   esac
 }
 # Building block -> its stacks ("project:file" per line), for overview/removal.

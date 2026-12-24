@@ -121,6 +121,25 @@ PORT = 5070
 API_VERSION = "v1"
 
 CLIENTS_FILE = REPO_ROOT / "config" / "mnemo" / "job-api-clients.json"
+# ADR-0207: the Ask service uses its own client file. The terminal's /frage route
+# proxies there with a server-side key (the device itself never carries one).
+ASK_CLIENTS_FILE = REPO_ROOT / "config" / "mnemo" / "api-clients.json"
+_ask_key_cache = None
+
+
+def _terminal_ask_key():
+    """The Ask key for the terminal's /frage proxy (client 'terminal' in
+    api-clients.json). Cached once found."""
+    global _ask_key_cache
+    if _ask_key_cache:
+        return _ask_key_cache
+    try:
+        c = (json.loads(ASK_CLIENTS_FILE.read_text()) or {}).get("terminal") or {}
+        if c.get("enabled", True) and c.get("key"):
+            _ask_key_cache = c["key"]
+    except (OSError, ValueError):
+        pass
+    return _ask_key_cache
 # ADR-0173: download links for files the chat shows (written by the Open WebUI tool).
 DATEILINK_ORDNER = REPO_ROOT / "config" / "mnemo" / "dateilinks"
 DATEILINK_WURZELN = {   # container path of the tool -> host path
@@ -800,12 +819,16 @@ class Handler(BaseHTTPRequestHandler):
         the one thing the device is for. The list name is matched case-
         insensitively and reported back as stored.
         """
+        return self._json_response(200, self._einkaufsliste(), cache=False)
+
+    def _einkaufsliste(self, max_titel: int = 40, max_eintraege: int = 40) -> dict:
+        """Open items of the "Einkaufen" list, titles only, capped and shortened
+        (ADR-0204/0207). Shared by the band and the Cardputer terminal. On a read
+        error it returns an empty list rather than faulting the device.
+
+        Call listen() directly, not via _safe(): _safe runs a background task and
+        always returns None."""
         LISTE = "Einkaufen"
-        MAX_EINTRAEGE = 40      # most the band shows at once
-        MAX_TITEL = 40          # characters per title (the band's screen is narrow)
-        # Call listen() directly, not via _safe(): _safe runs a background task
-        # and always returns None. On a read error, answer with an empty list
-        # rather than a 500 -- the band then simply shows nothing.
         try:
             alle = erinnerungen.listen() or {}
         except Exception:       # noqa: BLE001 -- never let a read error fault the device
@@ -813,12 +836,68 @@ class Handler(BaseHTTPRequestHandler):
         name, daten = next(
             ((n, d) for n, d in alle.items() if str(n).strip().lower() == LISTE.lower()),
             (LISTE, {}))
-        offen = [str(r.get("titel", "")).strip()[:MAX_TITEL]
+        offen = [str(r.get("titel", "")).strip()[:max_titel]
                  for r in (daten.get("eintraege") or [])
-                 if not r.get("erledigt")][:MAX_EINTRAEGE]
-        return self._json_response(
-            200, {"liste": name, "stand": int(daten.get("stand", 0) or 0), "eintraege": offen},
-            cache=False)
+                 if not r.get("erledigt")][:max_eintraege]
+        return {"liste": name, "stand": int(daten.get("stand", 0) or 0), "eintraege": offen}
+
+    def _handle_terminal(self, route):
+        """ADR-0207: M5 Cardputer "Mnemo-Terminal", scoped client "terminal" only.
+
+        GET  /v1/terminal/einkaufen  -> open shopping items (like the band).
+        POST /v1/terminal/einkaufen {titel} -> SUGGEST an item (erinnerungen.
+             vorschlagen; the owner confirms it as usual in the iPhone app --
+             nothing is written to the list here).
+        POST /v1/terminal/frage {text} -> a short plain-text answer from Mnemo,
+             proxied to the Ask service (RAG).
+        """
+        if route == "/terminal/einkaufen" and self.command == "GET":
+            return self._json_response(200, self._einkaufsliste(), cache=False)
+        if route in ("/terminal/einkaufen", "/terminal/frage") and self.command == "POST":
+            if int(self.headers.get("Content-Length", 0) or 0) > 4096:
+                return self._error(413, "too_large", t("Anfrage zu groß.", "Request too large."))
+            try:
+                body = self._read_json()
+                if not isinstance(body, dict):
+                    raise ValueError
+            except (json.JSONDecodeError, ValueError, TypeError):
+                return self._error(400, "invalid_request", t("Ungültige Anfrage", "invalid request"))
+            if route == "/terminal/einkaufen":
+                titel = str(body.get("titel", "")).strip()
+                if not titel:
+                    return self._error(400, "invalid_request", t("Titel fehlt.", "Title missing."))
+                try:
+                    v = erinnerungen.vorschlagen("Einkaufen", titel[:200], "hinzufuegen")
+                except erinnerungen.ErinnerungFehler as exc:
+                    return self._error(400, "invalid_request", str(exc))
+                # A suggestion only -- the owner confirms it; push "proposal waits"
+                # is sent by the Job API's reminder watcher, as for the app.
+                return self._json_response(201, {"vorschlag": {"id": v.get("id"), "titel": v.get("titel")}}, cache=False)
+            frage = str(body.get("text", "")).strip()[:1000]
+            if not frage:
+                return self._error(400, "invalid_request", t("Keine Frage.", "No question."))
+            return self._json_response(200, {"antwort": self._ask_kurz(frage)}, cache=False)
+        return self._error(404, "not_found", t("Unbekannte Terminal-Adresse.", "Unknown terminal address."))
+
+    def _ask_kurz(self, frage: str) -> str:
+        """Proxy one question to the local Ask service (RAG) and return a short,
+        plain-text answer for the tiny terminal screen. Uses a server-side Ask
+        key (the device never carries one)."""
+        key = _terminal_ask_key()
+        if not key:
+            return t("Der Wissensdienst ist nicht verfügbar.", "The knowledge service is unavailable.")
+        try:
+            req = urllib.request.Request(
+                "http://127.0.0.1:5060/v1/ask",
+                data=json.dumps({"question": frage, "kurz": True}).encode(),
+                headers={"Content-Type": "application/json", "X-Mnemo-Api-Key": key})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                antwort = str(json.loads(r.read() or b"{}").get("answer", "")).strip()
+        except Exception:  # noqa: BLE001 -- the device should never see a stack trace
+            return t("Konnte gerade nicht antworten.", "Could not answer right now.")
+        antwort = re.sub(r"[*_`#>]", "", antwort)          # strip Markdown marks
+        antwort = re.sub(r"\n{3,}", "\n\n", antwort).strip()
+        return antwort[:1500] or t("(keine Antwort)", "(no answer)")
 
     # --- Routing -------------------------------------------------------------
     def _dispatch(self):
@@ -972,6 +1051,9 @@ class Handler(BaseHTTPRequestHandler):
         # the dashboard, X-Mnemo-Api-Key) and shows the open items on its tiny screen.
         if route == "/band/einkaufen" and self.command == "GET":
             return self._handle_band_einkaufen()
+        # ADR-0207: M5 Cardputer "Mnemo-Terminal" -- scoped client "terminal".
+        if route.startswith("/terminal/"):
+            return self._handle_terminal(route)
         # ADR-0192: text -> speech with the Mnemosyneum's own Piper voice (the same
         # voice as Assist), so the Mac voice feature speaks in that voice instead
         # of a macOS system voice. Proxies to the local TTS bridge (127.0.0.1:5050,

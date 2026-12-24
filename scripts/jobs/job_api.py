@@ -142,6 +142,32 @@ def _terminal_ask_key():
     return _ask_key_cache
 
 
+def _ha_antwort(frage: str):
+    """ADR-0207: Home Assistant's conversation agent for weather, time and home
+    questions. Returns the spoken answer if HA understood, else None -> the caller
+    falls back to the knowledge RAG. Any error (no intent match) or failure is
+    silent (None), so a knowledge question still reaches the RAG."""
+    try:
+        token = (REPO_ROOT / "config" / "mnemo" / "zugaenge" / "ha-kameras.secret").read_text().strip()
+    except OSError:
+        return None
+    if not token:
+        return None
+    try:
+        req = urllib.request.Request(
+            "http://127.0.0.1:8123/api/conversation/process",
+            data=json.dumps({"text": frage, "language": "de"}).encode(),
+            headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            resp = (json.loads(r.read() or b"{}") or {}).get("response") or {}
+    except Exception:  # noqa: BLE001
+        return None
+    if resp.get("response_type") == "error":        # no_intent_match / no_valid_targets -> RAG
+        return None
+    speech = (((resp.get("speech") or {}).get("plain") or {}).get("speech") or "").strip()
+    return speech or None
+
+
 # ADR-0207: speech-to-text for the terminal's /sprache route. faster-whisper is
 # in the system Python; the model is loaded lazily and reused across requests
 # (base/int8/CPU, German, with a hint so "Mnemosyneum" is transcribed correctly).
@@ -973,6 +999,11 @@ class Handler(BaseHTTPRequestHandler):
         """Proxy one question to the local Ask service (RAG) and return a short,
         plain-text answer for the tiny terminal screen. Uses a server-side Ask
         key (the device never carries one)."""
+        # Home Assistant first: weather, time, home questions ("usw.", ADR-0207).
+        # If HA does not understand, fall back to the knowledge RAG below.
+        ha = _ha_antwort(frage)
+        if ha:
+            return ha[:1500]
         key = _terminal_ask_key()
         if not key:
             return t("Der Wissensdienst ist nicht verfügbar.", "The knowledge service is unavailable.")

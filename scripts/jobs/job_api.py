@@ -957,8 +957,8 @@ class Handler(BaseHTTPRequestHandler):
                 or not re.fullmatch(r"[1-9][0-9]{0,6}", lengths[0])):
             return self._error(400, "invalid_length", t("Ungültige Aufnahme.", "Invalid recording."))
         size = int(lengths[0])
-        if size > 1024 * 1024:            # ~15 s @ 16 kHz mono 16-bit stays < 500 KB
-            return self._error(400, "too_long", t("Aufnahme zu lang (max ~15 s).", "Recording too long (max ~15 s)."))
+        if size > 2 * 1024 * 1024:        # ~60 s @ 16 kHz mono 16-bit = 1.92 MB; cap 2 MiB
+            return self._error(400, "too_long", t("Aufnahme zu lang (max ~60 s).", "Recording too long (max ~60 s)."))
         wav = self.rfile.read(size)
         if len(wav) != size or wav[:4] != b"RIFF":
             return self._error(400, "invalid_audio", t("Keine gültige WAV-Aufnahme (16 kHz, mono).",
@@ -970,8 +970,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(400, "invalid_audio", t("Keine gültige WAV-Aufnahme.", "Not a valid WAV recording."))
         if dauer < 0.2:
             return self._error(400, "empty", t("Aufnahme ist leer.", "Recording is empty."))
-        if dauer > 16:
-            return self._error(400, "too_long", t("Aufnahme zu lang (max ~15 s).", "Recording too long (max ~15 s)."))
+        if dauer > 62:
+            return self._error(400, "too_long", t("Aufnahme zu lang (max ~60 s).", "Recording too long (max ~60 s)."))
         with _tempfile.TemporaryDirectory(prefix="mnemo-stt-") as tmp:
             src = str(Path(tmp) / "in.wav")
             with open(src, "wb") as f:

@@ -146,14 +146,88 @@ def _terminal_ask_key():
 # in the system Python; the model is loaded lazily and reused across requests
 # (base/int8/CPU, German, with a hint so "Mnemosyneum" is transcribed correctly).
 _whisper_model = None
+_WHISPER_ADDR = ("127.0.0.1", 10300)   # wyoming-whisper (GPU, medium-int8 + vocab prompt)
 
 
 def _whisper():
+    """CPU fallback model (small) -- only used when the GPU Whisper service is
+    unreachable. Loaded lazily and reused."""
     global _whisper_model
     if _whisper_model is None:
         from faster_whisper import WhisperModel
-        _whisper_model = WhisperModel("base", device="cpu", compute_type="int8")
+        _whisper_model = WhisperModel("small", device="cpu", compute_type="int8")
     return _whisper_model
+
+
+def _wyoming_transcribe(pcm: bytes, rate: int = 16000) -> str:
+    """Minimal Wyoming ASR client for the GPU Whisper service (medium-int8 on an
+    L4, with the household vocabulary prompt). Raises on any connection/protocol
+    error so the caller can fall back to the CPU model."""
+    import socket as _socket
+
+    def ev(sock, typ, data=None, payload=None):
+        raw = json.dumps(data or {}).encode()
+        header = {"type": typ, "data_length": len(raw)}
+        if payload is not None:
+            header["payload_length"] = len(payload)
+        sock.sendall(json.dumps(header).encode() + b"\n" + raw + (payload or b""))
+
+    meta = {"rate": rate, "width": 2, "channels": 1}
+    with _socket.create_connection(_WHISPER_ADDR, timeout=120) as sock:
+        stream = sock.makefile("rb")
+        ev(sock, "transcribe", {"language": "de"})
+        ev(sock, "audio-start", meta)
+        for i in range(0, len(pcm), 32000):      # ~1 s chunks
+            ev(sock, "audio-chunk", meta, pcm[i:i + 32000])
+        ev(sock, "audio-stop", {})
+        while True:
+            line = stream.readline()
+            if not line:
+                return ""
+            header = json.loads(line)
+            data = header.get("data") or {}
+            if header.get("data_length"):
+                data = json.loads(stream.read(header["data_length"]))
+            if header.get("payload_length"):
+                stream.read(header["payload_length"])
+            if header.get("type") == "transcript":
+                return str(data.get("text", "")).strip()
+
+
+def _wyoming_synthesize(text: str, port: int = 10201, timeout: int = 60) -> bytes:
+    """Minimal Wyoming TTS client -> OmniVoice (10201, the higher-quality voice).
+    Returns a WAV; raises on any failure so the caller can fall back to ha_tts."""
+    import socket as _socket, wave as _wave, io as _io
+    audio, rate, width, ch = b"", 24000, 2, 1
+    with _socket.create_connection(("127.0.0.1", port), timeout=timeout) as sock:
+        stream = sock.makefile("rb")
+        raw = json.dumps({"text": text}).encode()
+        sock.sendall(json.dumps({"type": "synthesize", "data_length": len(raw)}).encode() + b"\n" + raw)
+        while True:
+            line = stream.readline()
+            if not line:
+                break
+            header = json.loads(line)
+            data = header.get("data") or {}
+            if header.get("data_length"):
+                data = json.loads(stream.read(header["data_length"]))
+            payload = stream.read(header["payload_length"]) if header.get("payload_length") else b""
+            typ = header.get("type")
+            if typ == "audio-start":
+                rate, width, ch = data.get("rate", rate), data.get("width", width), data.get("channels", ch)
+            elif typ == "audio-chunk":
+                audio += payload
+            elif typ == "audio-stop":
+                break
+    if not audio:
+        raise RuntimeError("OmniVoice: keine Audiodaten")
+    buf = _io.BytesIO()
+    with _wave.open(buf, "wb") as w:
+        w.setnchannels(ch)
+        w.setsampwidth(width)
+        w.setframerate(rate)
+        w.writeframes(audio)
+    return buf.getvalue()
 # ADR-0173: download links for files the chat shows (written by the Open WebUI tool).
 DATEILINK_ORDNER = REPO_ROOT / "config" / "mnemo" / "dateilinks"
 DATEILINK_WURZELN = {   # container path of the tool -> host path
@@ -946,6 +1020,30 @@ class Handler(BaseHTTPRequestHandler):
                     pass
         return None
 
+    def _transkribiere(self, wav: bytes) -> str:
+        """Transcribe a WAV. Prefers the GPU Whisper service (Wyoming, medium-int8
+        on an L4, with the household vocabulary prompt -> accurate and fast); falls
+        back to an in-process CPU model (small) if that service is unreachable."""
+        import io as _io, wave as _wave, tempfile as _tempfile
+        with _wave.open(_io.BytesIO(wav)) as w:
+            rate, width, ch, frames = w.getframerate(), w.getsampwidth(), w.getnchannels(), w.getnframes()
+            pcm = w.readframes(frames)
+        if width != 2 or ch != 1:               # normalise to 16 kHz mono 16-bit first
+            norm = self._zu_wav(wav)
+            if norm:
+                with _wave.open(_io.BytesIO(norm)) as w:
+                    rate, pcm = w.getframerate(), w.readframes(w.getnframes())
+        try:
+            return _wyoming_transcribe(pcm, rate)
+        except Exception:  # noqa: BLE001 -- GPU service down: fall back to the CPU model
+            with _tempfile.TemporaryDirectory(prefix="mnemo-stt-") as tmp:
+                src = str(Path(tmp) / "in.wav")
+                with open(src, "wb") as f:
+                    f.write(wav)
+                segments, _info = _whisper().transcribe(
+                    src, language="de", initial_prompt="Mnemosyneum ist ein lokales Wissenssystem.")
+                return " ".join(s.text.strip() for s in segments).strip()
+
     def _handle_terminal_sprache(self):
         """ADR-0207: push-to-talk. WAV in (16 kHz mono 16-bit, <=~15 s) -> Whisper
         -> same RAG answer as /terminal/frage -> {frage, antwort}. With ?stimme=1
@@ -972,16 +1070,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(400, "empty", t("Aufnahme ist leer.", "Recording is empty."))
         if dauer > 62:
             return self._error(400, "too_long", t("Aufnahme zu lang (max ~60 s).", "Recording too long (max ~60 s)."))
-        with _tempfile.TemporaryDirectory(prefix="mnemo-stt-") as tmp:
-            src = str(Path(tmp) / "in.wav")
-            with open(src, "wb") as f:
-                f.write(wav)
-            try:
-                segments, _info = _whisper().transcribe(
-                    src, language="de", initial_prompt="Mnemosyneum ist ein lokales Wissenssystem.")
-                frage = " ".join(s.text.strip() for s in segments).strip()
-            except Exception:  # noqa: BLE001 -- the device should never see a 500
-                return self._error(503, "stt", t("Spracherkennung nicht verfügbar.", "Speech recognition unavailable."))
+        try:
+            frage = (self._transkribiere(wav) or "").strip()
+        except Exception:  # noqa: BLE001 -- the device should never see a 500
+            return self._error(503, "stt", t("Spracherkennung nicht verfügbar.", "Speech recognition unavailable."))
         if not frage:
             return self._error(400, "empty", t("Nichts erkannt. Bitte deutlicher sprechen.",
                                                "Nothing recognised. Please speak more clearly."))
@@ -989,11 +1081,14 @@ class Handler(BaseHTTPRequestHandler):
         if "1" in (parse_qs(urlparse(self.path).query).get("stimme") or []):
             audio = ctype = None
             try:
-                res = ha_tts.synthesize(antwort)
-                if res:
-                    audio, ctype = res
-            except Exception:  # noqa: BLE001 -- voice is optional; fall back to text
-                audio = None
+                audio, ctype = _wyoming_synthesize(antwort), "audio/wav"   # OmniVoice (better voice)
+            except Exception:  # noqa: BLE001 -- OmniVoice down: fall back to ha_tts/Piper
+                try:
+                    res = ha_tts.synthesize(antwort)
+                    if res:
+                        audio, ctype = res
+                except Exception:  # noqa: BLE001 -- voice is optional; fall back to text
+                    audio = None
             if audio:
                 # The device plays WAV/PCM, not mp3 -> transcode to 16 kHz mono WAV.
                 wav_out = self._zu_wav(audio)

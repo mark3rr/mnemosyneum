@@ -66,7 +66,7 @@ targets:
         # typographic „…“, never a straight double quote inside the YAML string.
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "Mnemosyneum hört nur nach dem Weckwort zu, erkennt deine Frage auf dem Gerät und schickt nichts außer der Frage an deinen eigenen Server."
         INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "Mnemosyneum erkennt deine gesprochene Frage direkt auf diesem Mac (ohne Cloud), um sie an die Wissensbasis zu stellen."
-        INFOPLIST_KEY_NSAppleEventsUsageDescription: "Mnemosyneum schickt dein Morgenbriefing über Nachrichten als iMessage – nur an Empfänger, die du in den Einstellungen freigegeben hast."
+        INFOPLIST_KEY_NSAppleEventsUsageDescription: "Mnemosyneum schickt dein Morgenbriefing über Nachrichten als iMessage (nur an freigegebene Empfänger) und legt Rezepte als neue Notizen im Ordner „Rezepte“ an."
         INFOPLIST_KEY_NSContactsUsageDescription: "Mnemosyneum liest deine Kontakte nur auf diesem Mac, damit du iMessage-Empfänger per Name freigeben und deine eigene Nummer finden kannst. Kontakte werden nie an den Server geschickt."
         INFOPLIST_KEY_NSHumanReadableCopyright: "Mnemosyneum"
         ENABLE_HARDENED_RUNTIME: YES

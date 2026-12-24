@@ -63,6 +63,11 @@ WERKZEUGE = {
     # (osascript). "aendert": True -- es verlässt das Gerät. Bis die Mac-App das
     # Werkzeug kennt, bleibt der Auftrag einfach "wartet" (meldet es nicht).
     "imessage": {"titel": "iMessage senden", "titel_en": "Send iMessage", "aendert": True},
+    # Apple-Notes-Export (ADR-0206): ein Rezept als Notiz im Ordner "Rezepte"
+    # ablegen. Apple Notes hat keine Server-API -> nur vom Mac (AppleScript/osascript).
+    # Der Server reiht {ordner, titel, text} ein; bis die Mac-App das Werkzeug
+    # kennt, bleibt der Auftrag "wartet".
+    "notiz": {"titel": "Notiz in Apple Notes anlegen", "titel_en": "Create note in Apple Notes", "aendert": True},
 }
 IMMICH_CONTAINER = "immich-server"   # its /data mount = where uploads land (free space shown on /mac)
 _URL = re.compile(r"^https?://[A-Za-z0-9.-]+(:\d{1,5})?(/[\w./-]*)?$")

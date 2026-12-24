@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
 import urllib.request
@@ -78,10 +79,37 @@ def fragen(frage, ask_key):
     return text
 
 
-def verarbeite(update, allowlist, senden, beantworten) -> int:
+def rezept_speichern(url: str) -> str:
+    """ADR-0206: einen Rezept-Link in der Sammlung speichern und in Apple Notes
+    (Ordner "Rezepte") einreihen. Die Job-Module werden spät importiert, damit die
+    Brücke auch ohne sie startet. Gibt eine kurze Antwortzeile zurück."""
+    sys.path.insert(0, str(REPO / "scripts" / "jobs"))
+    try:
+        import rezept_manager
+    except Exception as exc:  # noqa: BLE001
+        return f"Rezept-Dienst nicht verfügbar: {exc}"
+    try:
+        r = rezept_manager.aus_url(url)
+    except rezept_manager.RezeptFehler as exc:
+        return f"Konnte das Rezept nicht holen: {exc}"
+    except Exception as exc:  # noqa: BLE001
+        return f"Fehler beim Rezept: {exc}"
+    apple = ""
+    try:
+        import mac_agent
+        mac_agent.auftrag("notiz", {"ordner": "Rezepte", "titel": r["titel"], "text": r["notiz"]}, "telegram")
+        apple = " (auch an Apple Notizen)"
+    except Exception:  # noqa: BLE001 -- Notes ist optional
+        apple = ""
+    art = "Rezept gespeichert" if r.get("strukturiert") else "Als Link gespeichert (kein Rezept erkannt)"
+    return f"✅ {art}: {r['titel']}{apple}"
+
+
+def verarbeite(update, allowlist, senden, beantworten, rezept=None) -> int:
     """Ein einzelnes Telegram-Update behandeln. `senden(chat, text)` schickt eine
-    Nachricht, `beantworten(frage)` liefert die Antwort. Gibt den nächsten Offset
-    zurück (update_id + 1). Reine Entscheidungslogik -- offline testbar."""
+    Nachricht, `beantworten(frage)` liefert die Antwort, `rezept(url)` speichert
+    einen Rezept-Link (ADR-0206). Gibt den nächsten Offset zurück (update_id + 1).
+    Reine Entscheidungslogik -- offline testbar."""
     offset = int(update.get("update_id", 0)) + 1
     msg = update.get("message") or update.get("edited_message") or {}
     chat = (msg.get("chat") or {}).get("id")
@@ -94,7 +122,13 @@ def verarbeite(update, allowlist, senden, beantworten) -> int:
         senden(chat, f"Nicht freigeschaltet. Deine Chat-ID: {chat}")
         return offset
     if text.startswith("/start"):
-        senden(chat, "Mnemosyneum ist verbunden. Stell mir einfach eine Frage.")
+        senden(chat, "Mnemosyneum ist verbunden. Schick mir eine Frage -- oder einen Rezept-Link für den Ordner „Rezepte“.")
+        return offset
+    # Enthält die Nachricht einen Link? -> als Rezept behandeln (ADR-0206),
+    # sonst wie gehabt an den Ask-Dienst (ADR-0187).
+    urls = re.findall(r"https?://[^\s]+", text)
+    if urls and rezept is not None:
+        senden(chat, "\n".join(rezept(u.rstrip(".,);]")) for u in urls[:5]))
         return offset
     senden(chat, beantworten(text))
     return offset
@@ -128,7 +162,7 @@ def schleife() -> int:
                 except Exception as exc:  # noqa: BLE001
                     return f"Konnte gerade nicht antworten: {exc}"
 
-            offset = verarbeite(update, allowlist, senden, beantworten)
+            offset = verarbeite(update, allowlist, senden, beantworten, rezept_speichern)
 
 
 if __name__ == "__main__":

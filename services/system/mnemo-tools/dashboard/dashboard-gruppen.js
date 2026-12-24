@@ -24,7 +24,7 @@
   // A suggestion to start from (any tile not found is simply left out).
   var VORSCHLAG = [
     { name: "KI & Chat", kacheln: ["Open WebUI", "Coding-Assistent", "Externes LLM", "Projektwerkstatt"] },
-    { name: "Wissen", kacheln: ["Wissen hinzufügen", "Chat-Import", "Wissenskarte", "Wiki"] },
+    { name: "Wissen", kacheln: ["Wissen hinzufügen", "Chat-Import", "Wissenskarte", "Wiki", "Rezepte"] },
     // ADR-0201: keep the two steps together without overwriting custom groups.
     { name: "Erstellen", kacheln: ["Kreativstudio", "Logo & SVG", "3D aus Fotos", "Forma CAD", "Slicer", "Fritzing", "TidalCycles", "Webprojekte"] },
     { name: "Medien", kacheln: ["Immich", "Jellyfin", "Navidrome", "Music Assistant", "iCloud"] },

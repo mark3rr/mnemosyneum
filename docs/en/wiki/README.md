@@ -45,6 +45,7 @@ If you open this wiki for the first time, read
 - [3D from photos](02-dienste/3d-aus-fotos.md) – create a 3D model from photos of an object, locally without cloud
 - [Forma CAD and slicer](02-dienste/forma-cad.md) – design a part in your browser, inspect layers and download G-code
 - [Fritzing (test)](02-dienste/fritzing.md) – electronics design (desktop in the browser)
+- [Recipes](02-dienste/rezepte.md) – send a recipe link (dashboard/Telegram) → a note in Apple Notes and a server collection
 - [Webflyer agent](02-dienste/webflyer.md) – a small customer website with imprint, privacy policy and map from a flyer
 - [MQTT/Mosquitto](02-dienste/mqtt.md) – message broker
 - [Zigbee2MQTT](02-dienste/zigbee2mqtt.md) – Zigbee radio bridge

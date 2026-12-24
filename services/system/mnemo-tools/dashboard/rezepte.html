@@ -1,0 +1,252 @@
+<!doctype html>
+<!--
+  Mnemosyneum Rezepte (ADR-0206), served as /rezepte.html by the dashboard.
+  Paste a recipe link -> the server fetches and extracts it (schema.org/Recipe),
+  saves it as a note in the local "Rezepte" collection and queues it into Apple
+  Notes (folder "Rezepte") via the Mac agent. Uses the dashboard's i18n, the
+  admin key and the shared bottom navigation. No external libraries.
+-->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060912">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="base-uri 'none'; connect-src 'self'">
+<title>Rezepte · Mnemosyneum</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script src="/mnemo-i18n.js"></script>
+<script src="/admin-key.js" defer></script>
+<style>
+  :root { color-scheme:dark; --bg:#060912; --field:#0a1221; --line:#283853; --ink:#f2f5ff;
+    --muted:#a5b3cf; --cyan:#67e4ff; --violet:#b8a0ff; --hot:#ffae82;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace; }
+  * { box-sizing:border-box }
+  [hidden] { display:none !important }
+  body { margin:0; color:var(--ink); min-height:100vh;
+    background:radial-gradient(ellipse at 68% 0%,#171c3a,transparent 58%) var(--bg);
+    font:15px/1.5 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif;
+    padding:env(safe-area-inset-top) max(16px,env(safe-area-inset-right)) calc(30px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left)) }
+  header,main { max-width:900px; margin:auto }
+  header { padding:18px 0; border-bottom:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; gap:10px }
+  .brand { font-weight:700; letter-spacing:-.02em; font-size:17px; display:flex; align-items:center; gap:10px }
+  .brand img { width:30px }
+  a { text-decoration:none; color:inherit } a:hover { color:var(--cyan) }
+  h1,h2,p { margin:0 } h1 { font-size:clamp(1.7rem,4vw,2.4rem); letter-spacing:-.03em }
+  h2 { font-size:1.05rem; letter-spacing:-.02em }
+  .intro { padding:20px 0 }
+  p,.muted { color:var(--muted) } .note { font-size:.84rem; color:var(--muted) }
+  input,button,.btn { font:inherit; color:inherit; background:var(--field); border:1px solid var(--line); border-radius:10px; min-height:44px }
+  input { width:100%; padding:9px 12px; font-size:16px; accent-color:var(--cyan) }
+  button,.btn { padding:9px 15px; cursor:pointer; font-size:.9rem; font-weight:600; display:inline-flex; align-items:center; gap:8px; justify-content:center }
+  button:hover,.btn:hover { border-color:#4d708e; color:var(--cyan) }
+  button:disabled { opacity:.5; cursor:default }
+  .primary { color:#052034; background:var(--cyan); border-color:transparent }
+  .primary:not(:disabled):hover { color:#031421; background:#a1efff }
+  .ghost { background:transparent; border-color:transparent; color:var(--muted); padding:8px }
+  .panel { border:1px solid var(--line); border-radius:16px; padding:18px;
+    background:linear-gradient(133deg,#131e33,#0d1526) }
+  .addrow { display:flex; gap:10px; flex-wrap:wrap }
+  .addrow input { flex:1; min-width:200px }
+  #status { margin-top:10px; font-size:.88rem } #status:empty { display:none }
+  #status.err { color:var(--hot) }
+  .list { display:grid; gap:12px; margin-top:20px }
+  .card { border:1px solid var(--line); border-radius:14px; padding:14px 16px; background:#0c1526;
+    display:flex; align-items:flex-start; justify-content:space-between; gap:12px }
+  .card h2 { overflow-wrap:anywhere } .card .meta { font:.78rem var(--mono); color:var(--cyan); margin-top:3px }
+  .card .src { font-size:.78rem; margin-top:4px; overflow-wrap:anywhere }
+  .card .acts { display:flex; gap:6px; flex:none } .card .acts button { min-height:38px; padding:7px 10px }
+  .tag { font:.7rem var(--mono); color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:2px 8px }
+  .empty { text-align:center; color:var(--muted); padding:36px 10px }
+  /* Recipe view (rendered from the saved note, every text node escaped first) */
+  #view { margin-top:18px }
+  #doc h1 { font-size:1.5rem; margin-bottom:6px } #doc h2 { margin:16px 0 6px; color:var(--cyan) }
+  #doc ul,#doc ol { margin:0; padding-left:1.3em } #doc li { margin:3px 0 }
+  #doc em { color:var(--muted); font-style:normal; font:.82rem var(--mono) }
+  #doc a { color:var(--cyan) }
+  @media(max-width:560px){ .card{flex-direction:column} .card .acts{align-self:flex-end} }
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="/"><img src="/favicon.svg" alt="">Mnemosyneum</a>
+  <div style="display:flex;gap:8px">
+    <button id="change" class="ghost" hidden data-en="Change key">Schlüssel wechseln</button>
+    <button id="lang" data-en="DE" lang="en">EN</button>
+  </div>
+</header>
+<main>
+  <!-- Login -->
+  <section id="welcome" class="panel" style="margin-top:6vh">
+    <div class="note" data-en="Recipes">Rezepte</div>
+    <h1 data-en="Recipes">Rezepte</h1>
+    <p style="margin:10px 0 16px" data-en="Paste a recipe link — the server extracts it and files it as a note (also into Apple Notes, folder “Rezepte”).">Füge einen Rezept-Link ein — der Server extrahiert das Rezept und legt es als Notiz ab (auch in Apple Notizen, Ordner „Rezepte").</p>
+    <form id="login" class="addrow">
+      <input type="password" id="apiKey" required autocomplete="off" spellcheck="false" autocapitalize="off"
+        placeholder="API-Schlüssel für Verwalter" data-en-placeholder="Administrator API key">
+      <button class="primary" id="enter" data-en="Open">Öffnen</button>
+    </form>
+    <p id="loginError" class="note" style="color:var(--hot)" hidden></p>
+  </section>
+
+  <!-- Workspace -->
+  <section id="workspace" hidden>
+    <div class="intro"><h1 data-en="Recipes">Rezepte</h1></div>
+    <div class="panel">
+      <form id="add" class="addrow">
+        <input type="url" id="url" required placeholder="https://… Rezept-Link" data-en-placeholder="https://… recipe link"
+          autocomplete="off" inputmode="url">
+        <button class="primary" id="save" data-en="Save recipe">Rezept speichern</button>
+      </form>
+      <p id="status" role="status"></p>
+      <p class="note" style="margin-top:8px" data-en="The server fetches the page and reads schema.org recipe data. Public links only.">Der Server ruft die Seite ab und liest schema.org-Rezeptdaten. Nur öffentliche Links.</p>
+    </div>
+
+    <section id="view" class="panel" hidden>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px">
+        <h2 data-en="View">Ansicht</h2>
+        <button class="ghost" id="closeView" data-en="Close">Schließen</button>
+      </div>
+      <div id="doc"></div>
+    </section>
+
+    <div id="list" class="list"></div>
+    <div id="empty" class="empty" hidden data-en="No recipes yet. Paste a link above.">Noch keine Rezepte. Oben einen Link einfügen.</div>
+  </section>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const T = window.mnemoT || (de => de);
+  const number = new Intl.NumberFormat(window.mnemoLang || "de");
+  let key = "", session = 0, request;
+
+  function status(text = "", err = false) { $("status").textContent = text; $("status").classList.toggle("err", err); }
+
+  // Same-origin Job API; 401/403 sends us back to the key prompt.
+  async function api(path, options = {}) {
+    const controller = request = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 45000);
+    try {
+      const r = await fetch(path, {...options, mode:"same-origin", cache:"no-store", redirect:"error",
+        signal:controller.signal, headers:{"X-Mnemo-Api-Key":key, ...options.headers}});
+      if (r.status === 401 || r.status === 403) { lock(T("Bitte prüfe deinen Verwalterschlüssel.", "Check your administrator key.")); throw new Error(); }
+      if (!r.ok) { const e = await r.json().catch(() => null); throw new Error(e?.error?.message || T("Anfrage fehlgeschlagen", "Request failed") + " (HTTP " + r.status + ")"); }
+      return await r.json();
+    } catch (e) {
+      if (controller.signal.aborted) throw new Error(T("Zeitlimit überschritten.", "Request timed out."));
+      if (e instanceof TypeError) throw new Error(T("Dienst nicht erreichbar.", "Service unreachable."));
+      throw e;
+    } finally { clearTimeout(timeout); }
+  }
+
+  // Minimal, safe Markdown view: every text node is escaped first, then our own
+  // structure (headings, lists, the one source link) is applied. No raw HTML
+  // from the recipe page ever reaches the DOM.
+  function renderDoc(md) {
+    const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const out = []; let mode = "";
+    const close = () => { if (mode) { out.push(mode === "ul" ? "</ul>" : "</ol>"); mode = ""; } };
+    for (const raw of md.split("\n")) {
+      const line = raw.trimEnd();
+      let m;
+      if (!line.trim()) { close(); continue; }
+      if ((m = line.match(/^#\s+(.*)/))) { close(); out.push("<h1>" + esc(m[1]) + "</h1>"); }
+      else if ((m = line.match(/^##\s+(.*)/))) { close(); out.push("<h2>" + esc(m[1]) + "</h2>"); }
+      else if ((m = line.match(/^-\s+(.*)/))) { if (mode !== "ul") { close(); out.push("<ul>"); mode = "ul"; } out.push("<li>" + esc(m[1]) + "</li>"); }
+      else if ((m = line.match(/^\d+\.\s+(.*)/))) { if (mode !== "ol") { close(); out.push("<ol>"); mode = "ol"; } out.push("<li>" + esc(m[1]) + "</li>"); }
+      else if ((m = line.match(/^\*(.*)\*$/))) { close(); out.push("<p><em>" + esc(m[1]) + "</em></p>"); }
+      else if ((m = line.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)\s*$/))) { close(); out.push('<p><a href="' + esc(m[2]) + '" target="_blank" rel="noopener noreferrer">' + esc(m[1]) + "</a></p>"); }
+      else { close(); out.push("<p>" + esc(line) + "</p>"); }
+    }
+    close();
+    $("doc").innerHTML = out.join("");
+    $("view").hidden = false;
+    $("view").scrollIntoView({behavior:"smooth", block:"start"});
+  }
+
+  function card(r) {
+    const el = document.createElement("div"); el.className = "card";
+    const meta = [r.portionen, r.zeit].filter(Boolean).join(" · ");
+    const left = document.createElement("div");
+    const h = document.createElement("h2"); h.textContent = r.titel; left.appendChild(h);
+    if (meta) { const m = document.createElement("div"); m.className = "meta"; m.textContent = meta; left.appendChild(m); }
+    if (!r.strukturiert) { const t = document.createElement("span"); t.className = "tag";
+      t.textContent = T("nur Link", "link only"); t.style.marginTop = "5px"; t.style.display = "inline-block"; left.appendChild(t); }
+    const src = document.createElement("div"); src.className = "src";
+    const a = document.createElement("a"); a.href = r.quelle; a.target = "_blank"; a.rel = "noopener noreferrer";
+    try { a.textContent = new URL(r.quelle).hostname; } catch { a.textContent = r.quelle; }
+    src.appendChild(a); left.appendChild(src);
+    const acts = document.createElement("div"); acts.className = "acts";
+    const open = document.createElement("button"); open.textContent = T("Öffnen", "Open"); open.onclick = () => view(r.id);
+    const del = document.createElement("button"); del.textContent = T("Löschen", "Delete"); del.onclick = () => remove(r.id);
+    acts.append(open, del);
+    el.append(left, acts);
+    return el;
+  }
+
+  function show(list) {
+    $("list").replaceChildren(...list.map(card));
+    $("empty").hidden = list.length > 0;
+  }
+
+  async function load() {
+    try { show((await api("/v1/rezept")).rezepte || []); }
+    catch (e) { status(e.message, true); }
+  }
+  async function view(id) {
+    status(T("Lade …", "Loading …"));
+    try { const r = await api("/v1/rezept/" + encodeURIComponent(id)); renderDoc(r.markdown || ""); status(); }
+    catch (e) { status(e.message, true); }
+  }
+  async function remove(id) {
+    if (!confirm(T("Dieses Rezept löschen?", "Delete this recipe?"))) return;
+    try { show((await api("/v1/rezept/" + encodeURIComponent(id) + "/loeschen", {method:"POST"})).rezepte || []); $("view").hidden = true; }
+    catch (e) { status(e.message, true); }
+  }
+
+  $("add").onsubmit = async event => {
+    event.preventDefault();
+    const url = $("url").value.trim();
+    if (!url) return;
+    $("save").disabled = true; status(T("Rezept wird geholt …", "Fetching the recipe …"));
+    try {
+      const d = await api("/v1/rezept", {method:"POST", body:JSON.stringify({url}), headers:{"Content-Type":"application/json"}});
+      $("url").value = "";
+      show(d.rezepte || []);
+      const extra = d.apple_notes_auftrag ? T(" (auch an Apple Notizen übergeben)", " (also handed to Apple Notes)") : "";
+      status((d.gespeichert?.strukturiert ? T("Rezept gespeichert.", "Recipe saved.") : T("Als Link gespeichert (kein Rezept erkannt).", "Saved as a link (no recipe found).")) + extra);
+      if (d.gespeichert?.id) view(d.gespeichert.id);
+    } catch (e) { status(e.message, true); }
+    finally { $("save").disabled = false; }
+  };
+  $("closeView").onclick = () => { $("view").hidden = true; };
+
+  function lock(message = "") {
+    session++; request?.abort(); key = "";
+    $("workspace").hidden = $("change").hidden = true;
+    $("welcome").hidden = false; $("enter").disabled = false; $("apiKey").value = "";
+    $("loginError").textContent = message; $("loginError").hidden = !message;
+  }
+  async function connect() {
+    const token = ++session; $("enter").disabled = true; $("loginError").hidden = true;
+    try {
+      await api("/v1/rezept");            // validates the key and warms the list
+      if (token !== session) return;
+      $("welcome").hidden = true; $("workspace").hidden = $("change").hidden = false;
+      await load();
+    } catch (e) { if (token === session) { $("enter").disabled = false; if (e.message) { $("loginError").textContent = e.message; $("loginError").hidden = false; } } }
+  }
+  $("login").onsubmit = e => { e.preventDefault(); key = $("apiKey").value.trim(); $("apiKey").value = ""; if (key) connect(); };
+  $("change").onclick = () => { lock(); $("apiKey").focus(); };
+  $("lang").onclick = () => window.mnemoSetLang(window.mnemoLang === "de" ? "en" : "de");
+  function useDashboardKey() { try { key = localStorage.getItem("mnemoJobApiKey") || ""; } catch { /* storage off */ } if (key) connect(); }
+  window.addEventListener("pagehide", () => lock());
+  useDashboardKey();
+})();
+</script>
+<script src="/app-nav.js"></script>
+</body>
+</html>

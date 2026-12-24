@@ -25,6 +25,7 @@
     studio: '<path d="M3 9h18v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="m3 9-.7-3.2L20 2l.7 3.2Z M7 4.8l2.5 2.8m3.4-4.1 2.5 2.8"/><path d="m10 12 5 3-5 3Z"/>',
     vault: '<rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15" r="1.4"/>',
     flow: '<circle cx="5" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="12" cy="18" r="2"/><path d="M7 6h10M6 8l5 8M18 8l-5 8"/>',
+    recipe: '<path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a2 2 0 0 1-2-2z"/><path d="M9 3v5l2-1.4L13 8V3"/><path d="M9 13h6M9 16h4"/>',
     rocket: '<path d="M12 3c3 2 5 6 5 10l-2 3H9l-2-3c0-4 2-8 5-10z"/><circle cx="12" cy="10" r="1.6"/><path d="M9 16l-2 4M15 16l2 4M12 16v5"/>',
     brain: '<path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 3 3V4z"/><path d="M15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-3 3V4z"/>',
     import: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/>',
@@ -78,7 +79,7 @@
       /weckwort|mikrofon|aufnehmen/.test(n) ? "mic" : /steuern|fernbedienung/.test(n) ? "sliders" : /container|docker/.test(n) ? "stack" :
       /webui|chat-ober|^chat$/.test(n) ? "chat" : /chat-import|import/.test(n) ? "import" : /wiki/.test(n) ? "wiki" :
       /immich|foto/.test(n) ? "photo" : /navidrome|musik|music assistant|tidalcycles|strudel/.test(n) ? "music" : /jellyfin|video/.test(n) ? "video" :
-      /vault|passw/.test(n) ? "vault" : /n8n|automat|workflow|rezept/.test(n) ? "flow" : /sprint|task|job/.test(n) ? "rocket" :  // ADR-0198: Workflow-Register
+      /vault|passw/.test(n) ? "vault" : /n8n|automat|workflow/.test(n) ? "flow" : /rezept|kochen|recipe|gericht/.test(n) ? "recipe" : /sprint|task|job/.test(n) ? "rocket" :  // ADR-0198: Workflow-Register; ADR-0206: Rezepte
       /wissenskarte|karte|wissen visual/.test(n) ? "map" : /wissen|knowledge/.test(n) ? "brain" : /backup/.test(n) ? "backup" : /icloud/.test(n) ? "cloud" : /gesundheit|health/.test(n) ? "health" : /nachtschicht/.test(n) ? "moon" :
       /coding|coder/.test(n) ? "code" : /webprojekt|website/.test(n) ? "globe" : /pi-hole|pihole|dns|sicherheit/.test(n) ? "shield" : /octoprint|octopi|3d-druck|drucker/.test(n) ? "printer" :
       /home assistant|homeassistant/.test(n) ? "home" : /kamera|camera|webcam/.test(n) ? "camera" : /openmediavault|\bomv\b|nas/.test(n) ? "nas" :

@@ -77,6 +77,7 @@ import sprachpakete  # ADR-0157: language packs (voices, HA pipelines) for page 
 import logo_manager  # ADR-0153: logo & SVG page (picture -> vector with sliders, sandboxed vectorizer)
 import studio_manager  # ADR-0183: private video drafts
 import slicer_manager  # ADR-0201: isolated STL conversion
+import rezept_manager  # ADR-0206: save a recipe link as a note
 import mac_agent  # ADR-0172: Mac agent ("Nemo für den Mac"), tools run by the macOS app
 import nachrichten  # ADR-0173: message module (mailboxes, 30-minute sessions)
 import erinnerungen  # ADR-0173: shared reminder lists, changes only after the owner's yes on the phone
@@ -1071,6 +1072,8 @@ class Handler(BaseHTTPRequestHandler):
 
         if route == "/slicer" or route.startswith("/slicer/"):   # ADR-0205: /slicer/profil, /slicer/cura
             return self._handle_slicer()
+        if route == "/rezept" or route.startswith("/rezept/"):    # ADR-0206: recipe link -> note
+            return self._handle_rezept()
         if route == "/studio" or route.startswith("/studio/"):
             return self._handle_studio(route)
         if m_site_up and self.command == "POST":
@@ -2197,6 +2200,54 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Api-Version", API_VERSION)
         self.end_headers()
         self.wfile.write(output)
+
+    def _handle_rezept(self):
+        """ADR-0206: save a recipe link as a note (and queue it into Apple Notes).
+
+        Admin-only (the dashboard's key). GET /v1/rezept lists the collection,
+        GET /v1/rezept/<id> returns one, POST /v1/rezept {url} fetches+saves,
+        POST /v1/rezept/<id>/loeschen removes one.
+        """
+        client = _CLIENTS.get(self.client_id)
+        if client is None or not client.get("enabled", True) or not _is_admin(self.client_id):
+            return self._error(403, "forbidden", t("Verwalterschlüssel erforderlich.", "Administrator key required."))
+        base = f"/{API_VERSION}/rezept"
+        bare = self.path.split("?", 1)[0]
+        if "?" in self.path:
+            return self._error(400, "invalid_request", t("Ungültige Adresse.", "Invalid address."))
+        m_del = re.fullmatch(re.escape(base) + r"/([a-z0-9-]{1,80})/loeschen", bare)
+        m_one = re.fullmatch(re.escape(base) + r"/([a-z0-9-]{1,80})", bare)
+        try:
+            if self.command == "GET" and bare == base:
+                return self._json_response(200, rezept_manager.liste(), cache=False)
+            if self.command == "GET" and m_one:
+                return self._json_response(200, rezept_manager.eines(m_one.group(1)), cache=False)
+            if self.command == "POST" and m_del:
+                return self._json_response(200, rezept_manager.loeschen(m_del.group(1)), cache=False)
+            if self.command == "POST" and bare == base:
+                if int(self.headers.get("Content-Length", 0) or 0) > 4096:
+                    return self._error(413, "too_large", t("Anfrage zu groß.", "Request too large."))
+                body = self._read_json()
+                if not isinstance(body, dict):
+                    raise ValueError
+                ergebnis = rezept_manager.aus_url(str(body.get("url", "")))
+                # Best effort: also file it into Apple Notes (folder "Rezepte") via
+                # the Mac agent. The server copy is saved regardless of this.
+                apple = None
+                try:
+                    auftrag = mac_agent.auftrag("notiz", {"ordner": "Rezepte", "titel": ergebnis["titel"],
+                                                          "text": ergebnis["notiz"]}, "rezept")
+                    apple = auftrag.get("id")
+                except Exception:  # noqa: BLE001 -- Notes export is optional
+                    apple = None
+                saved = {k: ergebnis[k] for k in ("id", "titel", "quelle", "strukturiert", "portionen", "zeit")}
+                return self._json_response(201, {"gespeichert": saved, "apple_notes_auftrag": apple,
+                                                 "rezepte": rezept_manager.liste()["rezepte"]}, cache=False)
+        except rezept_manager.RezeptFehler as exc:
+            return self._error(exc.code, "rezept", str(exc))
+        except (json.JSONDecodeError, ValueError, TypeError):
+            return self._error(400, "invalid_request", t("Ungültige Anfrage", "invalid request"))
+        return self._error(400, "invalid_request", t("Ungültige Adresse.", "Invalid address."))
 
     def _handle_studio(self, route: str):
         """ADR-0183: owner-only inbox, manual render and versioned downloads."""

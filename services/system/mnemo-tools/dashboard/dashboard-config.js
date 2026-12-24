@@ -101,6 +101,14 @@ window.DASHBOARD_CONFIG = {
       description_en: "Recipes: run & schedule",
     },
     {
+      // ADR-0206: Rezept-Link -> Notiz (Server-Sammlung + Apple Notizen).
+      name: "Rezepte",
+      name_en: "Recipes",
+      app: "/rezepte.html",
+      description: "Rezept-Link speichern & als Notiz ablegen",
+      description_en: "Save a recipe link as a note",
+    },
+    {
       name: "Navidrome",
       description: "Musik-Streaming",
       description_en: "Music streaming",

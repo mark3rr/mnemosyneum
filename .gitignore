@@ -365,3 +365,6 @@ services/system/mnemo-tools/dashboard/strudel/*
 
 # Slicer-Profile (pro Installation, ADR-0205)
 config/mnemo/slicer-profile.json
+
+# Rezept-Sammlung (pro Installation, ADR-0206)
+config/mnemo/rezepte/

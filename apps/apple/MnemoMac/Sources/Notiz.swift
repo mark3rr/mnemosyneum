@@ -25,14 +25,23 @@ struct NotizWerkzeug: Werkzeug {
     /// Recipes are a few kB; this only stops runaway jobs.
     private let maxZeichen = 50_000
 
+    // Notes may need a while on its first event (app start, iCloud sync, a new
+    // folder): the default Apple Event timeout gave -1712 on the owner's Mac.
+    // So: start Notes first, wait until it runs, then allow up to 120 s.
     private static let skript = """
     on anlegen(ordner, inhalt)
-        tell application "Notes"
-            tell default account
-                if not (exists folder ordner) then make new folder with properties {name:ordner}
-                make new note at folder ordner with properties {body:inhalt}
+        tell application "Notes" to launch
+        repeat 40 times
+            if application "Notes" is running then exit repeat
+            delay 0.25
+        end repeat
+        with timeout of 120 seconds
+            tell application "Notes"
+                set konto to default account
+                if not (exists folder ordner of konto) then make new folder at konto with properties {name:ordner}
+                make new note at folder ordner of konto with properties {body:inhalt}
             end tell
-        end tell
+        end timeout
     end anlegen
     """
 
@@ -95,6 +104,9 @@ struct NotizWerkzeug: Werkzeug {
     /// A short, actionable German message for the server (no note content in it).
     private static func meldung(_ info: NSDictionary?) -> String {
         let nummer = info?[NSAppleScript.errorNumber] as? Int ?? 0
+        if nummer == -1712 {
+            return "Notizen hat nicht rechtzeitig geantwortet (Zeitüberschreitung) – Notizen einmal öffnen und erneut versuchen"
+        }
         if nummer == -1743 {
             return "keine Berechtigung, Notizen zu steuern (Systemeinstellungen → Datenschutz & Sicherheit → Automation → Mnemosyneum → Notizen)"
         }

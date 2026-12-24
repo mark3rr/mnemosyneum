@@ -220,14 +220,18 @@ def _wyoming_transcribe(pcm: bytes, rate: int = 16000) -> str:
                 return str(data.get("text", "")).strip()
 
 
-def _wyoming_synthesize(text: str, port: int = 10201, timeout: int = 60) -> bytes:
-    """Minimal Wyoming TTS client -> OmniVoice (10201, the higher-quality voice).
-    Returns a WAV; raises on any failure so the caller can fall back to ha_tts."""
+def _wyoming_synthesize(text: str, voice: str | None = None, port: int = 10201, timeout: int = 60) -> bytes:
+    """Minimal Wyoming TTS client -> OmniVoice (10201). `voice` selects the named
+    voice so the fallback matches Voice Assist (e.g. "lena"). Returns a WAV; raises
+    on any failure so the caller can fall back to ha_tts."""
     import socket as _socket, wave as _wave, io as _io
     audio, rate, width, ch = b"", 24000, 2, 1
     with _socket.create_connection(("127.0.0.1", port), timeout=timeout) as sock:
         stream = sock.makefile("rb")
-        raw = json.dumps({"text": text}).encode()
+        data = {"text": text}
+        if voice:
+            data["voice"] = {"name": voice}
+        raw = json.dumps(data).encode()
         sock.sendall(json.dumps({"type": "synthesize", "data_length": len(raw)}).encode() + b"\n" + raw)
         while True:
             line = stream.readline()
@@ -1111,13 +1115,19 @@ class Handler(BaseHTTPRequestHandler):
         antwort = self._ask_kurz(frage)
         if "1" in (parse_qs(urlparse(self.path).query).get("stimme") or []):
             audio = ctype = None
+            # Exactly the Voice Assist voice (HA Assist TTS, e.g. OmniVoice "lena"),
+            # so the terminal sounds like the rest of the house -- not a second voice.
             try:
-                audio, ctype = _wyoming_synthesize(antwort), "audio/wav"   # OmniVoice (better voice)
-            except Exception:  # noqa: BLE001 -- OmniVoice down: fall back to ha_tts/Piper
+                res = ha_tts.synthesize(antwort)
+                if res:
+                    audio, ctype = res
+            except Exception:  # noqa: BLE001
+                audio = None
+            if not audio:
+                # Fallback: OmniVoice directly, with the SAME named voice as Assist.
                 try:
-                    res = ha_tts.synthesize(antwort)
-                    if res:
-                        audio, ctype = res
+                    stimme = (ha_tts._assist_stimme() or {}).get("voice")
+                    audio, ctype = _wyoming_synthesize(antwort, voice=stimme), "audio/wav"
                 except Exception:  # noqa: BLE001 -- voice is optional; fall back to text
                     audio = None
             if audio:

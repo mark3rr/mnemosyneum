@@ -140,6 +140,20 @@ def _terminal_ask_key():
     except (OSError, ValueError):
         pass
     return _ask_key_cache
+
+
+# ADR-0207: speech-to-text for the terminal's /sprache route. faster-whisper is
+# in the system Python; the model is loaded lazily and reused across requests
+# (base/int8/CPU, German, with a hint so "Mnemosyneum" is transcribed correctly).
+_whisper_model = None
+
+
+def _whisper():
+    global _whisper_model
+    if _whisper_model is None:
+        from faster_whisper import WhisperModel
+        _whisper_model = WhisperModel("base", device="cpu", compute_type="int8")
+    return _whisper_model
 # ADR-0173: download links for files the chat shows (written by the Open WebUI tool).
 DATEILINK_ORDNER = REPO_ROOT / "config" / "mnemo" / "dateilinks"
 DATEILINK_WURZELN = {   # container path of the tool -> host path
@@ -853,6 +867,8 @@ class Handler(BaseHTTPRequestHandler):
         """
         if route == "/terminal/einkaufen" and self.command == "GET":
             return self._json_response(200, self._einkaufsliste(), cache=False)
+        if route == "/terminal/sprache" and self.command == "POST":   # push-to-talk (WAV)
+            return self._handle_terminal_sprache()
         if route in ("/terminal/einkaufen", "/terminal/frage") and self.command == "POST":
             if int(self.headers.get("Content-Length", 0) or 0) > 4096:
                 return self._error(413, "too_large", t("Anfrage zu groß.", "Request too large."))
@@ -898,6 +914,102 @@ class Handler(BaseHTTPRequestHandler):
         antwort = re.sub(r"[*_`#>]", "", antwort)          # strip Markdown marks
         antwort = re.sub(r"\n{3,}", "\n\n", antwort).strip()
         return antwort[:1500] or t("(keine Antwort)", "(no answer)")
+
+    def _zu_wav(self, audio: bytes):
+        """Transcode TTS audio (mp3/…) to 16 kHz mono 16-bit WAV for the Cardputer,
+        via ffmpeg. Writes to a file (not a pipe) so ffmpeg can back-patch the RIFF
+        size header -- a streamed WAV would carry a placeholder length that strict
+        parsers misread. Returns the WAV bytes, or None on any failure."""
+        import shutil as _shutil, subprocess as _subprocess, tempfile as _tempfile, os as _os
+        ff = _shutil.which("ffmpeg")
+        if not ff:
+            return None
+        out = None
+        try:
+            fd, out = _tempfile.mkstemp(suffix=".wav", prefix="mnemo-tts-")
+            _os.close(fd)
+            p = _subprocess.run([ff, "-hide_banner", "-loglevel", "error", "-y",
+                                 "-i", "pipe:0", "-ar", "16000", "-ac", "1", out],
+                                input=audio, capture_output=True, timeout=30)
+            if p.returncode == 0:
+                with open(out, "rb") as f:
+                    data = f.read()
+                if data[:4] == b"RIFF":
+                    return data
+        except Exception:  # noqa: BLE001
+            pass
+        finally:
+            if out:
+                try:
+                    _os.unlink(out)
+                except OSError:
+                    pass
+        return None
+
+    def _handle_terminal_sprache(self):
+        """ADR-0207: push-to-talk. WAV in (16 kHz mono 16-bit, <=~15 s) -> Whisper
+        -> same RAG answer as /terminal/frage -> {frage, antwort}. With ?stimme=1
+        the answer is also returned as audio (ha_tts), frage/antwort in headers.
+        Never 500: every failure maps to a short, localized error."""
+        import io as _io, wave as _wave, tempfile as _tempfile
+        lengths = self.headers.get_all("Content-Length", [])
+        if ("Transfer-Encoding" in self.headers or len(lengths) != 1
+                or not re.fullmatch(r"[1-9][0-9]{0,6}", lengths[0])):
+            return self._error(400, "invalid_length", t("Ungültige Aufnahme.", "Invalid recording."))
+        size = int(lengths[0])
+        if size > 1024 * 1024:            # ~15 s @ 16 kHz mono 16-bit stays < 500 KB
+            return self._error(400, "too_long", t("Aufnahme zu lang (max ~15 s).", "Recording too long (max ~15 s)."))
+        wav = self.rfile.read(size)
+        if len(wav) != size or wav[:4] != b"RIFF":
+            return self._error(400, "invalid_audio", t("Keine gültige WAV-Aufnahme (16 kHz, mono).",
+                                                       "Not a valid WAV recording (16 kHz, mono)."))
+        try:
+            with _wave.open(_io.BytesIO(wav)) as w:
+                dauer = w.getnframes() / (w.getframerate() or 1)
+        except Exception:  # noqa: BLE001
+            return self._error(400, "invalid_audio", t("Keine gültige WAV-Aufnahme.", "Not a valid WAV recording."))
+        if dauer < 0.2:
+            return self._error(400, "empty", t("Aufnahme ist leer.", "Recording is empty."))
+        if dauer > 16:
+            return self._error(400, "too_long", t("Aufnahme zu lang (max ~15 s).", "Recording too long (max ~15 s)."))
+        with _tempfile.TemporaryDirectory(prefix="mnemo-stt-") as tmp:
+            src = str(Path(tmp) / "in.wav")
+            with open(src, "wb") as f:
+                f.write(wav)
+            try:
+                segments, _info = _whisper().transcribe(
+                    src, language="de", initial_prompt="Mnemosyneum ist ein lokales Wissenssystem.")
+                frage = " ".join(s.text.strip() for s in segments).strip()
+            except Exception:  # noqa: BLE001 -- the device should never see a 500
+                return self._error(503, "stt", t("Spracherkennung nicht verfügbar.", "Speech recognition unavailable."))
+        if not frage:
+            return self._error(400, "empty", t("Nichts erkannt. Bitte deutlicher sprechen.",
+                                               "Nothing recognised. Please speak more clearly."))
+        antwort = self._ask_kurz(frage)
+        if "1" in (parse_qs(urlparse(self.path).query).get("stimme") or []):
+            audio = ctype = None
+            try:
+                res = ha_tts.synthesize(antwort)
+                if res:
+                    audio, ctype = res
+            except Exception:  # noqa: BLE001 -- voice is optional; fall back to text
+                audio = None
+            if audio:
+                # The device plays WAV/PCM, not mp3 -> transcode to 16 kHz mono WAV.
+                wav_out = self._zu_wav(audio)
+                if wav_out:
+                    audio, ctype = wav_out, "audio/wav"
+                self.send_response(200)
+                self.send_header("Content-Type", ctype or "audio/wav")
+                self.send_header("Content-Length", str(len(audio)))
+                self.send_header("X-Frage", urllib.parse.quote(frage[:300]))
+                self.send_header("X-Antwort", urllib.parse.quote(antwort[:1500]))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("X-Request-Id", self.request_id)
+                self.end_headers()
+                return self.wfile.write(audio)
+        return self._json_response(200, {"frage": frage[:300], "antwort": antwort}, cache=False)
 
     # --- Routing -------------------------------------------------------------
     def _dispatch(self):

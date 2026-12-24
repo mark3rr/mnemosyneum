@@ -75,6 +75,7 @@ services:
       - "10443:10443"  # iCloud-Fotos-Anmeldung (ADR-0092)
       - "11443:11443"  # Music Assistant (ADR-0116)
       - "12443:12443"  # Fritzing (Desktop im Browser, ADR-0203)
+      - "13443:13443"  # Mnemo-Terminal unterwegs: NUR /v1/terminal/* (ADR-0207)
     volumes:
       - ../../services/system/proxy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ../../services/system/proxy/data:/data

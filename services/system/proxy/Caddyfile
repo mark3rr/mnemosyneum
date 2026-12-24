@@ -281,6 +281,24 @@ http://127.0.0.1:5999 {
 	reverse_proxy mnemo-fritzing:3000
 }
 
+:13443 {
+	# ADR-0207: NUR fuers Mnemo-Terminal unterwegs (Besitzer legt dafuer eine
+	# Router-Portfreigabe auf diesen Port). Es ist AUSSCHLIESSLICH /v1/terminal/*
+	# erreichbar -- scoped "terminal"-Schluessel noetig, Rate-Limit greift; der
+	# ganze uebrige Server bleibt von aussen zu. Zertifikat vom lokalen CA (das
+	# Geraet vertraut ihm wie zu Hause).
+	tls internal {
+		on_demand
+	}
+	@terminal path /v1/terminal/*
+	handle @terminal {
+		reverse_proxy host.docker.internal:5070
+	}
+	handle {
+		respond "nur das Mnemo-Terminal ist hier erreichbar" 403
+	}
+}
+
 :1443 {
 	tls internal {
 		on_demand

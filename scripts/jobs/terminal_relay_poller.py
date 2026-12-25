@@ -34,7 +34,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 WEBSPACE_CFG = REPO / "config" / "mnemo" / "service-webspace.json"
 CLIENTS = REPO / "config" / "mnemo" / "job-api-clients.json"
-LOCAL_FRAGE = "http://127.0.0.1:5070/v1/terminal/frage"   # local job-api (host)
+LOCAL = "http://127.0.0.1:5070"                            # local job-api (host)
 
 POLL_SECONDS = 1.5            # pickup cadence; the small screen tolerates ~1-2 s
 HTTP_TIMEOUT = 60            # answering (HA/RAG) can take a moment
@@ -118,14 +118,42 @@ def _post(url: str, token: str, body: dict) -> None:
         r.read()
 
 
-def _frage_lokal(local_key: str, frage: str) -> str:
-    """Answer via the local terminal route -- identical path to a question typed
-    on the Cardputer at home (HA first, then RAG; never 500)."""
-    req = urllib.request.Request(
-        LOCAL_FRAGE, data=json.dumps({"text": frage}).encode(),
-        headers={"X-Mnemo-Api-Key": local_key, "Content-Type": "application/json"})
+def _local_get(path: str, key: str | None = None) -> dict:
+    h = {"X-Mnemo-Api-Key": key} if key else {}
+    req = urllib.request.Request(LOCAL + path, headers=h)
     with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as r:
-        return str(json.loads(r.read() or b"{}").get("antwort", "")).strip()
+        return json.loads(r.read() or b"{}")
+
+
+def _local_post(path: str, key: str, body: dict) -> dict:
+    req = urllib.request.Request(
+        LOCAL + path, data=json.dumps(body).encode(),
+        headers={"X-Mnemo-Api-Key": key, "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as r:
+        return json.loads(r.read() or b"{}")
+
+
+def _antwort_fuer(art: str, klartext: str, local_key: str) -> str:
+    """Run the requested operation via the LOCAL routes (identical to what the
+    Cardputer gets at home) and return the answer plaintext for re-encryption.
+    frage  -> the answer text; einkaufen/status -> a JSON string."""
+    if art == "frage":
+        # HA first, then RAG -- never 500. Answer plaintext is the text.
+        return (_local_post("/v1/terminal/frage", local_key, {"text": klartext}).get("antwort") or "").strip()[:1500]
+    if art == "einkaufen":
+        wunsch = {}
+        try:
+            wunsch = json.loads(klartext) if klartext.strip() else {}
+        except (ValueError, TypeError):
+            wunsch = {}
+        titel = (wunsch.get("titel") or "").strip() if isinstance(wunsch, dict) else ""
+        if titel:                                  # suggest a new item (confirmed in the iPhone app)
+            return json.dumps(_local_post("/v1/terminal/einkaufen", local_key, {"titel": titel}), ensure_ascii=False)
+        return json.dumps(_local_get("/v1/terminal/einkaufen", local_key), ensure_ascii=False)   # read the list
+    if art == "status":
+        # Server status, key-less like the dashboard (/v1/stats = /api/stats).
+        return json.dumps(_local_get("/v1/stats"), ensure_ascii=False)
+    return json.dumps({"fehler": "unbekannte Operation"}, ensure_ascii=False)
 
 
 # --- Main loop ----------------------------------------------------------------
@@ -134,15 +162,19 @@ def _runde(api: str, worker: str, enc: bytes, local_key: str) -> None:
     offen = _get(f"{api}/offen", worker).get("offen") or []
     for eintrag in offen:
         rid = eintrag.get("id") or ""
+        art = eintrag.get("art") or "frage"
         c = eintrag.get("c") or ""
         if not rid or not c:
             continue
         try:
-            frage = _entschluesseln(enc, c)
+            klartext = _entschluesseln(enc, c)
         except Exception:  # noqa: BLE001 -- a corrupt/foreign blob must not stall the loop
             continue
-        antwort = _frage_lokal(local_key, frage) or "Keine Antwort."
-        c2 = _verschluesseln(enc, antwort[:1500])
+        try:
+            antwort = _antwort_fuer(art, klartext, local_key) or "Keine Antwort."
+        except Exception as exc:  # noqa: BLE001 -- one bad job must not block the others
+            antwort = json.dumps({"fehler": str(exc)[:120]}, ensure_ascii=False) if art != "frage" else "Konnte gerade nicht antworten."
+        c2 = _verschluesseln(enc, antwort)
         _post(f"{api}/antwort/{rid}", worker, {"c": c2})
 
 

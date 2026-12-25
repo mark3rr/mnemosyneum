@@ -19,9 +19,15 @@
  *   - worker_token_hash   : the home server (picks up questions, posts answers)
  *                           -- the same token WorkerApi already uses.
  *
- *   POST api/terminal/frage            {c}        terminal -> store, returns {id}
+ * Every terminal operation is a job (ADR-0209): the device posts to the op's
+ * name, the home server picks it up and drops the (encrypted) result.
+ *   POST api/terminal/<art>            {c}        terminal -> store job, returns {id}
+ *                                                 art: frage | einkaufen | status
+ *                                                 (payload plaintext per art: a
+ *                                                  question; "{}" or {"titel"};
+ *                                                  "{}" -> stats JSON)
  *   GET  api/terminal/antwort/<id>                terminal -> {status} (+ {c} when fertig)
- *   GET  api/terminal/offen                       home     -> [{id, c}] of status offen
+ *   GET  api/terminal/offen                       home     -> [{id, art, c}] of status offen
  *   POST api/terminal/antwort/<id>     {c}        home     -> store answer, status fertig
  * =============================================================================
  */
@@ -34,8 +40,12 @@ final class TerminalRelay
 {
     private const DIR          = DATA_DIR . '/terminal';
     private const TTL_S        = 300;        // a mailbox lives at most 5 minutes
-    private const MAX_OFFEN    = 40;         // cap pending questions (abuse guard)
+    private const MAX_OFFEN    = 40;         // cap pending jobs (abuse guard)
     private const MAX_CT_BYTES = 16384;      // ciphertext (base64) per message
+    // Allowed operations (ADR-0209): the op is the URL name, the PAYLOAD stays
+    // encrypted. The home poller dispatches by "art" to the matching local
+    // terminal route. The webspace never learns the content, only which op.
+    private const ARTEN        = ['frage', 'einkaufen', 'status'];
 
     public static function behandeln(array $teile): never
     {
@@ -44,9 +54,9 @@ final class TerminalRelay
         $pfad = implode('/', $teile);
 
         // --- Terminal side (device token) ------------------------------------
-        if ($pfad === 'frage' && $methode === 'POST') {
+        if (count($teile) === 1 && in_array($teile[0], self::ARTEN, true) && $methode === 'POST') {
             self::geraetGuard();
-            self::frageAnnehmen();
+            self::jobAnnehmen($teile[0]);
         }
         if (($teile[0] ?? '') === 'antwort' && self::gueltigeId($teile[1] ?? '') && $methode === 'GET') {
             self::geraetGuard();
@@ -88,14 +98,15 @@ final class TerminalRelay
 
     // --- Terminal side --------------------------------------------------------
 
-    private static function frageAnnehmen(): never
+    private static function jobAnnehmen(string $art): never
     {
         if (self::zahlOffen() >= self::MAX_OFFEN) {
             Http::json(['fehler' => 'zu viele offene Anfragen'], 429);
         }
         $c = self::ciphertext();
         $id = bin2hex(random_bytes(8));
-        self::schreiben($id, ['id' => $id, 'status' => 'offen', 'frage' => $c, 'antwort' => '', 'ts' => time()]);
+        self::schreiben($id, ['id' => $id, 'art' => $art, 'status' => 'offen',
+                              'frage' => $c, 'antwort' => '', 'ts' => time()]);
         Http::json(['id' => $id], 201);
     }
 
@@ -119,7 +130,7 @@ final class TerminalRelay
         foreach (glob(self::DIR . '/*.json') ?: [] as $datei) {
             $m = json_decode((string) file_get_contents($datei), true);
             if (is_array($m) && ($m['status'] ?? '') === 'offen') {
-                $offen[] = ['id' => $m['id'], 'c' => $m['frage']];
+                $offen[] = ['id' => $m['id'], 'art' => $m['art'] ?? 'frage', 'c' => $m['frage']];
             }
         }
         Http::json(['offen' => $offen]);

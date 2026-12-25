@@ -52,10 +52,14 @@ whichever is available.
    answers them as at home and stores the **encrypted** answer there.
 3. The terminal fetches the answer.
 
-**Zero-knowledge:** question and answer are end-to-end encrypted (AES-256-GCM);
-the terminal and the home server share the key, the **webspace sees only
-ciphertext**. Pros: no open port into the home, works on an IPv6-first hotspot.
-Con: a pickup delay of a second or two (polling).
+**All terminal data** goes this way — questions, the shopping list (read and
+suggest) and the server status, each as its own job.
+
+**Zero-knowledge:** the content is end-to-end encrypted (AES-256-GCM); the
+terminal and the home server share the key, the **webspace sees only ciphertext**
+(only the operation name is visible, never the content). Pros: no open port into
+the home, works on an IPv6-first hotspot. Con: a pickup delay of a second or two
+(polling).
 
 ### Way B — port forwarding + DynDNS (direct, ADR-0207)
 

@@ -53,7 +53,8 @@ whichever is available.
 3. The terminal fetches the answer.
 
 **All terminal data** goes this way — questions, the shopping list (read and
-suggest) and the server status, each as its own job.
+suggest), the server status and also **voice** (upload the recording, get back
+transcript + answer + answer voice), each as its own job.
 
 **Zero-knowledge:** the content is end-to-end encrypted (AES-256-GCM); the
 terminal and the home server share the key, the **webspace sees only ciphertext**

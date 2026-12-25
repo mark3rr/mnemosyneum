@@ -28,6 +28,8 @@ import os
 import ssl
 import sys
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -89,11 +91,12 @@ def _aesgcm(enc_key: bytes):
     return AESGCM(enc_key)
 
 
-def _entschluesseln(enc_key: bytes, blob_b64: str) -> str:
+def _entschluesseln(enc_key: bytes, blob_b64: str) -> bytes:
+    """Return the raw plaintext bytes. Text ops decode UTF-8 afterwards; the
+    'sprache' op keeps the bytes (they are the WAV)."""
     roh = base64.b64decode(blob_b64)
     nonce, rest = roh[:12], roh[12:]
-    klar = _aesgcm(enc_key).decrypt(nonce, rest, None)
-    return klar.decode("utf-8")
+    return _aesgcm(enc_key).decrypt(nonce, rest, None)
 
 
 def _verschluesseln(enc_key: bytes, text: str) -> str:
@@ -156,6 +159,35 @@ def _antwort_fuer(art: str, klartext: str, local_key: str) -> str:
     return json.dumps({"fehler": "unbekannte Operation"}, ensure_ascii=False)
 
 
+def _antwort_sprache(local_key: str, wav: bytes) -> str:
+    """op 'sprache': the plaintext is the raw WAV. Send it to the local voice
+    route (?stimme=1 -> answer WAV in the body, transcript/answer in headers),
+    and return the answer plaintext JSON {frage, antwort, wav?} for encryption."""
+    req = urllib.request.Request(
+        LOCAL + "/v1/terminal/sprache?stimme=1", data=wav, method="POST",
+        headers={"X-Mnemo-Api-Key": local_key, "Content-Type": "audio/wav"})
+    try:
+        with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as r:
+            ctype = r.headers.get("Content-Type", "")
+            body = r.read()
+            if ctype.startswith("audio/"):      # ?stimme answer: WAV body + headers
+                return json.dumps({
+                    "frage": urllib.parse.unquote(r.headers.get("X-Frage", "")),
+                    "antwort": urllib.parse.unquote(r.headers.get("X-Antwort", "")),
+                    "wav": base64.b64encode(body).decode("ascii"),
+                }, ensure_ascii=False)
+            d = json.loads(body or b"{}")        # no voice available -> text only
+            return json.dumps({"frage": d.get("frage", ""), "antwort": d.get("antwort", "")},
+                              ensure_ascii=False)
+    except urllib.error.HTTPError as e:          # the local route localises its errors
+        try:
+            msg = json.loads(e.read() or b"{}").get("error", {}).get("message", "")
+        except Exception:  # noqa: BLE001
+            msg = ""
+        return json.dumps({"frage": "", "antwort": msg or "Aufnahme nicht verarbeitbar."},
+                          ensure_ascii=False)
+
+
 # --- Main loop ----------------------------------------------------------------
 
 def _runde(api: str, worker: str, enc: bytes, local_key: str) -> None:
@@ -167,13 +199,17 @@ def _runde(api: str, worker: str, enc: bytes, local_key: str) -> None:
         if not rid or not c:
             continue
         try:
-            klartext = _entschluesseln(enc, c)
+            klar = _entschluesseln(enc, c)          # raw bytes
         except Exception:  # noqa: BLE001 -- a corrupt/foreign blob must not stall the loop
             continue
         try:
-            antwort = _antwort_fuer(art, klartext, local_key) or "Keine Antwort."
+            if art == "sprache":
+                antwort = _antwort_sprache(local_key, klar)           # klar = WAV bytes
+            else:
+                antwort = _antwort_fuer(art, klar.decode("utf-8"), local_key) or "Keine Antwort."
         except Exception as exc:  # noqa: BLE001 -- one bad job must not block the others
-            antwort = json.dumps({"fehler": str(exc)[:120]}, ensure_ascii=False) if art != "frage" else "Konnte gerade nicht antworten."
+            antwort = ("Konnte gerade nicht antworten." if art == "frage"
+                       else json.dumps({"fehler": str(exc)[:120]}, ensure_ascii=False))
         c2 = _verschluesseln(enc, antwort)
         _post(f"{api}/antwort/{rid}", worker, {"c": c2})
 

@@ -41,11 +41,19 @@ final class TerminalRelay
     private const DIR          = DATA_DIR . '/terminal';
     private const TTL_S        = 300;        // a mailbox lives at most 5 minutes
     private const MAX_OFFEN    = 40;         // cap pending jobs (abuse guard)
-    private const MAX_CT_BYTES = 16384;      // ciphertext (base64) per message
+    private const MAX_CT_BYTES = 16384;      // ciphertext (base64) per text message
+    private const MAX_CT_AUDIO = 3145728;    // 3 MiB for 'sprache' (WAV up/down), ADR-0209
     // Allowed operations (ADR-0209): the op is the URL name, the PAYLOAD stays
     // encrypted. The home poller dispatches by "art" to the matching local
     // terminal route. The webspace never learns the content, only which op.
-    private const ARTEN        = ['frage', 'einkaufen', 'status'];
+    // 'sprache' carries audio (one streamed upload, inline WAV answer).
+    private const ARTEN        = ['frage', 'einkaufen', 'status', 'sprache'];
+
+    /** Ciphertext size cap per operation: audio needs much more than text. */
+    private static function maxCt(string $art): int
+    {
+        return $art === 'sprache' ? self::MAX_CT_AUDIO : self::MAX_CT_BYTES;
+    }
 
     public static function behandeln(array $teile): never
     {
@@ -103,7 +111,7 @@ final class TerminalRelay
         if (self::zahlOffen() >= self::MAX_OFFEN) {
             Http::json(['fehler' => 'zu viele offene Anfragen'], 429);
         }
-        $c = self::ciphertext();
+        $c = self::ciphertext(self::maxCt($art));
         $id = bin2hex(random_bytes(8));
         self::schreiben($id, ['id' => $id, 'art' => $art, 'status' => 'offen',
                               'frage' => $c, 'antwort' => '', 'ts' => time()]);
@@ -138,11 +146,11 @@ final class TerminalRelay
 
     private static function antwortAblegen(string $id): never
     {
-        $c = self::ciphertext();
         $m = self::lesen($id);
         if ($m === null) {
             Http::json(['fehler' => 'unbekannt oder abgelaufen'], 404);
         }
+        $c = self::ciphertext(self::maxCt($m['art'] ?? 'frage'));   // audio answers may be large
         $m['antwort'] = $c;
         $m['status'] = 'fertig';
         self::schreiben($id, $m);
@@ -152,10 +160,10 @@ final class TerminalRelay
     // --- Storage helpers ------------------------------------------------------
 
     /** The body's ciphertext field, validated as compact base64 within the size cap. */
-    private static function ciphertext(): string
+    private static function ciphertext(int $max = self::MAX_CT_BYTES): string
     {
-        $c = (string) (Http::jsonRumpf(self::MAX_CT_BYTES + 256)['c'] ?? '');
-        if ($c === '' || strlen($c) > self::MAX_CT_BYTES || preg_match('#^[A-Za-z0-9+/=]+$#', $c) !== 1) {
+        $c = (string) (Http::jsonRumpf($max + 256)['c'] ?? '');
+        if ($c === '' || strlen($c) > $max || preg_match('#^[A-Za-z0-9+/=]+$#', $c) !== 1) {
             Http::json(['fehler' => 'kein gültiges Chiffrat'], 400);
         }
         return $c;

@@ -142,11 +142,54 @@ def _terminal_ask_key():
     return _ask_key_cache
 
 
+# ADR-0207: the same house/knowledge split the HA Assist agent makes in
+# weiche.py, so a FAILED house command on the terminal stays a (truthful) house
+# answer instead of falling through to the knowledge base. Real bug it fixes: a
+# command HA can't carry out ("Schalte die Nachttischlampe ein" when no such
+# entity exists) used to reach the RAG, which then answered with a plain-wrong
+# essay ("the light can only be controlled via Home Assistant", "I have no
+# connection to Home Assistant", "I can't control physical devices"). Mirror of
+# weiche.py, minus the live area list -- command/house words are enough here.
+_BEFEHLSWOERTER = (
+    "schalte", "mach", "mache", "stelle", "dimme", "setze", "aktiviere",
+    "deaktiviere", "öffne", "oeffne", "schließe", "schliesse", "starte",
+    "stoppe", "spiele", "pausiere",
+)
+# A leading question word means a how-to/knowledge question ("Wie steuere ich das
+# Licht?") -- that one SHOULD reach the knowledge base, so it is not a command.
+_FRAGEWOERTER = (
+    "wie", "was", "warum", "wieso", "weshalb", "wozu", "wo", "woher",
+    "welche", "welcher", "welches", "kann", "kannst", "könnte", "koennte",
+    "darf", "gibt",
+)
+_HAUSWOERTER = (
+    "licht", "lampe", "leuchte", "temperatur", "warm", "kalt", "grad", "heiz",
+    "heizung", "thermostat", "feucht", "luftfeucht", "steckdose", "schalter",
+    "rollladen", "rollo", "jalousie", "fenster", "tür", "tuer", "garage",
+    "ventilator", "lüft", "lueft", "klima", "strom", "verbrauch", "fernseher",
+)
+
+
+def _ist_hausbefehl(frage: str) -> bool:
+    """True if the sentence is a command/request to the house (not a how-to
+    question). Used to keep a failed house command in the house domain instead of
+    letting it fall through to the knowledge RAG."""
+    woerter = re.findall(r"\w+", (frage or "").lower())
+    if not woerter:
+        return False
+    if woerter[0] in _BEFEHLSWOERTER:
+        return True
+    if woerter[0] in _FRAGEWOERTER:          # how-to question -> knowledge base
+        return False
+    return any(w.startswith(_HAUSWOERTER) for w in woerter)
+
+
 def _ha_antwort(frage: str):
     """ADR-0207: Home Assistant's conversation agent for weather, time and home
-    questions. Returns the spoken answer if HA understood, else None -> the caller
-    falls back to the knowledge RAG. Any error (no intent match) or failure is
-    silent (None), so a knowledge question still reaches the RAG."""
+    questions. Returns the spoken answer if HA understood. On an HA error
+    (no intent match / device not found) a HOUSE command returns HA's own
+    truthful message, while anything else returns None so a genuine knowledge
+    question still reaches the RAG."""
     try:
         token = (REPO_ROOT / "config" / "mnemo" / "zugaenge" / "ha-kameras.secret").read_text().strip()
     except OSError:
@@ -162,9 +205,15 @@ def _ha_antwort(frage: str):
             resp = (json.loads(r.read() or b"{}") or {}).get("response") or {}
     except Exception:  # noqa: BLE001
         return None
-    if resp.get("response_type") == "error":        # no_intent_match / no_valid_targets -> RAG
-        return None
     speech = (((resp.get("speech") or {}).get("plain") or {}).get("speech") or "").strip()
+    if resp.get("response_type") == "error":        # no_intent_match / no_valid_targets
+        # House command HA couldn't carry out: speak HA's truthful reason, do NOT
+        # fall through to the RAG (which answers wrongly). Only genuine knowledge
+        # questions return None and reach the RAG below.
+        if _ist_hausbefehl(frage):
+            return speech or t("Das habe ich im Zuhause nicht gefunden.",
+                               "I couldn't find that in your home.")
+        return None
     return speech or None
 
 

@@ -1055,26 +1055,53 @@ class Handler(BaseHTTPRequestHandler):
                     pass
         return None
 
-    def _transkribiere(self, wav: bytes) -> str:
-        """Transcribe a WAV. Prefers the GPU Whisper service (Wyoming, medium-int8
-        on an L4, with the household vocabulary prompt -> accurate and fast); falls
-        back to an in-process CPU model (small) if that service is unreachable."""
-        import io as _io, wave as _wave, tempfile as _tempfile
-        with _wave.open(_io.BytesIO(wav)) as w:
-            rate, width, ch, frames = w.getframerate(), w.getsampwidth(), w.getnchannels(), w.getnframes()
-            pcm = w.readframes(frames)
-        if width != 2 or ch != 1:               # normalise to 16 kHz mono 16-bit first
-            norm = self._zu_wav(wav)
-            if norm:
-                with _wave.open(_io.BytesIO(norm)) as w:
-                    rate, pcm = w.getframerate(), w.readframes(w.getnframes())
+    def _dekodiere_pcm(self, data: bytes):
+        """Decode any recording to 16 kHz mono 16-bit PCM. ffmpeg handles WAV
+        (including non-standard ESP32 headers) and most containers; if it cannot
+        and the body is not a RIFF container, treat it as raw 16 kHz mono PCM."""
+        import shutil as _shutil, subprocess as _subprocess, tempfile as _tempfile, os as _os
+        ff = _shutil.which("ffmpeg")
+        if ff:
+            fd, src = _tempfile.mkstemp(suffix=".bin", prefix="mnemo-stt-")
+            _os.close(fd)
+            try:
+                with open(src, "wb") as f:
+                    f.write(data)
+                p = _subprocess.run([ff, "-hide_banner", "-loglevel", "error", "-i", src,
+                                     "-ar", "16000", "-ac", "1", "-f", "s16le", "pipe:1"],
+                                    capture_output=True, timeout=30)
+                if p.returncode == 0 and len(p.stdout) > 320:
+                    return p.stdout
+            except Exception:  # noqa: BLE001
+                pass
+            finally:
+                try:
+                    _os.unlink(src)
+                except OSError:
+                    pass
+        # Last resort: a headerless raw PCM stream (16 kHz mono 16-bit).
+        if data[:4] != b"RIFF" and len(data) >= 320 and len(data) % 2 == 0:
+            return data
+        return None
+
+    def _transkribiere_pcm(self, pcm: bytes) -> str:
+        """Transcribe 16 kHz mono 16-bit PCM. Prefers the GPU Whisper service
+        (Wyoming, medium-int8 on an L4, with the household vocabulary prompt ->
+        accurate and fast); falls back to an in-process CPU model (small)."""
         try:
-            return _wyoming_transcribe(pcm, rate)
+            return _wyoming_transcribe(pcm, 16000)
         except Exception:  # noqa: BLE001 -- GPU service down: fall back to the CPU model
+            import io as _io, wave as _wave, tempfile as _tempfile
+            buf = _io.BytesIO()
+            with _wave.open(buf, "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(16000)
+                w.writeframes(pcm)
             with _tempfile.TemporaryDirectory(prefix="mnemo-stt-") as tmp:
                 src = str(Path(tmp) / "in.wav")
                 with open(src, "wb") as f:
-                    f.write(wav)
+                    f.write(buf.getvalue())
                 segments, _info = _whisper().transcribe(
                     src, language="de", initial_prompt="Mnemosyneum ist ein lokales Wissenssystem.")
                 return " ".join(s.text.strip() for s in segments).strip()
@@ -1084,7 +1111,6 @@ class Handler(BaseHTTPRequestHandler):
         -> same RAG answer as /terminal/frage -> {frage, antwort}. With ?stimme=1
         the answer is also returned as audio (ha_tts), frage/antwort in headers.
         Never 500: every failure maps to a short, localized error."""
-        import io as _io, wave as _wave, tempfile as _tempfile
         lengths = self.headers.get_all("Content-Length", [])
         if ("Transfer-Encoding" in self.headers or len(lengths) != 1
                 or not re.fullmatch(r"[1-9][0-9]{0,6}", lengths[0])):
@@ -1093,20 +1119,21 @@ class Handler(BaseHTTPRequestHandler):
         if size > 2 * 1024 * 1024:        # ~60 s @ 16 kHz mono 16-bit = 1.92 MB; cap 2 MiB
             return self._error(400, "too_long", t("Aufnahme zu lang (max ~60 s).", "Recording too long (max ~60 s)."))
         wav = self.rfile.read(size)
-        if len(wav) != size or wav[:4] != b"RIFF":
-            return self._error(400, "invalid_audio", t("Keine gültige WAV-Aufnahme (16 kHz, mono).",
-                                                       "Not a valid WAV recording (16 kHz, mono)."))
-        try:
-            with _wave.open(_io.BytesIO(wav)) as w:
-                dauer = w.getnframes() / (w.getframerate() or 1)
-        except Exception:  # noqa: BLE001
-            return self._error(400, "invalid_audio", t("Keine gültige WAV-Aufnahme.", "Not a valid WAV recording."))
+        if len(wav) != size:
+            return self._error(400, "incomplete", t("Aufnahme unvollständig.", "Incomplete recording."))
+        # Decode WHATEVER the device sent (WAV incl. non-standard ESP32 headers,
+        # or raw PCM) to canonical 16 kHz mono 16-bit PCM -- far more tolerant than
+        # Python's strict wave parser (which rejected the Cardputer's recordings).
+        pcm = self._dekodiere_pcm(wav)
+        if not pcm:
+            return self._error(400, "invalid_audio", t("Aufnahme nicht lesbar.", "Recording not readable."))
+        dauer = len(pcm) / 2 / 16000.0
         if dauer < 0.2:
             return self._error(400, "empty", t("Aufnahme ist leer.", "Recording is empty."))
         if dauer > 62:
             return self._error(400, "too_long", t("Aufnahme zu lang (max ~60 s).", "Recording too long (max ~60 s)."))
         try:
-            frage = (self._transkribiere(wav) or "").strip()
+            frage = (self._transkribiere_pcm(pcm) or "").strip()
         except Exception:  # noqa: BLE001 -- the device should never see a 500
             return self._error(503, "stt", t("Spracherkennung nicht verfügbar.", "Speech recognition unavailable."))
         if not frage:

@@ -8,7 +8,7 @@ Welche großen Bausteine das Mnemosyneum hat und wie sie zusammenhängen.
 
 ## Ziel
 
-Nach diesem Artikel kennst du die drei großen Bausteine des Mnemosyneum
+Nach diesem Artikel kennst du die vier großen Bausteine des Mnemosyneum
 und weißt, wo du zu jedem mehr erfährst.
 
 ---
@@ -22,7 +22,7 @@ ist aber nicht zwingend nötig.
 
 ## Schritt-für-Schritt-Anleitung
 
-Die drei Bausteine, die zusammen "das Mnemosyneum" ergeben:
+Die vier Bausteine, die zusammen "das Mnemosyneum" ergeben:
 
 1. **Das Wissenssystem.** Sammelt Dokumente ("Wissensquellen"), lässt sie
    von einer KI aufbereiten ("Curator") und speichert das Ergebnis
@@ -37,6 +37,13 @@ Die drei Bausteine, die zusammen "das Mnemosyneum" ergeben:
 3. **Die Haussteuerung.** [Home Assistant](../02-dienste/home-assistant.md)
    und die Geräte, die daran angeschlossen sind (Zigbee-Funkgeräte über
    eine Zigbee2MQTT-Bridge).
+4. **Die Werkstatt & das Studio.** Werkzeuge zum Selbermachen, alle im
+   Browser und lokal: [Forma CAD und der Slicer](../02-dienste/forma-cad.md)
+   zum **Konstruieren von 3D-Teilen** und Vorbereiten für den 3D-Drucker,
+   [Fritzing](../02-dienste/fritzing.md) für **Elektronik-Schaltpläne und
+   Platinen** und [Live-Coding-Musik](../02-dienste/tidalcycles.md) zum
+   **Musikmachen im Browser**. Hier ist Mnemosyneum nicht nur Nachschlagewerk,
+   sondern CAD- und Maker-Werkzeug.
 
 Die Dienste teilen sich einen Server. Viele laufen in eigenen
 Docker-Containern. Das Wissenssystem nutzt zum Beispiel die KI-Plattform,
@@ -57,14 +64,15 @@ KI-Anbieter ein Konto.
 
 ## Erfolgskontrolle
 
-Du kannst die drei Bausteine (Wissenssystem, KI-Plattform, Haussteuerung)
-benennen und jeweils ein Programm nennen, das dazugehört.
+Du kannst die vier Bausteine (Wissenssystem, KI-Plattform, Haussteuerung,
+Werkstatt & Studio) benennen und jeweils ein Programm nennen, das
+dazugehört.
 
 ---
 
 ## Typische Fehler
 
-- **Die drei Bausteine für getrennte Systeme halten.** Sie laufen auf
+- **Die vier Bausteine für getrennte Systeme halten.** Sie laufen auf
   demselben Server und nutzen sich teilweise gegenseitig (z. B. kann das
   Wissenssystem später auch Wissen aus Home Assistant aufnehmen).
 - **Denken, jede Änderung müsse man selbst nachvollziehen können.** Für

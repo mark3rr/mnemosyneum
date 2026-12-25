@@ -21,7 +21,7 @@ None.
 
 ## The core idea
 
-No technical procedure – instead, the core idea in four points:
+No technical procedure – instead, the core idea in five points:
 
 1. **Mnemosyneum is your own small server** (a computer that runs permanently
    at home) that collects, organizes and keeps knowledge – documents, notes,
@@ -38,6 +38,13 @@ No technical procedure – instead, the core idea in four points:
    through Home Assistant (see [Home Assistant](../02-dienste/home-assistant.md)) –
    so Mnemosyneum is not only a knowledge store but also the technical
    foundation of the smart home.
+5. **It is also a small workshop and studio.** Right in the browser you can
+   **design 3D parts** (CAD) and prepare them for the 3D printer, draw
+   **electronics schematics**, and even **make music** — all locally. This
+   includes [Forma CAD and the slicer](../02-dienste/forma-cad.md) (design and
+   print 3D models), [Fritzing](../02-dienste/fritzing.md) (circuits and PCBs)
+   and [live-coding music](../02-dienste/tidalcycles.md). So Mnemosyneum is not
+   just for looking things up, but also for making things yourself.
 
 ---
 

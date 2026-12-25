@@ -8,7 +8,7 @@ The main building blocks of Mnemosyneum and how they fit together.
 
 ## Goal
 
-After this article you know the three main building blocks of Mnemosyneum and
+After this article you know the four main building blocks of Mnemosyneum and
 where to learn more about each.
 
 ---
@@ -22,7 +22,7 @@ required.
 
 ## The building blocks
 
-The three building blocks that together make up "Mnemosyneum":
+The four building blocks that together make up "Mnemosyneum":
 
 1. **The knowledge system.** Collects documents ("knowledge sources"), has an
    AI process them ("curator") and stores the result permanently ("knowledge
@@ -36,6 +36,13 @@ The three building blocks that together make up "Mnemosyneum":
 3. **The home automation.** [Home Assistant](../02-dienste/home-assistant.md)
    and the devices connected to it (Zigbee radio devices via a Zigbee2MQTT
    bridge).
+4. **The workshop & studio.** Tools for making things yourself, all in the
+   browser and local: [Forma CAD and the slicer](../02-dienste/forma-cad.md)
+   to **design 3D parts** and prepare them for the 3D printer,
+   [Fritzing](../02-dienste/fritzing.md) for **electronics schematics and
+   PCBs**, and [live-coding music](../02-dienste/tidalcycles.md) to **make
+   music in the browser**. Here Mnemosyneum is not just a reference work but a
+   CAD and maker tool.
 
 These services share a server. Many run in their own Docker containers.
 The knowledge system, for example, uses the AI platform to answer questions
@@ -55,14 +62,14 @@ You can run the local services without an account with either AI provider.
 
 ## Verification
 
-You can name the three building blocks (knowledge system, AI platform, home
-automation) and one program belonging to each.
+You can name the four building blocks (knowledge system, AI platform, home
+automation, workshop & studio) and one program belonging to each.
 
 ---
 
 ## Common mistakes
 
-- **Treating the three building blocks as separate systems.** They run on the
+- **Treating the four building blocks as separate systems.** They run on the
   same server and partly use each other (e.g. the knowledge system can later
   also take in knowledge from Home Assistant).
 - **Thinking you must understand every change yourself.** This wiki is enough

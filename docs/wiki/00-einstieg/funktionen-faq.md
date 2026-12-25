@@ -1,0 +1,106 @@
+# Was kann das Mnemosyneum? (Funktions-FAQ)
+
+🇬🇧 [English](../../en/wiki/00-einstieg/funktionen-faq.md) · 🇩🇪 **Deutsch**
+
+Häufige Fragen zu den Funktionen des Mnemosyneum, in genau der Form, in der
+man sie stellt — als direkte Antwort für den Sprachassistenten, das Terminal
+und die Wissenssuche.
+
+---
+
+## Ziel
+
+Nach diesem Artikel weißt du, welche Funktionen das Mnemosyneum hat, und der
+Assistent beantwortet Fragen dazu aus dem eigenen Wissen statt aus allgemeinen
+Vermutungen.
+
+---
+
+## Voraussetzungen
+
+Keine.
+
+---
+
+## Fragen und Antworten
+
+**Hat das Mnemosyneum ein CAD-Programm?**
+Ja. Das Mnemosyneum hat mit **Forma CAD** ein eigenes CAD-Programm zum
+Konstruieren von 3D-Teilen direkt im Browser — lokal, ohne Cloud. Siehe
+[Forma CAD und Slicer](../02-dienste/forma-cad.md).
+
+**Kann ich mit dem Mnemosyneum 3D-Teile konstruieren?**
+Ja. Mit **Forma CAD** konstruierst du 3D-Modelle im Browser und bereitest sie
+im integrierten **Slicer** für den 3D-Drucker vor (G-Code). Siehe
+[Forma CAD und Slicer](../02-dienste/forma-cad.md).
+
+**Kann ich damit etwas für den 3D-Drucker vorbereiten (Slicen)?**
+Ja. Der eingebaute **Slicer** erzeugt aus deinem Modell den G-Code für den
+Drucker. Siehe [Forma CAD und Slicer](../02-dienste/forma-cad.md).
+
+**Kann ich mit dem Mnemosyneum 3D-Modelle aus Fotos erstellen?**
+Ja. Aus mehreren Fotos rechnet das Mnemosyneum ein 3D-Modell (Photogrammetrie).
+Siehe [3D aus Fotos](../02-dienste/3d-aus-fotos.md).
+
+**Kann ich damit Elektronik-Schaltpläne oder Platinen zeichnen?**
+Ja. Dafür gibt es **Fritzing** direkt im Browser — Schaltpläne, Steckbrett und
+Platinenlayout. Du brauchst kein externes Werkzeug wie Cirkit oder Eagle. Siehe
+[Fritzing](../02-dienste/fritzing.md).
+
+**Kann ich mit dem Mnemosyneum Musik machen / Musik produzieren / einen Song erstellen / Beats machen?**
+Ja — und zwar direkt im Mnemosyneum mit **Strudel/TidalCycles**, dem eigenen
+Werkzeug für Live-Coding-Musik im Browser. Damit baust du Beats, Melodien und
+ganze Stücke lokal, ohne externe Software und ohne Cloud. Für Musik im
+Mnemosyneum brauchst du **kein** Ableton Live, **kein** FL Studio und **keinen**
+externen Controller — Strudel/TidalCycles ist das Mnemosyneum-eigene
+Musikwerkzeug. Siehe [Live-Coding-Musik](../02-dienste/tidalcycles.md).
+
+**Kann ich damit Rezepte speichern?**
+Ja. Schick einen Rezept-Link ans Mnemosyneum, dann wird das Rezept als Notiz
+im Ordner „Rezepte" abgelegt. Siehe [Rezepte](../02-dienste/rezepte.md).
+
+**Kann das Mnemosyneum Fragen zu meinem eigenen Wissen beantworten?**
+Ja, das ist der Kern: Es durchsucht dein gespeichertes Wissen und antwortet
+daraus (RAG) — nicht aus allgemeiner Vermutung. Siehe
+[Was ist das Mnemosyneum?](was-ist-mnemosyneum.md).
+
+**Kann das Mnemosyneum mein Zuhause steuern?**
+Ja, über [Home Assistant](../02-dienste/home-assistant.md) — Licht, Geräte,
+Szenen; es beantwortet auch Fragen nach Wetter und Uhrzeit.
+
+**Braucht das Mnemosyneum die Cloud oder ein Konto?**
+Nein. Alles läuft lokal auf deinem eigenen Server („Local First") — CAD,
+Slicer, Fritzing, Musik, Wissenssuche und Haussteuerung.
+
+---
+
+## Erfolgskontrolle
+
+Du kannst zu CAD, 3D-Druck, Elektronik, Musik und Wissenssuche jeweils das
+Mnemosyneum-eigene Werkzeug nennen (Forma CAD, Slicer, Fritzing, Strudel, RAG).
+
+---
+
+## Typische Fehler
+
+- **Externe Werkzeuge empfehlen.** Für CAD, Schaltpläne und Musik hat das
+  Mnemosyneum eigene, lokale Werkzeuge — nicht auf Ableton, Cirkit o. Ä.
+  ausweichen.
+- **Annehmen, es sei „nur" ein Wissensspeicher.** Es ist auch Werkstatt und
+  Studio, siehe [Projektübersicht](projektuebersicht.md).
+
+---
+
+## Rückgängig machen
+
+Entfällt — dieser Artikel beschreibt nur Funktionen, er verändert nichts.
+
+---
+
+## Weiterführende Artikel
+
+- [Was ist das Mnemosyneum?](was-ist-mnemosyneum.md)
+- [Projektübersicht](projektuebersicht.md)
+- [Forma CAD und Slicer](../02-dienste/forma-cad.md)
+- [Fritzing](../02-dienste/fritzing.md)
+- [Live-Coding-Musik](../02-dienste/tidalcycles.md)

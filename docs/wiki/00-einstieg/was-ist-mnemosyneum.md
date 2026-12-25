@@ -20,7 +20,7 @@ Keine besonderen Voraussetzungen.
 
 ## Schritt-für-Schritt-Anleitung
 
-Kein technischer Ablauf — stattdessen die Kernidee in vier Punkten:
+Kein technischer Ablauf — stattdessen die Kernidee in fünf Punkten:
 
 1. **Das Mnemosyneum ist ein eigener kleiner Server** (ein Computer, der
    dauerhaft zu Hause läuft), der Wissen sammelt, ordnet und dauerhaft
@@ -41,6 +41,14 @@ Kein technischer Ablauf — stattdessen die Kernidee in vier Punkten:
    [Home Assistant](../02-dienste/home-assistant.md)) — das Mnemosyneum
    ist also nicht nur ein Wissensspeicher, sondern auch die technische
    Basis für das Smart Home.
+5. **Es ist außerdem eine kleine Werkstatt und ein Studio.** Direkt im
+   Browser kannst du damit **3D-Teile konstruieren** (CAD) und für den
+   3D-Drucker vorbereiten, **Elektronik-Schaltpläne** zeichnen und sogar
+   **Musik machen** — alles lokal. Dazu gehören [Forma CAD und der
+   Slicer](../02-dienste/forma-cad.md) (3D-Modelle entwerfen und drucken),
+   [Fritzing](../02-dienste/fritzing.md) (Schaltungen und Platinen) und
+   [Live-Coding-Musik](../02-dienste/tidalcycles.md). Mnemosyneum ist also
+   nicht nur zum Nachschlagen da, sondern auch zum Selbermachen.
 
 ---
 

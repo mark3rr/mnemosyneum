@@ -45,6 +45,8 @@ Wenn du dieses Wiki zum ersten Mal aufschlägst: lies zuerst
   Idee in einfachen Worten
 - [Projektübersicht](00-einstieg/projektuebersicht.md) — welche Teile es
   gibt und wie sie zusammenhängen
+- [Funktions-FAQ](00-einstieg/funktionen-faq.md) — was das Mnemosyneum alles
+  kann (CAD, 3D-Druck, Elektronik, Musik), in Frage-und-Antwort-Form
 - [Mnemosyneum-App auf dem iPhone](00-einstieg/mnemosyneum-app.md) —
   installieren, Tab-Leiste, Mitteilungen bei Jobs und Backup-Fehlern
 

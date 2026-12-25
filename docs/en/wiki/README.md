@@ -36,6 +36,7 @@ If you open this wiki for the first time, read
 - [Installing Mnemosyneum](00-einstieg/installation.md) – the installer, step by step
 - [What is Mnemosyneum?](00-einstieg/was-ist-mnemosyneum.md) – the idea in simple words
 - [Project overview](00-einstieg/projektuebersicht.md) – which parts exist and how they fit together
+- [Feature FAQ](00-einstieg/funktionen-faq.md) – everything Mnemosyneum can do (CAD, 3D printing, electronics, music), in question-and-answer form
 - [Mnemosyneum app on the iPhone](00-einstieg/mnemosyneum-app.md) – install, tab bar, notifications for jobs and backup errors
 
 ### 02 – Services

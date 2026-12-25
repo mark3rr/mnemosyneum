@@ -1254,10 +1254,143 @@ def _system_prompt(context: str, spoken: bool, kurz: bool = False) -> str:
     )
 
 
+# --- Web fallback (ADR-0210): answer from the web when the knowledge base has
+# nothing. The owner asked the assistant to search the web if it finds nothing
+# in its own context (2026-12-26). Guard rails:
+#   - ONLY the question goes to the search engine, never any knowledge-base text.
+#   - NO web for private/health/financial questions -- their mere wording must
+#     not leave the house; those keep the honest "nothing found" answer.
+#   - The answer is grounded strictly in the web snippets and marked as coming
+#     from the web, so it is never mistaken for stored knowledge.
+# SearXNG is local (own container); it does reach out to external engines, hence
+# the topic guard above. Reachable as searxng:8080 in the ai-network (openwebui
+# container) and 127.0.0.1:8888 on the host (Ask API, CLI).
+SEARXNG_URL = "http://searxng:8080" if Path("/.dockerenv").exists() else "http://127.0.0.1:8888"
+
+# Below this best-hit score the knowledge base has nothing CONFIDENT -- a
+# marginal, off-topic hit (which the model would otherwise answer from its own
+# training, ungrounded) counts as "nothing in the context" and triggers the web
+# fallback. A bit above MIN_RELEVANCE_SCORE (0.50) so a genuine match still wins.
+WEB_FALLBACK_MIN_HIT = 0.55
+
+# Topics whose mere wording must not be sent to an external search engine.
+# (No specific diagnosis terms spelled out here -- they must not live in the
+# shipped source; the generic mental-health words below cover those questions,
+# and such questions usually hit the owner's own private knowledge anyway.)
+_WEB_TABU = (
+    "gesund", "krank", "arzt", "ärzt", "aerzt", "diagnos", "symptom", "medikament",
+    "therapie", "psych", "depress", "schmerz", "blutdruck", "diabetes",
+    "schwanger", "krankheit", "behandlung", "health", "medic", "doctor", "disease",
+    "therapy", "passwort", "password", "iban", "kontostand", "gehalt", "steuer",
+    "vermögen", "vermoegen", "schulden",
+)
+
+
+def _frage_web_tabu(question: str) -> bool:
+    q = question.lower()
+    return any(w in q for w in _WEB_TABU)
+
+
+def _web_suche(question: str, n: int = 5, timeout: int = 15) -> list[dict]:
+    """SearXNG results for the bare question (no knowledge-base text)."""
+    try:
+        r = requests.get(SEARXNG_URL + "/search",
+                         params={"q": question, "format": "json", "language": "de"},
+                         timeout=timeout)
+        r.raise_for_status()
+        treffer, gesehen = [], set()
+        for t in (r.json().get("results") or []):
+            url = str(t.get("url") or "")
+            p = urllib.parse.urlsplit(url)
+            if p.scheme not in ("http", "https") or not p.netloc or (p.netloc, p.path) in gesehen:
+                continue
+            gesehen.add((p.netloc, p.path))
+            treffer.append({"title": str(t.get("title") or "").strip(), "url": url,
+                            "content": str(t.get("content") or "").strip().replace("\n", " ")[:300]})
+            if len(treffer) >= n:
+                break
+        return treffer
+    except Exception:  # noqa: BLE001 -- no web answer is a valid outcome, never raise
+        return []
+
+
+def _web_fallback(question: str, spoken: bool = False, kurz: bool = False,
+                  sprache: Optional[str] = None) -> Optional[str]:
+    """A short, web-grounded answer when the knowledge base had none, or None
+    (then the caller keeps the honest no-match answer). See the guard rails above."""
+    if _frage_web_tabu(question):
+        return None
+    treffer = _web_suche(question)
+    if not treffer:
+        return None
+    quellen = "\n\n".join(f"[{i + 1}] {t['title']}\n{t['content']}" for i, t in enumerate(treffer))
+    stil = "Antworte in gesprochener Sprache ohne Aufzählungen oder Markdown. " if spoken else ""
+    laenge = "Fasse dich sehr kurz (höchstens drei Sätze). " if kurz else "Fasse dich kurz. "
+    system = (
+        "Du beantwortest die Frage AUSSCHLIESSLICH anhand der folgenden "
+        "Web-Suchergebnisse. Nutze nur, was dort steht, und erfinde nichts. "
+        f"{laenge}{stil}{_LANGUAGE_RULE}{_sprachvorgabe(sprache)}\n\n"
+        f"Web-Suchergebnisse:\n{quellen}")
+    try:
+        r = requests.post(
+            f"{OLLAMA_URL}/api/chat",
+            json={"model": ANSWER_MODEL,
+                  "messages": [{"role": "system", "content": system},
+                               {"role": "user", "content": question}],
+                  "think": False, "stream": False,
+                  "options": {"num_ctx": ANSWER_NUM_CTX,
+                              "num_predict": KURZ["max_tokens"] if kurz else 400}},
+            timeout=60)
+        r.raise_for_status()
+        txt = (r.json()["message"]["content"] or "").strip()
+    except Exception:  # noqa: BLE001
+        return None
+    if not txt:
+        return None
+    hinweis = (" (aus dem Web)" if spoken
+               else "\n\n_(Aus einer Web-Suche, nicht aus deiner Wissensbasis.)_")
+    return txt + hinweis
+
+
+def _frage_aufloesen(question: str, verlauf: Optional[list]) -> str:
+    """ADR-0210: rewrite a follow-up into a standalone question, resolving
+    back-references ("ein Rezept dafür" -> "ein Rezept für Pfannkuchen") from the
+    recent conversation BEFORE anything is searched. So retrieval, the web query
+    and the private-topic guard all act on the real, resolved question. `verlauf`
+    is a list of recent user turns (strings) or (question, answer) pairs. Returns
+    the original question on any failure -- the feature never breaks answering."""
+    if not verlauf:
+        return question
+    fragen = [v[0] if isinstance(v, (list, tuple)) else str(v) for v in verlauf]
+    gespraech = "\n".join(f"- {f}" for f in fragen if f)
+    if not gespraech:
+        return question
+    system = ("Formuliere die AKTUELLE Frage als eigenständige, vollständige Frage "
+              "um und löse Rückbezüge wie „dafür/dazu/das/es“ aus dem bisherigen "
+              "Gespräch auf. Antworte mit NUR der umformulierten Frage, ohne "
+              "Anführungszeichen, ohne Erklärung.")
+    user = f"Bisherige Fragen:\n{gespraech}\n\nAktuelle Frage: {question}"
+    try:
+        r = requests.post(
+            f"{OLLAMA_URL}/api/chat",
+            json={"model": ANSWER_MODEL,
+                  "messages": [{"role": "system", "content": system},
+                               {"role": "user", "content": user}],
+                  "think": False, "stream": False,
+                  "options": {"num_ctx": ANSWER_NUM_CTX, "num_predict": 80}},
+            timeout=30)
+        r.raise_for_status()
+        neu = (r.json()["message"]["content"] or "").strip().strip('"').strip()
+        return neu or question
+    except Exception:  # noqa: BLE001
+        return question
+
+
 def answer(question: str, top_k: int = 5, spoken: bool = False, sammlung: Optional[str] = None,
            include_private: bool = False, max_context_chars: Optional[int] = None,
            max_tokens: Optional[int] = None, model: Optional[str] = None,
-           keep_alive: Optional[str] = None, kurz: bool = False) -> dict:
+           keep_alive: Optional[str] = None, kurz: bool = False,
+           verlauf: Optional[list] = None) -> dict:
     """The one grounded-answer implementation, used by every entry
     point that turns a question into an LLM answer: `mnemo ask`
     (cli.py), the Open WebUI Filter (openwebui_filter.py), the voice
@@ -1297,8 +1430,16 @@ def answer(question: str, top_k: int = 5, spoken: bool = False, sammlung: Option
         max_context_chars = max_context_chars or KURZ["max_context_chars"]
         max_tokens = max_tokens or KURZ["max_tokens"]
         keep_alive = keep_alive or KURZ["keep_alive"]
+    question = _frage_aufloesen(question, verlauf)  # ADR-0210: resolve follow-ups first
     live, answered = live_context(question)  # date/time, weather (Open-Meteo)
     hits = [] if answered else search(question, sammlung=sammlung, top_k=top_k, include_private=include_private)  # ADR-0106
+    # ADR-0210: no CONFIDENT knowledge -> try the web (guarded) before answering
+    # from a marginal hit or giving up. If the web has nothing, keep the normal
+    # path (answer from the weak hits, or the honest no-match).
+    if not answered and (not hits or hits[0].score < WEB_FALLBACK_MIN_HIT):
+        web = _web_fallback(question, spoken=spoken, kurz=kurz)
+        if web:
+            return {"answer": web, "hits": []}
     if not hits and not answered:
         return {"answer": NO_MATCH_ANSWER, "hits": []}
 
@@ -1360,10 +1501,18 @@ def answer_stream(question: str, top_k: int = 5, spoken: bool = False, sammlung:
         top_k = min(top_k, KURZ["top_k"])
     live, answered = live_context(question)  # same live data as answer()
     hits = [] if answered else search(question, sammlung=sammlung, top_k=top_k, include_private=include_private)  # ADR-0106
-    if not hits and not answered:
-        yield {"type": "no_match"}
-        yield {"type": "done", "answer": no_match_answer(sprache), "hits": []}
-        return
+    # ADR-0210: web fallback (guarded) when there is no CONFIDENT knowledge hit.
+    if not answered and (not hits or hits[0].score < WEB_FALLBACK_MIN_HIT):
+        web = _web_fallback(question, spoken=spoken, kurz=kurz, sprache=sprache)
+        if web:
+            yield {"type": "chunk", "text": web}
+            yield {"type": "done", "answer": web, "hits": []}
+            return
+        if not hits:
+            yield {"type": "no_match"}
+            yield {"type": "done", "answer": no_match_answer(sprache), "hits": []}
+            return
+        # else: fall through and answer from the weak hits below
 
     expanded = expand_context(hits) if hits else []
     context = live + ("\n\n" + format_context(fit_context(expanded, max_chars=KURZ["max_context_chars"]) if kurz

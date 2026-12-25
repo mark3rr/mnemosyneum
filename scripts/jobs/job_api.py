@@ -226,6 +226,40 @@ def _ha_antwort(frage: str):
     return speech or None
 
 
+# ADR-0210: short-term follow-up memory for the terminal. The device sends no
+# conversation id; one ring buffer per API client (typed + spoken, direct + via
+# the webspace relay all use the same "terminal" client) is enough. Kept in RAM
+# only (never logged), expires after a short window. A follow-up with a
+# back-reference ("ein Rezept dafür") is resolved against these turns before any
+# search -- so the web-/private-rules act on the resolved question.
+_TERMINAL_VERLAUF: dict[str, list] = {}
+_VERLAUF_FENSTER_S = 600          # 10 minutes count as one conversation
+_VERLAUF_MAX = 4                  # recent turns kept per client
+_BEZUG_WOERTER = ("dafür", "dafuer", "dazu", "davon", "damit", "darauf", "darueber",
+                  "darüber", "dabei", "stattdessen", "das gleiche", "dasselbe")
+
+
+def _ist_folgefrage(frage: str) -> bool:
+    """Only clear back-references trigger the memory, so independent questions and
+    (above all) house commands are never rewritten."""
+    q = frage.lower().strip()
+    return q.startswith("und ") or any(w in q for w in _BEZUG_WOERTER)
+
+
+def _verlauf_recent(client_id: str) -> list:
+    jetzt = time.time()
+    eintraege = [(ts, f, a) for (ts, f, a) in _TERMINAL_VERLAUF.get(client_id, [])
+                 if jetzt - ts <= _VERLAUF_FENSTER_S]
+    _TERMINAL_VERLAUF[client_id] = eintraege
+    return [(f, a) for (_, f, a) in eintraege[-_VERLAUF_MAX:]]
+
+
+def _verlauf_merken(client_id: str, frage: str, antwort: str) -> None:
+    eintraege = _TERMINAL_VERLAUF.setdefault(client_id, [])
+    eintraege.append((time.time(), frage, antwort))
+    _TERMINAL_VERLAUF[client_id] = eintraege[-_VERLAUF_MAX:]
+
+
 # ADR-0207: speech-to-text for the terminal's /sprache route. faster-whisper is
 # in the system Python; the model is loaded lazily and reused across requests
 # (base/int8/CPU, German, with a hint so "Mnemosyneum" is transcribed correctly).
@@ -1058,22 +1092,36 @@ class Handler(BaseHTTPRequestHandler):
         return self._error(404, "not_found", t("Unbekannte Terminal-Adresse.", "Unknown terminal address."))
 
     def _ask_kurz(self, frage: str) -> str:
-        """Proxy one question to the local Ask service (RAG) and return a short,
-        plain-text answer for the tiny terminal screen. Uses a server-side Ask
-        key (the device never carries one)."""
-        # Ask the Mnemosyneum assistant agent (ADR-0115/0207): weather, time, home
-        # AND knowledge -- the same single agent the voice pipeline uses. Only if
-        # it is unreachable do we fall back to the direct knowledge RAG below.
-        ha = _ha_antwort(frage)
-        if ha:
-            return ha[:1500]
+        """Answer one terminal question, with short-term follow-up memory
+        (ADR-0210). A follow-up with a back-reference ("ein Rezept dafür") is
+        resolved against the recent conversation by the RAG directly -- the
+        assistant agent's weiche would misroute a question that carries prior
+        context. Everything else goes to the assistant agent first (weather,
+        time, home AND knowledge; ADR-0115/0207), then the direct RAG."""
+        cid = self.client_id or "terminal"
+        recent = _verlauf_recent(cid)
+        if recent and _ist_folgefrage(frage) and not _ist_hausbefehl(frage):
+            antwort = self._ask_rag(frage, vorlauf=recent)
+        else:
+            ha = _ha_antwort(frage)
+            antwort = ha[:1500] if ha else self._ask_rag(frage)
+        _verlauf_merken(cid, frage, antwort)
+        return antwort
+
+    def _ask_rag(self, frage: str, vorlauf: list | None = None) -> str:
+        """Direct, short answer from the local Ask service (RAG). `vorlauf` (recent
+        (question, answer) turns) lets the RAG resolve a follow-up before searching.
+        Uses a server-side Ask key (the device never carries one)."""
         key = _terminal_ask_key()
         if not key:
             return t("Der Wissensdienst ist nicht verfügbar.", "The knowledge service is unavailable.")
+        body = {"question": frage, "kurz": True}
+        if vorlauf:
+            body["vorlauf"] = [[f, a] for f, a in vorlauf]
         try:
             req = urllib.request.Request(
                 "http://127.0.0.1:5060/v1/ask",
-                data=json.dumps({"question": frage, "kurz": True}).encode(),
+                data=json.dumps(body).encode(),
                 headers={"Content-Type": "application/json", "X-Mnemo-Api-Key": key})
             with urllib.request.urlopen(req, timeout=60) as r:
                 antwort = str(json.loads(r.read() or b"{}").get("answer", "")).strip()
@@ -1083,21 +1131,28 @@ class Handler(BaseHTTPRequestHandler):
         antwort = re.sub(r"\n{3,}", "\n\n", antwort).strip()
         return antwort[:1500] or t("(keine Antwort)", "(no answer)")
 
-    def _zu_wav(self, audio: bytes):
-        """Transcode TTS audio (mp3/…) to 16 kHz mono 16-bit WAV for the Cardputer,
+    def _zu_wav(self, audio: bytes, ima: bool = False):
+        """Transcode TTS audio (mp3/…) to a 16 kHz mono WAV for the Cardputer,
         via ffmpeg. Writes to a file (not a pipe) so ffmpeg can back-patch the RIFF
         size header -- a streamed WAV would carry a placeholder length that strict
-        parsers misread. Returns the WAV bytes, or None on any failure."""
+        parsers misread. Returns the WAV bytes, or None on any failure.
+
+        ima=True (ADR-0207, firmware 1.0.41+): encode the answer as IMA ADPCM
+        (`adpcm_ima_wav`) -- about a quarter the size of 16-bit PCM, so long
+        spoken answers travel far faster over the hotspot/relay. Only used when
+        the device announced ADPCM support in its upload (the "mnmo"/"ton=ima"
+        marker); older firmware keeps plain PCM."""
         import shutil as _shutil, subprocess as _subprocess, tempfile as _tempfile, os as _os
         ff = _shutil.which("ffmpeg")
         if not ff:
             return None
+        codec = ["-c:a", "adpcm_ima_wav"] if ima else []   # else: default 16-bit PCM
         out = None
         try:
             fd, out = _tempfile.mkstemp(suffix=".wav", prefix="mnemo-tts-")
             _os.close(fd)
             p = _subprocess.run([ff, "-hide_banner", "-loglevel", "error", "-y",
-                                 "-i", "pipe:0", "-ar", "16000", "-ac", "1", out],
+                                 "-i", "pipe:0", "-ar", "16000", "-ac", "1", *codec, out],
                                 input=audio, capture_output=True, timeout=30)
             if p.returncode == 0:
                 with open(out, "rb") as f:
@@ -1180,6 +1235,11 @@ class Handler(BaseHTTPRequestHandler):
         wav = self.rfile.read(size)
         if len(wav) != size:
             return self._error(400, "incomplete", t("Aufnahme unvollständig.", "Incomplete recording."))
+        # ADR-0207 (firmware 1.0.41+): the device announces IMA-ADPCM playback by
+        # ending the upload with a "mnmo" chunk carrying "ton=ima". If present, the
+        # spoken answer is sent as ADPCM (~1/4 the size); older firmware (no marker)
+        # keeps PCM. ffmpeg ignores the unknown chunk when decoding the input.
+        will_ima = wav.endswith(b"mnmo\x08\x00\x00\x00ton=ima\x00")
         # Decode WHATEVER the device sent (WAV incl. non-standard ESP32 headers,
         # or raw PCM) to canonical 16 kHz mono 16-bit PCM -- far more tolerant than
         # Python's strict wave parser (which rejected the Cardputer's recordings).
@@ -1218,7 +1278,7 @@ class Handler(BaseHTTPRequestHandler):
                     audio = None
             if audio:
                 # The device plays WAV/PCM, not mp3 -> transcode to 16 kHz mono WAV.
-                wav_out = self._zu_wav(audio)
+                wav_out = self._zu_wav(audio, ima=will_ima)
                 if wav_out:
                     audio, ctype = wav_out, "audio/wav"
                 self.send_response(200)

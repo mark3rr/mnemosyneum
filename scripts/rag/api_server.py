@@ -231,6 +231,9 @@ class Handler(BaseHTTPRequestHandler):
         top_k = int(payload.get("top_k", 5))
         spoken = bool(payload.get("spoken", False))
         kurz = bool(payload.get("kurz", False))   # ADR-0115: short answer for voice devices
+        # ADR-0210: recent conversation turns (e.g. the terminal's follow-up memory)
+        # so a question like "ein Rezept dafür" can be resolved before searching.
+        verlauf = payload.get("vorlauf") if isinstance(payload.get("vorlauf"), list) else None
         # Custom voice command ("Drucke den Einkaufszettel")? Then start the stored
         # command and only return its answer -- no knowledge lookup.
         eigene_antwort = sprachbefehle.antwort_fuer(question)
@@ -238,7 +241,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json_response(200, {"answer": eigene_antwort, "sources": [], "request_id": self.request_id})
             return
         result = core.answer(question, top_k=top_k, spoken=spoken, kurz=kurz,
-                             include_private=_client_may_see_private(self.client_id))
+                             include_private=_client_may_see_private(self.client_id),
+                             verlauf=verlauf)
         self._json_response(200, {
             "answer": result["answer"],
             "sources": [_hit_dict(h) for h in result["hits"]],

@@ -17,3 +17,13 @@ RUN /usr/src/.venv/bin/pip install --no-cache-dir "nvidia-cublas-cu12==12.*" "nv
 # ctranslate2 finds the wheel libraries only via the loader path (otherwise:
 # "Library libcublas.so.12 is not found or cannot be loaded").
 ENV LD_LIBRARY_PATH=/usr/src/.venv/lib/python3.11/site-packages/nvidia/cublas/lib:/usr/src/.venv/lib/python3.11/site-packages/nvidia/cudnn/lib
+
+# ADR-0211: never log recognised speech. Upstream logs the full transcript at
+# INFO (`dispatch_handler.py`: `_LOGGER.info(text)`), which put fragments of
+# household conversations in plaintext into `docker logs` (privacy). Patch that
+# one line to log only the length at DEBUG -- no spoken text at INFO, while the
+# content-free duration/VAD lines (faster_whisper logger) stay for diagnosis.
+RUN sed -i 's|^\(\s*\)_LOGGER\.info(text)$|\1_LOGGER.debug("transcript: %d chars", len(text))  # ADR-0211: never log recognised speech|' \
+        /usr/src/wyoming_faster_whisper/dispatch_handler.py \
+    && grep -q 'transcript: %d chars' /usr/src/wyoming_faster_whisper/dispatch_handler.py \
+    && find /usr/src/wyoming_faster_whisper -name '*.pyc' -delete

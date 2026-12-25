@@ -28,6 +28,7 @@ final class Config
         'suchmaschinen'      => false,          // true = indexing allowed (ADR-0113); the admin switch noindex can block it
         'admin_passwort_hash' => '',            // pbkdf2_sha256$... or password_hash() format
         'worker_token_hash'  => '',             // sha256 of the worker token (the server fetches orders)
+        'terminal_token_hash' => '',            // sha256 of the Mnemo-Terminal device token (ADR-0209 relay)
         'geheimnis'          => '',             // signs the form tokens (CSRF without cookie)
         'basis_url'          => '',             // public address incl. folder, for links in emails
         'mail_absender'      => '',

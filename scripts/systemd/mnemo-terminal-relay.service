@@ -1,0 +1,21 @@
+# Mnemo-Terminal-Fernzugriff (ADR-0209): der Heim-Server holt verschlüsselte
+# Terminal-Fragen vom Webspace-Relais ab, beantwortet sie über die lokale
+# Terminal-Route und legt die verschlüsselte Antwort zurück -- nur ausgehend,
+# keine Portfreigabe, kein DynDNS. Config-gated: ohne terminal_enc_key/
+# worker_token in config/mnemo/service-webspace.json läuft der Dienst im
+# Leerlauf (prüft alle 30 s erneut). Braucht die lokale Job-API für die
+# Antworten. Installation über die systemd-Schleife des Installers.
+[Unit]
+Description=Mnemosyneum Terminal-Fernzugriff: Webspace-Relais abholen (ADR-0209)
+After=network-online.target mnemo-job-api.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/Mnemosyneum
+ExecStart=/usr/bin/python3 /Mnemosyneum/scripts/jobs/terminal_relay_poller.py
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

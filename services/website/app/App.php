@@ -52,6 +52,11 @@ final class App
         if ($route === 'api/worker/downloads') {
             WorkerApi::behandeln(['downloads']);
         }
+        // Mnemo-Terminal relay (ADR-0209): independent of the paid test service,
+        // routed before the dienst guard so it also works on a plain website.
+        if (($teile[0] ?? '') === 'api' && ($teile[1] ?? '') === 'terminal') {
+            TerminalRelay::behandeln(array_slice($teile, 2));
+        }
         // Plain website without test service (e.g. business card): service routes don't exist
         if (!Config::get('dienst') && in_array($teile[0] ?? '', ['api', 'auftrag', 'zahlung'], true)) {
             self::seite(['nicht-gefunden']);

@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+# =============================================================================
+# Mnemosyneum
+# -----------------------------------------------------------------------------
+# File        : scripts/jobs/terminal_relay_poller.py
+# Purpose     : Away-access for the Mnemo-Terminal WITHOUT a port forwarding or
+#               DynDNS (ADR-0209). The webspace runs a tiny ciphertext relay
+#               (services/website/app/TerminalRelay.php); this poller is the
+#               home side. It only ever connects OUTBOUND to the webspace:
+#                 1. fetch pending (encrypted) questions   GET  api/terminal/offen
+#                 2. decrypt, answer via the LOCAL terminal route (reuses all of
+#                    _ask_kurz: Home Assistant first, then the knowledge RAG)
+#                 3. encrypt the answer, post it back      POST api/terminal/antwort/<id>
+#               Zero-knowledge: question and answer are AES-256-GCM encrypted
+#               with a key shared only between the Cardputer and this host; the
+#               webspace stores and forwards ciphertext only (data isolation).
+# Runs as     : mnemo-terminal-relay.service (host, long-running, restart).
+# Config      : config/mnemo/service-webspace.json (gitignored, 0600) --
+#               public_url, worker_token, terminal_enc_key. The local terminal
+#               API key comes from config/mnemo/job-api-clients.json.
+# Decision    : ADR-0209.
+# =============================================================================
+from __future__ import annotations
+
+import base64
+import json
+import os
+import ssl
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+WEBSPACE_CFG = REPO / "config" / "mnemo" / "service-webspace.json"
+CLIENTS = REPO / "config" / "mnemo" / "job-api-clients.json"
+LOCAL_FRAGE = "http://127.0.0.1:5070/v1/terminal/frage"   # local job-api (host)
+
+POLL_SECONDS = 1.5            # pickup cadence; the small screen tolerates ~1-2 s
+HTTP_TIMEOUT = 60            # answering (HA/RAG) can take a moment
+
+
+# --- Configuration -----------------------------------------------------------
+
+def _load():
+    """Return (api_base, worker_token, enc_key_bytes, local_key) or None if the
+    relay is not configured -- the service then idles instead of erroring."""
+    try:
+        cfg = json.loads(WEBSPACE_CFG.read_text())
+    except (OSError, json.JSONDecodeError):
+        return None
+    public = (cfg.get("public_url") or "").rstrip("/")
+    worker = cfg.get("worker_token") or ""
+    enc_b64 = cfg.get("terminal_enc_key") or ""
+    if not public or not worker or not enc_b64:
+        return None
+    try:
+        enc = base64.b64decode(enc_b64)
+    except (ValueError, TypeError):
+        return None
+    if len(enc) != 32:                       # AES-256 needs exactly 32 bytes
+        return None
+    local_key = _local_terminal_key()
+    if not local_key:
+        return None
+    return f"{public}/api/terminal", worker, enc, local_key
+
+
+def _local_terminal_key() -> str:
+    """The key of the local job-api client 'terminal' -- used to call the local
+    terminal route, so the relay reuses the exact same answering logic."""
+    try:
+        clients = json.loads(CLIENTS.read_text())
+    except (OSError, json.JSONDecodeError):
+        return ""
+    items = clients.values() if isinstance(clients, dict) else clients
+    for c in items:
+        if isinstance(c, dict) and c.get("name") == "terminal" and c.get("enabled", True):
+            return c.get("key") or ""
+    return ""
+
+
+# --- Encryption (AES-256-GCM, compatible with the ESP32 mbedtls side) ---------
+# Blob layout, base64: nonce(12) || ciphertext || tag(16).
+
+def _aesgcm(enc_key: bytes):
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    return AESGCM(enc_key)
+
+
+def _entschluesseln(enc_key: bytes, blob_b64: str) -> str:
+    roh = base64.b64decode(blob_b64)
+    nonce, rest = roh[:12], roh[12:]
+    klar = _aesgcm(enc_key).decrypt(nonce, rest, None)
+    return klar.decode("utf-8")
+
+
+def _verschluesseln(enc_key: bytes, text: str) -> str:
+    nonce = os.urandom(12)
+    ct = _aesgcm(enc_key).encrypt(nonce, text.encode("utf-8"), None)
+    return base64.b64encode(nonce + ct).decode("ascii")
+
+
+# --- HTTP helpers -------------------------------------------------------------
+
+def _get(url: str, token: str) -> dict:
+    req = urllib.request.Request(url, headers={"Authorization": "Bearer " + token})
+    with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as r:
+        return json.loads(r.read() or b"{}")
+
+
+def _post(url: str, token: str, body: dict) -> None:
+    req = urllib.request.Request(
+        url, data=json.dumps(body).encode(),
+        headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as r:
+        r.read()
+
+
+def _frage_lokal(local_key: str, frage: str) -> str:
+    """Answer via the local terminal route -- identical path to a question typed
+    on the Cardputer at home (HA first, then RAG; never 500)."""
+    req = urllib.request.Request(
+        LOCAL_FRAGE, data=json.dumps({"text": frage}).encode(),
+        headers={"X-Mnemo-Api-Key": local_key, "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as r:
+        return str(json.loads(r.read() or b"{}").get("antwort", "")).strip()
+
+
+# --- Main loop ----------------------------------------------------------------
+
+def _runde(api: str, worker: str, enc: bytes, local_key: str) -> None:
+    offen = _get(f"{api}/offen", worker).get("offen") or []
+    for eintrag in offen:
+        rid = eintrag.get("id") or ""
+        c = eintrag.get("c") or ""
+        if not rid or not c:
+            continue
+        try:
+            frage = _entschluesseln(enc, c)
+        except Exception:  # noqa: BLE001 -- a corrupt/foreign blob must not stall the loop
+            continue
+        antwort = _frage_lokal(local_key, frage) or "Keine Antwort."
+        c2 = _verschluesseln(enc, antwort[:1500])
+        _post(f"{api}/antwort/{rid}", worker, {"c": c2})
+
+
+def main() -> int:
+    # TLS verification stays on (the webspace has a public certificate); this is
+    # only here to make an explicit, auditable default.
+    ssl.create_default_context()
+    while True:
+        cfg = _load()
+        if cfg is None:
+            # Not configured yet (no enc key / token): idle quietly, re-check later.
+            time.sleep(30)
+            continue
+        try:
+            _runde(*cfg)
+        except Exception as exc:  # noqa: BLE001 -- transient network/webspace errors: keep polling
+            print(f"terminal-relay: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+        time.sleep(POLL_SECONDS)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

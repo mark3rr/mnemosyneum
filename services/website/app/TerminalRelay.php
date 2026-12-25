@@ -1,0 +1,200 @@
+<?php
+/*
+ * =============================================================================
+ * TerminalRelay -- away-access relay for the Mnemo-Terminal (ADR-0209)
+ * =============================================================================
+ * Lets the Mnemo-Terminal (M5 Cardputer) reach the home server while away,
+ * WITHOUT a router port forwarding and WITHOUT DynDNS: the webspace is the
+ * meeting point, the home server only ever connects OUTBOUND (same principle
+ * as WorkerApi, ADR-0108). The relay is a tiny two-slot mailbox per request:
+ * the terminal drops a question, the home server picks it up and drops the
+ * answer, the terminal picks that up.
+ *
+ * Zero-knowledge: question and answer are stored and forwarded as OPAQUE
+ * ciphertext (base64). The terminal and the home server share an encryption
+ * key; the webspace never sees the plaintext and cannot (data-isolation rule).
+ *
+ * Two identities, two tokens (bearer, only SHA-256 stored in config/config.php):
+ *   - terminal_token_hash : the Cardputer (submits questions, polls answers)
+ *   - worker_token_hash   : the home server (picks up questions, posts answers)
+ *                           -- the same token WorkerApi already uses.
+ *
+ *   POST api/terminal/frage            {c}        terminal -> store, returns {id}
+ *   GET  api/terminal/antwort/<id>                terminal -> {status} (+ {c} when fertig)
+ *   GET  api/terminal/offen                       home     -> [{id, c}] of status offen
+ *   POST api/terminal/antwort/<id>     {c}        home     -> store answer, status fertig
+ * =============================================================================
+ */
+
+declare(strict_types=1);
+
+defined('MNEMO_CMS') || exit;
+
+final class TerminalRelay
+{
+    private const DIR          = DATA_DIR . '/terminal';
+    private const TTL_S        = 300;        // a mailbox lives at most 5 minutes
+    private const MAX_OFFEN    = 40;         // cap pending questions (abuse guard)
+    private const MAX_CT_BYTES = 16384;      // ciphertext (base64) per message
+
+    public static function behandeln(array $teile): never
+    {
+        self::bereinigen();                   // opportunistic cleanup on every call
+        $methode = Http::methode();
+        $pfad = implode('/', $teile);
+
+        // --- Terminal side (device token) ------------------------------------
+        if ($pfad === 'frage' && $methode === 'POST') {
+            self::geraetGuard();
+            self::frageAnnehmen();
+        }
+        if (($teile[0] ?? '') === 'antwort' && self::gueltigeId($teile[1] ?? '') && $methode === 'GET') {
+            self::geraetGuard();
+            self::antwortHolen($teile[1]);
+        }
+
+        // --- Home server side (worker token) ---------------------------------
+        if ($pfad === 'offen' && $methode === 'GET') {
+            self::workerGuard();
+            self::offeneFragen();
+        }
+        if (($teile[0] ?? '') === 'antwort' && self::gueltigeId($teile[1] ?? '') && $methode === 'POST') {
+            self::workerGuard();
+            self::antwortAblegen($teile[1]);
+        }
+
+        Http::json(['fehler' => 'unbekannt'], 404);
+    }
+
+    // --- Authentication -------------------------------------------------------
+
+    private static function workerGuard(): void
+    {
+        if (!Security::workerTokenPruefen()) {
+            Http::json(['fehler' => 'nicht berechtigt'], 401);
+        }
+    }
+
+    /** Device bearer token (Authorization: Bearer or X-Mnemo-Terminal), like the worker. */
+    private static function geraetGuard(): void
+    {
+        $soll = (string) Config::get('terminal_token_hash', '');
+        $kopf = (string) ($_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '');
+        $token = preg_match('/^Bearer\s+(\S+)$/', $kopf, $m) ? $m[1] : (string) ($_SERVER['HTTP_X_MNEMO_TERMINAL'] ?? '');
+        if ($soll === '' || preg_match('/^[A-Za-z0-9_-]{32,}$/', $token) !== 1 || !hash_equals($soll, hash('sha256', $token))) {
+            Http::json(['fehler' => 'nicht berechtigt'], 401);
+        }
+    }
+
+    // --- Terminal side --------------------------------------------------------
+
+    private static function frageAnnehmen(): never
+    {
+        if (self::zahlOffen() >= self::MAX_OFFEN) {
+            Http::json(['fehler' => 'zu viele offene Anfragen'], 429);
+        }
+        $c = self::ciphertext();
+        $id = bin2hex(random_bytes(8));
+        self::schreiben($id, ['id' => $id, 'status' => 'offen', 'frage' => $c, 'antwort' => '', 'ts' => time()]);
+        Http::json(['id' => $id], 201);
+    }
+
+    private static function antwortHolen(string $id): never
+    {
+        $m = self::lesen($id);
+        if ($m === null) {
+            Http::json(['fehler' => 'unbekannt oder abgelaufen'], 404);
+        }
+        if ($m['status'] !== 'fertig') {
+            Http::json(['status' => 'offen']);
+        }
+        Http::json(['status' => 'fertig', 'c' => $m['antwort']]);
+    }
+
+    // --- Home server side -----------------------------------------------------
+
+    private static function offeneFragen(): never
+    {
+        $offen = [];
+        foreach (glob(self::DIR . '/*.json') ?: [] as $datei) {
+            $m = json_decode((string) file_get_contents($datei), true);
+            if (is_array($m) && ($m['status'] ?? '') === 'offen') {
+                $offen[] = ['id' => $m['id'], 'c' => $m['frage']];
+            }
+        }
+        Http::json(['offen' => $offen]);
+    }
+
+    private static function antwortAblegen(string $id): never
+    {
+        $c = self::ciphertext();
+        $m = self::lesen($id);
+        if ($m === null) {
+            Http::json(['fehler' => 'unbekannt oder abgelaufen'], 404);
+        }
+        $m['antwort'] = $c;
+        $m['status'] = 'fertig';
+        self::schreiben($id, $m);
+        Http::json(['ok' => true]);
+    }
+
+    // --- Storage helpers ------------------------------------------------------
+
+    /** The body's ciphertext field, validated as compact base64 within the size cap. */
+    private static function ciphertext(): string
+    {
+        $c = (string) (Http::jsonRumpf(self::MAX_CT_BYTES + 256)['c'] ?? '');
+        if ($c === '' || strlen($c) > self::MAX_CT_BYTES || preg_match('#^[A-Za-z0-9+/=]+$#', $c) !== 1) {
+            Http::json(['fehler' => 'kein gültiges Chiffrat'], 400);
+        }
+        return $c;
+    }
+
+    private static function gueltigeId(string $id): bool
+    {
+        return preg_match('/^[a-f0-9]{16}$/', $id) === 1;
+    }
+
+    private static function pfad(string $id): string
+    {
+        return self::DIR . '/' . $id . '.json';   // id is validated hex, no traversal
+    }
+
+    private static function lesen(string $id): ?array
+    {
+        $datei = self::pfad($id);
+        if (!is_file($datei)) {
+            return null;
+        }
+        $m = json_decode((string) file_get_contents($datei), true);
+        return is_array($m) ? $m : null;
+    }
+
+    private static function schreiben(string $id, array $m): void
+    {
+        if (!is_dir(self::DIR)) {
+            mkdir(self::DIR, 0700, true);
+        }
+        $tmp = self::pfad($id) . '.tmp';
+        file_put_contents($tmp, json_encode($m, JSON_UNESCAPED_SLASHES), LOCK_EX);
+        chmod($tmp, 0600);
+        rename($tmp, self::pfad($id));
+    }
+
+    private static function zahlOffen(): int
+    {
+        return count(glob(self::DIR . '/*.json') ?: []);
+    }
+
+    /** Delete mailboxes older than the TTL -- bounds storage, no cron needed. */
+    private static function bereinigen(): void
+    {
+        $grenze = time() - self::TTL_S;
+        foreach (glob(self::DIR . '/*.json') ?: [] as $datei) {
+            $m = json_decode((string) file_get_contents($datei), true);
+            if (!is_array($m) || (int) ($m['ts'] ?? 0) < $grenze) {
+                @unlink($datei);
+            }
+        }
+    }
+}

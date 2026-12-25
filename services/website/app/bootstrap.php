@@ -49,6 +49,7 @@ require APP_DIR . '/Seo.php';
 require APP_DIR . '/Shortcodes.php';
 require APP_DIR . '/ServiceController.php';
 require APP_DIR . '/WorkerApi.php';
+require APP_DIR . '/TerminalRelay.php';   // away-access relay for the Mnemo-Terminal (ADR-0209)
 require APP_DIR . '/Design.php';     // colours/font of the flyer theme as /design.css (ADR-0147)
 require APP_DIR . '/Baustelle.php';  // test mode with preview password (ADR-0145)
 require APP_DIR . '/Admin.php';

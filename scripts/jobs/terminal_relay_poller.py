@@ -67,15 +67,16 @@ def _load():
 
 
 def _local_terminal_key() -> str:
-    """The key of the local job-api client 'terminal' -- used to call the local
-    terminal route, so the relay reuses the exact same answering logic."""
+    """The key of the local job-api client with the 'terminal' scope -- used to
+    call the local terminal route, so the relay reuses the exact same answering
+    logic. Matched by scope, not by the free-form client name."""
     try:
         clients = json.loads(CLIENTS.read_text())
     except (OSError, json.JSONDecodeError):
         return ""
     items = clients.values() if isinstance(clients, dict) else clients
     for c in items:
-        if isinstance(c, dict) and c.get("name") == "terminal" and c.get("enabled", True):
+        if isinstance(c, dict) and "terminal" in (c.get("scopes") or []) and c.get("enabled", True):
             return c.get("key") or ""
     return ""
 

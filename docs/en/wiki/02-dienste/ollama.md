@@ -169,6 +169,16 @@ docker compose -p ki -f compose/ki/ollama.yml up -d ollama
 Remove models you no longer need now and then (see "Undo") – model files are
 several GB each.
 
+### Model kept loaded permanently
+
+Since 2026-12-25 the chat/voice model stays **permanently in the graphics
+card's memory** (`OLLAMA_KEEP_ALIVE=-1`, ADR-0208) and is no longer unloaded
+after idle. This way voice answers (terminal, Home Assistant Assist) start
+**without a reload pause**. The second graphics card makes this possible: card 0
+is dedicated to the chat/voice model, card 1 carries the coder model, speech
+recognition and the 3D-from-photos jobs. With only one card, set the value in
+`compose/ki/ollama.yml` back to e.g. `30m`.
+
 ### Known limitations
 
 The API has no user management of its own; protection comes from the local

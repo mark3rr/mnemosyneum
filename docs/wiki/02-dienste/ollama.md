@@ -194,6 +194,16 @@ Nicht mehr benötigte Modelle gelegentlich entfernen (s. u.,
 
 Siehe „Typische Fehler" oben.
 
+### Modell dauerhaft geladen
+
+Seit dem 25.12.2026 bleibt das Chat-/Sprachmodell **dauerhaft im Speicher der
+Grafikkarte** (`OLLAMA_KEEP_ALIVE=-1`, ADR-0208) und wird nicht mehr nach
+Leerlauf entladen. So starten Sprachantworten (Terminal, Home-Assistant-Assist)
+**ohne Nachladepause**. Möglich macht das die zweite Grafikkarte: Karte 0 ist
+dem Chat-/Sprachmodell gewidmet, Karte 1 trägt das Coder-Modell, die
+Spracherkennung und die 3D-aus-Fotos-Jobs. Mit nur einer Karte lässt sich der
+Wert in `compose/ki/ollama.yml` wieder auf z. B. `30m` stellen.
+
 ### Bekannte Einschränkungen
 
 Die API hat keine eigene Benutzerverwaltung; Schutz über lokale Bindung

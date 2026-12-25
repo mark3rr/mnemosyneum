@@ -48,10 +48,18 @@ services:
       # chats is not silently truncated away.
       - OLLAMA_FLASH_ATTENTION=1
       - OLLAMA_KV_CACHE_TYPE=q8_0
-      # 2026-12-02: keep a model loaded for 30 min instead of Ollama's 5 min.
-      # Loading the 20-GB chat model costs seconds per question after a short
-      # pause; a loaded model only costs ~10 W more at idle (clock limit).
-      - OLLAMA_KEEP_ALIVE=30m
+      # 2026-12-25 (ADR-0208): keep the chat/voice model loaded PERMANENTLY
+      # (-1), not just 30 min. Reason: voice answers (terminal + HA Assist ->
+      # RAG -> this model) felt slow whenever the 20-GB model had been unloaded
+      # after an idle pause and had to be reloaded (several seconds). With the
+      # second L4 this is affordable: card 0 is dedicated to the chat/voice
+      # model (it fills it, ~1 GB free), card 1 (21 GB free) carries the coder,
+      # Whisper and 3D jobs. A resident model costs only ~10 W more at idle.
+      # Side effect handled in config/mnemo/nachtschicht.json: the night shift
+      # can no longer use "a model is loaded" as a busy signal (it now always
+      # is), so fremde_modelle_blockieren is off there; it still pauses on
+      # Open WebUI activity, running jobs and CPU load.
+      - OLLAMA_KEEP_ALIVE=-1
       # ADR-0164: Ollama listens on 11435 inside its network namespace only;
       # port 11434 (published below and "ollama:11434" in the ai-network) belongs
       # to the token counter "ollama-zaehler", which shares this namespace and

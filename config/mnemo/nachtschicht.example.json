@@ -9,7 +9,7 @@
   "nutzer_inaktiv_minuten": 20,
   "agent_jobs_blockieren": true,
   "wissen_jobs_blockieren": true,
-  "fremde_modelle_blockieren": true
+  "fremde_modelle_blockieren": false
  },
  "aufgaben": [
   {

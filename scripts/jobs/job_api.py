@@ -185,11 +185,15 @@ def _ist_hausbefehl(frage: str) -> bool:
 
 
 def _ha_antwort(frage: str):
-    """ADR-0207: Home Assistant's conversation agent for weather, time and home
-    questions. Returns the spoken answer if HA understood. On an HA error
-    (no intent match / device not found) a HOUSE command returns HA's own
-    truthful message, while anything else returns None so a genuine knowledge
-    question still reaches the RAG."""
+    """ADR-0207: route the terminal's question through the SAME conversation
+    agent as the voice assistant, `conversation.mnemosyneum` (ADR-0115). That
+    agent answers weather itself from the HA forecast entity (wetter.py), sends
+    house commands to the built-in agent, and knowledge questions to the RAG --
+    so the terminal gets real weather forecasts instead of "no weather in the
+    context" (which happened when the default agent, unable to forecast, errored
+    and the question fell through to the RAG). Returns the spoken answer, or None
+    on an error/failure so the direct RAG below can still serve as a fallback
+    (a HOUSE command that errors returns HA's own truthful message instead)."""
     try:
         token = (REPO_ROOT / "config" / "mnemo" / "zugaenge" / "ha-kameras.secret").read_text().strip()
     except OSError:
@@ -199,9 +203,14 @@ def _ha_antwort(frage: str):
     try:
         req = urllib.request.Request(
             "http://127.0.0.1:8123/api/conversation/process",
-            data=json.dumps({"text": frage, "language": "de"}).encode(),
+            # agent_id: the Mnemosyneum assistant agent, not HA's default built-in
+            # one (which can't forecast weather and errors on knowledge questions).
+            data=json.dumps({"text": frage, "language": "de",
+                             "agent_id": "conversation.mnemosyneum"}).encode(),
             headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=15) as r:
+        # Up to 60 s: a knowledge question routed through the agent reaches the RAG,
+        # which can take a while (same budget as the direct RAG call below).
+        with urllib.request.urlopen(req, timeout=60) as r:
             resp = (json.loads(r.read() or b"{}") or {}).get("response") or {}
     except Exception:  # noqa: BLE001
         return None
@@ -1052,8 +1061,9 @@ class Handler(BaseHTTPRequestHandler):
         """Proxy one question to the local Ask service (RAG) and return a short,
         plain-text answer for the tiny terminal screen. Uses a server-side Ask
         key (the device never carries one)."""
-        # Home Assistant first: weather, time, home questions ("usw.", ADR-0207).
-        # If HA does not understand, fall back to the knowledge RAG below.
+        # Ask the Mnemosyneum assistant agent (ADR-0115/0207): weather, time, home
+        # AND knowledge -- the same single agent the voice pipeline uses. Only if
+        # it is unreachable do we fall back to the direct knowledge RAG below.
         ha = _ha_antwort(frage)
         if ha:
             return ha[:1500]

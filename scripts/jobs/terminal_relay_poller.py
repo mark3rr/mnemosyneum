@@ -40,6 +40,12 @@ LOCAL = "http://127.0.0.1:5070"                            # local job-api (host
 
 POLL_SECONDS = 1.5            # pickup cadence; the small screen tolerates ~1-2 s
 HTTP_TIMEOUT = 60            # answering (HA/RAG) can take a moment
+# Voice answer inlined full quality (the device buffers it on SD, not in RAM,
+# since firmware 1.0.27). The only guard is that the answer JSON must stay well
+# under the relay's own ciphertext cap (MAX_CT_AUDIO = 3 MiB after AES-GCM +
+# base64 ≈ 4/3) -- otherwise the relay would reject the answer and the device
+# would never get one. On exceed we drop the audio and return text only.
+MAX_ANTWORT_JSON = 2_300_000
 
 
 # --- Configuration -----------------------------------------------------------
@@ -159,6 +165,17 @@ def _antwort_fuer(art: str, klartext: str, local_key: str) -> str:
     return json.dumps({"fehler": "unbekannte Operation"}, ensure_ascii=False)
 
 
+def _sprache_payload(frage: str, antwort: str, wav: bytes) -> str:
+    """Build the answer plaintext. Inline the answer WAV as-is while the JSON
+    stays under the relay's ciphertext budget; otherwise return text only (so a
+    very long answer never exceeds the relay cap and silently fails)."""
+    mit_wav = json.dumps({"frage": frage, "antwort": antwort,
+                          "wav": base64.b64encode(wav).decode("ascii")}, ensure_ascii=False)
+    if len(mit_wav.encode("utf-8")) <= MAX_ANTWORT_JSON:
+        return mit_wav
+    return json.dumps({"frage": frage, "antwort": antwort}, ensure_ascii=False)
+
+
 def _antwort_sprache(local_key: str, wav: bytes) -> str:
     """op 'sprache': the plaintext is the raw WAV. Send it to the local voice
     route (?stimme=1 -> answer WAV in the body, transcript/answer in headers),
@@ -171,11 +188,10 @@ def _antwort_sprache(local_key: str, wav: bytes) -> str:
             ctype = r.headers.get("Content-Type", "")
             body = r.read()
             if ctype.startswith("audio/"):      # ?stimme answer: WAV body + headers
-                return json.dumps({
-                    "frage": urllib.parse.unquote(r.headers.get("X-Frage", "")),
-                    "antwort": urllib.parse.unquote(r.headers.get("X-Antwort", "")),
-                    "wav": base64.b64encode(body).decode("ascii"),
-                }, ensure_ascii=False)
+                return _sprache_payload(
+                    urllib.parse.unquote(r.headers.get("X-Frage", "")),
+                    urllib.parse.unquote(r.headers.get("X-Antwort", "")),
+                    body)
             d = json.loads(body or b"{}")        # no voice available -> text only
             return json.dumps({"frage": d.get("frage", ""), "antwort": d.get("antwort", "")},
                               ensure_ascii=False)

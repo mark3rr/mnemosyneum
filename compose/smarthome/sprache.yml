@@ -40,10 +40,16 @@ services:
     # --vad-filter: silence before/after the sentence is not evaluated.
     # --initial-prompt: hearing aid for words Whisper otherwise misunderstands
     # ("Mnemosyneum" became "in dem Museum"), plus rooms and household words.
+    # 2026-12-25: command verbs added to the prompt and --beam-size raised from
+    # 1 to 5. Real bug: greedy decoding (beam 1) turned "Schalte das Licht aus"
+    # into "Halte das Licht aus", so Home Assistant found no intent and voice
+    # control of the house silently stopped. Beam 5 + the verbs fix that; on the
+    # L4 the extra beams cost almost nothing. Keep this in sync with the GPU
+    # overlay sprache.whisper-gpu.yml, which carries the same command.
     command: >-
-      --model medium-int8 --language de --beam-size 1 --device cpu --data-dir /data --uri tcp://0.0.0.0:10300
+      --model medium-int8 --language de --beam-size 5 --device cpu --data-dir /data --uri tcp://0.0.0.0:10300
       --vad-filter
-      --initial-prompt "Mnemosyneum, Mnemo, Home Assistant. Wohnzimmer, Küche, Schlafzimmer, Badezimmer, Kinderzimmer, Esszimmer, Werkstatt, Computerzimmer, Dach, Garten. Heizung, Heizgerät, Lüften, Lüfter, Minuten, Grad. Licht, Temperatur, Luftfeuchtigkeit, Steckdose."
+      --initial-prompt "Mnemosyneum, Mnemo, Home Assistant. Schalte ein, schalte aus, mach an, mach aus, dimme, stelle, öffne, schließe. Wohnzimmer, Küche, Schlafzimmer, Badezimmer, Kinderzimmer, Esszimmer, Werkstatt, Computerzimmer, Dach, Garten. Heizung, Heizgerät, Lüften, Lüfter, Minuten, Grad. Licht, Temperatur, Luftfeuchtigkeit, Steckdose."
     ports:
       - "127.0.0.1:10300:10300"
     volumes:

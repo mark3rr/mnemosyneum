@@ -22,10 +22,10 @@ services:
     # Same model and hearing-aid prompt as sprache.yml, only device and
     # compute type differ (int8 weights, fp16 activations on the GPU).
     command: >-
-      --model medium-int8 --language de --beam-size 1 --device cuda --compute-type int8_float16
+      --model medium-int8 --language de --beam-size 5 --device cuda --compute-type int8_float16
       --data-dir /data --uri tcp://0.0.0.0:10300
       --vad-filter
-      --initial-prompt "Mnemosyneum, Mnemo, Home Assistant. Wohnzimmer, Küche, Schlafzimmer, Badezimmer, Kinderzimmer, Esszimmer, Werkstatt, Computerzimmer, Dach, Garten. Heizung, Heizgerät, Lüften, Lüfter, Minuten, Grad. Licht, Temperatur, Luftfeuchtigkeit, Steckdose."
+      --initial-prompt "Mnemosyneum, Mnemo, Home Assistant. Schalte ein, schalte aus, mach an, mach aus, dimme, stelle, öffne, schließe. Wohnzimmer, Küche, Schlafzimmer, Badezimmer, Kinderzimmer, Esszimmer, Werkstatt, Computerzimmer, Dach, Garten. Heizung, Heizgerät, Lüften, Lüfter, Minuten, Grad. Licht, Temperatur, Luftfeuchtigkeit, Steckdose."
     deploy:
       resources:
         reservations:

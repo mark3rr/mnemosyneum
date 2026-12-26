@@ -53,8 +53,9 @@ Das Passwort ist freiwillig. Ist eins gesetzt, sperrt sich das Gerät beim Start
 Eingabe (Bildschirm dunkel) und mit **Fn + L**. Gesperrt zeigt es nichts an, nimmt nichts auf und fragt
 den Server nichts.
 
-- **Setzen, ändern, ausschalten:** Seite SETUP, Taste **s**. Erst das bisherige Passwort, dann das neue.
-  Ein leeres neues Passwort schaltet die Sperre aus.
+- **Setzen, ändern, ausschalten:** Seite SETUP, Zeile „Passwort“, Taste **s**. Erst das bisherige Passwort,
+  dann das neue. Ein leeres neues Passwort schaltet die Sperre aus. **Fn + L** ohne Passwort fragt gleich
+  nach einem neuen.
 - **Falsche Eingaben:** ab dem dritten Versuch wartet das Gerät 10 s, dann immer länger (höchstens 5 min).
   Das gilt auch nach einem Neustart.
 - **Vergessen:** per USB `terminal-zuruecksetzen ja`. Das löscht Passwort, Schlüssel und WLANs.
@@ -62,6 +63,24 @@ den Server nichts.
 Gespeichert wird nur ein Hash. Die Sperre hält Neugierige ab. Sie schützt nicht vor jemandem, der den
 Speicherchip ausliest oder die SD-Karte entnimmt (dort liegen Aufnahmen und Antworten unverschlüsselt).
 Bei Verlust deshalb die Schlüssel des Geräts auf dem Server sperren.
+
+## Vorlesen
+
+Antworten auf Sprachfragen werden vorgelesen, der Text steht dabei schon auf dem Bildschirm.
+
+- **Stoppen:** eine beliebige Taste drücken. Der Text bleibt stehen.
+- **Mitlesen:** Fn + . blättert weiter, Fn + ; zurück. Die Stimme liest dabei weiter.
+
+## Knacken im Lautsprecher
+
+Der Verstärker im Gerät ist immer an. Schaltet der Tonchip zwischen Mikrofon und Lautsprecher um, kann das
+als Knacken zu hören sein. Welche Schaltweise still ist, hört man nur am Gerät:
+
+1. **Fn + T** drücken. Es folgen vier Schaltarten, Art 1 mit einem Ton, Art 2 mit zwei und so weiter. Nach
+   jeder Art kommt eine halbe Sekunde Stille, dann wird geschaltet.
+2. Die Zahl drücken, bei der es nicht knackt. Das Gerät merkt sie sich. Enter ändert nichts.
+
+Voreingestellt ist Art 1. Art 4 schaltet wie bis Version 1.0.45.
 
 ## Bauen
 

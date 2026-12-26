@@ -17,7 +17,9 @@ up Wi-Fi and a password, and lock the device.
 
 ## Requirements
 
-- A [Mnemo-Terminal](mnemo-terminal.md) that is set up (keys as of firmware 1.0.45).
+- A [Mnemo-Terminal](mnemo-terminal.md) that is set up (keys as of firmware 1.0.47).
+  The page SETUP shows the version running on the Cardputer ADV. What differs in 1.0.45 is
+  listed under "Common problems".
 - For spoken questions on the Cardputer ADV: a microSD card in the slot.
 
 ---
@@ -32,10 +34,10 @@ up Wi-Fi and a password, and lock the device.
 | **hold Esc** (top left) | on FRAGEN: speak, releasing sends |
 | **Fn + ;** | scroll up |
 | **Fn + .** | scroll down |
-| **Fn + L** | lock at once (only with a password set) |
+| **Fn + L** | lock at once; without a password: set one |
 | **Fn + R** | restart |
-| **Fn + T** | test tone for the speaker |
-| **any key** | wake a dark display |
+| **Fn + T** | sound test against clicks in the speaker |
+| **any key** | wake a dark display; stop the reading aloud |
 
 ---
 
@@ -51,6 +53,13 @@ long answers up with Fn + ; and down with Fn + .
 left, wait until "Sprich jetzt ..." (speak now) appears at the bottom, speak, release. A
 recording is at most 60 seconds. The answer is shown and read aloud.
 
+**Stop the reading on the Cardputer ADV:** press any key, the text stays. Fn + ; and Fn + . scroll the
+text while the voice keeps reading.
+
+**Stop clicks on the Cardputer ADV:** press Fn + T. Four ways of switching follow, way 1 with one beep,
+way 2 with two and so on. Then press the digit of the way that does not click. The Cardputer ADV
+remembers it.
+
 **Shopping list on the Cardputer ADV:** press Tab until EINKAUF. Typing an item and Enter creates
 a proposal. It reaches the list only when you confirm it in the iPhone app.
 
@@ -61,8 +70,8 @@ night shift of the server. Enter refreshes at once.
 password, Enter. Fn + ; and Fn + . select a saved network, Enter edits it, d deletes it, p makes it
 the preferred one. Del with empty input cancels.
 
-**Set a password on the Cardputer ADV:** press Tab until SETUP, press s (shown at the bottom as
-"Sperre", lock), type a new password of at least 4 characters, Enter. The terminal then locks at
+**Set a password on the Cardputer ADV:** press Tab until SETUP, press s (shown in the line
+"Passwort"), type a new password of at least 4 characters, Enter. The terminal then locks at
 start, after three minutes without input and with Fn + L.
 
 **Change or switch off the password on the Cardputer ADV:** on SETUP press s, enter the current
@@ -79,8 +88,8 @@ afterwards the Mnemo-Terminal has to be set up again.
 
 ## Verification
 
-On the Cardputer ADV the page SETUP shows "Sperre an" (lock on) or "Sperre aus" (lock off) on the
-right and the connected Wi-Fi above it.
+On the Cardputer ADV the page SETUP shows the connected Wi-Fi, the version and, in the line
+"Passwort", whether one is set ("an" = on, "aus" = off).
 
 ---
 
@@ -92,7 +101,15 @@ minutes to save the battery. Any key wakes it, that first key press is not taken
 **Speaking on the Cardputer ADV does not work:** it works only on the page FRAGEN, with an SD card in
 the slot and while the device is unlocked.
 
-**Fn + L on the Cardputer ADV does nothing:** no password is set yet.
+**"Server startet gerade neu" (server is restarting) on the Cardputer ADV:** the device has already sent
+the question twice. Wait a moment and ask again.
+
+**The Cardputer ADV still runs firmware 1.0.45:** there the reading cannot be stopped, Fn + T plays only a
+test tone, and instead of the line "Passwort" the right side says "Sperre an" or "Sperre aus" (lock on
+or off). The key s is the same. Fn + L does nothing without a password.
+
+**What has been tested with 1.0.47 on the Cardputer ADV:** everything in the simulator, a confirmation from
+the device is still missing. Which way of switching does not click can only be heard on the device.
 
 ---
 

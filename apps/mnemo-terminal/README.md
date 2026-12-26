@@ -52,8 +52,8 @@ this repository.
 The password is optional. If one is set, the device locks at start, after 3 minutes without input (dark
 screen) and with **Fn + L**. While locked it shows nothing, records nothing and asks the server nothing.
 
-- **Set, change, switch off:** page SETUP, key **s**. First the current password, then the new one. An
-  empty new password switches the lock off.
+- **Set, change, switch off:** page SETUP, line "Passwort", key **s**. First the current password, then the
+  new one. An empty new password switches the lock off. **Fn + L** without a password asks for a new one.
 - **Wrong input:** from the third try on the device waits 10 s, then longer each time (at most 5 min).
   This also holds after a restart.
 - **Forgotten:** send `terminal-zuruecksetzen ja` over USB. This deletes password, keys and Wi-Fi networks.
@@ -61,6 +61,24 @@ screen) and with **Fn + L**. While locked it shows nothing, records nothing and 
 Only a hash is stored. The lock keeps curious people out. It does not protect against someone who reads the
 flash chip or takes the SD card (recordings and answers are stored there unencrypted). If the device is lost,
 revoke its keys on the server.
+
+## Reading aloud
+
+Answers to spoken questions are read aloud, the text is on the screen meanwhile.
+
+- **Stop:** press any key. The text stays.
+- **Read along:** Fn + . turns the page, Fn + ; goes back. The voice keeps reading.
+
+## Clicks in the speaker
+
+The amplifier in the device is always on. When the audio chip changes between microphone and speaker, this
+can be heard as a click. Which way of switching is silent can only be heard on the device:
+
+1. Press **Fn + T**. Four ways follow, way 1 with one beep, way 2 with two and so on. After each there is
+   half a second of silence before the switching.
+2. Press the digit of the way that does not click. The device remembers it. Enter changes nothing.
+
+Way 1 is the default. Way 4 switches as up to version 1.0.45.
 
 ## Build
 

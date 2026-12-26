@@ -354,6 +354,7 @@ static String httpError(int code)
     if (code == 401) return "Schlüssel ungültig";
     if (code == 403) return "Schlüssel darf das nicht";
     if (code == 429) return "Zu viele Anfragen, kurz warten";
+    if (code == 502 || code == 503) return "Server startet gerade neu, bitte gleich noch einmal";
     // Show the error code and the route (H = home, F = away), so the cause is visible on the device.
     if (code < 0) return String("Server nicht erreichbar (") + String(code) + (awayMode ? " F)" : " H)");
     return "Fehler HTTP " + String(code);
@@ -844,6 +845,15 @@ static int rawPost(const char *base, const String &path, const char *type, File 
 static int directPost(const String &path, const char *type, File *file, const String &text, WiFiClientSecure &c, RawAnswer &a)
 {
     int code = rawPost(API_HOME, path, type, file, text, c, a);
+    // The proxy says 502 or 503 while the service behind it is being restarted. That request is
+    // lost, so it is sent once more.
+    if (code == 502 || code == 503) {
+        c.stop();
+        busy("Server startet neu ...");
+        delay(5000);
+        a = RawAnswer();
+        code = rawPost(API_HOME, path, type, file, text, c, a);
+    }
     if (code != CODE_NO_WIFI && notDelivered(code) && !relayConfigured()) code = rawPost(API_AWAY, path, type, file, text, c, a);
     return code;
 }
@@ -1128,6 +1138,77 @@ static bool micLive = false;                 // delivers real samples
 static bool micProbe = false;                // a short test block is queued
 static int micGood = 0;                      // test blocks in a row that contain a signal
 
+// Audio chip (ES8311). The amplifier behind it is always on, so every jump of the chip's output is
+// heard as a click. In videos of the device one came 80 ms before the first word and one at the end
+// of the sound file: that is where the library changes between microphone and speaker. The converter
+// loses its clock while the output is connected, and the reference voltage goes off and on.
+// So the output is connected only while the converter has a clock and plays silence, and the
+// reference stays on when the microphone takes over. What is really silent can only be heard on the
+// device: Fn + T plays the ways below one after the other, a digit keeps one.
+enum { WAY_OUTPUT = 1, WAY_CONVERTER, WAY_MUTE, WAY_LIBRARY };   // off first: output, converter; only muted; as before 1.0.46
+static int chipWay = WAY_OUTPUT;
+static bool chipReference = false;           // the reference voltage is on
+static bool micRestart = false;              // the microphone is only started again, not switched off
+
+typedef bool (*ChipSwitch)(void *, bool);
+static ChipSwitch libSpeaker = nullptr, libMic = nullptr;        // the library's own switches
+
+static void chip(uint8_t reg, uint8_t value) { M5.In_I2C.writeRegister8(0x18, reg, value, 400000); }
+
+static void outputOff()
+{
+    chip(0x32, 0x00);                        // volume
+    bool converter = chipWay == WAY_CONVERTER;
+    chip(converter ? 0x12 : 0x13, converter ? 0x02 : 0x00);
+    delay(5);
+    chip(converter ? 0x13 : 0x12, converter ? 0x00 : 0x02);
+    delay(5);
+}
+
+static void outputOn()
+{
+    chip(0x31, 0x00);                        // not muted
+    chip(0x32, 0xBF);                        // volume 0 dB
+    chip(0x12, 0x00);                        // converter
+    delay(10);
+    chip(0x13, 0x10);                        // output
+    delay(10);
+}
+
+// begin() calls this before the clock starts, end() while it still runs.
+static bool speakerSwitch(void *arg, bool on)
+{
+    if (chipWay == WAY_LIBRARY) return libSpeaker(arg, on);
+    static const uint8_t ON[][2] = {{0x00, 0x80}, {0x01, 0xB5}, {0x02, 0x18}, {0x0D, 0x01}, {0x37, 0x08}};
+    if (on) for (auto &r : ON) chip(r[0], r[1]);                 // as the library, but without the output
+    else if (chipWay == WAY_MUTE) { chip(0x32, 0x00); chip(0x31, 0x60); delay(5); }
+    else outputOff();
+    return true;
+}
+
+static bool micSwitch(void *arg, bool on)
+{
+    if (!on && micRestart && chipWay != WAY_LIBRARY) return true;
+    chipReference = on;
+    if (!on || chipWay != WAY_MUTE) return libMic(arg, on);
+    // As the library, but the converter keeps its clock (0xBF instead of 0xBA).
+    static const uint8_t ON[][2] = {{0x00, 0x80}, {0x01, 0xBF}, {0x02, 0x18}, {0x0D, 0x01},
+                                    {0x0E, 0x02}, {0x14, 0x10}, {0x17, 0xBF}, {0x1C, 0x6A}};
+    for (auto &r : ON) chip(r[0], r[1]);
+    return true;
+}
+
+// The library keeps the pointer to its switch protected; a derived class may name it.
+template <class T> struct ChipAccess : T {
+    static ChipSwitch replace(T &device, ChipSwitch by)
+    {
+        auto member = &ChipAccess::_cb_set_enabled;
+        ChipSwitch old = device.*member;
+        if (old) device.*member = by;        // only boards with this chip have one
+        return old;
+    }
+};
+
 // Recording buffers. record() only queues a pointer (two slots), the samples arrive later,
 // so a block may be written to the card only once the microphone has released it.
 static int16_t recBuf[3][2048];              // one filling, one queued, one being written
@@ -1175,17 +1256,30 @@ static void recFinish()
     if (recIma.pad()) recBytes += voiceFile.write(recIma.block, IMA_BLOCK);
 }
 
-static void micStart()
+static bool micFull = false;                 // the last start switched the whole chip off and on
+
+static void micStart(bool full = false)
 {
     auto mc = M5.Mic.config();
     mc.magnification = 40;                   // the default was too quiet for speech across the table
     M5.Mic.config(mc);
     // Restart: the speaker shares the audio chip, after a playback the microphone was silent.
+    micRestart = !full;
     M5.Mic.end();
+    micRestart = false;
     M5.Mic.begin();
+    micFull = full || chipWay == WAY_LIBRARY;
     micSince = max((uint32_t)1, (uint32_t)millis());
     micLive = micProbe = false;
     micGood = 0;
+}
+
+static void micStop()
+{
+    if (chipWay == WAY_MUTE) outputOff();    // while the converter still has its clock
+    M5.Mic.end();
+    micSince = 0;
+    chipReference = false;
 }
 
 static void micService()                     // every loop until the microphone is live
@@ -1199,7 +1293,11 @@ static void micService()                     // every loop until the microphone 
         for (int i = 1; i < 256 && !signal; i++) signal = probe[i] != probe[0];
         uint32_t age = millis() - micSince;
         micGood = signal && age > 300 ? micGood + 1 : 0;   // the very first samples are leftovers
-        if (micGood >= 3 || age > 2500) { micLive = true; return; }
+        if (micGood >= 3) { micLive = true; return; }
+        if (age > 2500) {                                  // nothing: start the chip completely, once
+            if (micFull) micLive = true; else micStart(true);
+            return;
+        }
     }
     micProbe = M5.Mic.record(probe, 256, VOICE_RATE);
 }
@@ -1224,38 +1322,76 @@ static void voiceStart()
     answer = "";
 }
 
-// Switches the output of the audio chip (ES8311) off. The library leaves it on: without a
-// signal the amplifier then plays noise, on every page. Speaker.begin() switches it on again.
-static void speakerQuiet()
+static bool speakerOn()
 {
-    static const uint8_t OFF[][2] = {{0x32, 0x00}, {0x13, 0x00}, {0x12, 0x02}};   // volume, output, converter
-    M5.Speaker.end();
-    for (auto &r : OFF) M5.In_I2C.writeRegister8(0x18, r[0], r[1], 400000);
-}
-
-// Speaker self-test (Fn + T): one second of a 1 kHz tone, straight from memory.
-// The screen shows whether the library accepted every block, so a silent speaker
-// can be told apart from a playback problem.
-static void speakerTest()
-{
+    // Restart the speaker before each playback: the microphone shares the audio
+    // chip and switching modes silenced the speaker after the second answer.
+    bool cold = !chipReference;
     M5.Speaker.end();
     M5.Speaker.begin();
     micSince = 0;                                // the loop restarts the microphone afterwards
     M5.Speaker.setVolume(255);
-    static int16_t tone[1024];
-    int ok = 0, fail = 0;
-    uint32_t phase = 0;
-    for (int b = 0; b < 16; b++) {
-        for (int i = 0; i < 1024; i++) {
-            tone[i] = (int16_t)(12000 * sin(2.0 * M_PI * 1000.0 * (phase++) / VOICE_RATE));
-        }
-        while (M5.Speaker.isPlaying(0)) delay(2);
-        if (M5.Speaker.playRaw(tone, 1024, VOICE_RATE, false, 1, 0, false)) ok++; else fail++;
-    }
+    if (!M5.Speaker.isEnabled()) return false;
+    if (chipWay == WAY_LIBRARY) { chip(0x31, 0x00); return true; }
+    delay(cold ? 200 : 20);                      // the clock runs now; the reference needs time to settle
+    chipReference = true;
+    outputOn();
+    return true;
+}
+
+// After the last block. The output must not stay on: without a signal the amplifier plays noise.
+static void speakerOff()
+{
     while (M5.Speaker.isPlaying(0)) delay(5);
     delay(60);                                   // the last samples are still on their way
-    speakerNote = "Test: " + String(ok) + " ok, " + String(fail) + " fehlt, Lautsprecher " + (M5.Speaker.isEnabled() ? "an" : "aus");
-    speakerQuiet();
+    M5.Speaker.end();                            // first switches the output off, see speakerSwitch()
+    if (chipWay == WAY_LIBRARY) outputOff();
+}
+
+// Speaker test (Fn + T): one beep and way 1, two beeps and way 2 ... The beeps swell and fade, then
+// half a second of silence is played before the speaker is switched off, and later the microphone
+// started. So a click can only come from the switching, and a video shows from which step.
+static void speakerTest()
+{
+    static int16_t play[3][1024];                // 64 ms each, see playWavFile()
+    const int before = chipWay;
+    String ready;
+    for (int way = WAY_OUTPUT; way <= WAY_LIBRARY; way++) {
+        busy(("Ton-Test " + String(way) + " von 4").c_str());
+        chipWay = way;
+        if (!speakerOn()) { chipWay = before; speakerNote = "Test: kein Lautsprecher"; return; }
+        for (int block = 0; block < way * 4 + 8; block++) {
+            int16_t *p = play[block % 3];
+            while (M5.Speaker.isPlaying(0) >= 2) delay(2);       // p was played
+            bool beep = block < way * 4 && block % 4 < 2;
+            for (int i = 0; i < 1024; i++) {
+                float x = (block % 4 * 1024 + i) / 2048.0f, swell = sinf((float)M_PI * x);
+                p[i] = beep ? (int16_t)(16000 * swell * swell * sinf(256 * (float)M_PI * x)) : 0;   // 1 kHz
+            }
+            M5.Speaker.playRaw(p, 1024, VOICE_RATE, false, 1, 0, false);
+        }
+        speakerOff();
+        delay(600);
+        micStart();
+        uint32_t t0 = millis();
+        while (!micLive && millis() - t0 < 6000) { micService(); delay(5); }
+        ready += (way > 1 ? "/" : "") + String(millis() - t0);
+        delay(400);
+    }
+    busy("Welche Zahl knackt nicht? 1-4");
+    int choice = 0;
+    bool done = false;
+    for (uint32_t t0 = millis(); !done && millis() - t0 < 60000; delay(10)) {
+        M5Cardputer.update();
+        if (!M5Cardputer.Keyboard.isChange() || !M5Cardputer.Keyboard.isPressed()) continue;
+        Keyboard_Class::KeysState k = M5Cardputer.Keyboard.keysState();
+        for (char c : k.word) if (c >= '1' && c <= '4') choice = c - '0';
+        done = choice || k.enter || k.del || k.tab;
+    }
+    chipWay = choice ? choice : before;
+    if (choice) prefs.putInt("chipway", choice);
+    speakerNote = "Schaltart " + String(chipWay) + ", Mikrofon " + ready + " ms";
+    lastKeyMs = millis();
 }
 
 // Moves to the first sample. Returns the block size for IMA ADPCM, 0 for plain 16-bit PCM.
@@ -1275,6 +1411,25 @@ static size_t wavOpen(File &f)
     return 0;
 }
 
+static const char READING[] = "spricht ...  Taste = Stopp";
+
+// While an answer is read aloud: waits until fewer than `blocks` are queued. Fn + ; and . turn the
+// pages of the text meanwhile, any other key ends the reading (then false).
+static bool readingWait(int blocks)
+{
+    while (M5.Speaker.isPlaying(0) >= blocks) {
+        delay(5);
+        M5Cardputer.update();
+        if (!M5Cardputer.Keyboard.isChange() || !M5Cardputer.Keyboard.isPressed()) continue;
+        Keyboard_Class::KeysState k = M5Cardputer.Keyboard.keysState();
+        if (!k.fn) return false;
+        int before = scroll;
+        for (char c : k.word) scroll += c == '.' ? 1 : c == ';' ? -1 : 0;
+        if (scroll != before) { draw(); busy(READING); }
+    }
+    return true;
+}
+
 // Plays a 16 kHz mono WAV from the card, block by block, through the speaker.
 // playRaw() only queues a pointer, so a block must stay untouched until it was played:
 // one buffer plays, one waits in the queue, the third is filled from the card.
@@ -1287,27 +1442,25 @@ static void playWavFile(const String &path)
     if (block > sizeof packed) { speakerNote = "Ton: Format"; return; }
     static int16_t play[3][2048];
     int b = 0;
-    // Restart the speaker before each playback: the microphone shares the audio
-    // chip and switching modes silenced the speaker after the second answer.
-    M5.Speaker.end();
-    M5.Speaker.begin();
-    micSince = 0;                                // the loop restarts the microphone afterwards
-    M5.Speaker.setVolume(255);
     speakerNote = "Ton: kein Lautsprecher";
-    if (!M5.Speaker.isEnabled()) return;
-    while (true) {
+    if (!speakerOn()) return;
+    bool complete = true;
+    while (complete) {
         size_t n = block ? ima_decode_block(packed, f.read(packed, block), play[b], 2048)
                          : f.read((uint8_t *)play[b], sizeof play[b]) / 2;
         if (n == 0) break;
-        while (M5.Speaker.isPlaying(0) >= 2) delay(2);
-        M5.Speaker.playRaw(play[b], n, VOICE_RATE, false, 1, 0, false);
+        complete = readingWait(2);
+        if (complete) M5.Speaker.playRaw(play[b], n, VOICE_RATE, false, 1, 0, false);
         b = (b + 1) % 3;
     }
-    while (M5.Speaker.isPlaying(0)) delay(5);
+    if (!complete || !readingWait(1)) {
+        for (int v = 240; v >= 0; v -= 16) { M5.Speaker.setVolume(v); delay(6); }   // a hard stop would click
+        M5.Speaker.stop(0);
+        complete = false;
+    }
+    speakerOff();
     f.close();
-    delay(60);                                   // the last samples are still on their way
-    speakerQuiet();
-    speakerNote = "Ton gespielt";
+    speakerNote = complete ? "Ton gespielt" : "Ton gestoppt";
 }
 
 // Saves a text file with question and answer next to the audio.
@@ -1396,7 +1549,7 @@ static void voiceSend()
     answer = antwort;
     saveText(stamp, frage, antwort);
     draw();                                           // show the answer while it is spoken
-    busy("spricht ...");
+    busy(READING);
     playWavFile(wavPath);
 }
 
@@ -1620,10 +1773,11 @@ static void drawSetup()
     canvas.setTextColor(col(key.length() ? C_CYAN : C_WARN));
     canvas.drawString(key.length() ? "gesetzt" : "fehlt (USB)", 68, 36);
     canvas.setTextColor(col(C_MUTED));
-    snprintf(b, sizeof b, "Mnemo-Terminal %s", MNEMO_VERSION);
-    canvas.drawString(b, 6, 50);
-    canvas.setTextColor(col(lockOn ? C_CYAN : C_MUTED));
-    canvas.drawRightString(lockOn ? "Sperre an" : "Sperre aus", 234, 50);
+    snprintf(b, sizeof b, "Version %s", MNEMO_VERSION);
+    canvas.drawRightString(b, 234, 36);
+    canvas.drawString("Passwort", 6, 50);
+    canvas.setTextColor(col(lockOn ? C_CYAN : C_FG));
+    canvas.drawString(lockOn ? "an, Taste s zum Ändern" : "aus, Taste s zum Setzen", 68, 50);
 
     // Saved networks, four rows at a time; '*' marks the preferred one.
     const int rows = 4;
@@ -1648,9 +1802,9 @@ static void drawSetup()
         canvas.setTextColor(col(C_MUTED));
         canvas.setFont(&fonts::efontJA_10);
         if (setupNote.length()) canvas.setTextColor(col(C_CYAN));
-        canvas.drawString(setupNote.length() ? setupNote : String("Enter ändern  n neu  d weg  p Vorzug  s Sperre"), 4, 120);
+        canvas.drawString(setupNote.length() ? setupNote : String("WLAN: Enter ändern  n neu  d weg  p Vorzug"), 4, 120);
     } else {
-        static const char *prompts[5] = {"", "Netzname", "Passwort", "bisheriges Passwort", "neues Passwort, leer = aus"};
+        static const char *prompts[5] = {"", "Netzname", "WLAN-Passwort", "bisheriges Passwort", "neues Passwort, leer = aus"};
         drawInput(prompts[setupMode], setupMode == 2 || setupMode == 3);
     }
 }
@@ -1723,7 +1877,7 @@ static void submit()
         } else if (setupMode == 4) {                // new device password, visible while typing
             if (!lockSet(text)) { setupNote = "Mindestens " + String((int)LOCK_MIN_LEN) + " Zeichen"; setupMode = 0; return; }
             setupMode = 0;
-            setupNote = lockOn ? "Passwort gespeichert, sperren mit Fn+L" : "Sperre ausgeschaltet";
+            setupNote = lockOn ? "Passwort gespeichert, sperren mit Fn+L" : "Passwort ausgeschaltet";
         } else {                                    // password stage: store and connect
             String pw = text.length() ? text : (editIndex >= 0 ? nets[editIndex].pass : String(""));
             if (editIndex < 0) {
@@ -1775,8 +1929,11 @@ static void handleKeys()
             if (c == ';') scroll--;
             if (c == '.') scroll++;
             if (c == 'r' || c == 'R') { busy("Neustart ..."); delay(300); ESP.restart(); }
-            if (c == 't' || c == 'T') { busy("Ton-Test ..."); speakerTest(); }
-            if (c == 'l' || c == 'L') lockNow();
+            if (c == 't' || c == 'T') speakerTest();
+            if (c == 'l' || c == 'L') {
+                if (!lockOn) { page = P_SETUP; pageSinceMs = millis(); input = ""; setupMode = 4; }   // set one first
+                lockNow();
+            }
         }
         return;
     }
@@ -1945,11 +2102,15 @@ void setup()
         Serial.printf("display board=%d off=%d rot=%d %dx%d\n", (int)M5.getBoard(), off, M5.Display.getRotation(),
                       M5.Display.width(), M5.Display.height());
     }
-    speakerQuiet();                              // the chip keeps its state over a restart
+    outputOff();                                 // the chip keeps its state over a restart
+    libSpeaker = ChipAccess<m5::Speaker_Class>::replace(M5.Speaker, speakerSwitch);
+    libMic = ChipAccess<m5::Mic_Class>::replace(M5.Mic, micSwitch);
     canvas.setColorDepth(16);
     canvas.createSprite(240, 135);
 
     prefs.begin("mnemo", false);
+    chipWay = prefs.getInt("chipway", WAY_OUTPUT);
+    if (chipWay < WAY_OUTPUT || chipWay > WAY_LIBRARY) chipWay = WAY_OUTPUT;
     loadNetworks();
     key = prefs.getString("key", "");
     relayUrl = prefs.getString("rurl", "");
@@ -1980,7 +2141,7 @@ void loop()
         static bool talkDone = false;            // one recording per key press
         bool micWanted = sdOk && page == P_FRAGEN && brightness > 0 && !locked;
         if (micWanted && !micSince) micStart();
-        if (!micWanted && micSince && !talking) { M5.Mic.end(); micSince = 0; }   // saves power
+        if (!micWanted && !talking && (micSince || chipReference)) micStop();   // saves power
         micService();
         bool talkHeld = false;
         if (M5Cardputer.Keyboard.isPressed())
@@ -1992,6 +2153,7 @@ void loop()
             // Released, or the maximum length is reached: send what was recorded.
             if (talking && (!talkHeld || voiceSamples >= VOICE_RATE * VOICE_MAX_S)) {
                 voiceSend();
+                talkDone = true;                 // Esc may have ended the reading: release it before the next recording
                 lastKeyMs = millis();            // waiting and listening is not idling
             }
         }

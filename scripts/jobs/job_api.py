@@ -189,6 +189,18 @@ def _ist_hausbefehl(frage: str) -> bool:
     return any(w.startswith(_HAUSWOERTER) for w in woerter)
 
 
+TEXT_MAX = 4000            # characters of one terminal answer; the device reads this length
+
+
+def _kuerzen(text: str, grenze: int = TEXT_MAX) -> str:
+    """Limit an answer without ending in the middle of a sentence (or, failing that, a word)."""
+    if len(text) <= grenze:
+        return text
+    kopf = text[:grenze]
+    enden = [m.end() for m in re.finditer(r"(?<!\b\w)(?<!\d)[.!?…][\"“”»)]*(?=\s)", kopf)]
+    return kopf[:enden[-1]] if enden else kopf.rsplit(" ", 1)[0] + " …"
+
+
 def _ha_antwort(frage: str):
     """ADR-0207: route the terminal's question through the SAME conversation
     agent as the voice assistant, `conversation.mnemosyneum` (ADR-0115). That
@@ -1228,7 +1240,7 @@ class Handler(BaseHTTPRequestHandler):
             antwort = self._ask_rag(frage, vorlauf=recent)
         else:
             ha = _ha_antwort(frage)
-            antwort = ha[:1500] if ha else self._ask_rag(frage)
+            antwort = _kuerzen(ha) if ha else self._ask_rag(frage)
         _verlauf_merken(cid, frage, antwort)
         return antwort
 
@@ -1247,8 +1259,8 @@ class Handler(BaseHTTPRequestHandler):
             if not titel:
                 return t("Du hast noch keine eigenen Rezepte gespeichert.",
                          "You have no recipes of your own saved yet.")
-            return (t(f"Du hast {len(titel)} Rezepte: ", f"You have {len(titel)} recipes: ")
-                    + ", ".join(titel) + ".")[:1500]
+            return _kuerzen(t(f"Du hast {len(titel)} Rezepte: ", f"You have {len(titel)} recipes: ")
+                            + ", ".join(titel) + ".")
         if art == "treffer":
             r = nutzlast
             text = re.sub(r"[*_`#>]", "", r.get("text", "")).strip()
@@ -1272,7 +1284,7 @@ class Handler(BaseHTTPRequestHandler):
                 if gericht else t("Dazu habe ich kein eigenes Rezept. ",
                                   "I have no recipe of your own for that. "))
         web = self._ask_rag(f"einfaches Rezept für {gericht}") if gericht else ""
-        return (kopf + web).strip()[:1500]
+        return _kuerzen((kopf + web).strip())
 
     def _ask_rag(self, frage: str, vorlauf: list | None = None) -> str:
         """Direct, short answer from the local Ask service (RAG). `vorlauf` (recent
@@ -1295,7 +1307,7 @@ class Handler(BaseHTTPRequestHandler):
             return t("Konnte gerade nicht antworten.", "Could not answer right now.")
         antwort = re.sub(r"[*_`#>]", "", antwort)          # strip Markdown marks
         antwort = re.sub(r"\n{3,}", "\n\n", antwort).strip()
-        return antwort[:1500] or t("(keine Antwort)", "(no answer)")
+        return _kuerzen(antwort) or t("(keine Antwort)", "(no answer)")
 
     def _zu_wav(self, audio: bytes, ima: bool = False):
         """Transcode TTS audio (mp3/…) to a 16 kHz mono WAV for the Cardputer,
@@ -1444,7 +1456,7 @@ class Handler(BaseHTTPRequestHandler):
             # Exactly the Voice Assist voice (HA Assist TTS, e.g. OmniVoice "lena"),
             # so the terminal sounds like the rest of the house -- not a second voice.
             try:
-                res = ha_tts.synthesize(antwort)
+                res = ha_tts.synthesize(antwort, timeout=100)   # a long answer takes a while
                 if res:
                     audio, ctype = res
             except Exception:  # noqa: BLE001
@@ -1465,7 +1477,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", ctype or "audio/wav")
                 self.send_header("Content-Length", str(len(audio)))
                 self.send_header("X-Frage", urllib.parse.quote(frage[:300]))
-                self.send_header("X-Antwort", urllib.parse.quote(antwort[:1500]))
+                self.send_header("X-Antwort", urllib.parse.quote(antwort))
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.send_header("X-Request-Id", self.request_id)

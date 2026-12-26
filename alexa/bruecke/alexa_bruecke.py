@@ -420,8 +420,9 @@ def _frage_beantworten(frage: str, privat: bool) -> str:
     """One question to the knowledge base. Keep it short: less knowledge in the prompt
     and a length limit make the answer fast enough for Alexa."""
     try:
-        # kurz=True: shared short-answer setting of all voice paths (core.KURZ)
-        ergebnis = core.answer(frage, spoken=True, include_private=privat, kurz=True)
+        # kurz=True: shared short-answer setting of all voice paths (core.KURZ). Alexa keeps
+        # the lower length limit: it waits only about 8 s, the other devices much longer.
+        ergebnis = core.answer(frage, spoken=True, include_private=privat, kurz=True, max_tokens=130)
         return ganze_saetze(ergebnis["answer"]) or "Dazu habe ich keine Antwort gefunden."
     except Exception:  # noqa: BLE001 -- a technical error message is never read out in the room
         return "Entschuldige, gerade kann ich die Wissensbasis nicht erreichen."

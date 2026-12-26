@@ -1227,10 +1227,46 @@ _LANGUAGE_RULE = (
 
 # ADR-0115: short answers for voice devices (Alexa bridge, Assist/satellites).
 # ONE place for the speed knobs, so not every voice path maintains its own
-# values: less knowledge in the prompt (reading it costs most of the time on the
-# 6 GB GPU, ADR-0114), at most three sentences, model stays loaded.
-KURZ = {"top_k": 3, "max_context_chars": 2500, "max_tokens": 130, "keep_alive": "15m"}
-_KURZ_REGEL = " Antworte in höchstens drei Sätzen."
+# values: less knowledge in the prompt and brief answers. The RULE keeps them
+# brief; max_tokens is only a safety net. At 130 it cut spoken answers off in the
+# middle of a sentence (2026-12-27); about 6 s of generation is fine on the current
+# GPUs. No keep_alive here: "15m" undid the permanent setting of ADR-0208.
+KURZ = {"top_k": 3, "max_context_chars": 2500, "max_tokens": 450}
+_KURZ_REGEL = (" Antworte knapp, meist in höchstens drei Sätzen. Verlangt die Frage eine Anleitung, "
+               "eine Aufzählung oder eine Erklärung, gib sie vollständig, aber in höchstens zehn Sätzen.")
+
+# End of a sentence -- not the dot of "z. B." or of a number ("1.", "26.").
+_SATZENDE = re.compile(r"(?<!\b\w)(?<!\d)[.!?…][\"“”»)]*(?=\s|$)")
+
+
+def _bis_satzende(text: str) -> str:
+    """Text up to its last complete sentence; unchanged if it has none."""
+    enden = [m.end() for m in _SATZENDE.finditer(text)]
+    return text[:enden[-1]] if enden else text
+
+
+def _antworttext(antwort: dict) -> str:
+    """Ollama's answer; if it ran into the length limit, without the half sentence."""
+    text = (antwort.get("message") or {}).get("content") or ""
+    return _bis_satzende(text) if antwort.get("done_reason") == "length" else text
+
+
+def _ganze_saetze(stuecke):
+    """Pass on a stream of (text, cut_off) pieces sentence by sentence, so that a half
+    sentence at the length limit is never spoken. A text without any sentence end is
+    passed on as it is."""
+    rest, gesendet, abgeschnitten = "", False, False
+    for text, abgeschnitten in stuecke:
+        rest += text
+        fertig = _bis_satzende(rest)
+        if _SATZENDE.search(rest) and len(fertig) < len(rest):   # followed by more: really complete
+            gesendet = True
+            yield fertig
+            rest = rest[len(fertig):]
+    if rest and abgeschnitten and (gesendet or _SATZENDE.search(rest)):
+        rest = _bis_satzende(rest) if _SATZENDE.search(rest) else ""
+    if rest.strip():
+        yield rest
 
 
 def _system_prompt(context: str, spoken: bool, kurz: bool = False) -> str:
@@ -1373,7 +1409,7 @@ def _web_fallback(question: str, spoken: bool = False, kurz: bool = False,
         return None
     quellen = "\n\n".join(f"[{i + 1}] {t['title']}\n{t['content']}" for i, t in enumerate(treffer))
     stil = "Antworte in gesprochener Sprache ohne Aufzählungen oder Markdown. " if spoken else ""
-    laenge = "Fasse dich sehr kurz (höchstens drei Sätze). " if kurz else "Fasse dich kurz. "
+    laenge = _KURZ_REGEL.strip() + " " if kurz else "Fasse dich kurz. "
     system = (
         "Du beantwortest die Frage AUSSCHLIESSLICH anhand der folgenden "
         "Web-Suchergebnisse. Nutze nur, was dort steht, und erfinde nichts. "
@@ -1390,7 +1426,7 @@ def _web_fallback(question: str, spoken: bool = False, kurz: bool = False,
                               "num_predict": KURZ["max_tokens"] if kurz else 400}},
             timeout=60)
         r.raise_for_status()
-        txt = (r.json()["message"]["content"] or "").strip()
+        txt = _antworttext(r.json()).strip()
     except Exception:  # noqa: BLE001
         return None
     if not txt:
@@ -1477,7 +1513,6 @@ def answer(question: str, top_k: int = 5, spoken: bool = False, sammlung: Option
         top_k = min(top_k, KURZ["top_k"])
         max_context_chars = max_context_chars or KURZ["max_context_chars"]
         max_tokens = max_tokens or KURZ["max_tokens"]
-        keep_alive = keep_alive or KURZ["keep_alive"]
     question = _frage_aufloesen(question, verlauf)  # ADR-0210: resolve follow-ups first
     live, answered = live_context(question)  # date/time, weather (Open-Meteo)
     hits = [] if answered else search(question, sammlung=sammlung, top_k=top_k, include_private=include_private)  # ADR-0106
@@ -1523,7 +1558,7 @@ def answer(question: str, top_k: int = 5, spoken: bool = False, sammlung: Option
         timeout=300,
     )
     r.raise_for_status()
-    return {"answer": r.json()["message"]["content"], "hits": hits}
+    return {"answer": _antworttext(r.json()), "hits": hits}
 
 
 def answer_stream(question: str, top_k: int = 5, spoken: bool = False, sammlung: Optional[str] = None,
@@ -1601,21 +1636,23 @@ def answer_stream(question: str, top_k: int = 5, spoken: bool = False, sammlung:
             "think": False,
             "stream": True,
             "options": options,
-            **({"keep_alive": KURZ["keep_alive"]} if kurz else {}),
         },
         timeout=300,
         stream=True,
     )
     r.raise_for_status()
+
+    def stuecke():
+        for line in r.iter_lines():
+            if not line:
+                continue
+            piece = json.loads(line)
+            yield piece.get("message", {}).get("content", ""), piece.get("done_reason") == "length"
+            if piece.get("done"):
+                break
+
     full_text = []
-    for line in r.iter_lines():
-        if not line:
-            continue
-        piece = json.loads(line)
-        token = piece.get("message", {}).get("content", "")
-        if token:
-            full_text.append(token)
-            yield {"type": "chunk", "text": token}
-        if piece.get("done"):
-            break
+    for text in (_ganze_saetze(stuecke()) if kurz else (t for t, _ in stuecke() if t)):
+        full_text.append(text)
+        yield {"type": "chunk", "text": text}
     yield {"type": "done", "answer": "".join(full_text), "hits": hits}

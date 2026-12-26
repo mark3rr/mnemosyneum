@@ -39,7 +39,7 @@ CLIENTS = REPO / "config" / "mnemo" / "job-api-clients.json"
 LOCAL = "http://127.0.0.1:5070"                            # local job-api (host)
 
 POLL_SECONDS = 1.5            # pickup cadence; the small screen tolerates ~1-2 s
-HTTP_TIMEOUT = 60            # answering (HA/RAG) can take a moment
+HTTP_TIMEOUT = 140           # answering and speaking a long answer; the device waits 150 s
 # Voice answer inlined full quality (the device buffers it on SD, not in RAM,
 # since firmware 1.0.27). The only guard is that the answer JSON must stay well
 # under the relay's own ciphertext cap (MAX_CT_AUDIO = 3 MiB after AES-GCM +
@@ -148,7 +148,7 @@ def _antwort_fuer(art: str, klartext: str, local_key: str) -> str:
     frage  -> the answer text; einkaufen/status -> a JSON string."""
     if art == "frage":
         # HA first, then RAG -- never 500. Answer plaintext is the text.
-        return (_local_post("/v1/terminal/frage", local_key, {"text": klartext}).get("antwort") or "").strip()[:1500]
+        return (_local_post("/v1/terminal/frage", local_key, {"text": klartext}).get("antwort") or "").strip()
     if art == "einkaufen":
         wunsch = {}
         try:

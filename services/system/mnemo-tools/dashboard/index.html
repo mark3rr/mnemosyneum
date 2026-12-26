@@ -744,12 +744,13 @@ function mnemoMain() {
         (bad ? mnemoT("Anmeldung nötig", "login needed") : ic.photos_phase === "syncing" ? mnemoT("lädt", "syncing") : "ok") + '</b>' +
         (ic.reauth_due_days != null ? '<span class="tag">' + mnemoT("neu anmelden in ~", "re-login in ~") + ic.reauth_due_days + mnemoT(" T", " d") + '</span>' : "") + "</span>");
     }
-    // Night shift (ADR-0107): running/paused/waiting -- click opens the page /nachtschicht
+    // Night shift (ADR-0107): running/paused/waiting -- click opens the page /nachtschicht.
+    // Grey dot unless it runs: waiting or paused is normal, red read like a fault.
     if (s.nachtschicht) {
       var esc = function (t) { return String(t).replace(/[&<>"]/g, function (ch) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]; }); };
       var ns = s.nachtschicht, nsText = (mnemoLang === "en" ? { laeuft: "running", pausiert: "paused", wartet: "waiting", fertig: "done", aus: "off" }
                                         : { laeuft: "läuft", pausiert: "pausiert", wartet: "wartet", fertig: "fertig", aus: "aus" })[ns.status] || ns.status;
-      chips.push('<a class="chip" href="/nachtschicht" style="color:inherit;text-decoration:none"><span class="dot ' + (ns.status === "laeuft" ? "live" : "off") +
+      chips.push('<a class="chip" href="/nachtschicht" style="color:inherit;text-decoration:none"><span class="dot ' + (ns.status === "laeuft" ? "live" : "") +
         '"></span><span class="tag">' + mnemoT("Nachtschicht", "Night shift") + '</span><b>' + nsText + "</b>" +
         (ns.status === "laeuft" && ns.aufgabe ? '<span class="tag">' + esc(ns.aufgabe) + "</span>" : ns.grund ? '<span class="tag">' + esc(ns.grund) + "</span>" : "") + "</a>");
     }

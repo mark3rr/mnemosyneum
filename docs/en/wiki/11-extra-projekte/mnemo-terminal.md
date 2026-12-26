@@ -171,8 +171,19 @@ with PlatformIO; your own values (server address, root certificate) go into
 `src/site.h` (template `src/site.example.h`) and are **not** in Git.
 
 The terminal can **optionally require a password**: when one is set, it locks on
-start and after a few idle minutes. Set/change/disable it on the SETUP page;
-reset via USB if forgotten. Without a password it starts directly — the outward
+start and after three idle minutes.
+
+1. Press **Tab** until the page **SETUP** appears.
+2. Press **s** (shown at the bottom as "Sperre", lock).
+3. Type a new password, at least 4 characters, then **Enter**. It is visible while
+   you type.
+4. The right side now says **"Sperre an"** (lock on). Lock at once: **Fn + L**.
+
+**Change:** press **s** again, first the current password. **Switch off:** leave the
+new password empty and press **Enter**. **Forgotten:** reset via USB
+(`terminal-zuruecksetzen ja`, also deletes the key and the Wi-Fi networks).
+
+Without a password the terminal starts directly — the outward
 protection is the device-bound key anyway (and the encrypted relay on the go).
 
 ---

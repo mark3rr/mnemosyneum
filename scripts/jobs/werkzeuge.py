@@ -133,13 +133,15 @@ REGISTRY: list[dict] = [
      "beschreibung": "Legt eine Notiz in Apple Notes an (Bestätigung in der App).",
      "beschreibung_en": "Create a note in Apple Notes (confirmed in the app).",
      "bereiche": ("chat", "sprache", "terminal", "mnemo"),
-     "parameter": ["ordner", "titel", "text"], "_run": _run_notiz},
+     "parameter": ["ordner", "titel", "text"], "_run": _run_notiz,
+     "_grenzen": {"ordner": 80, "titel": 200, "text": 4000}},
     {"name": "nachricht_senden", "aendert": True, "kategorie": "nachrichten",
      "titel": "iMessage senden", "titel_en": "Send an iMessage",
      "beschreibung": "Sendet eine iMessage über den Mac (Bestätigung in der App).",
      "beschreibung_en": "Send an iMessage via the Mac (confirmed in the app).",
      "bereiche": ("chat", "sprache", "terminal", "mnemo"),
-     "parameter": ["ziel", "text"], "_run": _run_imessage},
+     "parameter": ["ziel", "text"], "_run": _run_imessage,
+     "_grenzen": {"ziel": 120, "text": 2000}},
 ]
 
 _BY_NAME = {w["name"]: w for w in REGISTRY}
@@ -197,6 +199,13 @@ def ausfuehren(name: str, parameter: dict | None, bereich: str, von: str = "") -
         # A read-only tool reaches its result on its own surface; funnelling it
         # through the confirm gate would be wrong (and pointless).
         raise WerkzeugFehler(f"Werkzeug „{name}“ ist nur lesend und läuft direkt, nicht über Bestätigung", 400)
+
+    # The owner confirms exactly what is carried out. The actions cut their texts
+    # at these lengths, so anything longer is refused here instead of being
+    # shortened silently after the "Yes".
+    for feld, grenze in w.get("_grenzen", {}).items():
+        if len(str(parameter.get(feld) or "")) > grenze:
+            raise WerkzeugFehler(f"{feld} ist zu lang (höchstens {grenze} Zeichen)", 400)
 
     titel = _vorschlag_titel(w, parameter)
 

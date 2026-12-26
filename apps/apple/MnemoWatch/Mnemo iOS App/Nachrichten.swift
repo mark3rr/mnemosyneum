@@ -18,7 +18,8 @@
 // no text) for "iphone" and "watch" and shows a local notification "Neue Nachricht –
 // von X"; the watch mirrors it while the phone is locked. Asked when the app becomes
 // active, every 30 s while it is open, and in the background refresh (MnemoApp.swift).
-// Also announces open reminder proposals (GET /v1/erinnerungen/hinweis, count only).
+// Also announces open proposals, count only: reminders (GET /v1/erinnerungen/hinweis) and
+// tools that wait for a yes (GET /v1/vorschlaege/hinweis, Vorschlaege.swift).
 // Used by: ContentView.swift (tab), MnemoApp.swift (notifications).
 // =============================================================================
 import SwiftUI
@@ -35,7 +36,7 @@ struct NachrichtEintrag: Decodable, Identifiable, Equatable {
     let zeit: Double
 }
 
-enum NachrichtenFehler: Error { case keinSchluessel, abgelaufen, server }
+enum NachrichtenFehler: Error { case keinSchluessel, abgelaufen, nichtGefunden, server }
 
 // --- Client --------------------------------------------------------------------------
 enum NachrichtenClient {
@@ -75,7 +76,7 @@ enum NachrichtenClient {
     /// One request to the Job API. The administrator key is sent only to open a
     /// session (and with every request, because the Job API authenticates each
     /// client by its key); the session token in X-Nachrichten-Sitzung proves the unlock.
-    /// Also used by Erinnerungen.swift (same key, same session token).
+    /// Also used by Erinnerungen.swift and Vorschlaege.swift (same key, same session token).
     static func anfrage(_ methode: String, _ pfad: String, token: String?,
                         mitSchluessel: Bool = true, koerper: [String: Any]? = nil) async throws -> Data {
         let schluessel = Wissenskarte.schluessel
@@ -93,6 +94,7 @@ enum NachrichtenClient {
         let (daten, antwort) = try await MnemoTrust.session.data(for: r)
         let code = (antwort as? HTTPURLResponse)?.statusCode ?? 0
         if code == 401 { throw NachrichtenFehler.abgelaufen }
+        if code == 404 { throw NachrichtenFehler.nichtGefunden }
         guard (200...299).contains(code) else { throw NachrichtenFehler.server }
         return daten
     }
@@ -143,29 +145,31 @@ final class NachrichtenHinweis: NSObject, UNUserNotificationCenterDelegate {
             guard bekannt != nil else { continue }
             anzeigen(von: neueste.name, an: adresse)
         }
-        await erinnerungenPruefen()
+        await vorschlaegePruefen("erinnerungen", gemerkt: "mitteilung_letzter_vorschlag",
+                                 titel: mnemoT("Erinnerungen bestätigen", "Confirm reminders"))
+        await vorschlaegePruefen("vorschlaege", gemerkt: "mitteilung_letzter_werkzeugvorschlag",
+                                 titel: mnemoT("Vorschläge bestätigen", "Confirm proposals"))
     }
 
-    /// Open reminder proposals (GET /v1/erinnerungen/hinweis, key only: a count and the
+    /// Open proposals of one queue (GET /v1/<bereich>/hinweis, key only: a count and the
     /// newest id, no titles). One notification per newest id; also on the first run, so
     /// a proposal already waiting is announced once.
-    private func erinnerungenPruefen() async {
+    private func vorschlaegePruefen(_ bereich: String, gemerkt schluessel: String, titel: String) async {
         struct Antwort: Decodable { let offen: Int; let neueste: String? }
-        guard let daten = try? await NachrichtenClient.anfrage("GET", "/v1/erinnerungen/hinweis", token: nil),
+        guard let daten = try? await NachrichtenClient.anfrage("GET", "/v1/\(bereich)/hinweis", token: nil),
               let antwort = try? JSONDecoder().decode(Antwort.self, from: daten),
               let neueste = antwort.neueste, antwort.offen > 0 else { return }
-        let schluessel = "mitteilung_letzter_vorschlag"
         guard UserDefaults.standard.string(forKey: schluessel) != neueste else { return }
         UserDefaults.standard.set(neueste, forKey: schluessel)
         let inhalt = UNMutableNotificationContent()
-        inhalt.title = mnemoT("Erinnerungen bestätigen", "Confirm reminders")
-        // Only the count: titles and lists stay behind Face ID.
+        inhalt.title = titel
+        // Only the count: the content stays behind Face ID.
         inhalt.body = antwort.offen == 1
             ? mnemoT("1 Vorschlag wartet auf dein Ja oder Nein", "1 proposal waits for your yes or no")
             : mnemoT("\(antwort.offen) Vorschläge warten auf dein Ja oder Nein", "\(antwort.offen) proposals wait for your yes or no")
         inhalt.sound = .default
-        inhalt.threadIdentifier = "erinnerungen"
-        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "erinnerungen-" + neueste, content: inhalt, trigger: nil))
+        inhalt.threadIdentifier = bereich
+        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: bereich + "-" + neueste, content: inhalt, trigger: nil))
     }
 
     private func anzeigen(von name: String, an adresse: String) {
@@ -259,6 +263,7 @@ final class NachrichtenModell: ObservableObject {
 // --- Views -------------------------------------------------------------------------------
 struct NachrichtenView: View {
     @StateObject private var modell = NachrichtenModell()
+    @StateObject private var vorschlaege = VorschlaegeModell()
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
@@ -268,8 +273,18 @@ struct NachrichtenView: View {
                     gesperrt
                 } else {
                     List {
-                        // Shared reminder lists (Erinnerungen.swift), behind the same unlock.
+                        // Proposals and shared reminder lists, behind the same unlock.
                         Section {
+                            NavigationLink {
+                                VorschlaegeView(nachrichten: modell, modell: vorschlaege)
+                            } label: {
+                                HStack {
+                                    Label(mnemoT("Vorschläge", "Proposals"), systemImage: "checkmark.shield").foregroundStyle(M.fg)
+                                    Spacer()
+                                    if !vorschlaege.offen.isEmpty { Text("\(vorschlaege.offen.count)").foregroundStyle(M.warn) }
+                                }
+                            }
+                            .listRowBackground(M.panel)
                             NavigationLink {
                                 ErinnerungenView(nachrichten: modell)
                             } label: {
@@ -295,7 +310,8 @@ struct NachrichtenView: View {
                         }
                     }
                     .scrollContentBackground(.hidden)
-                    .refreshable { await modell.laden() }
+                    .refreshable { await modell.laden(); await vorschlaegeLaden() }
+                    .task { await vorschlaegeLaden() }
                     .toolbar {
                         Button { modell.sperren() } label: { Image(systemName: "lock") }
                     }
@@ -306,6 +322,12 @@ struct NachrichtenView: View {
         }
         // Leaving the app locks the messages again.
         .onChange(of: phase) { _, neu in if neu == .background { modell.sperren() } }
+        .onChange(of: modell.token) { _, neu in if neu == nil { vorschlaege.leeren() } }
+    }
+
+    private func vorschlaegeLaden() async {
+        guard let token = modell.token else { return }
+        if !(await vorschlaege.laden(token)) { modell.sperren() }
     }
 
     private var gesperrt: some View {

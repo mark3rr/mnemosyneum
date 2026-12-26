@@ -51,6 +51,11 @@ class VorschlaegeTest(unittest.TestCase):
             vorschlaege.ergebnis(vid, True)
         self.assertEqual(AUFTRAEGE, [])
 
+    def test_zu_langer_text_wird_abgewiesen_statt_gekuerzt(self):
+        with self.assertRaises(werkzeuge.WerkzeugFehler):
+            werkzeuge.ausfuehren("nachricht_senden", {"ziel": "Alex", "text": "x" * 2001}, "chat")
+        self.assertEqual(vorschlaege.offen(), [])
+
     def test_volle_warteschlange_verdraengt_nichts(self):
         erster = self._neu()
         for _ in range(vorschlaege.MAX_OFFEN - 1):

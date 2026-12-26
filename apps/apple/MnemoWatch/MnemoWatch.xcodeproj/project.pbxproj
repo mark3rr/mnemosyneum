@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		0CEA938C2E11F21AB2D4C411 /* Erinnerungen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D4C7F32247C35CE3328C8A7 /* Erinnerungen.swift */; };
+		12C9A74D0DDE72D3435756F8 /* Vorschlaege.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB80669335D609A8D790F1EE /* Vorschlaege.swift */; };
 		13889198F8E1C6B94997B8D2 /* MnemoWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B082442A24B359B384990353 /* MnemoWatchApp.swift */; };
 		1BD4E399FBD4A2E29A0A376D /* Wissenskarte.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36B4EA4C5E24573B18C24048 /* Wissenskarte.swift */; };
 		284B28EED3C093F11E3FB8F7 /* MnemoDienste.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BCA0CE9414DB9A9F5FE25FF /* MnemoDienste.swift */; };
@@ -75,6 +76,7 @@
 		7F8C2A464BA21EF661C4068C /* Mnemo iOS App.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "Mnemo iOS App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		A348156DF0CEF4F0B471A2B5 /* Ankunft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ankunft.swift; sourceTree = "<group>"; };
 		B082442A24B359B384990353 /* MnemoWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MnemoWatchApp.swift; sourceTree = "<group>"; };
+		BB80669335D609A8D790F1EE /* Vorschlaege.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Vorschlaege.swift; sourceTree = "<group>"; };
 		D4658A5CFA6ADAB248CDF3ED /* MacPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacPanel.swift; sourceTree = "<group>"; };
 		EB679803FF94BEECFE903487 /* Nachrichten.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Nachrichten.swift; sourceTree = "<group>"; };
 		FF2F0B4287AE3B5D5B7476DB /* MnemoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MnemoApp.swift; sourceTree = "<group>"; };
@@ -125,6 +127,7 @@
 				1436BB59ECE340A9A6FCA82E /* MacStatus.swift */,
 				FF2F0B4287AE3B5D5B7476DB /* MnemoApp.swift */,
 				EB679803FF94BEECFE903487 /* Nachrichten.swift */,
+				BB80669335D609A8D790F1EE /* Vorschlaege.swift */,
 				36B4EA4C5E24573B18C24048 /* Wissenskarte.swift */,
 			);
 			path = "Mnemo iOS App";
@@ -257,6 +260,7 @@
 				449A992EDB6435454D4DBD52 /* MnemoKern.swift in Sources */,
 				81A7B7DF9A386ED16837A678 /* MnemoSync.swift in Sources */,
 				C3C5EE361444666AE3C42D3E /* Nachrichten.swift in Sources */,
+				12C9A74D0DDE72D3435756F8 /* Vorschlaege.swift in Sources */,
 				1BD4E399FBD4A2E29A0A376D /* Wissenskarte.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

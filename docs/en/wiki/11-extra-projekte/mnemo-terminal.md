@@ -41,8 +41,8 @@ After this article you know what the terminal can do, how to use it at home and
 ## Using it on the go — two ways (both available)
 
 At home the terminal reaches the server directly. On the go (e.g. via the iPhone
-hotspot) there are **two ways**; you can set up both and the terminal uses
-whichever is available.
+hotspot) there are **two ways**. If a relay is entered,
+the terminal takes it, otherwise the port forwarding.
 
 ### Way A — webspace relay (recommended, no port forwarding/DynDNS, ADR-0209)
 
@@ -157,8 +157,8 @@ Two ways, both documented and usable:
 
 - **Way A:** pickup delay (polling, ~1–2 s).
 - **Way B:** an open port at the router; needs an IPv4 DynDNS name (open).
-- **Firmware still open:** the Cardputer side (both ways) is built by the ESP32
-  session.
+- **Both ways set up:** away from home the firmware then takes the relay (way A).
+  It uses the port forwarding (way B) only when no relay is entered.
 
 ---
 
@@ -166,7 +166,7 @@ Two ways, both documented and usable:
 
 The terminal firmware's source is in the project under
 [`apps/mnemo-terminal`](https://github.com/Mark3rr/mnemosyneum/tree/main/apps/mnemo-terminal)
-(currently **1.0.45**, source — not yet confirmed on the device). It is built
+(currently **1.0.45**, confirmed on the device). It is built
 with PlatformIO; your own values (server address, root certificate) go into
 `src/site.h` (template `src/site.example.h`) and are **not** in Git.
 

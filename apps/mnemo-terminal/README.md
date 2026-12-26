@@ -1,0 +1,73 @@
+# Mnemo-Terminal (M5 Cardputer ADV)
+
+Firmware for the Cardputer ADV: status, questions by voice or keyboard, shopping list, setup.
+Deutsche Fassung: [README.de.md](README.de.md)
+
+## Ways to reach the server
+
+1. **Home** (`<server>:1443`) on the home Wi-Fi.
+2. **Away, direct** (`<name>.myfritz.net:13443`) through the router port forward.
+3. **Relay** (web space) when neither connection works, for example on the phone hotspot.
+   The relay needs no port forward. Only ciphertext goes through the web space.
+
+After Wi-Fi has connected, the device checks in the background whether the home server can be reached. If not,
+everything goes over the relay. Way 2 is only used when no relay is set up.
+Voice questions (up to 60 s of audio) use the same fallback: the recording is streamed to the relay in one encrypted request and the answer comes back inline.
+
+## Relay
+
+- Every relay request is a job: `POST <base>/<name>` with `{"c": "<blob>"}` returns `{"id": "..."}`.
+  The answer is polled from `GET <base>/antwort/<id>` about every 1.5 s. Status `offen` means wait,
+  `fertig` carries the answer in `c`.
+- Names: `frage` (plaintext = question text), `einkaufen` (plaintext `{}` to read,
+  `{"titel": "..."}` to propose an item), `status` (plaintext `{}`, answer = status JSON).
+- Voice: `POST <base>/sprache` with the recording as plaintext, WAV with IMA ADPCM, 16 kHz (one request, streamed, no copy in RAM).
+  The answer is `{"frage", "antwort", "wav"}` (WAV as base64). It is streamed through the SD card, so its size is not limited by RAM.
+- Encryption: AES-256-GCM. `blob = base64(nonce[12] || ciphertext || tag[16])`. The key is 32 bytes.
+- Authorization: header `Authorization: Bearer <token>`.
+- Limit: the encrypted request is at most 16 KB.
+
+## Setup (keys never in Git)
+
+There are two ways, one line per value:
+
+- **USB:** connect the device, open a serial console at 115200 baud and send the lines.
+- **SD card:** put the lines on the card as `/mnemo-setup.txt`. The device reads the file at start
+  (with a password: after unlocking), overwrites it and deletes it.
+
+```
+terminal-schluessel <key of the server>
+terminal-relay https://<webspace>/api/terminal
+terminal-relay-token <token>
+terminal-relay-key <base64 of 32 bytes>
+terminal-passwort <at least 4 characters>
+```
+
+Use `-` as value to remove an entry again. The values are stored in NVS (`mnemo` namespace). The relay
+values come from the server configuration (`config/mnemo/service-webspace.json` on the server), not from
+this repository.
+
+## Password
+
+The password is optional. If one is set, the device locks at start, after 3 minutes without input (dark
+screen) and with **Fn + L**. While locked it shows nothing, records nothing and asks the server nothing.
+
+- **Set, change, switch off:** page SETUP, key **s**. First the current password, then the new one. An
+  empty new password switches the lock off.
+- **Wrong input:** from the third try on the device waits 10 s, then longer each time (at most 5 min).
+  This also holds after a restart.
+- **Forgotten:** send `terminal-zuruecksetzen ja` over USB. This deletes password, keys and Wi-Fi networks.
+
+Only a hash is stored. The lock keeps curious people out. It does not protect against someone who reads the
+flash chip or takes the SD card (recordings and answers are stored there unencrypted). If the device is lost,
+revoke its keys on the server.
+
+## Build
+
+Copy `src/site.example.h` to `src/site.h` and fill it in (address and root certificate of your own server).
+
+```
+~/.platformio/penv/bin/pio run
+```
+
+The SD card folder `sd-inhalt/` holds ready firmware images for the Launcher.

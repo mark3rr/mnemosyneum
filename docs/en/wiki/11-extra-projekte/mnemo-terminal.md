@@ -162,6 +162,21 @@ Two ways, both documented and usable:
 
 ---
 
+## Source code & optional password
+
+The terminal firmware's source is in the project under
+[`apps/mnemo-terminal`](https://github.com/Mark3rr/mnemosyneum/tree/main/apps/mnemo-terminal)
+(currently **1.0.45**, source — not yet confirmed on the device). It is built
+with PlatformIO; your own values (server address, root certificate) go into
+`src/site.h` (template `src/site.example.h`) and are **not** in Git.
+
+The terminal can **optionally require a password**: when one is set, it locks on
+start and after a few idle minutes. Set/change/disable it on the SETUP page;
+reset via USB if forgotten. Without a password it starts directly — the outward
+protection is the device-bound key anyway (and the encrypted relay on the go).
+
+---
+
 ## Further reading
 
 - [Extra projects – overview](uebersicht.md)

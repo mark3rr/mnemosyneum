@@ -1,0 +1,74 @@
+# Mnemo-Terminal (M5 Cardputer ADV)
+
+Firmware für den Cardputer ADV: Status, Fragen per Sprache oder Tastatur, Einkaufsliste, Einrichtung.
+English version: [README.md](README.md)
+
+## Wege zum Server
+
+1. **Zuhause** (`<server>:1443`) im Heim-WLAN.
+2. **Unterwegs, direkt** (`<name>.myfritz.net:13443`) über die Portfreigabe am Router.
+3. **Relais** (Webspace), wenn beide Wege nicht erreichbar sind, zum Beispiel im Hotspot des Handys.
+   Das Relais braucht keine Portfreigabe. Über den Webspace läuft nur Chiffrat.
+
+Nach dem Verbinden mit dem WLAN prüft das Gerät im Hintergrund, ob der Heimserver erreichbar ist. Wenn nicht, geht alles über
+das Relais. Der Weg 2 wird nur ohne eingerichtetes Relais benutzt.
+Sprachfragen (bis 60 s Audio) nutzen dasselbe Ausweichen: die Aufnahme geht als eine verschlüsselte Anfrage streamend an das Relais, die Antwort kommt direkt in der Antwort zurück.
+
+## Relais
+
+- Jede Relais-Anfrage ist ein Job: `POST <base>/<name>` mit `{"c": "<blob>"}` liefert `{"id": "..."}`.
+  Die Antwort wird etwa alle 1,5 s über `GET <base>/antwort/<id>` abgefragt. Status `offen` heißt warten,
+  `fertig` trägt die Antwort in `c`.
+- Namen: `frage` (Klartext = Fragetext), `einkaufen` (Klartext `{}` zum Lesen,
+  `{"titel": "..."}` für einen Vorschlag), `status` (Klartext `{}`, Antwort = Status-JSON).
+- Sprache: `POST <base>/sprache` mit der Aufnahme als Klartext, WAV mit IMA ADPCM, 16 kHz (eine Anfrage, gestreamt, keine Kopie im RAM).
+  Die Antwort ist `{"frage", "antwort", "wav"}` (WAV als Base64). Sie läuft über die SD-Karte, die Größe ist also nicht durch den RAM begrenzt.
+- Verschlüsselung: AES-256-GCM. `blob = base64(nonce[12] || ciphertext || tag[16])`. Der Schlüssel hat 32 Byte.
+- Berechtigung: Header `Authorization: Bearer <token>`.
+- Grenze: die verschlüsselte Anfrage ist höchstens 16 KB groß.
+
+## Einrichtung (Schlüssel nie in Git)
+
+Es gibt zwei Wege, je Wert eine Zeile:
+
+- **USB:** Gerät anschließen, serielle Konsole mit 115200 Baud öffnen und die Zeilen senden.
+- **SD-Karte:** die Zeilen als `/mnemo-setup.txt` auf die Karte legen. Das Gerät liest die Datei beim
+  Start (mit Passwort: nach dem Entsperren), überschreibt sie und löscht sie.
+
+```
+terminal-schluessel <schlüssel des Servers>
+terminal-relay https://<webspace>/api/terminal
+terminal-relay-token <token>
+terminal-relay-key <base64 von 32 Byte>
+terminal-passwort <mindestens 4 Zeichen>
+```
+
+Mit `-` als Wert wird der Eintrag wieder entfernt. Die Werte liegen im NVS (Namespace `mnemo`).
+Die Relais-Werte stammen aus der Server-Konfiguration (`config/mnemo/service-webspace.json` auf dem
+Server), nicht aus diesem Repository.
+
+## Passwort
+
+Das Passwort ist freiwillig. Ist eins gesetzt, sperrt sich das Gerät beim Start, nach 3 Minuten ohne
+Eingabe (Bildschirm dunkel) und mit **Fn + L**. Gesperrt zeigt es nichts an, nimmt nichts auf und fragt
+den Server nichts.
+
+- **Setzen, ändern, ausschalten:** Seite SETUP, Taste **s**. Erst das bisherige Passwort, dann das neue.
+  Ein leeres neues Passwort schaltet die Sperre aus.
+- **Falsche Eingaben:** ab dem dritten Versuch wartet das Gerät 10 s, dann immer länger (höchstens 5 min).
+  Das gilt auch nach einem Neustart.
+- **Vergessen:** per USB `terminal-zuruecksetzen ja`. Das löscht Passwort, Schlüssel und WLANs.
+
+Gespeichert wird nur ein Hash. Die Sperre hält Neugierige ab. Sie schützt nicht vor jemandem, der den
+Speicherchip ausliest oder die SD-Karte entnimmt (dort liegen Aufnahmen und Antworten unverschlüsselt).
+Bei Verlust deshalb die Schlüssel des Geräts auf dem Server sperren.
+
+## Bauen
+
+`src/site.example.h` nach `src/site.h` kopieren und ausfüllen (Adresse und Stammzertifikat des eigenen Servers).
+
+```
+~/.platformio/penv/bin/pio run
+```
+
+Der SD-Ordner `sd-inhalt/` enthält fertige Firmware-Abbilder für den Launcher.

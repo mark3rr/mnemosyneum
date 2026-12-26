@@ -18,17 +18,26 @@
 #               the stimmen tree is gitignored -- and never on the web).
 # Selection   : config/mnemo/stimme.json {"voice": <name>}; ha_tts reads it so the
 #               terminal/voice/Mac answer in the chosen voice.
+# Refinement  : OmniVoice does not learn from more material: it copies ONE short
+#               reference (the maker recommends 3-10 s; above 20 s it gets worse).
+#               So a voice improves by collecting several recordings ("takes"),
+#               measuring each and using the best one. The takes stay in
+#               <name>/aufnahmen/ -- also as material for a real training later.
 # Decision    : ADR-0212.
 # =============================================================================
 from __future__ import annotations
 
+import difflib
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import tempfile
 import threading
+import time
+import wave
 from pathlib import Path
 
 from sprache import t
@@ -63,6 +72,13 @@ def _reload() -> None:
             subprocess.run([ff, "restart", CONTAINER], capture_output=True, timeout=120)
         except (OSError, subprocess.SubprocessError):
             pass
+    # Home Assistant caches spoken sentences by text and voice NAME; without this,
+    # known answers would keep the old sound.
+    try:
+        import ha_tts
+        ha_tts.cache_leeren()
+    except Exception:  # noqa: BLE001 -- only old cached sentences remain
+        pass
 
 
 def gewaehlt() -> str:
@@ -72,8 +88,129 @@ def gewaehlt() -> str:
         return ""
 
 
+# =============================================================================
+# Takes: several recordings per voice, the best one becomes the reference
+# =============================================================================
+RATE = 24000               # OmniVoice's own sample rate; 16 kHz would sound duller
+MAX_AUFNAHMEN = 30         # per voice
+MAX_SEKUNDEN = 30          # anything longer is cut off (and useless as a reference)
+SEK_GUT = (3.0, 10.0)      # recommended length of a reference
+SEK_GRENZE = 20.0          # beyond this OmniVoice warns of worse cloning
+RAUSCH_DB = (15.0, 40.0)   # speech above background noise: useless .. clean
+TEXT_MINDEST = 0.75        # below this, text and recording do not belong together
+
+
+def _ordner(name: str) -> Path:
+    """The folder of an existing cloned voice."""
+    slug = _slug(name)
+    for lang_dir in (sorted(p for p in STIMMEN.iterdir() if p.is_dir()) if STIMMEN.is_dir() else []):
+        if slug and (lang_dir / slug / "ref.wav").is_file():
+            return lang_dir / slug
+    raise StimmeFehler(t("Stimme nicht gefunden.", "Voice not found."), 404)
+
+
+def _woerter(text: str) -> list[str]:
+    return re.findall(r"\w+", (text or "").lower())
+
+
+def messen(wav: Path, text: str, gehoert: str | None) -> dict:
+    """Rate one take from 0 to 100 as a cloning reference, with a hint in words.
+
+    Measured is only what is known to matter for a reference: a suitable length,
+    little background noise, no clipping, and a transcript that matches. How much
+    it RESEMBLES the person is not measured -- that is for the owner's ear.
+    `gehoert` is what speech recognition understood (None = not available).
+    """
+    import numpy as np   # only needed here; the Job API must also start without it
+    with wave.open(str(wav)) as w:
+        x = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32) / 32768
+        rate = w.getframerate()
+    n = rate // 50                                     # 20 ms frames
+    if len(x) < n * 25:
+        return {"punkte": 0, "sekunden": round(len(x) / rate, 1), "hinweis": "kurz"}
+    rahmen = x[: len(x) // n * n].reshape(-1, n)
+    db = 20 * np.log10(np.sqrt((rahmen ** 2).mean(axis=1)) + 1e-6)
+    leise, laut = np.percentile(db, 10), np.percentile(db, 90)
+    abstand = float(laut - leise)
+    sekunden = float((db > laut - 25).sum() / 50)      # speech only, pauses do not count
+    uebersteuert = float((np.abs(x) > 0.99).mean()) > 0.0005
+    treffer = 1.0 if gehoert is None else difflib.SequenceMatcher(
+        None, _woerter(text), _woerter(gehoert)).ratio()
+
+    if sekunden < SEK_GUT[0]:
+        laenge = sekunden / SEK_GUT[0]
+    else:
+        laenge = 1 - min(1.0, max(0.0, sekunden - SEK_GUT[1]) / (SEK_GRENZE - SEK_GUT[1]))
+    rauschen = min(1.0, max(0.0, (abstand - RAUSCH_DB[0]) / (RAUSCH_DB[1] - RAUSCH_DB[0])))
+    punkte = (40 * laenge + 40 * rauschen + 20 * treffer) * (0.5 if uebersteuert else 1)
+    if rate < RATE:                                    # recordings from before 2026-12-27 (16 kHz)
+        punkte *= 0.9                                  # an equally good new one sounds clearer
+
+    # The one thing worth changing next time, the most serious first.
+    hinweis = ""
+    if treffer < TEXT_MINDEST:
+        punkte, hinweis = 0, "text"
+    elif uebersteuert:
+        hinweis = "laut"
+    elif laenge < 0.7:
+        hinweis = "kurz" if sekunden < SEK_GUT[0] else "lang"
+    elif rauschen < 0.5:
+        hinweis = "rauschen"
+    return {"punkte": round(punkte), "sekunden": round(sekunden, 1), "hinweis": hinweis}
+
+
+def _aufnahmen(d: Path) -> list[dict]:
+    """All takes of a voice, oldest first."""
+    takes = []
+    for f in (d / "aufnahmen").glob("*.json"):
+        try:
+            takes.append({**json.loads(f.read_text()), "id": f.stem})
+        except (OSError, ValueError):
+            continue
+    return sorted(takes, key=lambda a: a.get("zeit", 0))
+
+
+def _wahl(d: Path) -> dict:
+    """{"aktiv": take in use, "fest": take the owner fixed by ear, or ""}"""
+    try:
+        w = json.loads((d / "wahl.json").read_text())
+    except (OSError, ValueError):
+        w = {}
+    return {"aktiv": str(w.get("aktiv") or ""), "fest": str(w.get("fest") or "")}
+
+
+def _beste_verwenden(d: Path, fest: str | None = None) -> bool:
+    """Make the fixed take, otherwise the best rated one, the reference.
+    Returns True when the reference changed (OmniVoice must reload then)."""
+    takes = {a["id"]: a for a in _aufnahmen(d)}
+    wahl = _wahl(d)
+    fest = wahl["fest"] if fest is None else fest
+    if fest not in takes:
+        fest = ""
+    # On equal points the take in use stays, so the voice does not change for nothing.
+    ziel = fest or max(takes, key=lambda i: (takes[i].get("punkte", 0), i == wahl["aktiv"]))
+    neu = ziel != wahl["aktiv"]
+    if neu:
+        shutil.copyfile(d / "aufnahmen" / f"{ziel}.wav", d / "ref.wav")
+        (d / "ref.txt").write_text(takes[ziel]["text"], encoding="utf-8")
+        (d / "ref.rvq").unlink(missing_ok=True)        # OmniVoice's cache of the old reference
+    (d / "wahl.json").write_text(json.dumps({"aktiv": ziel, "fest": fest}))
+    return neu
+
+
+def einzeln(name: str) -> dict:
+    """One voice with its takes, for the page."""
+    d = _ordner(name)
+    with _lock:
+        _alte_referenz_uebernehmen(d)
+    wahl = _wahl(d)
+    return {"name": d.name, **wahl,
+            "aufnahmen": [{k: a.get(k) for k in ("id", "text", "zeit", "punkte", "sekunden", "hinweis")}
+                          for a in _aufnahmen(d)]}
+
+
 def liste() -> dict:
-    """All voices on disk: name, kind (clone/instruct), which one is chosen."""
+    """All voices on disk: name, kind (clone/instruct), number of takes, which one is chosen."""
     gew = gewaehlt()
     stimmen = []
     if STIMMEN.is_dir():
@@ -85,20 +222,23 @@ def liste() -> dict:
                     art = "beschrieben"
                 else:
                     continue
-                stimmen.append({"name": d.name, "sprache": lang_dir.name,
-                                "art": art, "gewaehlt": d.name == gew})
+                stimmen.append({"name": d.name, "sprache": lang_dir.name, "art": art,
+                                "aufnahmen": len(_aufnahmen(d)), "gewaehlt": d.name == gew})
     return {"stimmen": stimmen, "gewaehlt": gew}
 
 
-def erstellen(name: str, text: str, audio: bytes) -> dict:
-    """Create a cloned voice from a recording: write ref.wav (16 kHz mono via
-    ffmpeg) + ref.txt, then reload OmniVoice. `text` is what is spoken in the
-    recording (OmniVoice needs it to clone)."""
+def aufnehmen(name: str, text: str, audio: bytes, hoeren=None) -> dict:
+    """Add a recording: the first one creates the voice, every further one refines
+    it. `text` is what is spoken in it. `hoeren(pcm_16k) -> str` is the speech
+    recognition used to check the text (optional; it may fail)."""
     slug = _slug(name)
     if not slug or slug in RESERVIERT:
         raise StimmeFehler(t("Bitte einen Namen angeben (Buchstaben/Ziffern).",
                              "Please give a name (letters/digits)."))
-    text = (text or "").strip()
+    if any(s["name"] == slug and s["art"] != "klon" for s in liste()["stimmen"]):
+        raise StimmeFehler(t("Diesen Namen trägt schon eine eingebaute Stimme.",
+                             "A built-in voice already has this name."), 409)
+    text = (text or "").strip()[:500]
     if len(text) < 3:
         raise StimmeFehler(t("Bitte den gesprochenen Text der Aufnahme eingeben.",
                              "Please enter the text spoken in the recording."))
@@ -107,21 +247,87 @@ def erstellen(name: str, text: str, audio: bytes) -> dict:
     ff = shutil.which("ffmpeg")
     if not ff:
         raise StimmeFehler(t("Audioumwandlung nicht verfügbar.", "Audio conversion unavailable."), 503)
-    ziel = STIMMEN / STANDARD_SPRACHE / slug
-    with _lock:
-        ziel.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(suffix=".in") as src:
-            src.write(audio)
-            src.flush()
-            p = subprocess.run([ff, "-hide_banner", "-loglevel", "error", "-y",
-                                "-i", src.name, "-ac", "1", "-ar", "16000",
-                                str(ziel / "ref.wav")], capture_output=True, timeout=60)
-        if p.returncode != 0 or not (ziel / "ref.wav").is_file():
-            shutil.rmtree(ziel, ignore_errors=True)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        quelle, wav, pcm = (Path(tmp) / n for n in ("quelle", "a.wav", "a.pcm"))
+        quelle.write_bytes(audio)
+        basis = [ff, "-hide_banner", "-loglevel", "error", "-y", "-i", str(quelle), "-t", str(MAX_SEKUNDEN), "-ac", "1"]
+        p = subprocess.run([*basis, "-ar", str(RATE), "-c:a", "pcm_s16le", str(wav),
+                            "-t", str(MAX_SEKUNDEN), "-ac", "1", "-ar", "16000", "-f", "s16le", str(pcm)],
+                           capture_output=True, timeout=60)
+        if p.returncode != 0 or not wav.is_file():
             raise StimmeFehler(t("Aufnahme nicht lesbar.", "Recording not readable."))
-        (ziel / "ref.txt").write_text(text, encoding="utf-8")
-    _reload()
-    return {"name": slug, "art": "klon"}
+        gehoert = None
+        if hoeren:
+            try:
+                gehoert = hoeren(pcm.read_bytes())
+            except Exception:  # noqa: BLE001 -- without recognition the text is simply not checked
+                gehoert = None
+        messung = messen(wav, text, gehoert)
+        if messung["hinweis"] == "text":
+            raise StimmeFehler(t("Text und Aufnahme passen nicht zusammen. Bitte genau den angezeigten Satz sprechen.",
+                                 "Text and recording do not match. Please say exactly the sentence shown."), 422)
+        with _lock:
+            d = STIMMEN / STANDARD_SPRACHE / slug
+            try:
+                d = _ordner(slug)
+            except StimmeFehler:
+                pass                                    # new voice
+            if len(_aufnahmen(d)) >= MAX_AUFNAHMEN:
+                raise StimmeFehler(t("Diese Stimme hat schon genug Aufnahmen. Bitte erst eine löschen.",
+                                     "This voice already has enough recordings. Please delete one first."), 409)
+            _alte_referenz_uebernehmen(d)
+            (d / "aufnahmen").mkdir(parents=True, exist_ok=True)
+            kennung = secrets.token_hex(4)
+            shutil.copyfile(wav, d / "aufnahmen" / f"{kennung}.wav")
+            (d / "aufnahmen" / f"{kennung}.json").write_text(
+                json.dumps({"text": text, "zeit": time.time(), **messung}, ensure_ascii=False))
+            neu = _beste_verwenden(d)
+    if neu:
+        _reload()
+    return {"name": slug, "id": kennung, **messung, "verwendet": _wahl(d)["aktiv"] == kennung}
+
+
+def _alte_referenz_uebernehmen(d: Path) -> None:
+    """A voice from before the takes existed: keep its reference as the first take."""
+    if _aufnahmen(d) or not (d / "ref.wav").is_file():
+        return
+    (d / "aufnahmen").mkdir(exist_ok=True)
+    kennung = secrets.token_hex(4)
+    shutil.copyfile(d / "ref.wav", d / "aufnahmen" / f"{kennung}.wav")
+    text = (d / "ref.txt").read_text(encoding="utf-8")
+    (d / "aufnahmen" / f"{kennung}.json").write_text(json.dumps(
+        {"text": text, "zeit": (d / "ref.wav").stat().st_mtime, **messen(d / "ref.wav", text, None)}, ensure_ascii=False))
+    (d / "wahl.json").write_text(json.dumps({"aktiv": kennung, "fest": ""}))
+
+
+def festlegen(name: str, kennung: str) -> dict:
+    """The owner picks a take by ear; an empty id returns to the automatic choice."""
+    with _lock:
+        d = _ordner(name)
+        if kennung and not any(a["id"] == kennung for a in _aufnahmen(d)):
+            raise StimmeFehler(t("Aufnahme nicht gefunden.", "Recording not found."), 404)
+        neu = bool(_aufnahmen(d)) and _beste_verwenden(d, fest=kennung)
+    if neu:
+        _reload()
+    return einzeln(name)
+
+
+def aufnahme_loeschen(name: str, kennung: str) -> dict:
+    with _lock:
+        d = _ordner(name)
+        takes = [a["id"] for a in _aufnahmen(d)]
+        if kennung not in takes:
+            raise StimmeFehler(t("Aufnahme nicht gefunden.", "Recording not found."), 404)
+        if len(takes) == 1:
+            raise StimmeFehler(t("Das ist die einzige Aufnahme. Bitte stattdessen die Stimme löschen.",
+                                 "This is the only recording. Please delete the voice instead."), 409)
+        for endung in ("json", "wav"):
+            (d / "aufnahmen" / f"{kennung}.{endung}").unlink(missing_ok=True)
+        neu = _beste_verwenden(d)
+    if neu:
+        _reload()
+    return einzeln(name)
 
 
 def loeschen(name: str) -> dict:

@@ -241,6 +241,7 @@ enum DienstIcon {
         ("vault|passw", "vault"),
         ("n8n|automat|workflow", "flow"),
         ("rezept|kochen|recipe|gericht", "recipe"),
+        ("stimme|voice|mikrofon", "stimme"),
         ("sprint|task|job", "rocket"),
         ("wissenskarte|karte|wissen visual", "map"),
         ("wissen|knowledge", "brain"),

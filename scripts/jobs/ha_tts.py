@@ -102,3 +102,11 @@ def synthesize(text: str, voice: str | None = None, timeout: float = 30):
         return (audio, ctype or "audio/mpeg") if audio else None
     except (OSError, ValueError):
         return None
+
+
+def cache_leeren() -> None:
+    """Drop Home Assistant's cached speech, needed when a voice of the same name
+    sounds different from now on (ADR-0212). Raises on failure."""
+    token = _token()
+    if token:
+        _http("POST", HA_URL + "/api/services/tts/clear_cache", token, {}, timeout=10)

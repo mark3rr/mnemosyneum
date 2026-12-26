@@ -558,8 +558,8 @@ def _mask_path(path: str) -> str:
         return f"/{API_VERSION}/slicer"
     if path.startswith(f"/{API_VERSION}/studio"):
         return f"/{API_VERSION}/studio"  # No media IDs or rejected query strings in the log.
-    if path.startswith(f"/{API_VERSION}/stimme?"):
-        return f"/{API_VERSION}/stimme"  # ADR-0212: the query holds the spoken sentence and the voice's name.
+    if path.startswith(f"/{API_VERSION}/stimme"):
+        return f"/{API_VERSION}/stimme"  # ADR-0212: holds the spoken sentence and the voice's name.
     path = re.sub(r"(/health/apple/auto/)[A-Za-z0-9_-]{20,}", r"\1***", path)
     return re.sub(r"([?&]key=)[^&]*", r"\1***", path)
 
@@ -696,7 +696,7 @@ _rate_windows: dict[tuple[str, str], deque] = defaultdict(deque)
 # --- Rate limit and request log ----------------------------------------------
 # Minimum per minute for the cheap buckets. The client's own limit (usually 10) is
 # meant for expensive jobs; the phone alone polls four notices every 30 s.
-_BUCKET_MINDESTENS = {"notification": 30, "owner_action": 30}
+_BUCKET_MINDESTENS = {"notification": 30, "owner_action": 30, "voice": 40}
 
 
 def _rate_bucket(method: str, route: str) -> str:
@@ -713,6 +713,9 @@ def _rate_bucket(method: str, route: str) -> str:
     # Unlocking, reading and answering inside the app.
     if route.startswith(("/nachrichten/", "/vorschlaege/", "/erinnerungen/")):
         return "owner_action"
+    # Recording a few sentences in a row takes three requests each (ADR-0212).
+    if route == "/stimmen" or route.startswith("/stimme"):
+        return "voice"
     return "general"
 
 
@@ -2967,7 +2970,12 @@ class Handler(BaseHTTPRequestHandler):
         """ADR-0212: own voices (OmniVoice clones from a recording). Admin-only
         (the dashboard's key).
           GET  /v1/stimmen                 list voices + the chosen one
-          POST /v1/stimme?name=&text=      create a clone (audio body = recording)
+          POST /v1/stimme?name=&text=      add a recording (audio body): the first one creates the
+                                           voice, further ones refine it (the best one is used)
+          GET  /v1/stimme/<name>           its recordings with rating
+          POST /v1/stimme/<name>/probe     hear the voice (WAV of a fixed sentence)
+          POST /v1/stimme/<name>/aufnahme {id}           use this recording ("" = automatic)
+          POST /v1/stimme/<name>/aufnahme/<id>/loeschen  delete one recording
           POST /v1/stimme/waehlen {name}   pick the answer voice ("" = default)
           POST /v1/stimme/<name>/loeschen  delete a voice
         """
@@ -2985,6 +2993,19 @@ class Handler(BaseHTTPRequestHandler):
             m_del = re.fullmatch(re.escape(base) + r"/([a-z0-9-]{1,40})/loeschen", bare)
             if self.command == "POST" and m_del:
                 return self._json_response(200, stimmen_manager.loeschen(m_del.group(1)), cache=False)
+            m_eine = re.fullmatch(re.escape(base) + r"/([a-z0-9-]{1,40})", bare)
+            if self.command == "GET" and m_eine:
+                return self._json_response(200, stimmen_manager.einzeln(m_eine.group(1)), cache=False)
+            m_probe = re.fullmatch(re.escape(base) + r"/([a-z0-9-]{1,40})/probe", bare)
+            if self.command == "POST" and m_probe:
+                return self._stimme_probe(m_probe.group(1))
+            m_auf = re.fullmatch(re.escape(base) + r"/([a-z0-9-]{1,40})/aufnahme", bare)
+            if self.command == "POST" and m_auf:
+                return self._json_response(200, stimmen_manager.festlegen(
+                    m_auf.group(1), str(self._read_json().get("id", ""))), cache=False)
+            m_weg = re.fullmatch(re.escape(base) + r"/([a-z0-9-]{1,40})/aufnahme/([0-9a-f]{8})/loeschen", bare)
+            if self.command == "POST" and m_weg:
+                return self._json_response(200, stimmen_manager.aufnahme_loeschen(*m_weg.groups()), cache=False)
             if self.command == "POST" and bare == base:
                 q = parse_qs(urlparse(self.path).query)
                 name = (q.get("name") or [""])[0]
@@ -2994,12 +3015,30 @@ class Handler(BaseHTTPRequestHandler):
                     return self._error(413, "invalid_length",
                                        t("Aufnahme fehlt oder ist zu groß.", "Recording missing or too large."))
                 audio = self.rfile.read(length)
-                return self._json_response(201, stimmen_manager.erstellen(name, text, audio), cache=False)
+                return self._json_response(201, stimmen_manager.aufnehmen(
+                    name, text, audio, hoeren=self._transkribiere_pcm), cache=False)
         except stimmen_manager.StimmeFehler as exc:
             return self._error(exc.code, "stimme", str(exc))
         except (json.JSONDecodeError, ValueError, TypeError):
             return self._error(400, "invalid_request", t("Ungültige Anfrage", "invalid request"))
         return self._error(400, "invalid_request", t("Ungültige Adresse.", "Invalid address."))
+
+    def _stimme_probe(self, name: str):
+        """Speak a fixed sentence straight from OmniVoice, bypassing Home Assistant's
+        cache, so the current reference is heard. Right after a change the engine is
+        still loading its model -- wait for it instead of failing."""
+        if not any(s["name"] == name for s in stimmen_manager.liste()["stimmen"]):
+            raise stimmen_manager.StimmeFehler(t("Stimme nicht gefunden.", "Voice not found."), 404)
+        satz = "Guten Morgen! Heute wird es sonnig, und auf deiner Einkaufsliste stehen noch Brot, Milch und Äpfel."
+        ende = time.monotonic() + 90
+        while True:
+            try:
+                return self._send_bytes(_wyoming_synthesize(satz, voice=name), "audio/wav")
+            except (OSError, RuntimeError, ValueError):
+                if time.monotonic() > ende:
+                    raise stimmen_manager.StimmeFehler(
+                        t("Die Stimm-Engine antwortet nicht.", "The voice engine does not answer."), 503) from None
+                time.sleep(2)
 
     def _handle_studio(self, route: str):
         """ADR-0183: owner-only inbox, manual render and versioned downloads."""

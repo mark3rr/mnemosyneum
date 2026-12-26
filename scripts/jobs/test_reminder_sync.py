@@ -99,6 +99,10 @@ class Traffic(unittest.TestCase):
         answer = "/vorschlaege/ergebnis/0123456789ab"
         self.assertEqual([self.request("POST", answer) for _ in range(3)], [401, 401, 429])
 
+    def test_voice_recordings_have_their_own_allowance(self):
+        for method, path in (("POST", "/stimme"), ("GET", "/stimmen"), ("POST", "/stimme/alex/probe")):
+            self.assertEqual(self.api["_rate_bucket"](method, path), "voice")
+
     def test_locking_is_never_refused(self):
         while self.api["_check_rate_limit"]("test", bucket="owner_action"):
             pass
@@ -128,6 +132,7 @@ class Traffic(unittest.TestCase):
         scope = {"re": re, "API_VERSION": "v1"}
         exec(compile(tree, "job_api.py", "exec"), scope)
         self.assertEqual(scope["_mask_path"]("/v1/stimme?name=alex&text=Guten%20Tag"), "/v1/stimme")
+        self.assertEqual(scope["_mask_path"]("/v1/stimme/alex/aufnahme"), "/v1/stimme")
         self.assertEqual(scope["_mask_path"]("/v1/x?key=abc&n=1"), "/v1/x?key=***&n=1")
 
     def test_key_and_session_still_required(self):

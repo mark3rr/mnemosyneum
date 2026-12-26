@@ -23,15 +23,38 @@ als Antwortstimme gewählt.
 
 ## Schritt-für-Schritt-Anleitung
 
+**Neue Stimme anlegen**
+
 1. Öffne im Dashboard die Seite **Eigene Stimme** (`/stimme.html`).
-2. Schreib den **Satz**, den du vorliest, ins Textfeld (OmniVoice braucht den
-   gesprochenen Text, um die Stimme zu klonen).
-3. **Nimm 5–20 Sekunden auf** (ruhiger Raum) — oder lade eine Aufnahme hoch, in
-   der genau dieser Satz gesprochen wird.
-4. Gib der Stimme einen **Namen** und klicke **Stimme anlegen**. Die
-   Stimm-Engine lädt dabei kurz neu.
-5. In der Liste **„Wählen"** — ab dann antwortet Mnemosyneum (Terminal, Sprache,
-   Mac) in dieser Stimme.
+2. Wähle bei „Stimme" **Neue Stimme …** und gib ihr einen Namen.
+3. Tippe auf **Aufnahme starten** und lies den angezeigten Satz ruhig vor. Gefällt
+   er dir nicht, tippe auf **Anderer Satz**.
+4. Tippe auf **Aufnahme stoppen**, dann auf **Aufnahme speichern**.
+5. Tippe in der Liste auf **Wählen** — ab dann antwortet Mnemosyneum (Terminal,
+   Sprache, Mac) in dieser Stimme.
+
+**Stimme verbessern**
+
+1. Wähle bei „Stimme" den Namen mit **verbessern**.
+2. Lies einen neuen Satz vor und speichere. Der Server prüft Länge,
+   Hintergrundgeräusche, Übersteuerung und ob der Text passt.
+3. Ist die Aufnahme besser als die bisherige, wird sie **automatisch** verwendet.
+   Sonst bleibt alles, wie es ist.
+4. Dein Ohr entscheidet: Unter **Aufnahmen** kannst du eine andere **Verwenden**
+   und hörst gleich eine Probe. **Wieder automatisch die beste nehmen** macht das
+   rückgängig.
+
+---
+
+## Was „verbessern" bedeutet
+
+OmniVoice lernt nicht aus vielen Sätzen, sondern ahmt **eine** kurze Aufnahme nach
+(am besten 3 bis 10 Sekunden). Viele Sätze aneinanderzuhängen würde die Stimme
+verschlechtern. Mehr Aufnahmen helfen trotzdem: Mit jeder steigt die Chance auf eine
+besonders gute Vorlage. Ob die Stimme dir **ähnlich** ist, misst der Server nicht,
+das hörst nur du.
+
+Alle Aufnahmen bleiben gespeichert (bis zu 30 je Stimme).
 
 ---
 
@@ -49,8 +72,11 @@ Sprachantwort klingt danach gleichmäßig in dieser Stimme.
   behebt das — genau dafür ist diese Seite.
 - **Aufnahme im Browser geht nicht:** Mikrofon-Freigabe fehlt oder kein HTTPS —
   dann eine Audiodatei hochladen.
-- **Klingt unsauber:** kürzere, ruhige Aufnahme ohne Nebengeräusche nehmen; der
-  eingegebene Text muss dem Gesprochenen entsprechen.
+- **„Text und Aufnahme passen nicht zusammen":** genau den angezeigten Satz lesen.
+- **„Hintergrundgeräusche" oder „übersteuert":** ruhigerer Raum bzw. mehr Abstand
+  zum Mikrofon, dann noch einmal aufnehmen.
+- **Direkt nach einer Änderung dauert die Probe länger:** Die Stimm-Engine lädt neu,
+  meist rund zehn Sekunden.
 
 ---
 

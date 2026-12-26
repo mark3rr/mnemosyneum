@@ -1,11 +1,12 @@
 <!doctype html>
 <!--
   Mnemosyneum eigene Stimmen (ADR-0212), served as /stimme.html by the dashboard.
-  Record (or upload) a short sample, give the spoken text and a name -> the server
-  stores it as an OmniVoice clone (ref.wav + ref.txt) and can use it as the answer
-  voice. A cloned voice keeps one fixed timbre (unlike the built-in described
-  voice, which drifts a little per sentence). Admin key, dashboard i18n, shared
-  bottom navigation. No external libraries. The recording goes only to the own
+  The page shows a sentence, the owner reads it aloud. The first recording creates
+  the voice, every further one refines it: the server rates each recording and uses
+  the best as the reference (OmniVoice copies ONE short reference, it does not learn
+  from many). The owner can also pick a recording by ear. A cloned voice keeps one
+  fixed timbre, unlike the built-in described voice. Admin key, dashboard i18n,
+  shared bottom navigation. No external libraries. Recordings go only to the own
   server.
 -->
 <html lang="de">
@@ -38,9 +39,9 @@
   h2 { font-size:1.05rem; letter-spacing:-.02em }
   .intro { padding:20px 0 }
   p,.muted { color:var(--muted) } .note { font-size:.84rem; color:var(--muted) }
-  input,textarea,button,.btn { font:inherit; color:inherit; background:var(--field); border:1px solid var(--line); border-radius:10px; min-height:44px }
-  input,textarea { width:100%; padding:9px 12px; font-size:16px; accent-color:var(--cyan) }
-  textarea { min-height:76px; resize:vertical; line-height:1.4 }
+  input,textarea,select,button,.btn { font:inherit; color:inherit; background:var(--field); border:1px solid var(--line); border-radius:10px; min-height:44px }
+  input,textarea,select { width:100%; padding:9px 12px; font-size:16px; accent-color:var(--cyan) }
+  textarea { min-height:104px; resize:vertical; line-height:1.4 }
   button,.btn { padding:9px 15px; cursor:pointer; font-size:.9rem; font-weight:600; display:inline-flex; align-items:center; gap:8px; justify-content:center }
   button:hover,.btn:hover { border-color:#4d708e; color:var(--cyan) }
   button:disabled { opacity:.5; cursor:default }
@@ -61,9 +62,17 @@
   .card h2 { overflow-wrap:anywhere } .card .meta { font:.78rem var(--mono); color:var(--cyan); margin-top:3px }
   .card.on { border-color:var(--cyan) }
   .card .acts { display:flex; gap:6px; flex:none } .card .acts button { min-height:38px; padding:7px 10px }
+  .card.offen { display:block } .kopf { display:flex; align-items:center; justify-content:space-between; gap:12px }
+  .takes { display:grid; gap:8px; margin-top:12px; border-top:1px solid var(--line); padding-top:12px }
+  .take { display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:.86rem }
+  .take > div:first-child { min-width:0 } .take .satz { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted) }
+  .take button { min-height:44px; padding:7px 10px; font-size:.82rem }
+  .take.on { color:var(--cyan) }
   .tag { font:.7rem var(--mono); color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:2px 8px }
   .empty { text-align:center; color:var(--muted); padding:36px 10px }
-  @media(max-width:560px){ .card{flex-direction:column;align-items:flex-start} .card .acts{align-self:flex-end} }
+  @media(max-width:560px){ .card{flex-direction:column;align-items:flex-start} .card .acts{align-self:flex-end}
+    .kopf,.take { flex-direction:column; align-items:stretch } .kopf .acts,.take .acts { flex-wrap:wrap; align-self:flex-end }
+    .take .satz { white-space:normal } }
 </style>
 </head>
 <body>
@@ -93,11 +102,19 @@
     <div class="intro"><h1 data-en="Own voice">Eigene Stimme</h1></div>
     <div class="panel">
       <div class="field">
-        <label data-en="1. Read this sentence aloud while recording (or upload a clean recording of it):">1. Sprich diesen Satz beim Aufnehmen (oder lade eine saubere Aufnahme davon hoch):</label>
-        <textarea id="text" data-en-placeholder="e.g. “This is my voice for Mnemosyneum. I read a few calm sentences for a clear sample.”" placeholder="z. B. „Das ist meine Stimme für Mnemosyneum. Ich lese ein paar ruhige Sätze für eine saubere Probe."></textarea>
+        <label for="ziel" data-en="Voice:">Stimme:</label>
+        <select id="ziel"></select>
+      </div>
+      <div class="field" id="nameFeld">
+        <label for="name" data-en="Name for the new voice:">Name für die neue Stimme:</label>
+        <input type="text" id="name" maxlength="32" placeholder="z. B. Alex" data-en-placeholder="e.g. Alex" autocomplete="off">
       </div>
       <div class="field">
-        <label data-en="2. Recording (5–20 seconds, quiet room):">2. Aufnahme (5–20 Sekunden, ruhiger Raum):</label>
+        <label for="text" data-en="Read this sentence aloud:">Lies diesen Satz vor:</label>
+        <textarea id="text"></textarea>
+        <button type="button" id="anderer" class="ghost" data-en="Another sentence">Anderer Satz</button>
+      </div>
+      <div class="field">
         <div class="reczeile">
           <button type="button" id="rec" class="rec" data-en="Start recording">Aufnahme starten</button>
           <label class="btn" style="margin:0"><span data-en="Upload file">Datei hochladen</span>
@@ -106,16 +123,13 @@
         </div>
         <audio id="preview" controls hidden style="width:100%;margin-top:10px"></audio>
       </div>
-      <div class="field">
-        <label data-en="3. Name for this voice:">3. Name für diese Stimme:</label>
-        <input type="text" id="name" maxlength="32" placeholder="z. B. Alex" data-en-placeholder="e.g. Alex" autocomplete="off">
-      </div>
-      <button class="primary" id="save" data-en="Create voice">Stimme anlegen</button>
+      <button class="primary" id="save" data-en="Save recording">Aufnahme speichern</button>
       <p id="status" role="status"></p>
-      <p class="note" style="margin-top:8px" data-en="The recording stays on your own server (not in Git, not on the web). Setting up a voice reloads the voice engine briefly.">Die Aufnahme bleibt auf deinem eigenen Server (nicht in Git, nicht im Web). Beim Anlegen lädt die Stimm-Engine kurz neu.</p>
+      <p class="note" style="margin-top:8px" data-en="Quiet room, normal distance, calm voice. The best recording is used automatically. Everything stays on your own server.">Ruhiger Raum, normaler Abstand, ruhig sprechen. Die beste Aufnahme wird automatisch verwendet. Alles bleibt auf deinem eigenen Server.</p>
     </div>
 
     <div class="intro" style="padding:18px 0 4px"><h2 data-en="Voices">Stimmen</h2></div>
+    <audio id="probe" controls hidden style="width:100%;margin-top:10px"></audio>
     <div id="list" class="list"></div>
     <div id="empty" class="empty" hidden data-en="No voices yet.">Noch keine Stimmen.</div>
   </section>
@@ -126,7 +140,33 @@
   "use strict";
   const $ = id => document.getElementById(id);
   const T = window.mnemoT || (de => de);
-  let key = "", session = 0, request, blob = null, recorder = null, chunks = [];
+  let key = "", session = 0, request, blob = null, recorder = null, chunks = [],
+      stimmen = [], offen = "";                       // all voices; the one whose recordings are shown
+
+  // Sentences to read: varied sounds, about 5-9 seconds each, no digits (speech
+  // recognition writes those differently and would report a mismatch). German,
+  // because the answers are German: a reference in another language adds an accent.
+  const SAETZE = [
+    "Heute Morgen lag dichter Nebel über dem Fluss, doch gegen Mittag kam endlich die Sonne durch.",
+    "Wo hast du denn die Schlüssel hingelegt? Ich habe schon in der Küche und im Flur gesucht.",
+    "Der kleine Junge zählte leise die Züge, die am Bahnhof vorbeifuhren, und freute sich über jeden.",
+    "Für die Suppe brauchen wir Möhren, Lauch, etwas Ingwer und eine Prise frisch gemahlenen Pfeffer.",
+    "Das klingt nach einem guten Plan! Lass uns morgen früh in Ruhe noch einmal darüber sprechen.",
+    "Zwischen den alten Eichen führt ein schmaler Weg hinunter zum See, wo wir oft gebadet haben.",
+    "Das Licht im Wohnzimmer ist jetzt aus, und die Heizung läuft bis heute Abend etwas niedriger.",
+    "Quer durch den Park joggte eine Frau mit ihrem Hund, während es langsam zu regnen begann.",
+    "Ich habe deine Nachricht gelesen und melde mich, sobald ich etwas Neues erfahren habe.",
+    "Vorsicht, die Pfanne ist noch heiß! Stell sie bitte auf den Untersetzer neben der Spüle.",
+    "Im Herbst färben sich die Blätter gelb und rot, und abends wird es schon spürbar kühler.",
+    "Möchtest du lieber Tee oder Kaffee? Wir haben auch noch ein Stück von dem Apfelkuchen übrig."
+  ];
+  const HINWEISE = {
+    kurz: T("etwas kurz – lies den ganzen Satz", "a bit short – read the whole sentence"),
+    lang: T("zu lang – ein Satz reicht", "too long – one sentence is enough"),
+    laut: T("übersteuert – mehr Abstand halten", "distorted – keep more distance"),
+    rauschen: T("Hintergrundgeräusche – ruhigerer Raum", "background noise – quieter room")
+  };
+  const note = p => p >= 80 ? T("sehr gut", "very good") : p >= 60 ? T("gut", "good") : p >= 40 ? T("mittel", "fair") : T("schwach", "weak");
 
   function status(text = "", err = false) { $("status").textContent = text; $("status").classList.toggle("err", err); }
 
@@ -138,7 +178,7 @@
         signal:controller.signal, headers:{"X-Mnemo-Api-Key":key, ...options.headers}});
       if (r.status === 401 || r.status === 403) { lock(T("Bitte prüfe deinen Verwalterschlüssel.", "Check your administrator key.")); throw new Error(); }
       if (!r.ok) { const e = await r.json().catch(() => null); throw new Error(e?.error?.message || T("Anfrage fehlgeschlagen", "Request failed") + " (HTTP " + r.status + ")"); }
-      return await r.json();
+      return options.klang ? await r.blob() : await r.json();
     } catch (e) {
       if (controller.signal.aborted) throw new Error(T("Zeitlimit überschritten.", "Request timed out."));
       if (e instanceof TypeError) throw new Error(T("Dienst nicht erreichbar.", "Service unreachable."));
@@ -154,56 +194,114 @@
     if (recorder && recorder.state === "recording") { recorder.stop(); return; }
     if (!navigator.mediaDevices?.getUserMedia) { status(T("Aufnahme im Browser nicht möglich — bitte Datei hochladen.", "Recording not available — please upload a file."), true); return; }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+      const stream = await navigator.mediaDevices.getUserMedia({
+        // Phone-call filters change the timbre, which is exactly what is copied here.
+        audio:{echoCancellation:false, noiseSuppression:false}});
       chunks = []; recorder = new MediaRecorder(stream);
       recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
       recorder.onstop = () => { stream.getTracks().forEach(t => t.stop());
         setBlob(new Blob(chunks, {type: recorder.mimeType || "audio/webm"}), T("Aufnahme bereit", "Recording ready"));
         $("rec").textContent = T("Aufnahme starten", "Start recording"); $("rec").classList.remove("active"); };
       recorder.start(); $("rec").textContent = T("Aufnahme stoppen", "Stop recording"); $("rec").classList.add("active");
-      status(T("Aufnahme läuft … den Satz vorlesen.", "Recording … read the sentence."));
+      status(T("Aufnahme läuft … lies den Satz vor.", "Recording … read the sentence."));
     } catch { status(T("Kein Mikrofon-Zugriff.", "No microphone access."), true); }
   };
   $("file").onchange = e => { const f = e.target.files[0]; if (f) setBlob(f, f.name); };
 
+  // --- Which voice, which sentence ---
+  function zielAuffrischen(wunsch) {
+    const klone = stimmen.filter(v => v.art === "klon");
+    $("ziel").replaceChildren(...klone.map(v => new Option(v.name + " " + T("verbessern", "(refine)"), v.name)),
+      new Option(T("Neue Stimme …", "New voice …"), ""));
+    // First visit: the voice in use. Never just any voice -- a recording would land in it.
+    const vorgabe = wunsch ?? klone.find(v => v.gewaehlt)?.name ?? "";
+    $("ziel").value = klone.some(v => v.name === vorgabe) ? vorgabe : "";
+    $("nameFeld").hidden = $("ziel").value !== "";
+  }
+  $("ziel").onchange = () => { $("nameFeld").hidden = $("ziel").value !== ""; };
+  let satz = Math.floor(Math.random() * SAETZE.length);
+  function naechsterSatz() { satz = (satz + 1) % SAETZE.length; $("text").value = SAETZE[satz]; }
+  $("anderer").onclick = naechsterSatz;
+
   $("save").onclick = async () => {
-    const text = $("text").value.trim(), name = $("name").value.trim();
+    const text = $("text").value.trim(), name = $("ziel").value || $("name").value.trim();
     if (!name) return status(T("Bitte einen Namen angeben.", "Please enter a name."), true);
     if (text.length < 3) return status(T("Bitte den gesprochenen Text eingeben.", "Please enter the spoken text."), true);
     if (!blob) return status(T("Bitte zuerst aufnehmen oder eine Datei wählen.", "Please record or choose a file first."), true);
-    $("save").disabled = true; status(T("Stimme wird angelegt … (die Engine lädt kurz neu)", "Creating the voice … (the engine reloads briefly)"));
+    $("save").disabled = true; status(T("Aufnahme wird geprüft …", "Checking the recording …"));
     try {
       const q = "?name=" + encodeURIComponent(name) + "&text=" + encodeURIComponent(text);
       const d = await api("/v1/stimme" + q, {method:"POST", body:blob});
-      status(T("Stimme angelegt: ", "Voice created: ") + d.name + T(". Unten auswählen, um sie als Antwortstimme zu nutzen.", ". Pick it below to use it as the answer voice."));
-      blob = null; $("preview").hidden = true; $("recinfo").textContent = ""; $("text").value = ""; $("name").value = "";
-      await load();
+      status(T("Gespeichert, Qualität: ", "Saved, quality: ") + note(d.punkte) + (HINWEISE[d.hinweis] ? " (" + HINWEISE[d.hinweis] + ")" : "") + ". "
+        + (d.verwendet ? T("Diese Aufnahme wird jetzt verwendet.", "This recording is used now.")
+                       : T("Die bisherige bleibt in Gebrauch.", "The previous one stays in use.")));
+      blob = null; $("preview").hidden = true; $("recinfo").textContent = ""; $("name").value = "";
+      naechsterSatz(); offen = d.name; await load(d.name);
     } catch (e) { status(e.message, true); }
     finally { $("save").disabled = false; }
   };
 
-  function card(s, chosen) {
-    const el = document.createElement("div"); el.className = "card" + (s.gewaehlt ? " on" : "");
-    const left = document.createElement("div");
-    const h = document.createElement("h2"); h.textContent = s.name; left.appendChild(h);
-    const m = document.createElement("div"); m.className = "meta";
-    m.textContent = (s.art === "klon" ? T("geklont", "cloned") : T("beschrieben", "described"))
-      + (s.gewaehlt ? " · " + T("Antwortstimme", "answer voice") : ""); left.appendChild(m);
-    const acts = document.createElement("div"); acts.className = "acts";
-    if (!s.gewaehlt) { const pick = document.createElement("button"); pick.className = "primary";
-      pick.textContent = T("Wählen", "Choose"); pick.onclick = () => waehlen(s.name); acts.appendChild(pick); }
-    if (s.art === "klon") { const del = document.createElement("button");
-      del.textContent = T("Löschen", "Delete"); del.onclick = () => remove(s.name); acts.appendChild(del); }
-    el.append(left, acts);
+  // --- Voices and their recordings ---
+  function knopf(text, tun, art = "") { const b = document.createElement("button"); b.type = "button"; b.className = art; b.textContent = text; b.onclick = tun; return b; }
+  function kiste(klasse, ...kinder) { const d = document.createElement("div"); d.className = klasse; d.append(...kinder); return d; }
+
+  function card(s, details) {
+    const h = document.createElement("h2"); h.textContent = s.name;
+    const zahl = s.aufnahmen ? " · " + s.aufnahmen + " " + (s.aufnahmen === 1 ? T("Aufnahme", "recording") : T("Aufnahmen", "recordings")) : "";
+    const left = kiste("", h, kiste("meta", (s.art === "klon" ? T("geklont", "cloned") : T("beschrieben", "described")) + zahl
+      + (s.gewaehlt ? " · " + T("Antwortstimme", "answer voice") : "")));
+    const acts = kiste("acts", knopf(T("Anhören", "Listen"), () => anhoeren(s.name)));
+    if (s.art === "klon") acts.append(knopf(details ? T("Zuklappen", "Close") : T("Aufnahmen", "Recordings"),
+      () => { offen = details ? "" : s.name; load(); }));
+    if (!s.gewaehlt) acts.append(knopf(T("Wählen", "Choose"), () => waehlen(s.name), "primary"));
+    const el = kiste("card" + (s.gewaehlt ? " on" : "") + (details ? " offen" : ""), ...(details ? [kiste("kopf", left, acts)] : [left, acts]));
+    if (details) el.append(kiste("takes", ...details.aufnahmen.slice().reverse().map(a => take(s.name, a, details)),
+      ...(details.fest ? [knopf(T("Wieder automatisch die beste nehmen", "Use the best automatically again"), () => festlegen(s.name, ""))] : []),
+      knopf(T("Ganze Stimme löschen", "Delete the whole voice"), () => remove(s.name), "ghost")));
     return el;
   }
 
-  function show(data) {
-    const list = data.stimmen || [];
-    $("list").replaceChildren(...list.map(s => card(s)));
-    $("empty").hidden = list.length > 0;
+  function take(name, a, details) {
+    const aktiv = a.id === details.aktiv;
+    const kopf = note(a.punkte) + " · " + String(a.sekunden).replace(".", window.mnemoLang === "en" ? "." : ",") + " s"
+      + (aktiv ? " · " + T("in Gebrauch", "in use") : "") + (HINWEISE[a.hinweis] ? " · " + HINWEISE[a.hinweis] : "");
+    const acts = kiste("acts");
+    if (!aktiv) acts.append(knopf(T("Verwenden", "Use"), () => festlegen(name, a.id)));
+    if (details.aufnahmen.length > 1) acts.append(knopf(T("Löschen", "Delete"), () => aufnahmeWeg(name, a.id)));
+    return kiste("take" + (aktiv ? " on" : ""), kiste("", kiste("", kopf), kiste("satz", a.text)), acts);
   }
-  async function load() { try { show(await api("/v1/stimmen")); } catch (e) { status(e.message, true); } }
+
+  async function load(wunsch) {
+    try {
+      stimmen = (await api("/v1/stimmen")).stimmen || [];
+      if (!stimmen.some(v => v.name === offen && v.art === "klon")) offen = "";
+      const details = offen ? await api("/v1/stimme/" + encodeURIComponent(offen)) : null;
+      $("list").replaceChildren(...stimmen.map(v => card(v, v.name === offen ? details : null)));
+      $("empty").hidden = stimmen.length > 0;
+      zielAuffrischen(wunsch ?? ($("ziel").options.length ? $("ziel").value : undefined));
+    } catch (e) { status(e.message, true); }
+  }
+  async function anhoeren(name) {
+    status(T("Probe wird gesprochen … (nach einer Änderung bis zu einer Minute)", "Speaking a sample … (up to a minute after a change)"));
+    try {
+      $("probe").src = URL.createObjectURL(await api("/v1/stimme/" + encodeURIComponent(name) + "/probe", {method:"POST", klang:true}));
+      $("probe").hidden = false; status("");
+      // Phones refuse sound that starts long after the tap: the player stays as a fallback.
+      await $("probe").play().catch(() => status(T("Fertig – tippe auf Abspielen.", "Ready – tap play.")));
+    } catch (e) { status(e.message, true); }
+  }
+  async function festlegen(name, id) {
+    status(T("Stimme wird umgestellt …", "Switching the voice …"));
+    try { await api("/v1/stimme/" + encodeURIComponent(name) + "/aufnahme", {method:"POST", body:JSON.stringify({id}), headers:{"Content-Type":"application/json"}});
+      await load(); await anhoeren(name); }
+    catch (e) { status(e.message, true); }
+  }
+  async function aufnahmeWeg(name, id) {
+    if (!confirm(T("Diese Aufnahme löschen?", "Delete this recording?"))) return;
+    status(T("Aufnahme wird gelöscht …", "Deleting the recording …"));
+    try { await api("/v1/stimme/" + encodeURIComponent(name) + "/aufnahme/" + id + "/loeschen", {method:"POST"}); status(""); await load(); }
+    catch (e) { status(e.message, true); }
+  }
   async function waehlen(name) {
     status(T("Antwortstimme wird gesetzt …", "Setting the answer voice …"));
     try { await api("/v1/stimme/waehlen", {method:"POST", body:JSON.stringify({name}), headers:{"Content-Type":"application/json"}});
@@ -211,7 +309,7 @@
     catch (e) { status(e.message, true); }
   }
   async function remove(name) {
-    if (!confirm(T("Diese Stimme löschen?", "Delete this voice?"))) return;
+    if (!confirm(T("Die Stimme mit allen Aufnahmen löschen?", "Delete the voice with all recordings?"))) return;
     status(T("Stimme wird gelöscht … (Engine lädt kurz neu)", "Deleting … (engine reloads briefly)"));
     try { await api("/v1/stimme/" + encodeURIComponent(name) + "/loeschen", {method:"POST"}); status(""); await load(); }
     catch (e) { status(e.message, true); }
@@ -229,6 +327,7 @@
       await api("/v1/stimmen");
       if (token !== session) return;
       $("welcome").hidden = true; $("workspace").hidden = $("change").hidden = false;
+      if (!$("text").value) naechsterSatz();
       await load();
     } catch (e) { if (token === session) { $("enter").disabled = false; if (e.message) { $("loginError").textContent = e.message; $("loginError").hidden = false; } } }
   }

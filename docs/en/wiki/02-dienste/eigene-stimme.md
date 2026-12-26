@@ -23,15 +23,37 @@ as the answer voice.
 
 ## Step by step
 
+**Create a new voice**
+
 1. Open the **Own voice** page in the dashboard (`/stimme.html`).
-2. Write the **sentence** you will read into the text box (OmniVoice needs the
-   spoken text to clone the voice).
-3. **Record 5–20 seconds** (quiet room) — or upload a recording in which exactly
-   that sentence is spoken.
-4. Give the voice a **name** and click **Create voice**. The voice engine
-   reloads briefly.
-5. In the list, **“Choose”** — from then on Mnemosyneum (terminal, voice, Mac)
+2. Under "Voice" choose **New voice …** and give it a name.
+3. Tap **Start recording** and read the sentence shown in a calm voice. If you do
+   not like it, tap **Another sentence**. The sentences are German because the
+   answers are; a reference in another language adds an accent.
+4. Tap **Stop recording**, then **Save recording**.
+5. In the list tap **Choose** — from then on Mnemosyneum (terminal, voice, Mac)
    answers in that voice.
+
+**Refine a voice**
+
+1. Under "Voice" choose the name with **(refine)**.
+2. Read a new sentence and save. The server checks length, background noise,
+   distortion and whether the text matches.
+3. If the recording is better than the current one, it is used **automatically**.
+   Otherwise everything stays as it is.
+4. Your ear decides: under **Recordings** you can **Use** another one and hear a
+   sample right away. **Use the best automatically again** undoes that.
+
+---
+
+## What "refine" means
+
+OmniVoice does not learn from many sentences, it imitates **one** short recording
+(best 3 to 10 seconds). Joining many sentences would make the voice worse. More
+recordings still help: each one raises the chance of a particularly good reference.
+Whether the voice **resembles** you is not measured, only you can hear that.
+
+All recordings are kept (up to 30 per voice).
 
 ---
 
@@ -49,8 +71,11 @@ spoken answer then sounds steadily in that voice.
   — that is what this page is for.
 - **Recording in the browser fails:** missing microphone permission or no HTTPS —
   then upload an audio file.
-- **Sounds unclean:** use a shorter, quiet recording without background noise;
-  the entered text must match what is spoken.
+- **"Text and recording do not match":** read exactly the sentence shown.
+- **"Background noise" or "distorted":** a quieter room or more distance to the
+  microphone, then record again.
+- **Right after a change the sample takes longer:** the voice engine reloads,
+  usually about ten seconds.
 
 ---
 

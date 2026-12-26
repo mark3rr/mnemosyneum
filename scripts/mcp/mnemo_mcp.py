@@ -117,6 +117,15 @@ def _web_suchen(args) -> str:
     anfrage = str(args.get("query", "")).strip()
     if not anfrage:
         return "Keine Suchanfrage angegeben."
+    # ADR-0210: private topics must not leave the house even via this tool (the
+    # chat's default web path is guarded in rag/core; this is defence in depth
+    # for when the owner enables this tool server in a chat by hand).
+    _tabu = ("gesund", "krank", "arzt", "ärzt", "diagnos", "symptom", "medikament",
+             "therapie", "psych", "depress", "schmerz", "blutdruck", "diabetes",
+             "schwanger", "krankheit", "passwort", "iban", "kontostand", "gehalt",
+             "health", "medic", "doctor", "disease")
+    if any(w in anfrage.lower() for w in _tabu):
+        return "Diese Frage wirkt privat (z. B. Gesundheit/Finanzen) -- dafür wird nicht im Web gesucht."
     try:
         max_n = max(1, min(10, int(args.get("max", 5))))
     except (TypeError, ValueError):

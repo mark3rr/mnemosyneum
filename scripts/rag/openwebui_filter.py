@@ -151,6 +151,7 @@ class Filter:
         health_api_key: str = Field(default="", description="Job-API-Schluessel des Eigentuemers (leer = aus)")
         # Weather without a place in the question = at home. Set by the seed
         # from Home Assistant's home location; empty = ask for a place.
+        web_enabled: bool = Field(default=True, description="Web-Suche (SearXNG), wenn die Wissensbasis nichts hat -- ADR-0210; private/Gesundheitsfragen ausgenommen")
         weather_enabled: bool = Field(default=True, description="Wetterfragen mit Open-Meteo beantworten")
         home_name: str = Field(default="", description="Name des Heimatorts (Wetter)")
         home_lat: float = Field(default=0.0, description="Breitengrad Zuhause")
@@ -255,18 +256,40 @@ class Filter:
             # Live data answers the question even without a knowledge hit.
             note = live + "\n\n" + language_rule
         elif not hits:
-            note = (
-                # 2026-12-05: before, this said "say you found nothing" for EVERY
-                # question without a hit -- also for general tasks (code, texts,
-                # SVG graphics), which the models then refused for no reason.
-                "In der Mnemosyneum-Wissensbasis wurde dazu nichts gefunden. Braucht "
-                "die Frage Wissen über den Nutzer, seine Daten oder das Mnemosyneum, "
-                "sag ehrlich, dass du dazu nichts in der Wissensbasis findest, statt zu "
-                "raten. Allgemeine Aufgaben (Code schreiben, Texte formulieren, Grafiken "
-                "als SVG, Erklärungen) erledigst du ganz normal. Für aktuelle Daten wie "
-                "Nachrichten oder Preise hast du keinen Zugang -- sag das, statt Werte "
-                "zu erfinden. " + language_rule + "\n\n" + live
-            )
+            # ADR-0210: nothing in the knowledge base -> web search (same guarded
+            # path as the terminal/voice). Private/health/finance questions never
+            # reach the web (core._frage_web_tabu + the fail-closed LLM gate); only
+            # the question itself is searched, never knowledge-base text.
+            web_treffer = None
+            if self.valves.web_enabled and not core._frage_web_tabu(last_user_msg) \
+                    and not core._frage_ist_privat_llm(last_user_msg):
+                try:
+                    web_treffer = core._web_suche(last_user_msg)
+                except Exception:  # noqa: BLE001 -- no web answer is fine
+                    web_treffer = None
+            if web_treffer:
+                quellen = "\n\n".join(f"[{i + 1}] {w['title']}\n{w['content']}\n{w['url']}"
+                                      for i, w in enumerate(web_treffer))
+                note = (
+                    "Zur Frage steht nichts in der Mnemosyneum-Wissensbasis. Beantworte "
+                    "sie anhand der folgenden Web-Suchergebnisse und weise kurz darauf "
+                    "hin, dass die Antwort aus einer Web-Suche stammt (nicht aus der "
+                    "Wissensbasis). Nutze nur, was dort steht, und erfinde nichts. "
+                    + language_rule + "\n\nWeb-Suchergebnisse:\n" + quellen + "\n\n" + live
+                )
+            else:
+                note = (
+                    # 2026-12-05: before, this said "say you found nothing" for EVERY
+                    # question without a hit -- also for general tasks (code, texts,
+                    # SVG graphics), which the models then refused for no reason.
+                    "In der Mnemosyneum-Wissensbasis wurde dazu nichts gefunden. Braucht "
+                    "die Frage Wissen über den Nutzer, seine Daten oder das Mnemosyneum, "
+                    "sag ehrlich, dass du dazu nichts in der Wissensbasis findest, statt zu "
+                    "raten. Allgemeine Aufgaben (Code schreiben, Texte formulieren, Grafiken "
+                    "als SVG, Erklärungen) erledigst du ganz normal. Für aktuelle Daten wie "
+                    "Nachrichten oder Preise hast du keinen Zugang -- sag das, statt Werte "
+                    "zu erfinden. " + language_rule + "\n\n" + live
+                )
         else:
             # ADR-0086: cap the context so it fits qwen3:8b's num_ctx 8192 --
             # an untrimmed expansion of a long chat was silently truncated

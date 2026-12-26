@@ -59,7 +59,7 @@
    ],
    "budget_minuten": 150,
    "min_absaetze": 300,
-   "absaetze_pro_abschnitt": 40,
+   "absaetze_pro_abschnitt": 15,
    "modell": "qwen3:8b"
   },
   {

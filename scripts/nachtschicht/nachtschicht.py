@@ -103,6 +103,16 @@ class Kontext:
             raise Abbruch("angehalten (Stopp-Knopf)")
         if time.time() >= self.deadline:
             raise Abbruch("Zeitbudget bzw. Fenster zu Ende")
+        # ADR-0208: a live voice/terminal question must free the GPU as soon as the
+        # current section ends -- so the owner's first question never waits out a
+        # whole night-shift batch. Reading the activity file's mtime is cheap, so
+        # this check is NOT behind the 20 s throttle that guards the expensive
+        # systemctl/Ollama/SQLite checks below.
+        if not self.ohne_bedingungen:
+            grenze = float(self.global_cfg["pausen"].get("nutzer_inaktiv_minuten", 20))
+            vor_ask = bedingungen.ask_aktiv_vor_minuten()
+            if grenze > 0 and vor_ask is not None and vor_ask < grenze:
+                raise Abbruch(f"pausiert: Sprach-/Terminal-Anfrage aktiv (vor {vor_ask:.0f} min)")
         if self.ohne_bedingungen or time.time() - self._geprueft < PRUEF_ABSTAND_S:
             return
         self._geprueft = time.time()

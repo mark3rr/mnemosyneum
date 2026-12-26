@@ -29,7 +29,10 @@ once by hand and see what it did in the last nights.
 2. The **status** is shown at the top:
    - **läuft** (running) – a task is working right now (which one is shown next to it)
    - **pausiert** (paused) – someone is using the server (reason next to it, e.g. "agent
-     job running" or "chat active"); it continues on the next attempt (every 10 minutes)
+     job running" or "chat active"); it continues on the next attempt (every 10 minutes).
+     If you ask by **voice or at the terminal**, the night shift frees the GPU at once
+     (at the end of the current, short section) – your first question does not wait for a
+     whole run to finish.
    - **wartet** (waiting) – outside the time window
    - **fertig** (done) – all tasks of this night finished
 3. Set the **time window** (default 01:00–06:00) and the **pause conditions** (CPU load,

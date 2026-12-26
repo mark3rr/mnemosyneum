@@ -49,7 +49,7 @@ AUFGABE = {
     "beschreibung": "Lange Chats/Quellen in Abschnitte teilen und je Abschnitt eine Zusammenfassung als zusätzlichen Such-Chunk anlegen.",
     "aktiv": True,
     "budget_minuten": 150,
-    "einstellungen": {"min_absaetze": 300, "absaetze_pro_abschnitt": 40, "modell": "qwen3:8b"},
+    "einstellungen": {"min_absaetze": 300, "absaetze_pro_abschnitt": 15, "modell": "qwen3:8b"},
     "felder": {"min_absaetze": "ab wie vielen Absätzen (Chunks)", "absaetze_pro_abschnitt": "Absätze je Abschnitt",
                "modell": "Ollama-Modell"},
 }
@@ -138,7 +138,7 @@ def objekt_aufwerten(ctx, pfad: Path, private_themen: set) -> tuple[int, bool]:
     gespeichert = obj.get("chunks", [])
     if len(chunks) != len(gespeichert):
         return 0, True                                 # source new, but not yet re-curated -> later
-    grenzen = abschnitte(chunks, int(ctx.cfg.get("absaetze_pro_abschnitt", 40)))
+    grenzen = abschnitte(chunks, int(ctx.cfg.get("absaetze_pro_abschnitt", 15)))
     datei = FORTSCHRITT / f"{obj['id'][:150]}.json"
     st = json.loads(datei.read_text()) if datei.exists() else {}
     if st.get("pruefsumme") != pruefsumme or st.get("gesamt") != len(grenzen):

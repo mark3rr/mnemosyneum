@@ -29,7 +29,10 @@ letzten Nächten getan hat.
    - **läuft** – eine Aufgabe arbeitet gerade (welche, steht daneben)
    - **pausiert** – jemand nutzt den Server (Grund steht daneben, z. B.
      „Agent-Auftrag läuft“ oder „Chat aktiv“); es geht beim nächsten
-     Versuch (alle 10 Minuten) weiter
+     Versuch (alle 10 Minuten) weiter. Fragst du per **Sprache oder am
+     Terminal**, gibt die Nachtschicht die GPU sofort frei (am Ende des
+     laufenden, kurzen Abschnitts) – deine erste Frage wartet nicht auf einen
+     ganzen Durchlauf.
    - **wartet** – außerhalb des Zeitfensters
    - **fertig** – alle Aufgaben dieser Nacht erledigt
 3. **Zeitfenster** einstellen (Standard 01:00–06:00) und die

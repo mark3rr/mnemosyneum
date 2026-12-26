@@ -90,6 +90,20 @@ def webui_aktiv_vor_minuten() -> float | None:
     return (time.time() - float(letzte)) / 60 if letzte else None
 
 
+ASK_AKTIVITAET = REPO / "generated" / "reports" / "last-ask-activity"
+
+
+def ask_aktiv_vor_minuten() -> float | None:
+    """Minutes since the last terminal/voice/Assist question (ADR-0208). Those go
+    through the Ask API, which touches this file -- they do NOT show up in Open
+    WebUI's last_active_at, so without this the night shift kept hammering the
+    embedding model while someone was talking to the terminal."""
+    try:
+        return (time.time() - ASK_AKTIVITAET.stat().st_mtime) / 60
+    except OSError:
+        return None
+
+
 def last_pro_kern() -> float:
     return os.getloadavg()[0] / (os.cpu_count() or 1)
 
@@ -112,6 +126,10 @@ def blockiert(pausen: dict, eigene_modelle: dict, beim_start: bool) -> str | Non
     vor = webui_aktiv_vor_minuten()
     if grenze > 0 and vor is not None and vor < grenze:
         return f"Nutzer im Chat aktiv (vor {vor:.0f} min)"
+    # ADR-0208: terminal/voice/Assist counts as activity too (goes via the Ask API).
+    vor_ask = ask_aktiv_vor_minuten()
+    if grenze > 0 and vor_ask is not None and vor_ask < grenze:
+        return f"Sprach-/Terminal-Anfrage aktiv (vor {vor_ask:.0f} min)"
     if beim_start:
         last = last_pro_kern()
         if last > float(pausen.get("max_last_pro_kern", 0.6)):

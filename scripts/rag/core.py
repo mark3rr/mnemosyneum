@@ -1286,9 +1286,57 @@ _WEB_TABU = (
 )
 
 
+# Extra private terms live OUTSIDE the shipped source (never in Git/package):
+# a runtime file, so concrete condition/finance words can be blocked without
+# spelling them out in the public code.
+_WEB_TABU_DATEI = REPO_ROOT / "config" / "mnemo" / "zugaenge" / "web-tabu.txt"
+_web_tabu_cache: Optional[tuple] = None
+
+
+def _web_tabu_begriffe() -> tuple:
+    global _web_tabu_cache
+    if _web_tabu_cache is None:
+        begriffe = set(_WEB_TABU)
+        try:
+            for zeile in _WEB_TABU_DATEI.read_text(encoding="utf-8").splitlines():
+                zeile = zeile.strip().lower()
+                if zeile and not zeile.startswith("#"):
+                    begriffe.add(zeile)
+        except OSError:
+            pass
+        _web_tabu_cache = tuple(begriffe)
+    return _web_tabu_cache
+
+
 def _frage_web_tabu(question: str) -> bool:
     q = question.lower()
-    return any(w in q for w in _WEB_TABU)
+    return any(w in q for w in _web_tabu_begriffe())
+
+
+def _frage_ist_privat_llm(question: str) -> bool:
+    """Fail-closed LLM gate before any web search: True (= private, keep off the
+    web) for health/finance/personal questions AND whenever the model is unsure
+    or unreachable. Catches conditions that no keyword list spells out."""
+    system = ("Entscheide, ob die folgende Frage ein privates/persönliches Thema "
+              "betrifft: Gesundheit, Krankheit, Symptome, Medikamente, Psyche, "
+              "Finanzen, Konto, Beziehungen oder Ähnliches. Antworte mit GENAU "
+              "einem Wort: ja oder nein.")
+    try:
+        r = requests.post(
+            f"{OLLAMA_URL}/api/chat",
+            json={"model": ANSWER_MODEL,
+                  "messages": [{"role": "system", "content": system},
+                               {"role": "user", "content": question}],
+                  "think": False, "stream": False,
+                  "options": {"num_ctx": 2048, "num_predict": 3}},
+            timeout=20)
+        r.raise_for_status()
+        wort = (r.json()["message"]["content"] or "").strip().lower()
+    except Exception:  # noqa: BLE001
+        return True   # model unreachable -> do not risk a web search
+    if wort.startswith("nein"):
+        return False
+    return True       # "ja" or anything unclear -> fail closed (no web)
 
 
 def _web_suche(question: str, n: int = 5, timeout: int = 15) -> list[dict]:
@@ -1318,7 +1366,7 @@ def _web_fallback(question: str, spoken: bool = False, kurz: bool = False,
                   sprache: Optional[str] = None) -> Optional[str]:
     """A short, web-grounded answer when the knowledge base had none, or None
     (then the caller keeps the honest no-match answer). See the guard rails above."""
-    if _frage_web_tabu(question):
+    if _frage_web_tabu(question) or _frage_ist_privat_llm(question):
         return None
     treffer = _web_suche(question)
     if not treffer:

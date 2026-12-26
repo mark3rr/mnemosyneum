@@ -42,7 +42,20 @@ API_VERSION = "v1"
 
 CLIENTS_FILE = core.REPO_ROOT / "config" / "mnemo" / "api-clients.json"
 LOG_FILE = core.REPO_ROOT / "generated" / "reports" / "ask-api.log"
+# ADR-0208: marker so the night shift knows the terminal/voice/Assist is in use
+# (those questions go through this Ask API, not Open WebUI). Its mtime = last
+# question; bedingungen.py pauses the shift while it is recent.
+AKTIVITAET_FILE = core.REPO_ROOT / "generated" / "reports" / "last-ask-activity"
 DEFAULT_RATE_LIMIT_PER_MINUTE = 60
+
+
+def _markiere_aktivitaet() -> None:
+    """Touch the activity marker (mtime); content is irrelevant, no text stored."""
+    try:
+        AKTIVITAET_FILE.parent.mkdir(parents=True, exist_ok=True)
+        AKTIVITAET_FILE.touch()
+    except OSError:
+        pass
 
 # Bound on 0.0.0.0 so Home Assistant's/an Alexa bridge's container can
 # reach it -- that also means every other device on the LAN can reach
@@ -240,6 +253,7 @@ class Handler(BaseHTTPRequestHandler):
         if eigene_antwort is not None:
             self._json_response(200, {"answer": eigene_antwort, "sources": [], "request_id": self.request_id})
             return
+        _markiere_aktivitaet()   # terminal/voice/Assist is in use -> pause night shift
         result = core.answer(question, top_k=top_k, spoken=spoken, kurz=kurz,
                              include_private=_client_may_see_private(self.client_id),
                              verlauf=verlauf)
@@ -279,6 +293,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
         final_hits = []
+        _markiere_aktivitaet()   # terminal/voice/Assist is in use -> pause night shift
         # Custom voice command? Send as one text piece + completion -- the same
         # event sequence as a normal answer, just without sources.
         eigene_antwort = sprachbefehle.antwort_fuer(question)

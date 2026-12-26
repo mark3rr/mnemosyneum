@@ -137,6 +137,15 @@
     </div>
 
     <div class="intro" style="padding:18px 0 4px"><h2 data-en="Voices">Stimmen</h2></div>
+    <div class="field" style="margin:8px 0 12px">
+      <label for="tempo" data-en="Speaking speed (all voices):">Sprechtempo (alle Stimmen):</label>
+      <select id="tempo">
+        <option value="1" data-en="normal">normal</option>
+        <option value="1.1" data-en="a little faster">etwas schneller</option>
+        <option value="1.2" data-en="faster">schneller</option>
+        <option value="1.35" data-en="very fast">sehr schnell</option>
+      </select>
+    </div>
     <audio id="probe" controls hidden style="width:100%;margin-top:10px"></audio>
     <div id="list" class="list"></div>
     <div id="empty" class="empty" hidden data-en="No voices yet.">Noch keine Stimmen.</div>
@@ -288,7 +297,7 @@
 
   async function load(wunsch) {
     try {
-      stimmen = (await api("/v1/stimmen")).stimmen || [];
+      const alles = await api("/v1/stimmen"); stimmen = alles.stimmen || []; $("tempo").value = String(alles.tempo || 1);
       if (!stimmen.some(v => v.name === offen && v.art === "klon")) offen = "";
       const details = offen ? await api("/v1/stimme/" + encodeURIComponent(offen)) : null;
       $("list").replaceChildren(...stimmen.map(v => card(v, v.name === offen ? details : null)));
@@ -305,6 +314,11 @@
       await $("probe").play().catch(() => status(T("Fertig – tippe auf Abspielen.", "Ready – tap play.")));
     } catch (e) { status(e.message, true); }
   }
+  $("tempo").onchange = async () => {
+    try { await api("/v1/stimme/tempo", {method:"POST", body:JSON.stringify({tempo:Number($("tempo").value)}), headers:{"Content-Type":"application/json"}});
+      const v = stimmen.find(s => s.gewaehlt) || stimmen[0]; if (v) await anhoeren(v.name); }
+    catch (e) { status(e.message, true); }
+  };
   async function festlegen(name, id) {
     status(T("Stimme wird umgestellt …", "Switching the voice …"));
     try { await api("/v1/stimme/" + encodeURIComponent(name) + "/aufnahme", {method:"POST", body:JSON.stringify({id}), headers:{"Content-Type":"application/json"}});

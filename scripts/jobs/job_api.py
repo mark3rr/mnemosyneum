@@ -2935,6 +2935,7 @@ class Handler(BaseHTTPRequestHandler):
           GET  /v1/stimmen                 list voices + the chosen one
           POST /v1/stimme?name=&text=      add a recording (audio body): the first one creates the
                                            voice, further ones are rated and may be suggested
+          POST /v1/stimme/tempo {tempo}    how fast every answer is spoken
           GET  /v1/stimme/<name>           its recordings with rating
           POST /v1/stimme/<name>/probe     hear the voice (WAV of a fixed sentence)
           POST /v1/stimme/<name>/aufnahme {id}           use this recording
@@ -2953,6 +2954,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.command == "POST" and bare == f"{base}/waehlen":
                 return self._json_response(200, stimmen_manager.waehlen(
                     str(self._read_json().get("name", ""))), cache=False)
+            if self.command == "POST" and bare == f"{base}/tempo":
+                return self._json_response(200, stimmen_manager.tempo_setzen(self._read_json().get("tempo")), cache=False)
             m_del = re.fullmatch(re.escape(base) + r"/([a-z0-9-]{1,40})/loeschen", bare)
             if self.command == "POST" and m_del:
                 return self._json_response(200, stimmen_manager.loeschen(m_del.group(1)), cache=False)
@@ -2996,7 +2999,9 @@ class Handler(BaseHTTPRequestHandler):
         ende = time.monotonic() + 90
         while True:
             try:
-                return self._send_bytes(_wyoming_synthesize(satz, voice=name), "audio/wav")
+                roh = _wyoming_synthesize(satz, voice=name)
+                # The way answers sound: same loudness and speaking rate.
+                return self._send_bytes(*(pegel.ton_angleichen(roh, ha_tts.tempo()) or (roh, "audio/wav")))
             except (OSError, RuntimeError, ValueError):
                 if time.monotonic() > ende:
                     raise stimmen_manager.StimmeFehler(

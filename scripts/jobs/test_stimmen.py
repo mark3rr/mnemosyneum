@@ -51,6 +51,17 @@ class PegelTest(unittest.TestCase):
             self.assertEqual(typ, "audio/mpeg")
             self.assertAlmostEqual(self._sprachpegel(neu), pegel.SPRACHE_DBFS, delta=1.5)
 
+    def test_tempo_verkuerzt_ohne_die_tonhoehe_zu_aendern(self):
+        def lesen(audio):
+            roh = subprocess.run(["ffmpeg", "-v", "error", "-i", "pipe:0", "-ac", "1", "-ar", "16000", "-f", "f32le", "-"],
+                                 input=audio, capture_output=True).stdout
+            x = np.frombuffer(roh, dtype=np.float32)
+            return len(x) / 16000, float(np.argmax(np.abs(np.fft.rfft(x))) * 16000 / len(x))
+        original = ton(6)
+        (lang, ton_a), (kurz, ton_b) = lesen(original), lesen(pegel.ton_angleichen(original, 1.2)[0])
+        self.assertAlmostEqual(kurz, lang / 1.2, delta=0.15)
+        self.assertAlmostEqual(ton_a, ton_b, delta=6)
+
     def test_stille_bleibt_stille(self):
         self.assertIsNone(pegel.ton_angleichen(ton(2, rauschen=0.0002, pegel=0)))
 
@@ -116,6 +127,16 @@ class StimmenTest(unittest.TestCase):
         def kaputt(pcm):
             raise OSError("not reachable")
         self.assertTrue(sm.aufnehmen("Alex", SATZ, ton(6), hoeren=kaputt)["verwendet"])
+
+    def test_tempo_und_stimme_bleiben_nebeneinander(self):
+        self._auf(ton(6))
+        sm.tempo_setzen(1.2)
+        sm.waehlen("alex")
+        self.assertEqual((sm.liste()["gewaehlt"], sm.liste()["tempo"]), ("alex", 1.2))
+        sm.loeschen("alex")
+        self.assertEqual((sm.liste()["gewaehlt"], sm.liste()["tempo"]), ("", 1.2))
+        with self.assertRaises(sm.StimmeFehler):
+            sm.tempo_setzen(9)
 
     def test_loeschen(self):
         a, b = self._auf(ton(6, rauschen=0.02)), self._auf(ton(6))

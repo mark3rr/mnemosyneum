@@ -45,6 +45,15 @@ def _gewaehlte_stimme() -> str:
         return ""
 
 
+def tempo() -> float:
+    """Speaking rate chosen on the page "Eigene Stimme" (1.0 = as the voice speaks)."""
+    cfg = REPO_ROOT / "config" / "mnemo" / "stimme.json"
+    try:
+        return min(1.5, max(0.8, float(json.loads(cfg.read_text()).get("tempo") or 1.0)))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return 1.0
+
+
 def _assist_stimme() -> dict:
     """The answer voice: a hand-picked own voice (ADR-0212) wins; otherwise read
     engine/voice/language from HA's Assist pipelines (prefer the German
@@ -104,7 +113,7 @@ def synthesize(text: str, voice: str | None = None, timeout: float = 30):
         if not audio:
             return None
         try:
-            return pegel.ton_angleichen(audio) or (audio, ctype or "audio/mpeg")
+            return pegel.ton_angleichen(audio, tempo()) or (audio, ctype or "audio/mpeg")
         except Exception:  # noqa: BLE001 -- numpy/ffmpeg missing: better quiet than silent
             return audio, ctype or "audio/mpeg"
     except (OSError, ValueError):

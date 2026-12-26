@@ -83,11 +83,36 @@ def _reload() -> None:
         pass
 
 
-def gewaehlt() -> str:
+TEMPI = (1.0, 1.1, 1.2, 1.35)               # offered speaking rates
+
+
+def _einstellung() -> dict:
+    """{"voice": answer voice, "tempo": speaking rate} -- both optional."""
     try:
-        return str(json.loads(CFG.read_text()).get("voice") or "")
+        d = json.loads(CFG.read_text())
+        return d if isinstance(d, dict) else {}
     except (OSError, ValueError):
-        return ""
+        return {}
+
+
+def _einstellen(**neu) -> None:
+    """Change single settings, keep the others."""
+    CFG.parent.mkdir(parents=True, exist_ok=True)
+    tmp = CFG.with_suffix(".tmp")
+    tmp.write_text(json.dumps({**_einstellung(), **neu}, ensure_ascii=False))
+    os.replace(tmp, CFG)
+
+
+def gewaehlt() -> str:
+    return str(_einstellung().get("voice") or "")
+
+
+def tempo_setzen(tempo) -> dict:
+    """How fast every answer is spoken (ha_tts.tempo reads it)."""
+    if tempo not in TEMPI:
+        raise StimmeFehler(t("Unbekanntes Tempo.", "Unknown speed."))
+    _einstellen(tempo=tempo)
+    return {"tempo": tempo}
 
 
 # =============================================================================
@@ -235,7 +260,7 @@ def liste() -> dict:
                     continue
                 stimmen.append({"name": d.name, "sprache": lang_dir.name, "art": art,
                                 "aufnahmen": len(_aufnahmen(d)), "gewaehlt": d.name == gew})
-    return {"stimmen": stimmen, "gewaehlt": gew}
+    return {"stimmen": stimmen, "gewaehlt": gew, "tempo": _einstellung().get("tempo") or 1.0}
 
 
 def aufnehmen(name: str, text: str, audio: bytes, hoeren=None) -> dict:
@@ -357,10 +382,7 @@ def loeschen(name: str) -> dict:
                 shutil.rmtree(d, ignore_errors=True)
                 entfernt = True
         if gewaehlt() == slug:               # chosen voice gone -> back to default
-            try:
-                CFG.unlink()
-            except OSError:
-                pass
+            _einstellen(voice="")
     if entfernt:
         _reload()
     return {"geloescht": entfernt, "name": slug}
@@ -372,8 +394,5 @@ def waehlen(name: str) -> dict:
     slug = _slug(name)
     if slug and not any(s["name"] == slug for s in liste()["stimmen"]):
         raise StimmeFehler(t("Stimme nicht gefunden.", "Voice not found."), 404)
-    CFG.parent.mkdir(parents=True, exist_ok=True)
-    tmp = CFG.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"voice": slug}, ensure_ascii=False))
-    os.replace(tmp, CFG)
+    _einstellen(voice=slug)
     return {"gewaehlt": slug}

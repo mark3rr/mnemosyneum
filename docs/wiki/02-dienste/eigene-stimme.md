@@ -45,6 +45,14 @@ als Antwortstimme gewählt.
 
 ---
 
+## Sprechtempo ändern
+
+Auf derselben Seite unter **Sprechtempo** wählst du normal, etwas schneller, schneller
+oder sehr schnell. Es gilt für alle Stimmen und ab der nächsten Antwort, die Tonhöhe bleibt
+gleich. Nach der Auswahl hörst du gleich eine Probe.
+
+---
+
 ## Was „verbessern" bedeutet
 
 OmniVoice lernt nicht aus vielen Sätzen, sondern ahmt **eine** kurze Aufnahme nach

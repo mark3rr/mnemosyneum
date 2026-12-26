@@ -46,6 +46,14 @@ as the answer voice.
 
 ---
 
+## Changing the speaking speed
+
+On the same page, under **Speaking speed**, choose normal, a little faster, faster or very
+fast. It applies to all voices from the next answer on, the pitch stays the same. After
+choosing you hear a sample right away.
+
+---
+
 ## What "refine" means
 
 OmniVoice does not learn from many sentences, it imitates **one** short recording

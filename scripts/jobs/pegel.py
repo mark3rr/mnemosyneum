@@ -54,9 +54,10 @@ def wav_angleichen(wav: Path) -> None:
         w.writeframes(np.round(x * faktor * 32767).astype(np.int16).tobytes())
 
 
-def ton_angleichen(audio: bytes) -> tuple[bytes, str] | None:
-    """Level encoded speech (MP3, WAV, ...). Returns (mp3, type), or None when it is
-    already right within 1 dB or cannot be processed -- then use the original."""
+def ton_angleichen(audio: bytes, tempo: float = 1.0) -> tuple[bytes, str] | None:
+    """Level encoded speech (MP3, WAV, ...) and let it speak faster or slower (ffmpeg's
+    atempo keeps the pitch). Returns (mp3, type), or None when nothing is to be changed
+    or it cannot be processed -- then use the original."""
     import numpy as np
     ff = shutil.which("ffmpeg")
     if not ff:
@@ -66,8 +67,8 @@ def ton_angleichen(audio: bytes) -> tuple[bytes, str] | None:
     if roh.returncode:
         return None
     hub = hub_db(np.frombuffer(roh.stdout, dtype=np.float32), 16000)
-    if abs(hub) < 1:
+    if abs(hub) < 1 and tempo == 1.0:
         return None
-    neu = subprocess.run([*basis, "-af", f"volume={hub:.1f}dB", "-c:a", "libmp3lame", "-b:a", "128k", "-f", "mp3", "pipe:1"],
+    neu = subprocess.run([*basis, "-af", f"volume={hub:.1f}dB,atempo={tempo:.2f}", "-c:a", "libmp3lame", "-b:a", "128k", "-f", "mp3", "pipe:1"],
                          input=audio, capture_output=True, timeout=30)
     return (neu.stdout, "audio/mpeg") if neu.returncode == 0 and neu.stdout else None

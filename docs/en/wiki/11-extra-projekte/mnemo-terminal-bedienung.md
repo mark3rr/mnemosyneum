@@ -2,9 +2,11 @@
 
 🇬🇧 **English** · 🇩🇪 [Deutsch](../../../wiki/11-extra-projekte/mnemo-terminal-bedienung.md)
 
-User manual for the Mnemo-Terminal on the M5 Cardputer ADV: all pages, keys and key
-combinations. The Cardputer ADV is used with its keyboard only, the display is not a
-touchscreen. The device shows German labels.
+The Mnemo-Terminal on the M5 Cardputer ADV has these keys and key combinations: Tab = next
+page, Enter = send, Del = delete a character, hold Esc = speak, Fn + ; = scroll up,
+Fn + . = scroll down, Fn + L = lock, Fn + R = restart, Fn + T = sound test. There are no
+combinations with Ctrl. The Cardputer ADV is used with its keyboard only, the display is not
+a touchscreen. The device shows German labels.
 
 ---
 
@@ -49,7 +51,7 @@ no way back. Unfinished input is lost when you change the page.
 **Type a question on the Cardputer ADV:** press Tab until FRAGEN, type the question, Enter. Scroll
 long answers up with Fn + ; and down with Fn + .
 
-**Speak a question on the Cardputer ADV:** press Tab until FRAGEN. Hold the Esc key at the top
+**Ask a question by voice on the Cardputer ADV (speak instead of typing):** press Tab until FRAGEN. Hold the Esc key at the top
 left, wait until "Sprich jetzt ..." (speak now) appears at the bottom, speak, release. A
 recording is at most 60 seconds. The answer is shown and read aloud.
 
@@ -76,6 +78,12 @@ start, after three minutes without input and with Fn + L.
 
 **Change or switch off the password on the Cardputer ADV:** on SETUP press s, enter the current
 password first, then the new one. An empty new password switches the lock off.
+
+**Fn + L on the Cardputer ADV (lock):** Fn + L locks the Mnemo-Terminal at once. If no password is
+set yet, it asks for a new one from firmware 1.0.47 on.
+
+**Fn + R and Fn + T on the Cardputer ADV:** Fn + R restarts the device. Fn + T starts the sound test
+against clicks in the speaker.
 
 **Unlock the Cardputer ADV:** type the password, Enter. From the third wrong try on the device waits
 10 seconds, then longer each time, at most 5 minutes.

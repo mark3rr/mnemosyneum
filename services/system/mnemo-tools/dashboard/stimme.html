@@ -31,17 +31,17 @@
     font:15px/1.5 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif;
     padding:env(safe-area-inset-top) max(16px,env(safe-area-inset-right)) calc(30px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left)) }
   header,main { max-width:900px; margin:auto }
-  header { padding:18px 0; border-bottom:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; gap:10px }
+  header { padding:12px 0; border-bottom:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; gap:10px }
   .brand { font-weight:700; letter-spacing:-.02em; font-size:17px; display:flex; align-items:center; gap:10px }
   .brand img { width:30px }
   a { text-decoration:none; color:inherit } a:hover { color:var(--cyan) }
   h1,h2,p { margin:0 } h1 { font-size:clamp(1.7rem,4vw,2.4rem); letter-spacing:-.03em }
   h2 { font-size:1.05rem; letter-spacing:-.02em }
-  .intro { padding:20px 0 }
+  .intro { padding:18px 0 14px }
   p,.muted { color:var(--muted) } .note { font-size:.84rem; color:var(--muted) }
   input,textarea,select,button,.btn { font:inherit; color:inherit; background:var(--field); border:1px solid var(--line); border-radius:10px; min-height:44px }
   input,textarea,select { width:100%; padding:9px 12px; font-size:16px; accent-color:var(--cyan) }
-  textarea { min-height:104px; resize:vertical; line-height:1.4 }
+  textarea { min-height:60px; resize:none; overflow:hidden; font-size:1.15rem; line-height:1.45; field-sizing:content }
   button,.btn { padding:9px 15px; cursor:pointer; font-size:.9rem; font-weight:600; display:inline-flex; align-items:center; gap:8px; justify-content:center }
   button:hover,.btn:hover { border-color:#4d708e; color:var(--cyan) }
   button:disabled { opacity:.5; cursor:default }
@@ -50,10 +50,18 @@
   .ghost { background:transparent; border-color:transparent; color:var(--muted); padding:8px }
   .rec { color:#ffd9c2; background:#3a1726; border-color:#5a2740 }
   .rec.active { color:#fff; background:#b3283f; border-color:transparent }
+  .icon { width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round }
+  /* Key and language keep one compact size on phones; the long label used to wrap. */
+  header button { min-width:44px; height:44px; padding:0 10px; white-space:nowrap }
   .panel { border:1px solid var(--line); border-radius:16px; padding:18px;
     background:linear-gradient(133deg,#131e33,#0d1526) }
-  .field { margin:12px 0 } .field label { display:block; font-size:.82rem; color:var(--muted); margin-bottom:5px }
+  .field { margin:0 0 16px } .field > label,.zeile label { display:block; font-size:.82rem; color:var(--muted); margin-bottom:5px }
+  .zeile { display:flex; align-items:center; justify-content:space-between; gap:10px } .zeile label { margin:0 }
+  .zeile .ghost { font-size:.82rem; color:var(--cyan); padding:0 }
   .reczeile { display:flex; gap:10px; flex-wrap:wrap; align-items:center }
+  .aktionen { display:grid; gap:10px } .aktionen > * { width:100% }
+  .aktionen .gross { min-height:54px; font-size:1rem }
+  .aktionen .btn { background:transparent; border-color:transparent; color:var(--muted); font-size:.84rem }
   #status { margin-top:10px; font-size:.88rem } #status:empty { display:none }
   #status.err { color:var(--hot) }
   .list { display:grid; gap:12px; margin-top:20px }
@@ -61,7 +69,7 @@
     display:flex; align-items:center; justify-content:space-between; gap:12px }
   .card h2 { overflow-wrap:anywhere } .card .meta { font:.78rem var(--mono); color:var(--cyan); margin-top:3px }
   .card.on { border-color:var(--cyan) }
-  .card .acts { display:flex; gap:6px; flex:none } .card .acts button { min-height:38px; padding:7px 10px }
+  .card .acts { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px } .card .acts button { min-height:38px; padding:7px 10px }
   .card.offen { display:block } .kopf { display:flex; align-items:center; justify-content:space-between; gap:12px }
   .takes { display:grid; gap:8px; margin-top:12px; border-top:1px solid var(--line); padding-top:12px }
   .take { display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:.86rem }
@@ -79,7 +87,8 @@
 <header>
   <a class="brand" href="/"><img src="/favicon.svg" alt="">Mnemosyneum</a>
   <div style="display:flex;gap:8px">
-    <button id="change" class="ghost" hidden data-en="Change key">Schlüssel wechseln</button>
+    <button id="change" class="ghost" hidden aria-label="Schlüssel wechseln" title="Schlüssel wechseln" data-en-aria-label="Change key" data-en-title="Change key">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3M14 9l2 2"/></svg></button>
     <button id="lang" data-en="DE" lang="en">EN</button>
   </div>
 </header>
@@ -110,22 +119,21 @@
         <input type="text" id="name" maxlength="32" placeholder="z. B. Alex" data-en-placeholder="e.g. Alex" autocomplete="off">
       </div>
       <div class="field">
-        <label for="text" data-en="Read this sentence aloud:">Lies diesen Satz vor:</label>
-        <textarea id="text"></textarea>
-        <button type="button" id="anderer" class="ghost" data-en="Another sentence">Anderer Satz</button>
-      </div>
-      <div class="field">
-        <div class="reczeile">
-          <button type="button" id="rec" class="rec" data-en="Start recording">Aufnahme starten</button>
-          <label class="btn" style="margin:0"><span data-en="Upload file">Datei hochladen</span>
-            <input type="file" id="file" accept="audio/*" hidden></label>
-          <span id="recinfo" class="note"></span>
+        <div class="zeile">
+          <label for="text" data-en="Read this sentence aloud:">Lies diesen Satz vor:</label>
+          <button type="button" id="anderer" class="ghost" data-en="Another sentence">Anderer Satz</button>
         </div>
-        <audio id="preview" controls hidden style="width:100%;margin-top:10px"></audio>
+        <textarea id="text" rows="3"></textarea>
       </div>
-      <button class="primary" id="save" data-en="Save recording">Aufnahme speichern</button>
+      <div class="aktionen">
+        <button type="button" id="rec" class="rec gross"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg><span id="recText" data-en="Start recording">Aufnahme starten</span></button>
+        <audio id="preview" controls hidden></audio>
+        <button type="button" class="primary gross" id="save" data-en="Save recording" hidden>Aufnahme speichern</button>
+        <label class="btn"><span data-en="Upload a file instead">Stattdessen Datei hochladen</span>
+          <input type="file" id="file" accept="audio/*" hidden></label>
+      </div>
       <p id="status" role="status"></p>
-      <p class="note" style="margin-top:8px" data-en="Quiet room, normal distance, calm voice. The best recording is used automatically. Everything stays on your own server.">Ruhiger Raum, normaler Abstand, ruhig sprechen. Die beste Aufnahme wird automatisch verwendet. Alles bleibt auf deinem eigenen Server.</p>
+      <p class="note" style="margin-top:12px" data-en="Speak calmly in a quiet room. The best recording is used automatically. Everything stays on your server.">Sprich ruhig, in einem leisen Raum. Die beste Aufnahme wird automatisch verwendet. Alles bleibt auf deinem Server.</p>
     </div>
 
     <div class="intro" style="padding:18px 0 4px"><h2 data-en="Voices">Stimmen</h2></div>
@@ -186,8 +194,13 @@
     } finally { clearTimeout(timeout); }
   }
 
-  function setBlob(b, label) { blob = b; const url = URL.createObjectURL(b);
-    $("preview").src = url; $("preview").hidden = false; $("recinfo").textContent = label; }
+  // Saving is offered only when there is something to save; then it is the main button.
+  function setBlob(b) {
+    blob = b; $("save").hidden = $("preview").hidden = !b; recText();
+    if (b) $("preview").src = URL.createObjectURL(b); else $("preview").removeAttribute("src");
+  }
+  function recText(laeuft = false) { $("rec").classList.toggle("active", laeuft);
+    $("recText").textContent = laeuft ? T("Aufnahme stoppen", "Stop recording") : blob ? T("Noch einmal aufnehmen", "Record again") : T("Aufnahme starten", "Start recording"); }
 
   // --- Recording in the browser (MediaRecorder) ---
   $("rec").onclick = async () => {
@@ -200,13 +213,12 @@
       chunks = []; recorder = new MediaRecorder(stream);
       recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
       recorder.onstop = () => { stream.getTracks().forEach(t => t.stop());
-        setBlob(new Blob(chunks, {type: recorder.mimeType || "audio/webm"}), T("Aufnahme bereit", "Recording ready"));
-        $("rec").textContent = T("Aufnahme starten", "Start recording"); $("rec").classList.remove("active"); };
-      recorder.start(); $("rec").textContent = T("Aufnahme stoppen", "Stop recording"); $("rec").classList.add("active");
+        setBlob(new Blob(chunks, {type: recorder.mimeType || "audio/webm"})); status(""); };
+      setBlob(null); recorder.start(); recText(true);
       status(T("Aufnahme läuft … lies den Satz vor.", "Recording … read the sentence."));
     } catch { status(T("Kein Mikrofon-Zugriff.", "No microphone access."), true); }
   };
-  $("file").onchange = e => { const f = e.target.files[0]; if (f) setBlob(f, f.name); };
+  $("file").onchange = e => { const f = e.target.files[0]; if (f) setBlob(f); };
 
   // --- Which voice, which sentence ---
   function zielAuffrischen(wunsch) {
@@ -220,7 +232,10 @@
   }
   $("ziel").onchange = () => { $("nameFeld").hidden = $("ziel").value !== ""; };
   let satz = Math.floor(Math.random() * SAETZE.length);
-  function naechsterSatz() { satz = (satz + 1) % SAETZE.length; $("text").value = SAETZE[satz]; }
+  // Grow with the sentence (browsers without field-sizing need the script).
+  function hoehe() { const f = $("text"); f.style.height = "auto"; f.style.height = f.scrollHeight + 2 + "px"; }
+  $("text").oninput = hoehe; window.addEventListener("resize", hoehe);
+  function naechsterSatz() { satz = (satz + 1) % SAETZE.length; $("text").value = SAETZE[satz]; hoehe(); }
   $("anderer").onclick = naechsterSatz;
 
   $("save").onclick = async () => {
@@ -235,7 +250,7 @@
       status(T("Gespeichert, Qualität: ", "Saved, quality: ") + note(d.punkte) + (HINWEISE[d.hinweis] ? " (" + HINWEISE[d.hinweis] + ")" : "") + ". "
         + (d.verwendet ? T("Diese Aufnahme wird jetzt verwendet.", "This recording is used now.")
                        : T("Die bisherige bleibt in Gebrauch.", "The previous one stays in use.")));
-      blob = null; $("preview").hidden = true; $("recinfo").textContent = ""; $("name").value = "";
+      setBlob(null); $("name").value = "";
       naechsterSatz(); offen = d.name; await load(d.name);
     } catch (e) { status(e.message, true); }
     finally { $("save").disabled = false; }

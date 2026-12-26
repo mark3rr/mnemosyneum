@@ -37,7 +37,7 @@ REPO = Path(__file__).resolve().parents[2]
 ORDNER = REPO / "config" / "mnemo"
 DATEI = ORDNER / "vorschlaege.json"
 
-MAX_OFFEN = 100          # open proposals kept at once (a flood is dropped, oldest first)
+MAX_OFFEN = 100          # open proposals at once; when full, new ones are refused
 MAX_VERLAUF = 200        # answered proposals kept for the app's history
 MAX_TEXT = 4000          # a note body can be long; cap so the file can't grow unbounded
 
@@ -99,10 +99,11 @@ def vorschlagen(werkzeug: str, titel: str, parameter: dict | None = None,
     }
     with _lock:
         d = _laden()
+        # Refuse instead of dropping the oldest: a flood must never push out a
+        # genuine proposal the owner has not seen yet.
+        if len(d["offen"]) >= MAX_OFFEN:
+            raise VorschlagFehler("Zu viele offene Vorschläge – bitte erst in der App beantworten", 429)
         d["offen"].append(eintrag)
-        # Bound the queue: if it overflows, drop the oldest open proposal. A
-        # request should never be able to grow the file without limit.
-        d["offen"] = d["offen"][-MAX_OFFEN:]
         _speichern(d)
     return eintrag
 
@@ -139,6 +140,12 @@ def ergebnis(vorschlag_id: str, ok: bool, grund: str = "") -> dict:
         eintrag["beantwortet"] = time.time()
         eintrag["grund"] = str(grund or "")[:300]
         eintrag["status"] = "ja" if ok else "nein"
+        # Save the removal BEFORE running anything: this claims the proposal, so a
+        # second "Yes" (double tap, retry after a timeout) gets a 404 and a
+        # declined one stays declined. Without it the entry stayed open and an
+        # iMessage could go out twice (found 2026-12-26). If the process dies
+        # during the action it is lost, not repeated -- the safer way to fail.
+        _speichern(d)
 
     if ok:
         # Run the real action only after the owner's confirmation. A tool error

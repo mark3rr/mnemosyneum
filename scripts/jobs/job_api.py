@@ -29,6 +29,7 @@ Vaultwarden's :6443. See docs/wiki/01-systemueberblick/job-api.md.
 from __future__ import annotations
 
 import base64
+import ipaddress
 import json
 import urllib.parse
 import mimetypes
@@ -291,7 +292,8 @@ _REZEPT_CURSOR: dict[str, dict] = {}
 # and specific so a normal question never looks like "weiter".
 _WEITER_WOERTER = ("weiter", "mehr", "nächster", "naechster", "nächste", "naechste",
                    "weiterlesen", "weitermachen", "fortsetzen", "zubereitung",
-                   "und weiter", "wie geht es weiter", "wie gehts weiter", "rest")
+                   "und weiter", "wie geht es weiter", "wie gehts weiter", "rest",
+                   "next", "more")
 
 
 def _ist_weiter(frage: str) -> bool:
@@ -1056,6 +1058,15 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", 0))
         return json.loads(self.rfile.read(length) or b"{}")
 
+    def _ist_intern(self) -> bool:
+        """True for callers on this machine: loopback or a Docker network. A request
+        that came through the proxy also arrives from a Docker address, but carries
+        X-Forwarded-For -- it may stem from any device and does not count."""
+        if self.headers.get("X-Forwarded-For"):
+            return False
+        ip = ipaddress.ip_address(self.client_address[0])
+        return ip.is_loopback or ip in ipaddress.ip_network("172.16.0.0/12")
+
     def _authenticate(self) -> bool:
         _reload_clients_if_changed()
         key = (self.headers.get("X-Mnemo-Api-Key") or "").strip()
@@ -1519,13 +1530,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._error(400, "bad_request", t("ungültige Anfrage", "invalid request"))
             return self._json_response(200, web_render.rendern(str(b.get("url", "")), b.get("max", 4000)), cache=False)
         # ADR-0213: the shared tool catalogue (read) and proposing a CHANGING tool
-        # are key-less like /web/rendern (localhost/ai-network only, not public) --
-        # the catalogue reveals nothing private and a proposal changes nothing on
-        # its own. The MCP server reaches these keyless from the mcpo container.
+        # work without a key -- the catalogue reveals nothing private, a proposal
+        # changes nothing on its own. Proposing is limited to callers on this
+        # machine (_ist_intern: the mcpo container, the CLI); port 5070 and the
+        # proxy are open to the whole home network, so anyone else needs a key.
         # Reading or CONFIRMING a proposal stays administrator-only (handled after
         # authentication, see _handle_werkzeuge).
         if (route == "/werkzeuge" and self.command == "GET") or \
-                (self.command == "POST" and re.fullmatch(r"/werkzeug/[a-z0-9_]{1,60}", route)):
+                (self.command == "POST" and self._ist_intern()
+                 and re.fullmatch(r"/werkzeug/[a-z0-9_]{1,60}", route)):
             return self._handle_werkzeuge(route)
         # ADR-0156: tile groups -- read without a key (the dashboard has none; only
         # group and tile names inside), saving below with an administrator key.
@@ -2227,11 +2240,13 @@ class Handler(BaseHTTPRequestHandler):
         POST /werkzeug/<name> {parameter, bereich}
                                             propose a CHANGING tool; nothing is applied, a proposal is
                                             queued for the app. Read-only tools are refused here (they
-                                            run directly on their surface). Keyless from localhost: a
-                                            proposal is harmless, it cannot change anything on its own.
-        GET  /vorschlaege/offen             open proposals (administrators only -- may hold own content)
-        GET  /vorschlaege/hinweis           {offen, neueste} badge/poll (administrators only)
-        GET  /vorschlaege/verlauf           recently answered proposals (administrators only)
+                                            run directly on their surface). Without a key only for
+                                            callers on this machine (_ist_intern).
+        GET  /vorschlaege/hinweis           {offen, neueste} badge/poll, administrator key only
+        The routes below also need an open message session (X-Nachrichten-Sitzung), opened after
+        Face ID / Touch ID -- the same lock as /erinnerungen, so a key alone cannot confirm:
+        GET  /vorschlaege/offen             open proposals
+        GET  /vorschlaege/verlauf           recently answered proposals
         POST /vorschlaege/ergebnis/<id> {ok, grund}
                                             the app reports the owner's answer. This is the confirmation
                                             boundary (ADR-0191): administrators only, never the terminal's
@@ -2260,10 +2275,12 @@ class Handler(BaseHTTPRequestHandler):
             # --- everything below reads or answers proposals: admins only ----
             if not _is_admin(self.client_id):
                 return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
-            if route == "/vorschlaege/offen" and get:
-                return self._json_response(200, {"offen": vorschlaege.offen()}, cache=False)
             if route == "/vorschlaege/hinweis" and get:
                 return self._json_response(200, vorschlaege.hinweis(), cache=False)
+            if not nachrichten.sitzung_pruefen((self.headers.get("X-Nachrichten-Sitzung") or "").strip()):
+                return self._error(401, "session", t("Sitzung abgelaufen oder nicht offen -- bitte neu entsperren", "session expired or not open -- unlock again"))
+            if route == "/vorschlaege/offen" and get:
+                return self._json_response(200, {"offen": vorschlaege.offen()}, cache=False)
             if route == "/vorschlaege/verlauf" and get:
                 return self._json_response(200, {"verlauf": vorschlaege.verlauf()}, cache=False)
             m = re.fullmatch(r"/vorschlaege/ergebnis/([0-9a-f]{12})", route)

@@ -58,6 +58,7 @@ If you open this wiki for the first time, read
 - [Messages](02-dienste/nachrichten.md) – write from the iPhone and Mac apps to models and devices, with Face ID/Touch ID
 - [Shared reminders](02-dienste/erinnerungen.md) – ask about and add to shared lists in the chat, written only after "yes"
 - [Ollama](02-dienste/ollama.md) – the AI models themselves
+- [Own voice](02-dienste/eigene-stimme.md) – your own voice from a recording (clone), selectable as the answer voice
 - [External LLM](02-dienste/externes-llm.md) – optionally an external OpenAI-compatible model via API key (local stays the default)
 - [Coding assistant (local)](02-dienste/coding-assistent.md) – Mnemo-Coder in the chat and in VS Code
 - [Map](02-dienste/karte.md) — places and routes, map/satellite, import/export (GPX, Komoot, photos)

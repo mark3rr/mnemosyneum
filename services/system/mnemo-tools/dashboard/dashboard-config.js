@@ -109,6 +109,14 @@ window.DASHBOARD_CONFIG = {
       description_en: "Save a recipe link as a note",
     },
     {
+      // ADR-0212: eigene Stimme aus einer Aufnahme (OmniVoice-Klon).
+      name: "Eigene Stimme",
+      name_en: "Own voice",
+      app: "/stimme.html",
+      description: "Stimme aus Aufnahme anlegen & als Antwortstimme wählen",
+      description_en: "Create a voice from a recording & pick it as the answer voice",
+    },
+    {
       name: "Navidrome",
       description: "Musik-Streaming",
       description_en: "Music streaming",

@@ -69,6 +69,7 @@ Wenn du dieses Wiki zum ersten Mal aufschlägst: lies zuerst
 - [Nachrichten](02-dienste/nachrichten.md) — aus iPhone- und Mac-App an Modelle und Geräte schreiben, mit Face ID/Touch ID
 - [Geteilte Erinnerungen](02-dienste/erinnerungen.md) — geteilte Listen im Chat abfragen und ergänzen, schreiben nur nach „Ja“
 - [Ollama](02-dienste/ollama.md) — die KI-Modelle selbst
+- [Eigene Stimme](02-dienste/eigene-stimme.md) — eigene Stimme aus einer Aufnahme (Klon), als Antwortstimme wählbar
 - [Externes LLM](02-dienste/externes-llm.md) — optional ein externes, OpenAI-kompatibles Modell per API-Key (lokal bleibt Standard)
 - [n8n](02-dienste/n8n.md) — die Automatisierung im Hintergrund
 - [Qdrant](02-dienste/qdrant.md) — die Wissens-Datenbank

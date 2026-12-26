@@ -78,6 +78,7 @@ import logo_manager  # ADR-0153: logo & SVG page (picture -> vector with sliders
 import studio_manager  # ADR-0183: private video drafts
 import slicer_manager  # ADR-0201: isolated STL conversion
 import rezept_manager  # ADR-0206: save a recipe link as a note
+import stimmen_manager  # ADR-0212: own voices cloned from a recording (OmniVoice)
 import mac_agent  # ADR-0172: Mac agent ("Nemo für den Mac"), tools run by the macOS app
 import nachrichten  # ADR-0173: message module (mailboxes, 30-minute sessions)
 import erinnerungen  # ADR-0173: shared reminder lists, changes only after the owner's yes on the phone
@@ -1610,6 +1611,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._handle_slicer()
         if route == "/rezept" or route.startswith("/rezept/"):    # ADR-0206: recipe link -> note
             return self._handle_rezept()
+        if route == "/stimmen" or route == "/stimme" or route.startswith("/stimme/"):  # ADR-0212: own voices
+            return self._handle_stimme(route)
         if route == "/studio" or route.startswith("/studio/"):
             return self._handle_studio(route)
         if m_site_up and self.command == "POST":
@@ -2786,6 +2789,44 @@ class Handler(BaseHTTPRequestHandler):
                                                  "rezepte": rezept_manager.liste()["rezepte"]}, cache=False)
         except rezept_manager.RezeptFehler as exc:
             return self._error(exc.code, "rezept", str(exc))
+        except (json.JSONDecodeError, ValueError, TypeError):
+            return self._error(400, "invalid_request", t("Ungültige Anfrage", "invalid request"))
+        return self._error(400, "invalid_request", t("Ungültige Adresse.", "Invalid address."))
+
+    def _handle_stimme(self, route: str):
+        """ADR-0212: own voices (OmniVoice clones from a recording). Admin-only
+        (the dashboard's key).
+          GET  /v1/stimmen                 list voices + the chosen one
+          POST /v1/stimme?name=&text=      create a clone (audio body = recording)
+          POST /v1/stimme/waehlen {name}   pick the answer voice ("" = default)
+          POST /v1/stimme/<name>/loeschen  delete a voice
+        """
+        client = _CLIENTS.get(self.client_id)
+        if client is None or not client.get("enabled", True) or not _is_admin(self.client_id):
+            return self._error(403, "forbidden", t("Verwalterschlüssel erforderlich.", "Administrator key required."))
+        bare = self.path.split("?", 1)[0]
+        base = f"/{API_VERSION}/stimme"
+        try:
+            if self.command == "GET" and route == "/stimmen":
+                return self._json_response(200, stimmen_manager.liste(), cache=False)
+            if self.command == "POST" and bare == f"{base}/waehlen":
+                return self._json_response(200, stimmen_manager.waehlen(
+                    str(self._read_json().get("name", ""))), cache=False)
+            m_del = re.fullmatch(re.escape(base) + r"/([a-z0-9-]{1,40})/loeschen", bare)
+            if self.command == "POST" and m_del:
+                return self._json_response(200, stimmen_manager.loeschen(m_del.group(1)), cache=False)
+            if self.command == "POST" and bare == base:
+                q = parse_qs(urlparse(self.path).query)
+                name = (q.get("name") or [""])[0]
+                text = (q.get("text") or [""])[0]
+                length = int(self.headers.get("Content-Length", 0) or 0)
+                if length <= 0 or length > 9 * 1024 * 1024:
+                    return self._error(413, "invalid_length",
+                                       t("Aufnahme fehlt oder ist zu groß.", "Recording missing or too large."))
+                audio = self.rfile.read(length)
+                return self._json_response(201, stimmen_manager.erstellen(name, text, audio), cache=False)
+        except stimmen_manager.StimmeFehler as exc:
+            return self._error(exc.code, "stimme", str(exc))
         except (json.JSONDecodeError, ValueError, TypeError):
             return self._error(400, "invalid_request", t("Ungültige Anfrage", "invalid request"))
         return self._error(400, "invalid_request", t("Ungültige Adresse.", "Invalid address."))

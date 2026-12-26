@@ -31,11 +31,26 @@ PIPELINES = (REPO_ROOT / "services" / "smarthome" / "homeassistant"
 STANDARD = {"engine": "tts.omnivoice", "voice": "lena", "language": "de-DE"}
 
 
+def _gewaehlte_stimme() -> str:
+    """ADR-0212: the own voice the owner picked (stimmen_manager.waehlen),
+    config/mnemo/stimme.json {"voice": ...}. Empty/absent -> use the Assist
+    pipeline's voice instead."""
+    try:
+        from pathlib import Path as _P
+        cfg = _P(__file__).resolve().parents[2] / "config" / "mnemo" / "stimme.json"
+        return str(json.loads(cfg.read_text()).get("voice") or "")
+    except (OSError, ValueError):
+        return ""
+
+
 def _assist_stimme() -> dict:
-    """Read engine/voice/language from HA's Assist pipelines: prefer a German
-    pipeline that actually sets a TTS engine (the "Mnemosyneum" one). Falls back
-    to STANDARD. Reading the store keeps the Mac in sync with whatever the owner
-    picks for Assist."""
+    """The answer voice: a hand-picked own voice (ADR-0212) wins; otherwise read
+    engine/voice/language from HA's Assist pipelines (prefer the German
+    "Mnemosyneum" pipeline), falling back to STANDARD. OmniVoice is the engine
+    for a cloned/own voice."""
+    gew = _gewaehlte_stimme()
+    if gew:
+        return {"engine": "tts.omnivoice", "voice": gew, "language": "de-DE"}
     try:
         items = json.loads(PIPELINES.read_text(encoding="utf-8")).get("data", {}).get("items", [])
     except (OSError, ValueError):

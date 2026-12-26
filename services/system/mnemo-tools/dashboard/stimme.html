@@ -1,0 +1,245 @@
+<!doctype html>
+<!--
+  Mnemosyneum eigene Stimmen (ADR-0212), served as /stimme.html by the dashboard.
+  Record (or upload) a short sample, give the spoken text and a name -> the server
+  stores it as an OmniVoice clone (ref.wav + ref.txt) and can use it as the answer
+  voice. A cloned voice keeps one fixed timbre (unlike the built-in described
+  voice, which drifts a little per sentence). Admin key, dashboard i18n, shared
+  bottom navigation. No external libraries. The recording goes only to the own
+  server.
+-->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060912">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="base-uri 'none'; connect-src 'self'; media-src blob:">
+<title>Eigene Stimme · Mnemosyneum</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script src="/mnemo-i18n.js"></script>
+<script src="/admin-key.js" defer></script>
+<style>
+  :root { color-scheme:dark; --bg:#060912; --field:#0a1221; --line:#283853; --ink:#f2f5ff;
+    --muted:#a5b3cf; --cyan:#67e4ff; --violet:#b8a0ff; --hot:#ffae82;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace; }
+  * { box-sizing:border-box }
+  [hidden] { display:none !important }
+  body { margin:0; color:var(--ink); min-height:100vh;
+    background:radial-gradient(ellipse at 68% 0%,#171c3a,transparent 58%) var(--bg);
+    font:15px/1.5 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif;
+    padding:env(safe-area-inset-top) max(16px,env(safe-area-inset-right)) calc(30px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left)) }
+  header,main { max-width:900px; margin:auto }
+  header { padding:18px 0; border-bottom:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; gap:10px }
+  .brand { font-weight:700; letter-spacing:-.02em; font-size:17px; display:flex; align-items:center; gap:10px }
+  .brand img { width:30px }
+  a { text-decoration:none; color:inherit } a:hover { color:var(--cyan) }
+  h1,h2,p { margin:0 } h1 { font-size:clamp(1.7rem,4vw,2.4rem); letter-spacing:-.03em }
+  h2 { font-size:1.05rem; letter-spacing:-.02em }
+  .intro { padding:20px 0 }
+  p,.muted { color:var(--muted) } .note { font-size:.84rem; color:var(--muted) }
+  input,textarea,button,.btn { font:inherit; color:inherit; background:var(--field); border:1px solid var(--line); border-radius:10px; min-height:44px }
+  input,textarea { width:100%; padding:9px 12px; font-size:16px; accent-color:var(--cyan) }
+  textarea { min-height:76px; resize:vertical; line-height:1.4 }
+  button,.btn { padding:9px 15px; cursor:pointer; font-size:.9rem; font-weight:600; display:inline-flex; align-items:center; gap:8px; justify-content:center }
+  button:hover,.btn:hover { border-color:#4d708e; color:var(--cyan) }
+  button:disabled { opacity:.5; cursor:default }
+  .primary { color:#052034; background:var(--cyan); border-color:transparent }
+  .primary:not(:disabled):hover { color:#031421; background:#a1efff }
+  .ghost { background:transparent; border-color:transparent; color:var(--muted); padding:8px }
+  .rec { color:#ffd9c2; background:#3a1726; border-color:#5a2740 }
+  .rec.active { color:#fff; background:#b3283f; border-color:transparent }
+  .panel { border:1px solid var(--line); border-radius:16px; padding:18px;
+    background:linear-gradient(133deg,#131e33,#0d1526) }
+  .field { margin:12px 0 } .field label { display:block; font-size:.82rem; color:var(--muted); margin-bottom:5px }
+  .reczeile { display:flex; gap:10px; flex-wrap:wrap; align-items:center }
+  #status { margin-top:10px; font-size:.88rem } #status:empty { display:none }
+  #status.err { color:var(--hot) }
+  .list { display:grid; gap:12px; margin-top:20px }
+  .card { border:1px solid var(--line); border-radius:14px; padding:14px 16px; background:#0c1526;
+    display:flex; align-items:center; justify-content:space-between; gap:12px }
+  .card h2 { overflow-wrap:anywhere } .card .meta { font:.78rem var(--mono); color:var(--cyan); margin-top:3px }
+  .card.on { border-color:var(--cyan) }
+  .card .acts { display:flex; gap:6px; flex:none } .card .acts button { min-height:38px; padding:7px 10px }
+  .tag { font:.7rem var(--mono); color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:2px 8px }
+  .empty { text-align:center; color:var(--muted); padding:36px 10px }
+  @media(max-width:560px){ .card{flex-direction:column;align-items:flex-start} .card .acts{align-self:flex-end} }
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="/"><img src="/favicon.svg" alt="">Mnemosyneum</a>
+  <div style="display:flex;gap:8px">
+    <button id="change" class="ghost" hidden data-en="Change key">Schlüssel wechseln</button>
+    <button id="lang" data-en="DE" lang="en">EN</button>
+  </div>
+</header>
+<main>
+  <!-- Login -->
+  <section id="welcome" class="panel" style="margin-top:6vh">
+    <div class="note" data-en="Own voice">Eigene Stimme</div>
+    <h1 data-en="Own voice">Eigene Stimme</h1>
+    <p style="margin:10px 0 16px" data-en="Record a short sample and Mnemosyneum clones a voice from it — it then answers in that voice, with one fixed timbre.">Nimm eine kurze Probe auf, und Mnemosyneum erstellt daraus eine Stimme — es antwortet dann in dieser Stimme, mit einer festen Stimmfarbe.</p>
+    <form id="login" class="reczeile">
+      <input type="password" id="apiKey" required autocomplete="off" spellcheck="false" autocapitalize="off" style="flex:1;min-width:200px"
+        placeholder="API-Schlüssel für Verwalter" data-en-placeholder="Administrator API key">
+      <button class="primary" id="enter" data-en="Open">Öffnen</button>
+    </form>
+    <p id="loginError" class="note" style="color:var(--hot)" hidden></p>
+  </section>
+
+  <!-- Workspace -->
+  <section id="workspace" hidden>
+    <div class="intro"><h1 data-en="Own voice">Eigene Stimme</h1></div>
+    <div class="panel">
+      <div class="field">
+        <label data-en="1. Read this sentence aloud while recording (or upload a clean recording of it):">1. Sprich diesen Satz beim Aufnehmen (oder lade eine saubere Aufnahme davon hoch):</label>
+        <textarea id="text" data-en-placeholder="e.g. “This is my voice for Mnemosyneum. I read a few calm sentences for a clear sample.”" placeholder="z. B. „Das ist meine Stimme für Mnemosyneum. Ich lese ein paar ruhige Sätze für eine saubere Probe."></textarea>
+      </div>
+      <div class="field">
+        <label data-en="2. Recording (5–20 seconds, quiet room):">2. Aufnahme (5–20 Sekunden, ruhiger Raum):</label>
+        <div class="reczeile">
+          <button type="button" id="rec" class="rec" data-en="Start recording">Aufnahme starten</button>
+          <label class="btn" style="margin:0"><span data-en="Upload file">Datei hochladen</span>
+            <input type="file" id="file" accept="audio/*" hidden></label>
+          <span id="recinfo" class="note"></span>
+        </div>
+        <audio id="preview" controls hidden style="width:100%;margin-top:10px"></audio>
+      </div>
+      <div class="field">
+        <label data-en="3. Name for this voice:">3. Name für diese Stimme:</label>
+        <input type="text" id="name" maxlength="32" placeholder="z. B. Alex" data-en-placeholder="e.g. Alex" autocomplete="off">
+      </div>
+      <button class="primary" id="save" data-en="Create voice">Stimme anlegen</button>
+      <p id="status" role="status"></p>
+      <p class="note" style="margin-top:8px" data-en="The recording stays on your own server (not in Git, not on the web). Setting up a voice reloads the voice engine briefly.">Die Aufnahme bleibt auf deinem eigenen Server (nicht in Git, nicht im Web). Beim Anlegen lädt die Stimm-Engine kurz neu.</p>
+    </div>
+
+    <div class="intro" style="padding:18px 0 4px"><h2 data-en="Voices">Stimmen</h2></div>
+    <div id="list" class="list"></div>
+    <div id="empty" class="empty" hidden data-en="No voices yet.">Noch keine Stimmen.</div>
+  </section>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const T = window.mnemoT || (de => de);
+  let key = "", session = 0, request, blob = null, recorder = null, chunks = [];
+
+  function status(text = "", err = false) { $("status").textContent = text; $("status").classList.toggle("err", err); }
+
+  async function api(path, options = {}) {
+    const controller = request = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 180000);   // voice setup restarts OmniVoice
+    try {
+      const r = await fetch(path, {...options, mode:"same-origin", cache:"no-store", redirect:"error",
+        signal:controller.signal, headers:{"X-Mnemo-Api-Key":key, ...options.headers}});
+      if (r.status === 401 || r.status === 403) { lock(T("Bitte prüfe deinen Verwalterschlüssel.", "Check your administrator key.")); throw new Error(); }
+      if (!r.ok) { const e = await r.json().catch(() => null); throw new Error(e?.error?.message || T("Anfrage fehlgeschlagen", "Request failed") + " (HTTP " + r.status + ")"); }
+      return await r.json();
+    } catch (e) {
+      if (controller.signal.aborted) throw new Error(T("Zeitlimit überschritten.", "Request timed out."));
+      if (e instanceof TypeError) throw new Error(T("Dienst nicht erreichbar.", "Service unreachable."));
+      throw e;
+    } finally { clearTimeout(timeout); }
+  }
+
+  function setBlob(b, label) { blob = b; const url = URL.createObjectURL(b);
+    $("preview").src = url; $("preview").hidden = false; $("recinfo").textContent = label; }
+
+  // --- Recording in the browser (MediaRecorder) ---
+  $("rec").onclick = async () => {
+    if (recorder && recorder.state === "recording") { recorder.stop(); return; }
+    if (!navigator.mediaDevices?.getUserMedia) { status(T("Aufnahme im Browser nicht möglich — bitte Datei hochladen.", "Recording not available — please upload a file."), true); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+      chunks = []; recorder = new MediaRecorder(stream);
+      recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+      recorder.onstop = () => { stream.getTracks().forEach(t => t.stop());
+        setBlob(new Blob(chunks, {type: recorder.mimeType || "audio/webm"}), T("Aufnahme bereit", "Recording ready"));
+        $("rec").textContent = T("Aufnahme starten", "Start recording"); $("rec").classList.remove("active"); };
+      recorder.start(); $("rec").textContent = T("Aufnahme stoppen", "Stop recording"); $("rec").classList.add("active");
+      status(T("Aufnahme läuft … den Satz vorlesen.", "Recording … read the sentence."));
+    } catch { status(T("Kein Mikrofon-Zugriff.", "No microphone access."), true); }
+  };
+  $("file").onchange = e => { const f = e.target.files[0]; if (f) setBlob(f, f.name); };
+
+  $("save").onclick = async () => {
+    const text = $("text").value.trim(), name = $("name").value.trim();
+    if (!name) return status(T("Bitte einen Namen angeben.", "Please enter a name."), true);
+    if (text.length < 3) return status(T("Bitte den gesprochenen Text eingeben.", "Please enter the spoken text."), true);
+    if (!blob) return status(T("Bitte zuerst aufnehmen oder eine Datei wählen.", "Please record or choose a file first."), true);
+    $("save").disabled = true; status(T("Stimme wird angelegt … (die Engine lädt kurz neu)", "Creating the voice … (the engine reloads briefly)"));
+    try {
+      const q = "?name=" + encodeURIComponent(name) + "&text=" + encodeURIComponent(text);
+      const d = await api("/v1/stimme" + q, {method:"POST", body:blob});
+      status(T("Stimme angelegt: ", "Voice created: ") + d.name + T(". Unten auswählen, um sie als Antwortstimme zu nutzen.", ". Pick it below to use it as the answer voice."));
+      blob = null; $("preview").hidden = true; $("recinfo").textContent = ""; $("text").value = ""; $("name").value = "";
+      await load();
+    } catch (e) { status(e.message, true); }
+    finally { $("save").disabled = false; }
+  };
+
+  function card(s, chosen) {
+    const el = document.createElement("div"); el.className = "card" + (s.gewaehlt ? " on" : "");
+    const left = document.createElement("div");
+    const h = document.createElement("h2"); h.textContent = s.name; left.appendChild(h);
+    const m = document.createElement("div"); m.className = "meta";
+    m.textContent = (s.art === "klon" ? T("geklont", "cloned") : T("beschrieben", "described"))
+      + (s.gewaehlt ? " · " + T("Antwortstimme", "answer voice") : ""); left.appendChild(m);
+    const acts = document.createElement("div"); acts.className = "acts";
+    if (!s.gewaehlt) { const pick = document.createElement("button"); pick.className = "primary";
+      pick.textContent = T("Wählen", "Choose"); pick.onclick = () => waehlen(s.name); acts.appendChild(pick); }
+    if (s.art === "klon") { const del = document.createElement("button");
+      del.textContent = T("Löschen", "Delete"); del.onclick = () => remove(s.name); acts.appendChild(del); }
+    el.append(left, acts);
+    return el;
+  }
+
+  function show(data) {
+    const list = data.stimmen || [];
+    $("list").replaceChildren(...list.map(s => card(s)));
+    $("empty").hidden = list.length > 0;
+  }
+  async function load() { try { show(await api("/v1/stimmen")); } catch (e) { status(e.message, true); } }
+  async function waehlen(name) {
+    status(T("Antwortstimme wird gesetzt …", "Setting the answer voice …"));
+    try { await api("/v1/stimme/waehlen", {method:"POST", body:JSON.stringify({name}), headers:{"Content-Type":"application/json"}});
+      status(T("Antwortstimme gesetzt: ", "Answer voice set: ") + name); await load(); }
+    catch (e) { status(e.message, true); }
+  }
+  async function remove(name) {
+    if (!confirm(T("Diese Stimme löschen?", "Delete this voice?"))) return;
+    status(T("Stimme wird gelöscht … (Engine lädt kurz neu)", "Deleting … (engine reloads briefly)"));
+    try { await api("/v1/stimme/" + encodeURIComponent(name) + "/loeschen", {method:"POST"}); status(""); await load(); }
+    catch (e) { status(e.message, true); }
+  }
+
+  function lock(message = "") {
+    session++; request?.abort(); key = "";
+    $("workspace").hidden = $("change").hidden = true;
+    $("welcome").hidden = false; $("enter").disabled = false; $("apiKey").value = "";
+    $("loginError").textContent = message; $("loginError").hidden = !message;
+  }
+  async function connect() {
+    const token = ++session; $("enter").disabled = true; $("loginError").hidden = true;
+    try {
+      await api("/v1/stimmen");
+      if (token !== session) return;
+      $("welcome").hidden = true; $("workspace").hidden = $("change").hidden = false;
+      await load();
+    } catch (e) { if (token === session) { $("enter").disabled = false; if (e.message) { $("loginError").textContent = e.message; $("loginError").hidden = false; } } }
+  }
+  $("login").onsubmit = e => { e.preventDefault(); key = $("apiKey").value.trim(); $("apiKey").value = ""; if (key) connect(); };
+  $("change").onclick = () => { lock(); $("apiKey").focus(); };
+  $("lang").onclick = () => window.mnemoSetLang(window.mnemoLang === "de" ? "en" : "de");
+  function useDashboardKey() { try { key = localStorage.getItem("mnemoJobApiKey") || ""; } catch { /* storage off */ } if (key) connect(); }
+  window.addEventListener("pagehide", () => lock());
+  useDashboardKey();
+})();
+</script>
+<script src="/app-nav.js"></script>
+</body>
+</html>

@@ -17,6 +17,7 @@ from unittest.mock import Mock, patch
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import erinnerungen as reminders
+import nachrichten
 from test_studio_api import offline_api
 
 
@@ -68,13 +69,14 @@ class Traffic(unittest.TestCase):
         exec(compile(tree, "job_api.py", "exec"), api)
         self.api = api
 
-    def request(self, method="GET", route="hinweis", key="test"):
+    def request(self, method="GET", route="hinweis", key="test", session=""):
         h = self.api["Handler"].__new__(self.api["Handler"])
         h.connection = Mock()
         h.client_address = ("test", 0)
         body = json.dumps({"name": "A", "eintraege": []}).encode() if method == "POST" else b""
         path = route if route.startswith("/") else f"/erinnerungen/{route}"
         raw = (f"{method} /v1{path} HTTP/1.0\r\nX-Mnemo-Api-Key: {key}\r\n"
+               f"X-Nachrichten-Sitzung: {session}\r\n"
                f"Content-Type: application/json\r\nContent-Length: {len(body)}\r\n\r\n")
         h.rfile = io.BytesIO(raw.encode() + body)
         h.wfile = io.BytesIO()
@@ -99,7 +101,19 @@ class Traffic(unittest.TestCase):
     def test_locking_is_never_refused(self):
         while self.api["_check_rate_limit"]("test", bucket="owner_action"):
             pass
-        self.assertNotEqual(self.request("DELETE", "/nachrichten/sitzung"), 429)
+        self.assertEqual(self.request("DELETE", "/nachrichten/sitzung"), 200)
+
+    def test_locking_ends_the_session(self):
+        """Real session store: after locking, the same token must not read proposals."""
+        self.api.update(nachrichten=nachrichten, vorschlaege=Mock(offen=Mock(return_value=[])))
+        token = nachrichten.sitzung_oeffnen("iphone")["token"]
+        self.assertEqual(self.request("GET", "/vorschlaege/offen", session=token), 200)
+        self.assertEqual(self.request("DELETE", "/nachrichten/sitzung", session=token), 200)
+        self.assertEqual(self.request("GET", "/vorschlaege/offen", session=token), 401)
+
+    def test_delete_opens_no_other_route(self):
+        for path in ("/vorschlaege/offen", "/erinnerungen/listen", "/jobs"):
+            self.assertEqual(self.request("DELETE", path), 405)
 
     def test_cheap_buckets_get_their_minimum(self):
         self.api["_BUCKET_MINDESTENS"]["notification"] = 5

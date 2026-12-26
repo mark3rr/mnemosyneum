@@ -3978,6 +3978,14 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self._dispatch()
 
+    def do_DELETE(self):
+        """Only for locking the app. Without this method http.server answered 501 by
+        itself, so a locked session stayed valid until it idled out (found 2026-12-26).
+        Every other path is refused here: no other route was written with DELETE in mind."""
+        if self._versioned_path() != "/nachrichten/sitzung":
+            return self.send_error(405)
+        self._dispatch()
+
 
 # --- Start -------------------------------------------------------------------
 def main() -> int:

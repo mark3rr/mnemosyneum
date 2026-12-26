@@ -49,7 +49,7 @@ services:
     command: >-
       --model medium-int8 --language de --beam-size 5 --device cpu --data-dir /data --uri tcp://0.0.0.0:10300
       --vad-filter
-      --initial-prompt "Mnemosyneum, Mnemo, Home Assistant. Schalte ein, schalte aus, mach an, mach aus, dimme, stelle, öffne, schließe. Wohnzimmer, Küche, Schlafzimmer, Badezimmer, Kinderzimmer, Esszimmer, Werkstatt, Computerzimmer, Dach, Garten. Heizung, Heizgerät, Lüften, Lüfter, Minuten, Grad. Licht, Temperatur, Luftfeuchtigkeit, Steckdose."
+      --initial-prompt "Mnemosyneum, Mnemo, Home Assistant. Schalte ein, schalte aus, mach an, mach aus, dimme, stelle, öffne, schließe. Gib mir, geb mir, Rezept, Rezepte, Zutaten, Pfannkuchen. Wohnzimmer, Küche, Schlafzimmer, Badezimmer, Kinderzimmer, Esszimmer, Werkstatt, Computerzimmer, Dach, Garten. Heizung, Heizgerät, Lüften, Lüfter, Minuten, Grad. Licht, Temperatur, Luftfeuchtigkeit, Steckdose."
     ports:
       - "127.0.0.1:10300:10300"
     volumes:

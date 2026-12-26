@@ -239,11 +239,23 @@ _BEZUG_WOERTER = ("dafür", "dafuer", "dazu", "davon", "damit", "darauf", "darue
                   "darüber", "dabei", "stattdessen", "das gleiche", "dasselbe")
 
 
+# Question words at the start mark a STANDALONE question -> not a follow-up,
+# so a short real question ("Wie spät ist es") still goes to the assistant agent.
+_FRAGEWORT = ("wie", "was", "wann", "wo", "woher", "wohin", "warum", "wieso",
+              "weshalb", "welche", "welcher", "welches", "wer", "kann", "kannst",
+              "gibt", "ist", "sind", "hast", "habe", "hat")
+
+
 def _ist_folgefrage(frage: str) -> bool:
-    """Only clear back-references trigger the memory, so independent questions and
-    (above all) house commands are never rewritten."""
-    q = frage.lower().strip()
-    return q.startswith("und ") or any(w in q for w in _BEZUG_WOERTER)
+    """Trigger the follow-up memory for clear back-references AND for short replies
+    right after an answer (e.g. "Gehen wir", "ja gerne", "ganz einfache
+    Pfannkuchen") -- but never for a standalone question (leading question word).
+    House commands are excluded by the caller via _ist_hausbefehl."""
+    q = frage.lower().strip().rstrip("?.! ")
+    if q.startswith("und ") or any(w in q for w in _BEZUG_WOERTER):
+        return True
+    woerter = q.split()
+    return bool(woerter) and len(woerter) <= 4 and woerter[0] not in _FRAGEWORT
 
 
 def _verlauf_recent(client_id: str) -> list:

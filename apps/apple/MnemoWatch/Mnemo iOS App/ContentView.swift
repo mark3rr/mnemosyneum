@@ -150,7 +150,8 @@ struct LaufzeitPanel: View {
                         Button {
                             if let basis = DiensteClient.konfigURL, let u = URL(string: "/nachtschicht", relativeTo: basis) { oeffnen(u.absoluteURL) }
                         } label: {
-                            LaufChip(punkt: st == "laeuft", vorher: mnemoT("Nachtschicht", "Night shift"), fett: text, danach: zusatz)
+                            // Waiting, paused, done and off are normal: grey, not red.
+                            LaufChip(punkt: st == "laeuft", ruhig: true, vorher: mnemoT("Nachtschicht", "Night shift"), fett: text, danach: zusatz)
                         }
                         .buttonStyle(.plain)
                     }
@@ -172,12 +173,13 @@ struct LaufzeitPanel: View {
 
 struct LaufChip: View {
     var punkt: Bool? = nil
+    var ruhig = false
     var vorher: String? = nil
     let fett: String
     var danach: String? = nil
     var body: some View {
         HStack(spacing: 6) {
-            if let punkt { LiveDot(live: punkt) }
+            if let punkt { LiveDot(live: punkt, ruhig: ruhig) }
             if let vorher { Text(vorher).foregroundStyle(M.muted) }
             Text(fett).fontWeight(.semibold).foregroundStyle(M.fg).lineLimit(1)
             if let danach { Text(danach).foregroundStyle(M.muted).lineLimit(1).truncationMode(.tail).layoutPriority(-1) }
@@ -382,10 +384,12 @@ struct Ring: View {
 
 struct LiveDot: View {
     let live: Bool
+    /// Not running is nothing to worry about here: grey instead of red.
+    var ruhig = false
     @State private var puls = false
     var body: some View {
         Circle()
-            .fill(live ? M.ok : M.crit)
+            .fill(live ? M.ok : ruhig ? M.muted : M.crit)
             .frame(width: 7, height: 7)
             .background(Circle().stroke(M.ok.opacity(live ? (puls ? 0 : 0.6) : 0), lineWidth: 5).scaleEffect(puls ? 2.4 : 1))
             .onAppear { withAnimation(.easeOut(duration: 2).repeatForever(autoreverses: false)) { puls = true } }

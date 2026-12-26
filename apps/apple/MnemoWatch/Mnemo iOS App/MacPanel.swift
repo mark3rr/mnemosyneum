@@ -3,7 +3,8 @@
 // -----------------------------------------------------------------------------
 // Same functions as the menu of the Mac app, from the phone:
 //   - connection and version of the app;
-//   - the latest messages in both directions, and a box to send one to the app;
+//   - the messages of the last 24 hours in both directions (at most three, long ones
+//     cut; the page /mac shows them all), and a box to send one to the app;
 //   - "run now" for iCloud Drive and, when photos are switched on, for Immich.
 // Shown only when the administrator key is set (MacStatus.swift); the data comes
 // from the dashboard's 30-second poll. Layout follows LaufzeitPanel (ContentView.swift).
@@ -33,13 +34,12 @@ struct MacPanel: View {
                 }
                 .font(.system(size: 12, design: .monospaced))
 
-                // Latest messages, newest first (at most three).
-                ForEach(Array((status.nachrichten ?? []).prefix(3))) { n in
+                ForEach(Self.aktuelle(status.nachrichten ?? [])) { n in
                     VStack(alignment: .leading, spacing: 2) {
                         Text((n.richtung == "server" ? mnemoT("An die App", "To the app") : mnemoT("Von der App", "From the app"))
                              + " · " + Self.zeit(n.zeit))
                             .font(.system(size: 10, design: .monospaced)).foregroundStyle(M.muted)
-                        Text(n.text).font(.system(size: 13)).foregroundStyle(M.fg)
+                        Text(n.text).font(.system(size: 13)).foregroundStyle(M.fg).lineLimit(3)
                     }
                 }
 
@@ -91,7 +91,17 @@ struct MacPanel: View {
         }
     }
 
-    private static func zeit(_ s: Double) -> String {
-        Date(timeIntervalSince1970: s).formatted(date: .omitted, time: .shortened)
+    /// Newest first, at most three. Older ones are left out: a message from days ago
+    /// looked like a current problem on the dashboard.
+    static func aktuelle(_ alle: [MacStatus.Nachricht], jetzt: Date = Date()) -> [MacStatus.Nachricht] {
+        Array(alle.filter { jetzt.timeIntervalSince1970 - $0.zeit < 24 * 3600 }.prefix(3))
+    }
+
+    /// The time, with the day in front unless it is today.
+    static func zeit(_ s: Double, jetzt: Date = Date()) -> String {
+        let d = Date(timeIntervalSince1970: s)
+        return Calendar.current.isDate(d, inSameDayAs: jetzt)
+            ? d.formatted(date: .omitted, time: .shortened)
+            : d.formatted(.dateTime.day().month(.abbreviated).hour().minute())
     }
 }

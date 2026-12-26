@@ -1,15 +1,17 @@
 // =============================================================================
-// Notiz.swift -- save a recipe as a note in Apple Notes (ADR-0206)
+// Notiz.swift -- create a note in Apple Notes (ADR-0206, ADR-0213)
 // -----------------------------------------------------------------------------
 // The server queues a Mac job "notiz" with parameter {ordner, titel, text}
 // (text = the finished note content) and this tool creates ONE new note in
 // the Notes app through Apple Events.
 //
-// Safety (owner's decision 2026-12-24): the tool only ever CREATES notes and
-// only in the folder "Rezepte". Any other folder is refused, nothing is read,
-// changed or deleted. Title and text go to Notes as AppleScript handler
-// ARGUMENTS, never pasted into script source, and are HTML-escaped, so no
-// job content can change the script or the note's markup.
+// Safety (owner's decisions 2026-12-24 and 2026-12-26): the tool only ever
+// CREATES notes and only in the folders "Rezepte" and "Mnemo". A job with any
+// other folder, or without one, is refused; nothing is read, changed or
+// deleted. Reading has its own folder, "Rezepte" alone (RezepteLesen.swift).
+// Title and text go to Notes as AppleScript handler ARGUMENTS, never pasted
+// into script source, and are HTML-escaped, so no job content can change the
+// script or the note's markup.
 // macOS asks once whether Mnemosyneum may control "Notizen" (Automation);
 // the owner answers that prompt.
 // =============================================================================
@@ -20,8 +22,9 @@ struct NotizWerkzeug: Werkzeug {
     let name = "notiz"
     let titel = "Notiz anlegen"
 
-    /// The only folder the server may write to.
-    static let erlaubterOrdner = "Rezepte"
+    /// The only folders the server may write to. For creating only: a folder added
+    /// here does not become readable.
+    static let erlaubteOrdner = ["Rezepte", "Mnemo"]
     /// Recipes are a few kB; this only stops runaway jobs.
     private let maxZeichen = 50_000
 
@@ -53,12 +56,9 @@ struct NotizWerkzeug: Werkzeug {
 
     func ausfuehren(_ kontext: WerkzeugKontext, _ lauf: Lauf) async throws -> String {
         let p = kontext.auftrag.parameter ?? [:]
-        let ordner = (p["ordner"] ?? Self.erlaubterOrdner).trimmingCharacters(in: .whitespacesAndNewlines)
+        let ordner = try Self.ordnerPruefen(p["ordner"])
         let ueberschrift = (p["titel"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let text = (p["text"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard ordner == Self.erlaubterOrdner else {
-            throw Fehler("nur der Ordner „\(Self.erlaubterOrdner)“ ist freigegeben – nichts angelegt")
-        }
         guard !ueberschrift.isEmpty || !text.isEmpty else { throw Fehler("leere Notiz – nichts angelegt") }
         guard ueberschrift.count + text.count <= maxZeichen else {
             throw Fehler("Notiz zu lang (\(ueberschrift.count + text.count) Zeichen) – nichts angelegt")
@@ -67,6 +67,18 @@ struct NotizWerkzeug: Werkzeug {
         let html = Self.html(titel: ueberschrift, text: text)
         try await MainActor.run { _ = try Self.aufrufen(Self.skript, "anlegen", [ordner, html]) }
         return "Notiz in „\(ordner)“ angelegt"
+    }
+
+    /// The job has to name one of the allowed folders. Without a name the note is
+    /// refused, too: guessing would file it where nobody looks for it.
+    static func ordnerPruefen(_ name: String?) throws -> String {
+        let ordner = (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !ordner.isEmpty else { throw Fehler("kein Ordner angegeben – nichts angelegt") }
+        guard erlaubteOrdner.contains(ordner) else {
+            let liste = erlaubteOrdner.map { "„\($0)“" }.joined(separator: " und ")
+            throw Fehler("nur die Ordner \(liste) sind freigegeben – nichts angelegt")
+        }
+        return ordner
     }
 
     /// Notes takes HTML in `body`; its first line becomes the note title.
@@ -120,7 +132,7 @@ struct NotizWerkzeug: Werkzeug {
         }
         // Own numbers from RezepteLesen.swift.
         if nummer == 9001 { return "Der Ordner hat sich beim Lesen geändert – beim nächsten Lauf erneut versuchen" }
-        if nummer == 9002 { return "Den Ordner „\(erlaubterOrdner)“ gibt es in Notizen nicht" }
+        if nummer == 9002 { return "Den Ordner „\(RezepteLesenWerkzeug.ordner)“ gibt es in Notizen nicht" }
         let text = info?[NSAppleScript.errorMessage] as? String ?? "unbekannter Fehler"
         return "Notizen-Fehler \(nummer): \(text)"
     }

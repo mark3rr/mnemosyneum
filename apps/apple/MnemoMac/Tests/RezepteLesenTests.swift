@@ -1,5 +1,5 @@
-// Offline check for the tool "rezepte_lesen" (ADR-0206). It never talks to Notes: small
-// AppleScripts return the same structure. From MnemoMac:
+// Offline check for the tools "rezepte_lesen" and "notiz" (ADR-0206). It never talks to
+// Notes: small AppleScripts return the same structure. From MnemoMac:
 //   swiftc Sources/Notiz.swift Sources/RezepteLesen.swift Tests/RezepteLesenTests.swift -o /tmp/t && /tmp/t
 import Foundation
 
@@ -18,7 +18,7 @@ enum ServerAPI {
 
 @main
 struct RezepteLesenTests {
-    @MainActor static func main() throws {
+    @MainActor static func main() async throws {
         let probe = """
         on lesen(ordner)
             set d to current date
@@ -59,6 +59,17 @@ struct RezepteLesenTests {
             precondition(NSAppleScript(source: quelle)!.compileAndReturnError(&fehler), "\(fehler ?? [:])")
         }
         precondition(!RezepteLesenWerkzeug.skript.contains("make new") && !RezepteLesenWerkzeug.skript.contains("delete"))
-        print("Recipe reader checks passed")
+
+        // Folders: two for creating, one of them for reading. No name, another name, another
+        // spelling or a path is refused. The jobs carry no content on purpose: a tool that
+        // let the folder pass stops at the empty note and never reaches Notes.
+        precondition(RezepteLesenWerkzeug.ordner == "Rezepte")
+        for (ordner, erwartet) in [("Rezepte", "leere Notiz"), ("Mnemo", "leere Notiz"), (nil, "kein Ordner"), (" ", "kein Ordner"),
+                                   ("Notizen", "nur die Ordner „Rezepte“ und „Mnemo“"), ("mnemo", "nur die Ordner"), ("Mnemo/Privat", "nur die Ordner")] {
+            let auftrag = Auftrag(parameter: ordner.map { ["ordner": $0] })
+            do { _ = try await NotizWerkzeug().ausfuehren(WerkzeugKontext(auftrag: auftrag), Lauf()); preconditionFailure("no error") }
+            catch { precondition(error.localizedDescription.hasPrefix(erwartet), "\(ordner ?? "nil"): \(error.localizedDescription)") }
+        }
+        print("Notes tool checks passed")
     }
 }

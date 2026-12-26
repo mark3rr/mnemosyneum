@@ -29,7 +29,9 @@ struct RezepteLesenWerkzeug: Werkzeug {
     let name = "rezepte_lesen"
     let titel = "Rezepte aus Notizen lesen"
 
-    static let ordner = NotizWerkzeug.erlaubterOrdner
+    /// The only folder that is read. Fixed here on purpose, not taken from the folders
+    /// Notiz.swift may write to: "Mnemo" is for creating only (owner, 2026-12-26).
+    static let ordner = "Rezepte"
     /// Recipes are a few kB; these limits only stop a runaway folder.
     static let maxNotizen = 500
     static let maxZeichen = 20_000

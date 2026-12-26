@@ -59,9 +59,9 @@ class Traffic(unittest.TestCase):
         api = offline_api(Mock())
         # Compile the actual limiter into the same isolated namespace as Handler.
         tree = ast.parse((HERE / "job_api.py").read_text())
-        tree.body = [node for node in tree.body if getattr(node, "name", "") == "_check_rate_limit"]
+        tree.body = [node for node in tree.body if getattr(node, "name", "") in ("_check_rate_limit", "_rate_bucket")]
         api.update(_rate_windows=defaultdict(deque), _rate_lock=threading.Lock(),
-                   DEFAULT_RATE_LIMIT_PER_MINUTE=2, erinnerungen=Mock(), nachrichten=Mock())
+                   DEFAULT_RATE_LIMIT_PER_MINUTE=2, _BUCKET_MINDESTENS={}, erinnerungen=Mock(), nachrichten=Mock())
         api["erinnerungen"].offene_aenderungen.return_value = []
         api["erinnerungen"].snapshot.return_value = {"anzahl": 0}
         api["nachrichten"].sitzung_pruefen.return_value = False
@@ -73,7 +73,8 @@ class Traffic(unittest.TestCase):
         h.connection = Mock()
         h.client_address = ("test", 0)
         body = json.dumps({"name": "A", "eintraege": []}).encode() if method == "POST" else b""
-        raw = (f"{method} /v1/erinnerungen/{route} HTTP/1.0\r\nX-Mnemo-Api-Key: {key}\r\n"
+        path = route if route.startswith("/") else f"/erinnerungen/{route}"
+        raw = (f"{method} /v1{path} HTTP/1.0\r\nX-Mnemo-Api-Key: {key}\r\n"
                f"Content-Type: application/json\r\nContent-Length: {len(body)}\r\n\r\n")
         h.rfile = io.BytesIO(raw.encode() + body)
         h.wfile = io.BytesIO()
@@ -85,6 +86,26 @@ class Traffic(unittest.TestCase):
         self.assertEqual([self.request("POST", "listen") for _ in range(3)], [201, 201, 429])
         self.assertEqual(self.api["erinnerungen"].snapshot.call_count, 2)
         self.assertEqual(self.request("GET", "listen"), 401)
+
+    def test_polls_cannot_block_the_owners_answer(self):
+        """2026-12-26: a "Ja" got 429 because polling had spent the shared allowance.
+        Without an open session the answer ends in 401 -- the point is: not in 429."""
+        for path in ("/vorschlaege/hinweis", "/nachrichten/hinweis/iphone"):
+            self.assertEqual(self.api["_rate_bucket"]("GET", path), "notification")
+        self.assertEqual([self.request() for _ in range(3)], [200, 200, 429])
+        answer = "/vorschlaege/ergebnis/0123456789ab"
+        self.assertEqual([self.request("POST", answer) for _ in range(3)], [401, 401, 429])
+
+    def test_locking_is_never_refused(self):
+        while self.api["_check_rate_limit"]("test", bucket="owner_action"):
+            pass
+        self.assertNotEqual(self.request("DELETE", "/nachrichten/sitzung"), 429)
+
+    def test_cheap_buckets_get_their_minimum(self):
+        self.api["_BUCKET_MINDESTENS"]["notification"] = 5
+        allowed = [self.api["_check_rate_limit"]("test", bucket="notification") for _ in range(6)]
+        self.assertEqual(allowed, [True] * 5 + [False])
+        self.assertEqual([self.api["_check_rate_limit"]("test") for _ in range(3)], [True, True, False])
 
     def test_key_and_session_still_required(self):
         self.assertEqual(self.request("POST", "listen", ""), 401)

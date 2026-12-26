@@ -33,7 +33,7 @@ def offline_api(manager):
                sprache=Mock(), t=lambda de, en: en, studio_manager=manager,
                _KEY_TO_CLIENT_ID={"test": "owner", "limited": "reader", "stale": "gone", "old": "disabled"},
                _CLIENTS={"owner": {}, "reader": {"scopes": ["studio"]}, "disabled": {"enabled": False}},
-               _reload_clients_if_changed=Mock(), _check_rate_limit=Mock(return_value=True),
+               _reload_clients_if_changed=Mock(), _check_rate_limit=Mock(return_value=True), _rate_bucket=Mock(return_value="general"),
                _log_request=Mock())
     exec(compile(tree, str(path), "exec"), api)
     return api

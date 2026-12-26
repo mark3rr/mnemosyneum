@@ -692,8 +692,31 @@ _rate_windows: dict[tuple[str, str], deque] = defaultdict(deque)
 
 
 # --- Rate limit and request log ----------------------------------------------
+# Minimum per minute for the cheap buckets. The client's own limit (usually 10) is
+# meant for expensive jobs; the phone alone polls four notices every 30 s.
+_BUCKET_MINDESTENS = {"notification": 30, "owner_action": 30}
+
+
+def _rate_bucket(method: str, route: str) -> str:
+    """Which requests share one allowance (ADR-0178/0213). Separate buckets keep
+    background polling from using up what the owner taps: on 2026-12-26 a "Ja" was
+    refused with 429 because opening the app had spent the shared 10 requests.
+    Returns fixed names only -- never derive a bucket from user input."""
+    if method == "GET" and route in ("/erinnerungen/hinweis", "/vorschlaege/hinweis",
+                                     "/nachrichten/hinweis/mac", "/nachrichten/hinweis/iphone",
+                                     "/nachrichten/hinweis/watch"):
+        return "notification"
+    if method == "POST" and route in ("/erinnerungen/listen", "/mac/erinnerungen"):
+        return "reminder_upload"
+    # Unlocking, reading and answering inside the app.
+    if route.startswith(("/nachrichten/", "/vorschlaege/", "/erinnerungen/")):
+        return "owner_action"
+    return "general"
+
+
 def _check_rate_limit(client_id: str, *, bucket: str = "general") -> bool:
-    limit = _CLIENTS.get(client_id, {}).get("rate_limit_per_minute", DEFAULT_RATE_LIMIT_PER_MINUTE)
+    limit = max(_CLIENTS.get(client_id, {}).get("rate_limit_per_minute", DEFAULT_RATE_LIMIT_PER_MINUTE),
+                _BUCKET_MINDESTENS.get(bucket, 0))
     now = time.monotonic()
     with _rate_lock:
         window = _rate_windows[(client_id, bucket)]
@@ -1537,8 +1560,8 @@ class Handler(BaseHTTPRequestHandler):
         # Reading or CONFIRMING a proposal stays administrator-only (handled after
         # authentication, see _handle_werkzeuge).
         if (route == "/werkzeuge" and self.command == "GET") or \
-                (self.command == "POST" and self._ist_intern()
-                 and re.fullmatch(r"/werkzeug/[a-z0-9_]{1,60}", route)):
+                (self.command == "POST" and re.fullmatch(r"/werkzeug/[a-z0-9_]{1,60}", route)
+                 and self._ist_intern()):
             return self._handle_werkzeuge(route)
         # ADR-0156: tile groups -- read without a key (the dashboard has none; only
         # group and tile names inside), saving below with an administrator key.
@@ -1682,15 +1705,11 @@ class Handler(BaseHTTPRequestHandler):
         is_status_poll = is_status_poll or (self.command == "POST" and re.fullmatch(r"/3d/[0-9a-f]{32}/foto", route) is not None)
         # ADR-0178. The phone polls for notifications in the background. Keep
         # those reads and list uploads independently bounded, so polling cannot
-        # consume the next upload. Never derive bucket names from user input.
-        bucket = "general"
-        if self.command == "GET" and (route == "/erinnerungen/hinweis" or
-                                      route in ("/nachrichten/hinweis/mac", "/nachrichten/hinweis/iphone",
-                                                "/nachrichten/hinweis/watch")):
-            bucket = "notification"
-        elif self.command == "POST" and route in ("/erinnerungen/listen", "/mac/erinnerungen"):
-            bucket = "reminder_upload"
-        if not (is_import_poll or is_backup_read or is_status_poll) and not _check_rate_limit(self.client_id, bucket=bucket):
+        # consume the next upload (or the owner's answer, see _rate_bucket).
+        bucket = _rate_bucket(self.command, route)
+        # Locking is never refused: otherwise the session would stay valid until it idles out.
+        is_lock = self.command == "DELETE" and route == "/nachrichten/sitzung"
+        if not (is_import_poll or is_backup_read or is_status_poll or is_lock) and not _check_rate_limit(self.client_id, bucket=bucket):
             self._error(429, "rate_limited", "too many requests, slow down")
             return
 

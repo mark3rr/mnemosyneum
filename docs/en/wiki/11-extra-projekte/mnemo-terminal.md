@@ -166,7 +166,7 @@ Two ways, both documented and usable:
 
 The terminal firmware's source is in the project under
 [`apps/mnemo-terminal`](https://github.com/Mark3rr/mnemosyneum/tree/main/apps/mnemo-terminal)
-(currently **1.0.47**, tested in the simulator; 1.0.45 is confirmed on the device). It is built
+(currently **1.0.48**, tested in the simulator; 1.0.45 is confirmed on the device). It is built
 with PlatformIO; your own values (server address, root certificate) go into
 `src/site.h` (template `src/site.example.h`) and are **not** in Git.
 

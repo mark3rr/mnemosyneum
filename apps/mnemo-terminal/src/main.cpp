@@ -55,6 +55,9 @@ static const uint32_t DIM_AFTER_MS = 45000;
 static const uint32_t OFF_AFTER_MS = 180000;
 
 // Mnemosyneum palette (same as the dashboard / Mnemote / Mnemo-Band)
+#ifndef LOGO_BEHIND_TEXT
+#define LOGO_BEHIND_TEXT 26            // per cent; text over it has to stay easy to read
+#endif
 static const uint32_t C_BG = 0x000000, C_FG = 0xFFFFFF, C_MUTED = 0xC9D3F2, C_LINE = 0x3A3A50,
                       C_VIOLET = 0xC8B4FF, C_CYAN = 0x7FEEFF, C_WARN = 0xFFCD75, C_CRIT = 0xFF879B;
 
@@ -1821,9 +1824,33 @@ static void drawLock()
     drawInput("Passwort eingeben", true);
 }
 
+// The Mnemosyneum logo as small colour blocks, one per character: denser character = brighter,
+// from cyan (top left) to violet (bottom right). `percent` dims it for the background.
+static void drawLogo(int centreY, int rowHeight, int percent)
+{
+    // Centred by its real bounding box, not by its padded text width.
+    static int minx = 999, maxx = -1;
+    if (maxx < 0)
+        for (int y = 0; y < LOGO_ROW_COUNT; y++)
+            for (int x = 0; LOGO_ROWS[y][x]; x++)
+                if (LOGO_ROWS[y][x] != ' ') { minx = min(minx, x); maxx = max(maxx, x); }
+    const int cw = 3, ox = (240 - (maxx - minx + 1) * cw) / 2 - minx * cw, oy = centreY - LOGO_ROW_COUNT * rowHeight / 2;
+    static const char *ramp = " .:-=+*#%@&";
+    for (int y = 0; y < LOGO_ROW_COUNT; y++)
+        for (int x = 0; LOGO_ROWS[y][x]; x++) {
+            char c = LOGO_ROWS[y][x];
+            if (c == ' ') continue;
+            const char *hit = strchr(ramp, c);
+            int dim = (40 + (hit ? (int)(hit - ramp) : 5) * 20) * percent / 100, t = (x + y) * 256 / (43 + LOGO_ROW_COUNT);
+            uint32_t r = (103 + t * 90 / 256) * dim / 255, g = (228 - t * 46 / 256) * dim / 255, bl = dim;
+            canvas.fillRect(ox + x * cw, oy + y * rowHeight, cw - 1, rowHeight - 1, col(r << 16 | g << 8 | bl));
+        }
+}
+
 static void draw()
 {
     canvas.fillSprite(col(C_BG));
+    drawLogo(67, 4, LOGO_BEHIND_TEXT);
     drawHeader();
     if (locked) drawLock();
     else switch (page) {
@@ -2035,40 +2062,10 @@ static void handleSerial()
 }
 
 // --- splash ------------------------------------------------------------------
-// The Mnemosyneum logo, drawn as small colour blocks (one block per character,
-// 3x5 px, shaded by the character's density). Shown for about 2.5 s at start;
-// any key skips it.
-
 static void drawSplash(uint32_t ms)
 {
     canvas.fillSprite(col(C_BG));
-    const int cw = 3, ch = 5;
-    // Centre the logo by its real bounding box, not by its padded text width.
-    int minx = 999, maxx = -1;
-    for (int y = 0; y < LOGO_ROW_COUNT; y++)
-        for (int x = 0; LOGO_ROWS[y][x]; x++)
-            if (LOGO_ROWS[y][x] != ' ') { minx = min(minx, x); maxx = max(maxx, x); }
-    const int ox = (240 - (maxx - minx + 1) * cw) / 2 - minx * cw;
-    const int oy = (110 - LOGO_ROW_COUNT * ch) / 2 + 2;
-    static const char *ramp = " .:-=+*#%@&";
-    for (int y = 0; y < LOGO_ROW_COUNT; y++) {
-        const char *row = LOGO_ROWS[y];
-        for (int x = 0; row[x]; x++) {
-            char c = row[x];
-            if (c == ' ') continue;
-            int level = strchr(ramp, c) ? (int)(strchr(ramp, c) - ramp) : 5;
-            // colour runs from cyan (top left) to violet (bottom right)
-            float t = (float)(x + y) / (float)(43 + LOGO_ROW_COUNT);
-            uint32_t r = (uint32_t)(103 + t * (193 - 103));
-            uint32_t g = (uint32_t)(228 + t * (182 - 228));
-            uint32_t b = (uint32_t)(255);
-            uint32_t rgb = (r << 16) | (g << 8) | b;
-            uint32_t dim = 40 + level * 20;   // denser character = brighter
-            canvas.fillRect(ox + x * cw, oy + y * ch, cw - 1, ch - 1,
-                            canvas.color888((r * dim) / 255, (g * dim) / 255, (b * dim) / 255));
-            (void)rgb;
-        }
-    }
+    drawLogo(59, 5, 100);
     canvas.setFont(&fonts::efontJA_10);
     canvas.setTextColor(col(C_VIOLET));
     canvas.drawCenterString("Mnemosyneum", 120, 124);

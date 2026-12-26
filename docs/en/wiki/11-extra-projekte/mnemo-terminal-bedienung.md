@@ -19,7 +19,7 @@ up Wi-Fi and a password, and lock the device.
 
 ## Requirements
 
-- A [Mnemo-Terminal](mnemo-terminal.md) that is set up (keys as of firmware 1.0.47).
+- A [Mnemo-Terminal](mnemo-terminal.md) that is set up (keys as of firmware 1.0.48).
   The page SETUP shows the version running on the Cardputer ADV. What differs in 1.0.45 is
   listed under "Common problems".
 - For spoken questions on the Cardputer ADV: a microSD card in the slot.
@@ -116,7 +116,7 @@ the question twice. Wait a moment and ask again.
 test tone, and instead of the line "Passwort" the right side says "Sperre an" or "Sperre aus" (lock on
 or off). The key s is the same. Fn + L does nothing without a password.
 
-**What has been tested with 1.0.47 on the Cardputer ADV:** everything in the simulator, a confirmation from
+**What has been tested with 1.0.48 on the Cardputer ADV:** everything in the simulator, a confirmation from
 the device is still missing. Which way of switching does not click can only be heard on the device.
 
 ---

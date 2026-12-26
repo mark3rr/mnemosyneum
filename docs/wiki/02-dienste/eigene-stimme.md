@@ -37,12 +37,11 @@ als Antwortstimme gewählt.
 
 1. Wähle bei „Stimme" den Namen mit **verbessern**.
 2. Lies einen neuen Satz vor und speichere. Der Server prüft Länge,
-   Hintergrundgeräusche, Übersteuerung und ob der Text passt.
-3. Ist die Aufnahme besser als die bisherige, wird sie **automatisch** verwendet.
-   Sonst bleibt alles, wie es ist.
-4. Dein Ohr entscheidet: Unter **Aufnahmen** kannst du eine andere **Verwenden**
-   und hörst gleich eine Probe. **Wieder automatisch die beste nehmen** macht das
-   rückgängig.
+   Lautstärke, Hintergrundgeräusche, Übersteuerung und ob der Text passt.
+3. Ist die Aufnahme deutlich besser bewertet, steht dort **Vorschlag**. Umgestellt
+   wird **nichts von selbst**.
+4. Dein Ohr entscheidet: Tippe unter **Aufnahmen** auf **Verwenden**, dann hörst du
+   gleich eine Probe. Gefällt sie dir nicht, wählst du genauso die vorige wieder.
 
 ---
 
@@ -53,6 +52,8 @@ OmniVoice lernt nicht aus vielen Sätzen, sondern ahmt **eine** kurze Aufnahme n
 verschlechtern. Mehr Aufnahmen helfen trotzdem: Mit jeder steigt die Chance auf eine
 besonders gute Vorlage. Ob die Stimme dir **ähnlich** ist, misst der Server nicht,
 das hörst nur du.
+
+Jede Antwort wird außerdem auf dieselbe Lautstärke gebracht, egal welche Stimme spricht.
 
 Alle Aufnahmen bleiben gespeichert (bis zu 30 je Stimme).
 
@@ -73,6 +74,8 @@ Sprachantwort klingt danach gleichmäßig in dieser Stimme.
 - **Aufnahme im Browser geht nicht:** Mikrofon-Freigabe fehlt oder kein HTTPS —
   dann eine Audiodatei hochladen.
 - **„Text und Aufnahme passen nicht zusammen":** genau den angezeigten Satz lesen.
+- **„Zu leise":** näher ans Mikrofon gehen. Die Lautstärke gleicht der Server an, feine
+  Einzelheiten fehlen einer leisen Aufnahme aber.
 - **„Hintergrundgeräusche" oder „übersteuert":** ruhigerer Raum bzw. mehr Abstand
   zum Mikrofon, dann noch einmal aufnehmen.
 - **Direkt nach einer Änderung dauert die Probe länger:** Die Stimm-Engine lädt neu,

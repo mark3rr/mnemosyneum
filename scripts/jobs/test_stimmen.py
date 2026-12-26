@@ -5,6 +5,7 @@
 # Works in a temporary folder with synthetic sound; OmniVoice is never touched.
 # =============================================================================
 import io
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -14,6 +15,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import pegel  # noqa: E402
 import stimmen_manager as sm  # noqa: E402
 
 SATZ = "Der Fuchs springt heute über den Bach"
@@ -34,6 +36,25 @@ def ton(sekunden: float, rauschen: float = 0.0005, pegel: float = 0.3) -> bytes:
     return puffer.getvalue()
 
 
+class PegelTest(unittest.TestCase):
+    """Every spoken answer passes ton_angleichen() (ha_tts.synthesize)."""
+
+    @staticmethod
+    def _sprachpegel(audio):
+        roh = subprocess.run(["ffmpeg", "-v", "error", "-i", "pipe:0", "-ac", "1", "-ar", "16000", "-f", "f32le", "-"],
+                             input=audio, capture_output=True).stdout
+        return float(np.percentile(pegel.rahmen_dbfs(np.frombuffer(roh, dtype=np.float32), 16000), 60))
+
+    def test_leise_und_laut_werden_gleich(self):
+        for staerke in (0.006, 0.9):
+            neu, typ = pegel.ton_angleichen(ton(4, rauschen=0.00001, pegel=staerke))
+            self.assertEqual(typ, "audio/mpeg")
+            self.assertAlmostEqual(self._sprachpegel(neu), pegel.SPRACHE_DBFS, delta=1.5)
+
+    def test_stille_bleibt_stille(self):
+        self.assertIsNone(pegel.ton_angleichen(ton(2, rauschen=0.0002, pegel=0)))
+
+
 class StimmenTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -49,15 +70,30 @@ class StimmenTest(unittest.TestCase):
     def _auf(self, audio, name="Alex", gehoert=SATZ):
         return sm.aufnehmen(name, SATZ, audio, hoeren=lambda pcm: gehoert)
 
-    def test_bessere_aufnahme_wird_verwendet_schlechtere_nicht(self):
+    def test_bessere_aufnahme_wird_nur_vorgeschlagen(self):
         erste = self._auf(ton(6, rauschen=0.02))
         self.assertTrue(erste["verwendet"])
         gute = self._auf(ton(6))
         self.assertGreater(gute["punkte"], erste["punkte"])
-        self.assertTrue(gute["verwendet"])
-        self.assertFalse(self._auf(ton(1.5))["verwendet"])
-        self.assertEqual(self.neu_geladen, 2)            # the third one changed nothing
-        self.assertEqual(sm.einzeln("alex")["aktiv"], gute["id"])
+        self.assertEqual((gute["verwendet"], gute["besser"]), (False, True))
+        self.assertFalse(self._auf(ton(1.5))["besser"])
+        stand = sm.einzeln("alex")
+        self.assertEqual((stand["aktiv"], stand["vorschlag"]), (erste["id"], gute["id"]))
+        self.assertEqual(self.neu_geladen, 1)
+        self.assertEqual(sm.festlegen("alex", gute["id"])["vorschlag"], "")
+        self.assertEqual(self.neu_geladen, 2)
+
+    def test_leise_aufnahme_wird_angehoben_und_abgewertet(self):
+        """2026-12-26: a -47 dBFS recording got 100 points and made the answers barely audible."""
+        normal, leise = self._auf(ton(6)), self._auf(ton(6, rauschen=0.00001, pegel=0.006))
+        self.assertEqual(leise["hinweis"], "leise")
+        self.assertLess(leise["punkte"], normal["punkte"])
+        for a in (normal, leise):
+            with wave.open(str(sm._ordner("alex") / "aufnahmen" / f"{a['id']}.wav")) as w:
+                x = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16) / 32768
+            db = pegel.rahmen_dbfs(x, 24000)
+            self.assertAlmostEqual(float(np.percentile(db, 60)), pegel.SPRACHE_DBFS, delta=1.5)
+            self.assertLess(np.abs(x).max(), 0.95)
 
     def test_referenz_behaelt_die_volle_abtastrate(self):
         self._auf(ton(5))
@@ -81,17 +117,10 @@ class StimmenTest(unittest.TestCase):
             raise OSError("not reachable")
         self.assertTrue(sm.aufnehmen("Alex", SATZ, ton(6), hoeren=kaputt)["verwendet"])
 
-    def test_wahl_nach_gehoer_bleibt_bis_automatik(self):
-        a = self._auf(ton(6, rauschen=0.02))
-        b = self._auf(ton(6))
-        self.assertEqual(sm.festlegen("alex", a["id"])["aktiv"], a["id"])
-        c = self._auf(ton(7))
-        self.assertFalse(c["verwendet"])
-        self.assertIn(sm.festlegen("alex", "")["aktiv"], (b["id"], c["id"]))
-
     def test_loeschen(self):
         a, b = self._auf(ton(6, rauschen=0.02)), self._auf(ton(6))
-        self.assertEqual(sm.aufnahme_loeschen("alex", b["id"])["aktiv"], a["id"])
+        self.assertEqual(sm.aufnahme_loeschen("alex", a["id"])["aktiv"], b["id"])   # the one in use
+        a = b
         with self.assertRaises(sm.StimmeFehler):
             sm.aufnahme_loeschen("alex", a["id"])         # the only one left
 
@@ -108,7 +137,7 @@ class StimmenTest(unittest.TestCase):
         alt = sm.einzeln("alt")
         self.assertEqual([a["id"] for a in alt["aufnahmen"]], [alt["aktiv"]])
         self.assertEqual(((d / "ref.wav").read_bytes(), self.neu_geladen), (vorher, 0))   # only looked at
-        self.assertTrue(self._auf(ton(6), name="alt")["verwendet"])                       # clearer: replaces it
+        self.assertTrue(self._auf(ton(6), name="alt")["besser"])                          # clearer: suggested
 
     def test_eingebaute_stimme_bleibt_unberuehrt(self):
         d = sm.STIMMEN / "de_DE" / "lena"

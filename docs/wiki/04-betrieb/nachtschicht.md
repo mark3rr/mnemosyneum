@@ -48,6 +48,7 @@ Die Aufgaben im Überblick:
 
 | Aufgabe | Was sie tut |
 |---|---|
+| Doku lernen | nimmt neue und geänderte Wiki-Seiten in die Wissensbasis auf, damit der Chat sie kennt |
 | Wissen aufwerten | teilt sehr lange Chats/Quellen in Abschnitte und legt je Abschnitt eine Zusammenfassung als zusätzlichen Suchtreffer an; Privates bleibt privat |
 | Wochenbericht | sonntags: Neues im Wissen, Gesundheitstrends (falls vorhanden), Systemzustand – als Mitteilung aufs Handy und als Datei (privat, nicht im Wiki) |
 | RAG-Prüfung | stellt einen festen Fragenkatalog an die Suche und verfolgt die Trefferquote über die Zeit |

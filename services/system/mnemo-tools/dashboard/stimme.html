@@ -2,9 +2,9 @@
 <!--
   Mnemosyneum eigene Stimmen (ADR-0212), served as /stimme.html by the dashboard.
   The page shows a sentence, the owner reads it aloud. The first recording creates
-  the voice, every further one refines it: the server rates each recording and uses
-  the best as the reference (OmniVoice copies ONE short reference, it does not learn
-  from many). The owner can also pick a recording by ear. A cloned voice keeps one
+  the voice; every further one is rated, and a better one is suggested. Only the
+  owner switches, after listening (OmniVoice copies ONE short reference, it does not
+  learn from many, and no rating tells how real it sounds). A cloned voice keeps one
   fixed timbre, unlike the built-in described voice. Admin key, dashboard i18n,
   shared bottom navigation. No external libraries. Recordings go only to the own
   server.
@@ -133,7 +133,7 @@
           <input type="file" id="file" accept="audio/*" hidden></label>
       </div>
       <p id="status" role="status"></p>
-      <p class="note" style="margin-top:12px" data-en="Speak calmly in a quiet room. The best recording is used automatically. Everything stays on your server.">Sprich ruhig, in einem leisen Raum. Die beste Aufnahme wird automatisch verwendet. Alles bleibt auf deinem Server.</p>
+      <p class="note" style="margin-top:12px" data-en="Speak calmly in a quiet room. Nothing changes until you choose another recording. Everything stays on your server.">Sprich ruhig, in einem leisen Raum. Umgestellt wird nur, wenn du eine andere Aufnahme wählst. Alles bleibt auf deinem Server.</p>
     </div>
 
     <div class="intro" style="padding:18px 0 4px"><h2 data-en="Voices">Stimmen</h2></div>
@@ -171,6 +171,7 @@
   const HINWEISE = {
     kurz: T("etwas kurz – lies den ganzen Satz", "a bit short – read the whole sentence"),
     lang: T("zu lang – ein Satz reicht", "too long – one sentence is enough"),
+    leise: T("zu leise – näher ans Mikrofon", "too quiet – closer to the microphone"),
     laut: T("übersteuert – mehr Abstand halten", "distorted – keep more distance"),
     rauschen: T("Hintergrundgeräusche – ruhigerer Raum", "background noise – quieter room")
   };
@@ -203,13 +204,12 @@
     $("recText").textContent = laeuft ? T("Aufnahme stoppen", "Stop recording") : blob ? T("Noch einmal aufnehmen", "Record again") : T("Aufnahme starten", "Start recording"); }
 
   // --- Recording in the browser (MediaRecorder) ---
+  // Keep the browser's default audio processing: without it iPhones record 30 dB too quiet.
   $("rec").onclick = async () => {
     if (recorder && recorder.state === "recording") { recorder.stop(); return; }
     if (!navigator.mediaDevices?.getUserMedia) { status(T("Aufnahme im Browser nicht möglich — bitte Datei hochladen.", "Recording not available — please upload a file."), true); return; }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        // Phone-call filters change the timbre, which is exactly what is copied here.
-        audio:{echoCancellation:false, noiseSuppression:false}});
+      const stream = await navigator.mediaDevices.getUserMedia({audio:true});
       chunks = []; recorder = new MediaRecorder(stream);
       recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
       recorder.onstop = () => { stream.getTracks().forEach(t => t.stop());
@@ -249,7 +249,8 @@
       const d = await api("/v1/stimme" + q, {method:"POST", body:blob});
       status(T("Gespeichert, Qualität: ", "Saved, quality: ") + note(d.punkte) + (HINWEISE[d.hinweis] ? " (" + HINWEISE[d.hinweis] + ")" : "") + ". "
         + (d.verwendet ? T("Diese Aufnahme wird jetzt verwendet.", "This recording is used now.")
-                       : T("Die bisherige bleibt in Gebrauch.", "The previous one stays in use.")));
+           : d.besser ? T("Sie ist besser bewertet. Zum Anhören unten auf „Verwenden“ tippen.", "It is rated better. Tap “Use” below to listen.")
+           : T("Die bisherige bleibt in Gebrauch.", "The previous one stays in use.")));
       setBlob(null); $("name").value = "";
       naechsterSatz(); offen = d.name; await load(d.name);
     } catch (e) { status(e.message, true); }
@@ -271,7 +272,6 @@
     if (!s.gewaehlt) acts.append(knopf(T("Wählen", "Choose"), () => waehlen(s.name), "primary"));
     const el = kiste("card" + (s.gewaehlt ? " on" : "") + (details ? " offen" : ""), ...(details ? [kiste("kopf", left, acts)] : [left, acts]));
     if (details) el.append(kiste("takes", ...details.aufnahmen.slice().reverse().map(a => take(s.name, a, details)),
-      ...(details.fest ? [knopf(T("Wieder automatisch die beste nehmen", "Use the best automatically again"), () => festlegen(s.name, ""))] : []),
       knopf(T("Ganze Stimme löschen", "Delete the whole voice"), () => remove(s.name), "ghost")));
     return el;
   }
@@ -279,7 +279,7 @@
   function take(name, a, details) {
     const aktiv = a.id === details.aktiv;
     const kopf = note(a.punkte) + " · " + String(a.sekunden).replace(".", window.mnemoLang === "en" ? "." : ",") + " s"
-      + (aktiv ? " · " + T("in Gebrauch", "in use") : "") + (HINWEISE[a.hinweis] ? " · " + HINWEISE[a.hinweis] : "");
+      + (aktiv ? " · " + T("in Gebrauch", "in use") : a.id === details.vorschlag ? " · " + T("Vorschlag", "suggested") : "") + (HINWEISE[a.hinweis] ? " · " + HINWEISE[a.hinweis] : "");
     const acts = kiste("acts");
     if (!aktiv) acts.append(knopf(T("Verwenden", "Use"), () => festlegen(name, a.id)));
     if (details.aufnahmen.length > 1) acts.append(knopf(T("Löschen", "Delete"), () => aufnahmeWeg(name, a.id)));

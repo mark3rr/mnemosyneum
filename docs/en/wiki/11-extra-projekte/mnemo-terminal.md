@@ -190,6 +190,7 @@ protection is the device-bound key anyway (and the encrypted relay on the go).
 
 ## Further reading
 
+- [Using the Mnemo-Terminal](mnemo-terminal-bedienung.md): all keys on the Cardputer ADV
 - [Extra projects – overview](uebersicht.md)
 - [Mnemo-Band](mnemo-band.md): same principle on the wrist
 - [Ollama](../02-dienste/ollama.md): the language model behind the answers

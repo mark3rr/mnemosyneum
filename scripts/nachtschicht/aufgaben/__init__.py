@@ -17,11 +17,11 @@ from __future__ import annotations
 
 import importlib
 
-# Default order: first customer orders (commitment to third parties), then
+# Default order: first the documentation (short, starts its own job), then customer orders (commitment to third parties), then
 # our own inbox, then the long cleanup jobs, finally the reports.
 # Keep the security check ahead of the weekly report. A resident CPU
 # search model no longer interrupts the queue (ADR-0107).
-REIHENFOLGE = ["dienst_auftraege", "transkription_eingang", "kreativstudio", "wissen_aufwerten", "rag_pruefung",
+REIHENFOLGE = ["wiki_lernen", "dienst_auftraege", "transkription_eingang", "kreativstudio", "wissen_aufwerten", "rag_pruefung",
                "wissenskarte", "sicherheitscheck", "wochenbericht"]
 
 

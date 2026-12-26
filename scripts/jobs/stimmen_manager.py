@@ -20,9 +20,10 @@
 #               terminal/voice/Mac answer in the chosen voice.
 # Refinement  : OmniVoice does not learn from more material: it copies ONE short
 #               reference (the maker recommends 3-10 s; above 20 s it gets worse).
-#               So a voice improves by collecting several recordings ("takes"),
-#               measuring each and using the best one. The takes stay in
-#               <name>/aufnahmen/ -- also as material for a real training later.
+#               So a voice improves by collecting several recordings ("takes")
+#               and rating each; a better one is SUGGESTED, the owner listens and
+#               switches. The takes stay in <name>/aufnahmen/ -- also as material
+#               for a real training later.
 # Decision    : ADR-0212.
 # =============================================================================
 from __future__ import annotations
@@ -40,6 +41,7 @@ import time
 import wave
 from pathlib import Path
 
+import pegel
 from sprache import t
 
 REPO = Path(__file__).resolve().parents[2]
@@ -97,6 +99,8 @@ MAX_SEKUNDEN = 30          # anything longer is cut off (and useless as a refere
 SEK_GUT = (3.0, 10.0)      # recommended length of a reference
 SEK_GRENZE = 20.0          # beyond this OmniVoice warns of worse cloning
 RAUSCH_DB = (15.0, 40.0)   # speech above background noise: useless .. clean
+PEGEL_LEISE = -35.0        # quieter recordings lose detail; the owner gets a hint
+VORSCHLAG_AB = 5           # points a take must be better before it is suggested
 TEXT_MINDEST = 0.75        # below this, text and recording do not belong together
 
 
@@ -117,7 +121,8 @@ def messen(wav: Path, text: str, gehoert: str | None) -> dict:
     """Rate one take from 0 to 100 as a cloning reference, with a hint in words.
 
     Measured is only what is known to matter for a reference: a suitable length,
-    little background noise, no clipping, and a transcript that matches. How much
+    little background noise, no clipping, enough level (measure BEFORE levelling)
+    and a transcript that matches. How much
     it RESEMBLES the person is not measured -- that is for the owner's ear.
     `gehoert` is what speech recognition understood (None = not available).
     """
@@ -128,8 +133,7 @@ def messen(wav: Path, text: str, gehoert: str | None) -> dict:
     n = rate // 50                                     # 20 ms frames
     if len(x) < n * 25:
         return {"punkte": 0, "sekunden": round(len(x) / rate, 1), "hinweis": "kurz"}
-    rahmen = x[: len(x) // n * n].reshape(-1, n)
-    db = 20 * np.log10(np.sqrt((rahmen ** 2).mean(axis=1)) + 1e-6)
+    db = pegel.rahmen_dbfs(x, rate)
     leise, laut = np.percentile(db, 10), np.percentile(db, 90)
     abstand = float(laut - leise)
     sekunden = float((db > laut - 25).sum() / 50)      # speech only, pauses do not count
@@ -145,6 +149,9 @@ def messen(wav: Path, text: str, gehoert: str | None) -> dict:
     punkte = (40 * laenge + 40 * rauschen + 20 * treffer) * (0.5 if uebersteuert else 1)
     if rate < RATE:                                    # recordings from before 2026-12-27 (16 kHz)
         punkte *= 0.9                                  # an equally good new one sounds clearer
+    zu_leise = laut < PEGEL_LEISE
+    if zu_leise:
+        punkte *= 0.6
 
     # The one thing worth changing next time, the most serious first.
     hinweis = ""
@@ -152,6 +159,8 @@ def messen(wav: Path, text: str, gehoert: str | None) -> dict:
         punkte, hinweis = 0, "text"
     elif uebersteuert:
         hinweis = "laut"
+    elif zu_leise:
+        hinweis = "leise"
     elif laenge < 0.7:
         hinweis = "kurz" if sekunden < SEK_GUT[0] else "lang"
     elif rauschen < 0.5:
@@ -171,31 +180,33 @@ def _aufnahmen(d: Path) -> list[dict]:
 
 
 def _wahl(d: Path) -> dict:
-    """{"aktiv": take in use, "fest": take the owner fixed by ear, or ""}"""
+    """{"aktiv": id of the take in use, or ""}"""
     try:
         w = json.loads((d / "wahl.json").read_text())
     except (OSError, ValueError):
         w = {}
-    return {"aktiv": str(w.get("aktiv") or ""), "fest": str(w.get("fest") or "")}
+    return {"aktiv": str(w.get("aktiv") or "")}
 
 
-def _beste_verwenden(d: Path, fest: str | None = None) -> bool:
-    """Make the fixed take, otherwise the best rated one, the reference.
-    Returns True when the reference changed (OmniVoice must reload then)."""
-    takes = {a["id"]: a for a in _aufnahmen(d)}
-    wahl = _wahl(d)
-    fest = wahl["fest"] if fest is None else fest
-    if fest not in takes:
-        fest = ""
-    # On equal points the take in use stays, so the voice does not change for nothing.
-    ziel = fest or max(takes, key=lambda i: (takes[i].get("punkte", 0), i == wahl["aktiv"]))
-    neu = ziel != wahl["aktiv"]
-    if neu:
-        shutil.copyfile(d / "aufnahmen" / f"{ziel}.wav", d / "ref.wav")
-        (d / "ref.txt").write_text(takes[ziel]["text"], encoding="utf-8")
-        (d / "ref.rvq").unlink(missing_ok=True)        # OmniVoice's cache of the old reference
-    (d / "wahl.json").write_text(json.dumps({"aktiv": ziel, "fest": fest}))
-    return neu
+def _verwenden(d: Path, kennung: str) -> bool:
+    """Make one take the reference. True when it changed (OmniVoice must reload then)."""
+    if kennung == _wahl(d)["aktiv"]:
+        return False
+    take = next(a for a in _aufnahmen(d) if a["id"] == kennung)
+    shutil.copyfile(d / "aufnahmen" / f"{kennung}.wav", d / "ref.wav")
+    (d / "ref.txt").write_text(take["text"], encoding="utf-8")
+    (d / "ref.rvq").unlink(missing_ok=True)            # OmniVoice's cache of the old reference
+    (d / "wahl.json").write_text(json.dumps({"aktiv": kennung}))
+    return True
+
+
+def _vorschlag(d: Path) -> str:
+    """A clearly better rated take worth listening to, or "". It is never used without
+    the owner: the rating knows noise and length, not whether the voice sounds real."""
+    takes = {a["id"]: a.get("punkte", 0) for a in _aufnahmen(d)}
+    aktiv = _wahl(d)["aktiv"]
+    beste = max(takes, key=takes.get, default="")
+    return beste if beste != aktiv and takes.get(beste, 0) >= takes.get(aktiv, 0) + VORSCHLAG_AB else ""
 
 
 def einzeln(name: str) -> dict:
@@ -204,7 +215,7 @@ def einzeln(name: str) -> dict:
     with _lock:
         _alte_referenz_uebernehmen(d)
     wahl = _wahl(d)
-    return {"name": d.name, **wahl,
+    return {"name": d.name, **wahl, "vorschlag": _vorschlag(d),
             "aufnahmen": [{k: a.get(k) for k in ("id", "text", "zeit", "punkte", "sekunden", "hinweis")}
                           for a in _aufnahmen(d)]}
 
@@ -264,6 +275,7 @@ def aufnehmen(name: str, text: str, audio: bytes, hoeren=None) -> dict:
             except Exception:  # noqa: BLE001 -- without recognition the text is simply not checked
                 gehoert = None
         messung = messen(wav, text, gehoert)
+        pegel.wav_angleichen(wav)
         if messung["hinweis"] == "text":
             raise StimmeFehler(t("Text und Aufnahme passen nicht zusammen. Bitte genau den angezeigten Satz sprechen.",
                                  "Text and recording do not match. Please say exactly the sentence shown."), 422)
@@ -282,10 +294,11 @@ def aufnehmen(name: str, text: str, audio: bytes, hoeren=None) -> dict:
             shutil.copyfile(wav, d / "aufnahmen" / f"{kennung}.wav")
             (d / "aufnahmen" / f"{kennung}.json").write_text(
                 json.dumps({"text": text, "zeit": time.time(), **messung}, ensure_ascii=False))
-            neu = _beste_verwenden(d)
+            neu = not _wahl(d)["aktiv"] and _verwenden(d, kennung)   # only the first one, never a switch
     if neu:
         _reload()
-    return {"name": slug, "id": kennung, **messung, "verwendet": _wahl(d)["aktiv"] == kennung}
+    return {"name": slug, "id": kennung, **messung, "verwendet": _wahl(d)["aktiv"] == kennung,
+            "besser": _vorschlag(d) == kennung}
 
 
 def _alte_referenz_uebernehmen(d: Path) -> None:
@@ -298,16 +311,16 @@ def _alte_referenz_uebernehmen(d: Path) -> None:
     text = (d / "ref.txt").read_text(encoding="utf-8")
     (d / "aufnahmen" / f"{kennung}.json").write_text(json.dumps(
         {"text": text, "zeit": (d / "ref.wav").stat().st_mtime, **messen(d / "ref.wav", text, None)}, ensure_ascii=False))
-    (d / "wahl.json").write_text(json.dumps({"aktiv": kennung, "fest": ""}))
+    (d / "wahl.json").write_text(json.dumps({"aktiv": kennung}))
 
 
 def festlegen(name: str, kennung: str) -> dict:
-    """The owner picks a take by ear; an empty id returns to the automatic choice."""
+    """The owner picks the take to use, by ear."""
     with _lock:
         d = _ordner(name)
-        if kennung and not any(a["id"] == kennung for a in _aufnahmen(d)):
+        if not any(a["id"] == kennung for a in _aufnahmen(d)):
             raise StimmeFehler(t("Aufnahme nicht gefunden.", "Recording not found."), 404)
-        neu = bool(_aufnahmen(d)) and _beste_verwenden(d, fest=kennung)
+        neu = _verwenden(d, kennung)
     if neu:
         _reload()
     return einzeln(name)
@@ -324,7 +337,9 @@ def aufnahme_loeschen(name: str, kennung: str) -> dict:
                                  "This is the only recording. Please delete the voice instead."), 409)
         for endung in ("json", "wav"):
             (d / "aufnahmen" / f"{kennung}.{endung}").unlink(missing_ok=True)
-        neu = _beste_verwenden(d)
+        rest = _aufnahmen(d)
+        neu = (_wahl(d)["aktiv"] == kennung
+               and _verwenden(d, max(rest, key=lambda a: a.get("punkte", 0))["id"]))
     if neu:
         _reload()
     return einzeln(name)

@@ -4,6 +4,7 @@
                     "own" (so bedingungen.fremde_modelle distinguishes
                     night shift load from user activity)
   push()            Web Push to the Mnemosyneum app (scripts/jobs/push_notify.py)
+  offene_doku()      documentation pages not learned yet
   pipeline_starten() knowledge pipeline + index in the background (like the Job API)
   dienstnutzer_besitz() give new files to the service user (the pipeline container
                     runs under its uid and writes status back)
@@ -72,6 +73,24 @@ def pipeline_starten(grund: str) -> Path:
                     f"--working-directory={REPO}", "--nice=15", "bash", "-c",
                     f"'{REPO}/scripts/knowledge-pipeline-run.sh' > '{log}' 2>&1"], check=False, capture_output=True)
     return log
+
+
+def offene_doku() -> int:
+    """Number of active sources under docs/ whose file changed since it was last learned.
+    Same test as in knowledge-pipeline-run.sh."""
+    import hashlib
+    import json
+    offen = 0
+    for f in (REPO / "knowledge" / "sources").glob("*.json"):
+        try:
+            quelle = json.loads(f.read_text())
+        except (OSError, ValueError):
+            continue
+        uri = quelle.get("uri") or ""
+        datei = REPO / uri
+        if quelle.get("active") and uri.startswith("docs/") and datei.is_file():
+            offen += hashlib.sha256(datei.read_bytes()).hexdigest() != quelle.get("last_known_checksum")
+    return offen
 
 
 def slug(text: str, ersatz: str = "eintrag") -> str:

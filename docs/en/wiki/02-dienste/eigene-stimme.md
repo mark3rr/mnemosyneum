@@ -37,12 +37,12 @@ as the answer voice.
 **Refine a voice**
 
 1. Under "Voice" choose the name with **(refine)**.
-2. Read a new sentence and save. The server checks length, background noise,
-   distortion and whether the text matches.
-3. If the recording is better than the current one, it is used **automatically**.
-   Otherwise everything stays as it is.
-4. Your ear decides: under **Recordings** you can **Use** another one and hear a
-   sample right away. **Use the best automatically again** undoes that.
+2. Read a new sentence and save. The server checks length, loudness, background
+   noise, distortion and whether the text matches.
+3. If the recording is rated clearly better, it is marked **suggested**. **Nothing
+   switches by itself.**
+4. Your ear decides: under **Recordings** tap **Use** and you hear a sample right
+   away. If you do not like it, choose the previous one again the same way.
 
 ---
 
@@ -52,6 +52,8 @@ OmniVoice does not learn from many sentences, it imitates **one** short recordin
 (best 3 to 10 seconds). Joining many sentences would make the voice worse. More
 recordings still help: each one raises the chance of a particularly good reference.
 Whether the voice **resembles** you is not measured, only you can hear that.
+
+Every answer is also brought to the same loudness, whichever voice speaks.
 
 All recordings are kept (up to 30 per voice).
 
@@ -72,6 +74,8 @@ spoken answer then sounds steadily in that voice.
 - **Recording in the browser fails:** missing microphone permission or no HTTPS —
   then upload an audio file.
 - **"Text and recording do not match":** read exactly the sentence shown.
+- **"Too quiet":** move closer to the microphone. The server evens out the loudness, but
+  a quiet recording lacks fine detail.
 - **"Background noise" or "distorted":** a quieter room or more distance to the
   microphone, then record again.
 - **Right after a change the sample takes longer:** the voice engine reloads,

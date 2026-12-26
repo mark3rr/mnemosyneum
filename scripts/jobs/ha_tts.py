@@ -21,6 +21,8 @@ import json
 import urllib.request
 from pathlib import Path
 
+import pegel
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 HA_URL = "http://127.0.0.1:8123"
 HA_TOKEN_DATEI = REPO_ROOT / "config" / "mnemo" / "zugaenge" / "ha-kameras.secret"
@@ -99,7 +101,12 @@ def synthesize(text: str, voice: str | None = None, timeout: float = 30):
             return None
         # Fetch the cached audio via localhost (the returned url may be a LAN IP).
         audio, ctype = _http("GET", HA_URL + pfad, token, timeout=timeout)
-        return (audio, ctype or "audio/mpeg") if audio else None
+        if not audio:
+            return None
+        try:
+            return pegel.ton_angleichen(audio) or (audio, ctype or "audio/mpeg")
+        except Exception:  # noqa: BLE001 -- numpy/ffmpeg missing: better quiet than silent
+            return audio, ctype or "audio/mpeg"
     except (OSError, ValueError):
         return None
 

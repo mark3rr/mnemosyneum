@@ -79,6 +79,7 @@ import logo_manager  # ADR-0153: logo & SVG page (picture -> vector with sliders
 import studio_manager  # ADR-0183: private video drafts
 import slicer_manager  # ADR-0201: isolated STL conversion
 import rezept_manager  # ADR-0206: save a recipe link as a note
+import pegel  # ADR-0212: one loudness for every voice
 import stimmen_manager  # ADR-0212: own voices cloned from a recording (OmniVoice)
 import mac_agent  # ADR-0172: Mac agent ("Nemo für den Mac"), tools run by the macOS app
 import nachrichten  # ADR-0173: message module (mailboxes, 30-minute sessions)
@@ -1311,14 +1312,28 @@ class Handler(BaseHTTPRequestHandler):
         ff = _shutil.which("ffmpeg")
         if not ff:
             return None
-        codec = ["-c:a", "adpcm_ima_wav"] if ima else []   # else: default 16-bit PCM
+        codec = ["-c:a", "adpcm_ima_wav"]
         out = None
         try:
             fd, out = _tempfile.mkstemp(suffix=".wav", prefix="mnemo-tts-")
             _os.close(fd)
-            p = _subprocess.run([ff, "-hide_banner", "-loglevel", "error", "-y",
-                                 "-i", "pipe:0", "-ar", "16000", "-ac", "1", *codec, out],
+            basis = [ff, "-hide_banner", "-loglevel", "error", "-y"]
+            p = _subprocess.run([*basis, "-i", "pipe:0", "-ar", "16000", "-ac", "1", out],
                                 input=audio, capture_output=True, timeout=30)
+            # Every voice equally loud, and enough level for ADPCM's coarse steps.
+            if p.returncode == 0:
+                try:
+                    pegel.wav_angleichen(Path(out))
+                except Exception:  # noqa: BLE001 -- better quiet than no answer
+                    pass
+            if p.returncode == 0 and ima:
+                fd, roh = _tempfile.mkstemp(suffix=".wav", prefix="mnemo-tts-")
+                _os.close(fd)
+                try:
+                    _os.replace(out, roh)
+                    p = _subprocess.run([*basis, "-i", roh, *codec, out], capture_output=True, timeout=30)
+                finally:
+                    _os.unlink(roh)
             if p.returncode == 0:
                 with open(out, "rb") as f:
                     data = f.read()
@@ -2971,10 +2986,10 @@ class Handler(BaseHTTPRequestHandler):
         (the dashboard's key).
           GET  /v1/stimmen                 list voices + the chosen one
           POST /v1/stimme?name=&text=      add a recording (audio body): the first one creates the
-                                           voice, further ones refine it (the best one is used)
+                                           voice, further ones are rated and may be suggested
           GET  /v1/stimme/<name>           its recordings with rating
           POST /v1/stimme/<name>/probe     hear the voice (WAV of a fixed sentence)
-          POST /v1/stimme/<name>/aufnahme {id}           use this recording ("" = automatic)
+          POST /v1/stimme/<name>/aufnahme {id}           use this recording
           POST /v1/stimme/<name>/aufnahme/<id>/loeschen  delete one recording
           POST /v1/stimme/waehlen {name}   pick the answer voice ("" = default)
           POST /v1/stimme/<name>/loeschen  delete a voice

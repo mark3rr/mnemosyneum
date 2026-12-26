@@ -47,6 +47,7 @@ The tasks at a glance:
 
 | Task | What it does |
 |---|---|
+| Learn the documentation | adds new and changed wiki pages to the knowledge base, so the chat knows them |
 | Enrich knowledge | splits very long chats/sources into sections and adds a summary per section as an extra search hit; private stays private |
 | Weekly report | Sundays: what's new in the knowledge base, health trends (if available), system state – as a notification on your phone and as a file (private, not in the wiki) |
 | RAG check | asks the search a fixed set of questions and tracks the hit rate over time |

@@ -18,6 +18,7 @@ class IdleTests(unittest.TestCase):
         self.stub(idle.urllib.request, "urlopen").side_effect = self.response
         self.units = self.stub(idle, "_aktive_units", [])
         self.chat = self.stub(idle, "webui_aktiv_vor_minuten", 90)
+        self.ask = self.stub(idle, "ask_aktiv_vor_minuten", 90)
         self.load = self.stub(idle, "last_pro_kern", 0.1)
 
     def stub(self, obj, name, value=None):
@@ -27,6 +28,10 @@ class IdleTests(unittest.TestCase):
 
     def response(self, *args, **kwargs):
         return io.BytesIO(json.dumps({"models": self.models}).encode())
+
+    def test_recent_voice_question_pauses(self):
+        self.ask.return_value = 2
+        self.assertIn("Anfrage aktiv", idle.blockiert({}, {}, beim_start=False))
 
     def test_idle_cpu_search_does_not_interrupt_work(self):
         for field in ("name", "model"):

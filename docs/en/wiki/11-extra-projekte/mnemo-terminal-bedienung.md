@@ -116,8 +116,9 @@ the question twice. Wait a moment and ask again.
 test tone, and instead of the line "Passwort" the right side says "Sperre an" or "Sperre aus" (lock on
 or off). The key s is the same. Fn + L does nothing without a password.
 
-**What has been tested with 1.0.48 on the Cardputer ADV:** everything in the simulator, a confirmation from
-the device is still missing. Which way of switching does not click can only be heard on the device.
+**What has been tested with 1.0.48 on the Cardputer ADV:** the firmware runs on the device (2026-12-27), the
+individual functions were tested in the simulator. Which way of switching does not click can only be
+heard on the device, that is still open.
 
 ---
 

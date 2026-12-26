@@ -3,7 +3,7 @@
 🇬🇧 **English** · 🇩🇪 [Deutsch](../../../wiki/11-extra-projekte/mnemo-terminal-bedienung.md)
 
 The Mnemo-Terminal on the M5 Cardputer ADV has these keys and key combinations: Tab = next
-page, Enter = send, Del = delete a character, hold Esc = speak, Fn + ; = scroll up,
+page, Fn + Tab = previous page, Enter = send, Del = delete a character, hold Esc = speak, Fn + ; = scroll up,
 Fn + . = scroll down, Fn + L = lock, Fn + R = restart, Fn + T = sound test. There are no
 combinations with Ctrl. The Cardputer ADV is used with its keyboard only, the display is not
 a touchscreen. The device shows German labels.
@@ -19,7 +19,7 @@ up Wi-Fi and a password, and lock the device.
 
 ## Requirements
 
-- A [Mnemo-Terminal](mnemo-terminal.md) that is set up (keys as of firmware 1.0.48).
+- A [Mnemo-Terminal](mnemo-terminal.md) that is set up (keys as of firmware 1.0.51).
   The page SETUP shows the version running on the Cardputer ADV. What differs in 1.0.45 is
   listed under "Common problems".
 - For spoken questions on the Cardputer ADV: a microSD card in the slot.
@@ -30,7 +30,8 @@ up Wi-Fi and a password, and lock the device.
 
 | Key on the Cardputer ADV | What it does |
 |---|---|
-| **Tab** | next page: STATUS, FRAGEN (ask), EINKAUF (shopping), SETUP |
+| **Tab** | next page: STATUS, FRAGEN (ask), EINKAUF (shopping), SETUP, TASTEN (keys) |
+| **Fn + Tab** | previous page (from firmware 1.0.51 on) |
 | **Enter** | send the input; on STATUS: refresh now |
 | **Del** | delete the last character |
 | **hold Esc** (top left) | on FRAGEN: speak, releasing sends |
@@ -45,8 +46,8 @@ up Wi-Fi and a password, and lock the device.
 
 ## Step by step
 
-**Change the page on the Cardputer ADV:** Tab moves on, after SETUP comes STATUS again. There is
-no way back. Unfinished input is lost when you change the page.
+**Change the page on the Cardputer ADV:** Tab moves on, Fn + Tab goes back. After the last page
+TASTEN comes STATUS again. Unfinished input is lost when you change the page.
 
 **Type a question on the Cardputer ADV:** press Tab until FRAGEN, type the question, Enter. Scroll
 long answers up with Fn + ; and down with Fn + .
@@ -116,7 +117,11 @@ the question twice. Wait a moment and ask again.
 test tone, and instead of the line "Passwort" the right side says "Sperre an" or "Sperre aus" (lock on
 or off). The key s is the same. Fn + L does nothing without a password.
 
-**What has been tested with 1.0.48 on the Cardputer ADV:** the firmware runs on the device (2026-12-27), the
+**The page TASTEN is missing on the Cardputer ADV:** it lists all key combinations on the device itself and
+comes with firmware 1.0.51. Before that, SETUP is the last page and Fn + Tab moves on like Tab.
+
+**What has been tested on the Cardputer ADV:** 1.0.48 is confirmed. Everything newer (logo in colour, page
+TASTEN, Fn + Tab, no click on leaving the page) has been tested in the simulator only. For 1.0.48: the firmware runs on the device (2026-12-27), the
 individual functions were tested in the simulator. Which way of switching does not click can only be
 heard on the device, that is still open.
 

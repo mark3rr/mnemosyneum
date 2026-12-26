@@ -62,8 +62,8 @@ static const uint32_t C_BG = 0x000000, C_FG = 0xFFFFFF, C_MUTED = 0xC9D3F2, C_LI
 
 // --- state -------------------------------------------------------------------
 
-enum Page { P_STATUS, P_FRAGEN, P_LISTE, P_SETUP, P_COUNT };
-static const char *PAGE_NAMES[P_COUNT] = {"STATUS", "FRAGEN", "EINKAUF", "SETUP"};
+enum Page { P_STATUS, P_FRAGEN, P_LISTE, P_SETUP, P_TASTEN, P_COUNT };
+static const char *PAGE_NAMES[P_COUNT] = {"STATUS", "FRAGEN", "EINKAUF", "SETUP", "TASTEN"};
 
 // No parent at construction: M5Cardputer.Display is not set up yet during static
 // initialisation (that crashed 1.0.0); the display is passed when pushing.
@@ -1608,7 +1608,7 @@ static void drawHeader()
         canvas.setTextColor(col(i == page ? C_VIOLET : C_MUTED));
         canvas.drawString(PAGE_NAMES[i], x, 3);
         if (i == page) canvas.fillRect(x, 14, canvas.textWidth(PAGE_NAMES[i]), 2, col(C_VIOLET));
-        x += canvas.textWidth(PAGE_NAMES[i]) + 8;
+        x += canvas.textWidth(PAGE_NAMES[i]) + 6;
     }
     struct tm t;
     char b[24];
@@ -1705,13 +1705,13 @@ static void drawStatus()
 }
 
 // Scrollable text area between header and input line.
-static void drawLines(const std::vector<String> &lines, int top, int bottom, uint32_t color)
+static void drawLines(const std::vector<String> &lines, int top, int bottom, uint32_t color, int x = 6)
 {
     int lh = 14, rows = (bottom - top) / lh;
     int maxScroll = max(0, (int)lines.size() - rows);
     scroll = constrain(scroll, 0, maxScroll);
     canvas.setTextColor(col(color));
-    for (int r = 0; r < rows && scroll + r < (int)lines.size(); r++) canvas.drawString(lines[scroll + r], 6, top + r * lh);
+    for (int r = 0; r < rows && scroll + r < (int)lines.size(); r++) canvas.drawString(lines[scroll + r], x, top + r * lh);
     if (maxScroll > 0) {   // thin scroll indicator on the right
         int h = bottom - top, bh = max(8, h * rows / (int)lines.size());
         canvas.fillRect(236, top + (h - bh) * scroll / maxScroll, 2, bh, col(C_VIOLET));
@@ -1819,6 +1819,25 @@ static void drawSetup()
     }
 }
 
+// All keys that work on more than one page; the ones for Wi-Fi and password are on SETUP itself.
+static void drawTasten()
+{
+    static const char *KEYS[][2] = {
+        {"Tab", "nächste Seite"}, {"Fn+Tab", "vorige Seite"}, {"Esc halten", "auf FRAGEN: sprechen"},
+        {"Fn+; Fn+.", "hoch, runter blättern"}, {"jede Taste", "stoppt das Vorlesen"}, {"Fn+L", "sperren"},
+        {"Fn+T", "Ton-Test gegen Knacken"}, {"Fn+R", "Neustart"}, {"Enter", "Eingabe absenden"}, {"Del", "Zeichen löschen"}};
+    canvas.setFont(&fonts::efontJA_12);
+    std::vector<String> effects;
+    for (auto &k : KEYS) effects.push_back(k[1]);
+    drawLines(effects, 22, 114, C_FG, 90);
+    canvas.setTextColor(col(C_CYAN));
+    for (int r = 0; r < 6 && scroll + r < (int)effects.size(); r++) canvas.drawString(KEYS[scroll + r][0], 6, 22 + r * 14);
+    canvas.drawFastHLine(0, 116, 240, col(C_LINE));
+    canvas.setFont(&fonts::efontJA_10);
+    canvas.setTextColor(col(C_MUTED));
+    canvas.drawString("Fn+. zeigt mehr", 4, 120);
+}
+
 static void drawLock()
 {
     canvas.setFont(&fonts::efontJA_12);
@@ -1890,6 +1909,7 @@ static void draw()
     case P_FRAGEN: drawFragen(); break;
     case P_LISTE: drawListe(); break;
     case P_SETUP: drawSetup(); break;
+    case P_TASTEN: drawTasten(); break;
     }
     canvas.pushSprite(&M5.Display, 0, 0);
 }
@@ -1968,7 +1988,7 @@ static void handleKeys()
     setupNote = "";
     if (locked && (k.tab || k.fn || lockWaitS())) return;   // only typing, Del and Enter
     if (k.tab) {
-        page = (page + 1) % P_COUNT;
+        page = (page + (k.fn ? P_COUNT - 1 : 1)) % P_COUNT;   // Fn + Tab = back
         pageSinceMs = millis();
         input = "";
         scroll = 0;
@@ -1977,7 +1997,7 @@ static void handleKeys()
         // The list page shows the cached list at once; the loop refreshes it later.
         return;
     }
-    if (k.fn) {   // Fn + ; . = scroll, Fn + R = restart, Fn + T = speaker test, Fn + W = network
+    if (k.fn) {   // the page TASTEN lists them, see drawTasten()
         for (char c : k.word) {
             if (page == P_SETUP && setupMode == 0) {
                 if (c == ';' && setupCursor > 0) setupCursor--;
@@ -1996,6 +2016,7 @@ static void handleKeys()
         }
         return;
     }
+    if (!locked && page == P_TASTEN) return;     // nothing to type here
     if (k.del) {
         if (input.length()) input.remove(input.length() - 1);
         else if (page == P_SETUP && setupMode) setupMode = 0;   // empty + Del cancels an edit

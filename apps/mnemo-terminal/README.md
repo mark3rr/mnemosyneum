@@ -62,6 +62,10 @@ Only a hash is stored. The lock keeps curious people out. It does not protect ag
 flash chip or takes the SD card (recordings and answers are stored there unencrypted). If the device is lost,
 revoke its keys on the server.
 
+## Keys
+
+The page TASTEN lists all key combinations. **Tab** opens the next page, **Fn + Tab** the previous one.
+
 ## Reading aloud
 
 Answers to spoken questions are read aloud, the text is on the screen meanwhile.

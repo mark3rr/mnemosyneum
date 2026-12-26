@@ -64,6 +64,10 @@ Gespeichert wird nur ein Hash. Die Sperre hält Neugierige ab. Sie schützt nich
 Speicherchip ausliest oder die SD-Karte entnimmt (dort liegen Aufnahmen und Antworten unverschlüsselt).
 Bei Verlust deshalb die Schlüssel des Geräts auf dem Server sperren.
 
+## Tasten
+
+Die Seite TASTEN zeigt alle Tastenkombinationen. **Tab** blättert zur nächsten Seite, **Fn + Tab** zurück.
+
 ## Vorlesen
 
 Antworten auf Sprachfragen werden vorgelesen, der Text steht dabei schon auf dem Bildschirm.

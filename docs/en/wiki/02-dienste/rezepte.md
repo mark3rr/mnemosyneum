@@ -49,6 +49,13 @@ Only this one folder is read and nothing is changed. Locked notes are skipped. T
 texts stay on your own server. If you delete a note, it disappears there with the
 next run.
 
+## Long recipes: ingredients first, then "next"
+
+If you ask by voice or at the terminal for a long recipe, Mnemosyneum reads it
+**in pieces**: first the title and **ingredients**, then you say **"next"** (or
+"more") and it reads the **preparation** step by step. That way you don't get a
+wall of text at once. A short recipe comes in one piece.
+
 ## Check the result
 
 After saving, the recipe is in the dashboard collection and — once the Mac has

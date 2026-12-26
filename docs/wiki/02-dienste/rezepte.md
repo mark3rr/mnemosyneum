@@ -50,6 +50,13 @@ Gelesen wird nur dieser eine Ordner, geändert wird nichts. Gesperrte Notizen
 werden übersprungen. Die Texte bleiben auf deinem eigenen Server. Löschst du eine
 Notiz, verschwindet sie beim nächsten Lauf auch dort.
 
+## Lange Rezepte: erst die Zutaten, dann „weiter“
+
+Fragst du per Sprache oder am Terminal nach einem langen Rezept, liest es
+Mnemosyneum **stückweise** vor: zuerst Titel und **Zutaten**, dann sagst du
+**„weiter"** (oder „mehr"), und es liest die **Zubereitung** Schritt für Schritt.
+So bekommst du keine Textwand auf einmal. Ein kurzes Rezept kommt in einem Stück.
+
 ## Erfolgskontrolle
 
 Nach dem Speichern steht das Rezept in der Dashboard-Sammlung und — sobald der

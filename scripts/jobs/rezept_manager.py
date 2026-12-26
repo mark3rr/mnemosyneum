@@ -249,6 +249,72 @@ def notiz_text(r: dict) -> str:
     return "\n".join(lines)
 
 
+# Recipe questions over voice/terminal get a long recipe read in pieces: first
+# the ingredients, then the preparation on "weiter" (ADR-0206 Nachtrag). A spoken
+# wall of text is useless; this is the same "step at a time" the owner asked for.
+_ZUBEREITUNG = re.compile(r"(?mi)^\s*#*\s*(zubereitung|preparation|anleitung|instructions|steps?)\s*:?\s*$")
+
+
+def teile(text: str, maxlen: int = 1100) -> list[str]:
+    """Split one recipe's plain text into parts for reading aloud step by step.
+
+    Part 1 is the head up to and including the ingredients (everything before the
+    preparation heading). The preparation then follows, cut into chunks of at most
+    `maxlen` characters at line boundaries so numbered steps stay whole. A recipe
+    with no preparation heading (e.g. a free-form Apple note) is simply chunked by
+    length. A short recipe stays a single part.
+    """
+    text = (text or "").strip()
+    if not text:
+        return []
+    # A recipe that fits in one message is read whole -- pagination is only for
+    # the long ones the owner found truncated before.
+    if len(text) <= maxlen:
+        return [text]
+
+    # Find where the preparation begins (if the recipe marks it at all).
+    m = _ZUBEREITUNG.search(text)
+    if m:
+        kopf = text[:m.start()].rstrip()          # title + meta + ingredients
+        rest = text[m.start():].strip()           # "Zubereitung:" + the steps
+    else:
+        kopf, rest = text, ""
+
+    teile_liste: list[str] = []
+    if kopf:
+        teile_liste.append(kopf)
+
+    # Chunk the preparation (or the whole text, if there was no heading) by lines,
+    # never splitting a line, so a numbered step is never cut in half.
+    quelle = rest if rest else ("" if kopf else text)
+    puffer = ""
+    for zeile in quelle.splitlines():
+        if puffer and len(puffer) + len(zeile) + 1 > maxlen:
+            teile_liste.append(puffer.rstrip())
+            puffer = ""
+        puffer += zeile + "\n"
+    if puffer.strip():
+        teile_liste.append(puffer.rstrip())
+
+    # If the head alone already exceeds maxlen (a huge ingredient list), chunk it
+    # too, so no single part is unreadably long.
+    ausgeglichen: list[str] = []
+    for teil in teile_liste:
+        if len(teil) <= maxlen:
+            ausgeglichen.append(teil)
+            continue
+        rest_teil = teil
+        while len(rest_teil) > maxlen:
+            schnitt = rest_teil.rfind("\n", 0, maxlen)
+            if schnitt <= 0:
+                schnitt = maxlen
+            ausgeglichen.append(rest_teil[:schnitt].rstrip())
+            rest_teil = rest_teil[schnitt:].lstrip("\n")
+        if rest_teil.strip():
+            ausgeglichen.append(rest_teil)
+    return [t for t in ausgeglichen if t.strip()]
+
+
 # =============================================================================
 # 4. Storage -- the local collection and its index
 # =============================================================================

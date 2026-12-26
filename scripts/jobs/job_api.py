@@ -282,6 +282,53 @@ def _verlauf_merken(client_id: str, frage: str, antwort: str) -> None:
     _TERMINAL_VERLAUF[client_id] = eintraege[-_VERLAUF_MAX:]
 
 
+# ADR-0206 Nachtrag: read a long recipe in pieces -- first the ingredients, then
+# the preparation on "weiter". A spoken recipe must not be a wall of text. The
+# cursor per client holds the split parts and how far we have read; it lives in
+# RAM and expires like the follow-up memory (same conversation window).
+_REZEPT_CURSOR: dict[str, dict] = {}
+# Words that mean "read me the next part" right after a recipe part. Kept short
+# and specific so a normal question never looks like "weiter".
+_WEITER_WOERTER = ("weiter", "mehr", "nächster", "naechster", "nächste", "naechste",
+                   "weiterlesen", "weitermachen", "fortsetzen", "zubereitung",
+                   "und weiter", "wie geht es weiter", "wie gehts weiter", "rest")
+
+
+def _ist_weiter(frage: str) -> bool:
+    q = frage.lower().strip().rstrip("?.! ")
+    woerter = q.split()
+    # Only treat it as "continue" when it is a short utterance -- "weiter" alone,
+    # not a sentence that merely contains the word.
+    return bool(woerter) and len(woerter) <= 3 and any(w in q for w in _WEITER_WOERTER)
+
+
+def _rezept_cursor_aktiv(client_id: str) -> bool:
+    cur = _REZEPT_CURSOR.get(client_id)
+    if not cur:
+        return False
+    if time.time() - cur["ts"] > _VERLAUF_FENSTER_S or cur["i"] >= len(cur["teile"]):
+        _REZEPT_CURSOR.pop(client_id, None)
+        return False
+    return True
+
+
+def _rezept_naechster_teil(client_id: str) -> str | None:
+    """Return the next unread part of the recipe in progress, or None if none."""
+    if not _rezept_cursor_aktiv(client_id):
+        return None
+    cur = _REZEPT_CURSOR[client_id]
+    teil = cur["teile"][cur["i"]]
+    cur["i"] += 1
+    cur["ts"] = time.time()
+    rest = len(cur["teile"]) - cur["i"]
+    if rest > 0:
+        teil = teil.rstrip() + t("\n\nSag „weiter“ für den nächsten Teil.",
+                                 "\n\nSay “next” for the next part.")
+    else:
+        _REZEPT_CURSOR.pop(client_id, None)   # recipe fully read -> clear
+    return teil
+
+
 # ADR-0207: speech-to-text for the terminal's /sprache route. faster-whisper is
 # in the system Python; the model is loaded lazily and reused across requests
 # (base/int8/CPU, German, with a hint so "Mnemosyneum" is transcribed correctly).
@@ -1122,6 +1169,14 @@ class Handler(BaseHTTPRequestHandler):
         time, home AND knowledge; ADR-0115/0207), then the direct RAG."""
         cid = self.client_id or "terminal"
         recent = _verlauf_recent(cid)
+        # ADR-0206 Nachtrag: "weiter" while a recipe is being read aloud -> the
+        # next part (ingredients were part one). Checked before everything else,
+        # because "weiter" is not a dish name and not a house command.
+        if _rezept_cursor_aktiv(cid) and _ist_weiter(frage):
+            teil = _rezept_naechster_teil(cid)
+            if teil is not None:
+                _verlauf_merken(cid, frage, teil)
+                return teil
         # ADR-0206: own recipes (Apple Notes + link-saved) come first -- a recipe
         # question is answered from the owner's own recipes, not the web/RAG.
         if _ist_rezeptfrage(frage):
@@ -1159,9 +1214,17 @@ class Handler(BaseHTTPRequestHandler):
             text = re.sub(r"[*_`#>]", "", r.get("text", "")).strip()
             kopf = (r.get("titel") or t("Rezept", "Recipe")).strip()
             ganz = f"{kopf}:\n{text}".strip()
-            if len(ganz) > 1500:
-                ganz = ganz[:1450].rstrip() + t("\n… (gekürzt)", "\n… (truncated)")
-            return ganz
+            # Short recipe -> read it whole; long one -> ingredients first, then
+            # the preparation on "weiter" (ADR-0206 Nachtrag). The split parts are
+            # kept per client so the next "weiter" continues this recipe.
+            teile = rezept_manager.teile(ganz)
+            cid = self.client_id or "terminal"
+            if len(teile) <= 1:
+                _REZEPT_CURSOR.pop(cid, None)
+                return (teile[0] if teile else ganz)
+            _REZEPT_CURSOR[cid] = {"teile": teile, "i": 1, "titel": kopf, "ts": time.time()}
+            return teile[0].rstrip() + t("\n\nSag „weiter“ für die Zubereitung.",
+                                         "\n\nSay “next” for the preparation.")
         # art == "keins": none of the owner's own -> say so, then offer one from the web
         gericht = (nutzlast or "").strip()
         kopf = (t(f"Unter deinen eigenen Rezepten ist keins für {gericht}. ",

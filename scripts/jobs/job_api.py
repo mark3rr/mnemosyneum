@@ -82,6 +82,8 @@ import stimmen_manager  # ADR-0212: own voices cloned from a recording (OmniVoic
 import mac_agent  # ADR-0172: Mac agent ("Nemo für den Mac"), tools run by the macOS app
 import nachrichten  # ADR-0173: message module (mailboxes, 30-minute sessions)
 import erinnerungen  # ADR-0173: shared reminder lists, changes only after the owner's yes on the phone
+import werkzeuge  # ADR-0213: shared tool list for chat/voice/terminal/mnemo
+import vorschlaege  # ADR-0213: "propose, then confirm in the app" queue for changing tools
 import verlauf  # ADR-0179: shared, configurable limit for histories/messages, with clear
 
 # --- Configuration: paths, port, files ---------------------------------------
@@ -1453,6 +1455,15 @@ class Handler(BaseHTTPRequestHandler):
             except (json.JSONDecodeError, ValueError, TypeError):
                 return self._error(400, "bad_request", t("ungültige Anfrage", "invalid request"))
             return self._json_response(200, web_render.rendern(str(b.get("url", "")), b.get("max", 4000)), cache=False)
+        # ADR-0213: the shared tool catalogue (read) and proposing a CHANGING tool
+        # are key-less like /web/rendern (localhost/ai-network only, not public) --
+        # the catalogue reveals nothing private and a proposal changes nothing on
+        # its own. The MCP server reaches these keyless from the mcpo container.
+        # Reading or CONFIRMING a proposal stays administrator-only (handled after
+        # authentication, see _handle_werkzeuge).
+        if (route == "/werkzeuge" and self.command == "GET") or \
+                (self.command == "POST" and re.fullmatch(r"/werkzeug/[a-z0-9_]{1,60}", route)):
+            return self._handle_werkzeuge(route)
         # ADR-0156: tile groups -- read without a key (the dashboard has none; only
         # group and tile names inside), saving below with an administrator key.
         if route == "/dashboard/gruppen" and self.command == "GET":
@@ -1658,6 +1669,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._handle_nachrichten(route)
         if route == "/erinnerungen" or route.startswith("/erinnerungen/"):
             return self._handle_erinnerungen(route)
+        if route == "/werkzeuge" or route == "/werkzeug" or route.startswith("/werkzeug/") \
+                or route == "/vorschlaege" or route.startswith("/vorschlaege/"):
+            return self._handle_werkzeuge(route)
         if route == "/dashboard/gruppen" and self.command == "POST":   # ADR-0156
             if not _is_admin(self.client_id):
                 return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
@@ -2141,6 +2155,61 @@ class Handler(BaseHTTPRequestHandler):
         except (json.JSONDecodeError, ValueError, TypeError):
             return self._error(400, "bad_request", t("ungültige Anfrage", "invalid request"))
         return self._error(404, "not_found", f"{self.command} {route}")
+
+    def _handle_werkzeuge(self, route: str):
+        """ADR-0213 -- the shared tool list and the "propose, then confirm" queue.
+
+        GET  /werkzeuge?bereich=&sprache=   the catalogue (optionally for one surface)
+                                            -- read-only, no key needed (also used by the MCP server)
+        POST /werkzeug/<name> {parameter, bereich}
+                                            propose a CHANGING tool; nothing is applied, a proposal is
+                                            queued for the app. Read-only tools are refused here (they
+                                            run directly on their surface). Keyless from localhost: a
+                                            proposal is harmless, it cannot change anything on its own.
+        GET  /vorschlaege/offen             open proposals (administrators only -- may hold own content)
+        GET  /vorschlaege/hinweis           {offen, neueste} badge/poll (administrators only)
+        GET  /vorschlaege/verlauf           recently answered proposals (administrators only)
+        POST /vorschlaege/ergebnis/<id> {ok, grund}
+                                            the app reports the owner's answer. This is the confirmation
+                                            boundary (ADR-0191): administrators only, never the terminal's
+                                            read-only device key -- a "Yes" here runs the real action.
+        """
+        get, post = self.command == "GET", self.command == "POST"
+        try:
+            # --- catalogue (open: the list reveals nothing private) ----------
+            if route == "/werkzeuge" and get:
+                from urllib.parse import parse_qs
+                q = parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
+                bereich = (q.get("bereich") or [None])[0]
+                sprache = (q.get("sprache") or ["de"])[0]
+                return self._json_response(200, {"werkzeuge": werkzeuge.liste(bereich, sprache)}, cache=False)
+
+            # --- propose a changing tool (no mutation happens here) ----------
+            m = re.fullmatch(r"/werkzeug/([a-z0-9_]{1,60})", route)
+            if m and post:
+                b = self._read_json()
+                bereich = str(b.get("bereich") or "chat")
+                if bereich not in werkzeuge.BEREICHE:
+                    return self._error(400, "bad_request", "unbekannter Bereich")
+                r = werkzeuge.ausfuehren(m.group(1), b.get("parameter") or {}, bereich, von=bereich)
+                return self._json_response(201, r, cache=False)
+
+            # --- everything below reads or answers proposals: admins only ----
+            if not _is_admin(self.client_id):
+                return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
+            if route == "/vorschlaege/offen" and get:
+                return self._json_response(200, {"offen": vorschlaege.offen()}, cache=False)
+            if route == "/vorschlaege/hinweis" and get:
+                return self._json_response(200, vorschlaege.hinweis(), cache=False)
+            if route == "/vorschlaege/verlauf" and get:
+                return self._json_response(200, {"verlauf": vorschlaege.verlauf()}, cache=False)
+            m = re.fullmatch(r"/vorschlaege/ergebnis/([0-9a-f]{12})", route)
+            if m and post:
+                b = self._read_json()
+                return self._json_response(200, vorschlaege.ergebnis(m.group(1), bool(b.get("ok")), str(b.get("grund", ""))), cache=False)
+        except (werkzeuge.WerkzeugFehler, vorschlaege.VorschlagFehler) as exc:
+            return self._error(getattr(exc, "code", 400), "werkzeug", str(exc))
+        return self._error(404, "not_found", "unbekannte Route")
 
     def _handle_erinnerungen(self, route: str):
         """ADR-0173 -- shared reminder lists (scripts/jobs/erinnerungen.py). Every route needs an open

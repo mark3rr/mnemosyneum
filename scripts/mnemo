@@ -1031,6 +1031,36 @@ print(", ".join(f"{k}={v}" for k, v in d["checks"].items()))
   echo "Details je Kanal: docs/architecture/UNIVERSAL-INTERFACE.md"
 }
 
+# Gemeinsame Werkzeugliste (ADR-0213): zeigt, was Chat, Sprache/Terminal und
+# dieser Befehl ausloesen koennen. Nur lesende Werkzeuge laufen sofort;
+# veraendernde werden als Vorschlag in der App bestaetigt. Liest die Liste
+# schluessellos aus der Job-API (localhost:5070), gruppiert nach Kategorie.
+cmd_werkzeuge() {
+  local json
+  json="$(curl -s "http://localhost:5070/v1/werkzeuge?sprache=de" 2>/dev/null || true)"
+  if [ -z "$json" ]; then
+    echo "Job-API nicht erreichbar (localhost:5070)." >&2
+    return 1
+  fi
+  echo "== Gemeinsame Werkzeuge (Chat · Sprache/Terminal · mnemo) =="
+  echo ""
+  printf '%s' "$json" | python3 -c '
+import json, sys
+daten = json.load(sys.stdin).get("werkzeuge", [])
+gruppen = {}
+for w in daten:
+    gruppen.setdefault(w.get("kategorie", "?"), []).append(w)
+for kat in sorted(gruppen):
+    print("[" + kat + "]")
+    for w in gruppen[kat]:
+        art = "veraendernd - Bestaetigung in der App" if w["aendert"] else "nur lesend"
+        print("  %-22s %s" % (w["name"], art))
+        print("  %-22s %s" % ("", w["beschreibung"]))
+    print()
+'
+  echo "Veraendernde Werkzeuge legen einen Vorschlag an; bestaetigt wird nur in der iPhone-App."
+}
+
 cmd_update() {
   echo "== Mnemosyneum Update =="
   echo ""
@@ -1220,6 +1250,7 @@ case "${1:-help}" in
   voice) shift; cmd_voice "$@" ;;
   profile) shift; cmd_profile "$@" ;;
   interfaces) cmd_interfaces ;;
+  werkzeuge|werkzeug|tools) cmd_werkzeuge ;;
   update) cmd_update ;;
   doctor) cmd_doctor ;;
   # Bausteine später hinzufügen/entfernen (ADR-0129): reicht an den Installer

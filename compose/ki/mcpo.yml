@@ -1,11 +1,15 @@
 # =============================================================================
 # mcpo -- the MCP tools of mnemo_mcp.py as an OpenAPI service for the local chat
 # -----------------------------------------------------------------------------
-# Decision: ADR-0191 (MCP v2). mcpo (MCP->OpenAPI, from Open WebUI) wraps the
-# stdio server scripts/mcp/mnemo_mcp.py and serves its tools over HTTP, so the
-# LOCAL Open WebUI chat can use them -- data stays on the server, no cloud, and
-# only the already-safe tools (wissen_*, web_*, system_status). The private
-# tools ruled out in ADR-0191 are NOT part of this.
+# Decision: ADR-0191 (MCP v2), extended by ADR-0213. mcpo (MCP->OpenAPI, from
+# Open WebUI) wraps the stdio server scripts/mcp/mnemo_mcp.py and serves its
+# tools over HTTP, so the LOCAL Open WebUI chat can use them -- data stays on the
+# server, no cloud. ADR-0191 limited this to the read-only tools (wissen_*,
+# web_*, system_status). ADR-0213 adds the CHANGING tools the owner asked for
+# (notiz_anlegen, nachricht_senden), but they never act here: each only PROPOSES
+# via the Job API's shared tool gate, and the owner confirms it in the iPhone
+# app (Face ID / Touch ID). So the chat can offer a note or an iMessage while the
+# ADR-0191 line holds -- the chat proposes, only an administrator applies.
 #
 # Start:  docker compose -p ki -f compose/ki/mcpo.yml up -d
 # Reached only inside the ai-network as http://mcpo:8000 (no published port);

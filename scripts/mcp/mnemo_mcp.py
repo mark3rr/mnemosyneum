@@ -314,7 +314,46 @@ def _system_status(_args) -> str:
     return "\n".join(zeilen)
 
 
-# --- Werkzeugliste (nur lesend) ----------------------------------------------
+# --- Changing tools: propose, confirmed in the app (ADR-0213) ----------------
+# These do NOT act. They post to the Job API's shared tool gate, which queues a
+# proposal; the owner approves it in the iPhone app (Face ID / Touch ID) and only
+# then does the real action run. So the chat can offer "create a note" / "send an
+# iMessage" without the model ever applying a change on its own -- the ADR-0191
+# line (chat may propose, only an administrator applies). The Job API route is
+# key-less from localhost, exactly like web_seite_rendern above.
+def _vorschlagen(name: str, parameter: dict) -> str:
+    try:
+        r = _http("POST", JOB_URL + f"/v1/werkzeug/{name}",
+                  {"parameter": parameter, "bereich": "chat"}, timeout=30)
+    except Exception as exc:  # noqa: BLE001 -- report as a result, do not crash
+        return f"Konnte den Vorschlag nicht einreihen: {exc}"
+    if r.get("error"):
+        return f"Konnte den Vorschlag nicht einreihen: {r.get('message') or r['error']}"
+    return (r.get("hinweis")
+            or "Als Vorschlag in deine App gelegt – bitte dort bestätigen.")
+
+
+def _notiz_anlegen(args) -> str:
+    titel = str(args.get("titel") or "").strip()
+    text = str(args.get("text") or "").strip()
+    if not titel and not text:
+        return "Bitte Titel oder Text der Notiz angeben."
+    return _vorschlagen("notiz_anlegen", {
+        "ordner": str(args.get("ordner") or "Notizen").strip(),
+        "titel": titel, "text": text})
+
+
+def _nachricht_senden(args) -> str:
+    ziel = str(args.get("ziel") or "").strip()
+    text = str(args.get("text") or "").strip()
+    if not ziel or not text:
+        return "Bitte Empfänger und Text angeben."
+    return _vorschlagen("nachricht_senden", {"ziel": ziel, "text": text})
+
+
+# --- Werkzeugliste -----------------------------------------------------------
+# Read-only tools (knowledge, web, status) run straight away. The changing tools
+# (note, iMessage) only PROPOSE -- the owner confirms them in the app (ADR-0213).
 def werkzeuge() -> list[dict]:
     liste = [
         {"name": "wissen_fragen",
@@ -368,6 +407,28 @@ def werkzeuge() -> list[dict]:
          "description": "Live-Systemzustand des Servers: CPU, RAM, GPUs und Container.",
          "inputSchema": {"type": "object", "properties": {}},
          "_run": _system_status},
+        # --- Changing tools: a request only PROPOSES; the owner confirms in the app
+        {"name": "notiz_anlegen",
+         "description": "Schlägt eine Notiz in Apple Notes vor. Legt NICHTS sofort an: der "
+                        "Vorschlag landet in der iPhone-App und wird erst nach Bestätigung "
+                        "(Face ID / Touch ID) geschrieben. Für „Notier dir …“, Merkzettel, Ideen.",
+         "inputSchema": {"type": "object",
+                         "properties": {"titel": {"type": "string", "description": "Titel der Notiz"},
+                                        "text": {"type": "string", "description": "Inhalt der Notiz"},
+                                        "ordner": {"type": "string",
+                                                   "description": "Ordner in Apple Notes (Standard: Notizen)"}},
+                         "required": ["text"]},
+         "_run": _notiz_anlegen},
+        {"name": "nachricht_senden",
+         "description": "Schlägt eine iMessage vor, die der Mac sendet. Sendet NICHTS sofort: der "
+                        "Vorschlag landet in der iPhone-App und wird erst nach Bestätigung "
+                        "(Face ID / Touch ID) gesendet.",
+         "inputSchema": {"type": "object",
+                         "properties": {"ziel": {"type": "string",
+                                                 "description": "Empfänger (Name, Telefonnummer oder E-Mail)"},
+                                        "text": {"type": "string", "description": "Nachrichtentext"}},
+                         "required": ["ziel", "text"]},
+         "_run": _nachricht_senden},
     ]
     return liste
 

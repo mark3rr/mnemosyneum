@@ -8,6 +8,7 @@ from collections import defaultdict, deque
 import io
 import json
 from pathlib import Path
+import re
 import sys
 import tempfile
 import threading
@@ -120,6 +121,14 @@ class Traffic(unittest.TestCase):
         allowed = [self.api["_check_rate_limit"]("test", bucket="notification") for _ in range(6)]
         self.assertEqual(allowed, [True] * 5 + [False])
         self.assertEqual([self.api["_check_rate_limit"]("test") for _ in range(3)], [True, True, False])
+
+    def test_log_keeps_no_spoken_sentence(self):
+        tree = ast.parse((HERE / "job_api.py").read_text())
+        tree.body = [node for node in tree.body if getattr(node, "name", "") == "_mask_path"]
+        scope = {"re": re, "API_VERSION": "v1"}
+        exec(compile(tree, "job_api.py", "exec"), scope)
+        self.assertEqual(scope["_mask_path"]("/v1/stimme?name=alex&text=Guten%20Tag"), "/v1/stimme")
+        self.assertEqual(scope["_mask_path"]("/v1/x?key=abc&n=1"), "/v1/x?key=***&n=1")
 
     def test_key_and_session_still_required(self):
         self.assertEqual(self.request("POST", "listen", ""), 401)

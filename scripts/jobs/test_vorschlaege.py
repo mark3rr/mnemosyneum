@@ -52,11 +52,12 @@ class VorschlaegeTest(unittest.TestCase):
         self.assertEqual(AUFTRAEGE, [])
 
     def test_notiz_nur_in_erlaubte_ordner(self):
-        for ordner in ("Notizen", "", None):
-            with self.assertRaises(werkzeuge.WerkzeugFehler):
-                werkzeuge.ausfuehren("notiz_anlegen", {"ordner": ordner, "text": "x"}, "chat")
-        werkzeuge.ausfuehren("notiz_anlegen", {"ordner": "Rezepte", "text": "x"}, "chat")
-        self.assertEqual(len(vorschlaege.offen()), 1)
+        with self.assertRaises(werkzeuge.WerkzeugFehler):
+            werkzeuge.ausfuehren("notiz_anlegen", {"ordner": "Notizen", "text": "x"}, "chat")
+        for ordner in ("Rezepte", "Mnemo", "", None):
+            werkzeuge.ausfuehren("notiz_anlegen", {"ordner": ordner, "text": "x"}, "chat")
+        self.assertEqual([v["parameter"]["ordner"] for v in vorschlaege.offen()],
+                         ["Rezepte", "Mnemo", "Mnemo", "Mnemo"])
 
     def test_zu_langer_text_wird_abgewiesen_statt_gekuerzt(self):
         with self.assertRaises(werkzeuge.WerkzeugFehler):

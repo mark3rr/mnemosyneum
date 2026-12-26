@@ -27,7 +27,7 @@ capability.
 These tools change nothing. Two more only queue a **proposal** that you confirm in
 the iPhone app (ADR-0213, see [Shared tools](../02-dienste/werkzeuge.md)):
 
-- **notiz_anlegen** – a note in Apple Notes, only in the folder "Rezepte".
+- **notiz_anlegen** – a note in Apple Notes, only in the folders "Mnemo" and "Rezepte".
 - **nachricht_senden** – an iMessage via the Mac.
 
 ## Connecting

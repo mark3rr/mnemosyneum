@@ -418,13 +418,14 @@ def werkzeuge() -> list[dict]:
         {"name": "notiz_anlegen",
          "description": "Schlägt eine Notiz in Apple Notes vor. Legt NICHTS sofort an: der "
                         "Vorschlag landet in der iPhone-App und wird erst nach Bestätigung "
-                        "(Face ID / Touch ID) geschrieben. Derzeit nur für Rezepte.",
+                        "(Face ID / Touch ID) geschrieben. Für „Notier dir …“, Merkzettel, Ideen, Rezepte.",
          "inputSchema": {"type": "object",
                          "properties": {"titel": {"type": "string", "description": "Titel der Notiz"},
                                         "text": {"type": "string", "description": "Inhalt der Notiz"},
                                         "ordner": {"type": "string",
-                                                   "enum": ["Rezepte"], "description": "Ordner in Apple Notes"}},
-                         "required": ["text", "ordner"]},
+                                                   "enum": ["Mnemo", "Rezepte"],
+                                                   "description": "Mnemo (Standard) oder Rezepte, nur für Kochrezepte"}},
+                         "required": ["text"]},
          "_run": _notiz_anlegen},
         {"name": "nachricht_senden",
          "description": "Schlägt eine iMessage vor, die der Mac sendet. Sendet NICHTS sofort: der "

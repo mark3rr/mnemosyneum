@@ -28,7 +28,7 @@ Diese Werkzeuge verändern nichts. Zwei weitere legen nur einen **Vorschlag** an
 du in der iPhone-App bestätigst (ADR-0213, siehe
 [Gemeinsame Werkzeuge](../02-dienste/werkzeuge.md)):
 
-- **notiz_anlegen** – Notiz in Apple Notizen, nur im Ordner „Rezepte".
+- **notiz_anlegen** – Notiz in Apple Notizen, nur in den Ordnern „Mnemo" und „Rezepte".
 - **nachricht_senden** – iMessage über den Mac.
 
 ## Anbinden

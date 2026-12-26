@@ -27,7 +27,7 @@ confirm in the app before anything happens.
 - **Read-only** — runs at once, changes nothing: ask the knowledge base, search
   the web, read a web page, system state, search recipes, read the shopping list.
 - **Changing** — **never runs on a request alone**: create a note (only in
-  the folder "Rezepte"), send an iMessage, add something to the shopping list. A call queues a **proposal**. In
+  the folders "Mnemo" and "Rezepte"), send an iMessage, add something to the shopping list. A call queues a **proposal**. In
   the app you see the proposal and tap **Yes** or **No**. Only after "Yes" does
   anything actually happen.
 
@@ -43,8 +43,9 @@ you decline — it can never confirm by itself.
    whether it only reads or is confirmed in the app.
 2. **Use a read-only tool:** just ask in the chat or speak at the terminal — the
    answer comes at once.
-3. **Use a changing tool:** e.g. in the chat say "save this as a note in the folder
-   Rezepte". The chat replies that the proposal is now in your app.
+3. **Use a changing tool:** in the chat tap **+** and switch on the tool
+   **mnemosyneum**, then say e.g. "create a note: …". If you name no folder, it goes
+   into "Mnemo". The chat replies that the proposal is now in your app.
 4. **Confirm in the app:** open Messages, unlock with Face ID, tap **Proposals**.
    All details and the full text are shown there. After **Yes** the app says
    "Queued"; the Mac carries it out as soon as it is awake. Proposals for the
@@ -65,7 +66,7 @@ you decline — it can never confirm by itself.
 - **No note yet after "Yes":** "Queued" does not mean done. Wake the Mac; the Mac
   app must be running.
 - **"Notizen sind nur in diesen Ordnern erlaubt"** (notes are only allowed in these
-  folders): the Mac app writes only to the folder "Rezepte". Other folders are
+  folders): the Mac app writes only to "Mnemo" and "Rezepte". Other folders are
   refused right away.
 - **"Already answered":** each proposal can be answered exactly once.
 - **"Please try again in a minute":** too many requests in a short time. The

@@ -558,6 +558,8 @@ def _mask_path(path: str) -> str:
         return f"/{API_VERSION}/slicer"
     if path.startswith(f"/{API_VERSION}/studio"):
         return f"/{API_VERSION}/studio"  # No media IDs or rejected query strings in the log.
+    if path.startswith(f"/{API_VERSION}/stimme?"):
+        return f"/{API_VERSION}/stimme"  # ADR-0212: the query holds the spoken sentence and the voice's name.
     path = re.sub(r"(/health/apple/auto/)[A-Za-z0-9_-]{20,}", r"\1***", path)
     return re.sub(r"([?&]key=)[^&]*", r"\1***", path)
 

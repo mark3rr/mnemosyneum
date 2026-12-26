@@ -255,7 +255,8 @@ def ergebnis(auftrag_id: str, ok: bool, ausgabe: str) -> dict:
         _speichern(daten)
     # ADR-0206: after a recipe note was created, read the folder back so the new
     # recipe is answerable right away (only if none is already waiting).
-    if ok and a.get("werkzeug") == "notiz":
+    # Other note folders are never read back.
+    if ok and a.get("werkzeug") == "notiz" and (a.get("parameter") or {}).get("ordner", "Rezepte") == "Rezepte":
         try:
             auftrag("rezepte_lesen", None, "auto-nach-notiz")
         except Exception:  # noqa: BLE001 -- best effort; the daily run covers it anyway

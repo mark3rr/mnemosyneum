@@ -25,8 +25,8 @@ welche du in der App bestätigst, bevor etwas passiert.
 
 - **Nur lesend** — läuft sofort, ändert nichts: Wissensbasis fragen, im Web
   suchen, Webseite lesen, Systemzustand, Rezepte durchsuchen, Einkaufsliste lesen.
-- **Verändernd** — läuft **nie auf Zuruf**: Notiz anlegen (nur im Ordner
-  „Rezepte"), iMessage senden, etwas auf die Einkaufsliste setzen. Ein Aufruf legt einen **Vorschlag** an. In der App
+- **Verändernd** — läuft **nie auf Zuruf**: Notiz anlegen (nur in den
+  Ordnern „Mnemo" und „Rezepte"), iMessage senden, etwas auf die Einkaufsliste setzen. Ein Aufruf legt einen **Vorschlag** an. In der App
   siehst du den Vorschlag und tippst **Ja** oder **Nein**. Erst nach „Ja"
   passiert wirklich etwas.
 
@@ -42,8 +42,10 @@ Vorschlag hinterlassen, den du ablehnst — es kann nie selbst bestätigen.
    es nur liest oder in der App bestätigt wird.
 2. **Lesendes Werkzeug nutzen:** einfach im Chat fragen oder am Terminal sprechen
    — die Antwort kommt sofort.
-3. **Veränderndes Werkzeug nutzen:** z. B. im Chat „Leg das als Notiz im Ordner
-   Rezepte an". Der Chat antwortet, dass der Vorschlag in deiner App liegt.
+3. **Veränderndes Werkzeug nutzen:** im Chat auf **+** tippen und das Werkzeug
+   **mnemosyneum** einschalten, dann z. B. „Leg eine Notiz an: …". Ohne Angabe
+   landet sie im Ordner „Mnemo". Der Chat antwortet, dass der Vorschlag in deiner
+   App liegt.
 4. **In der App bestätigen:** Nachrichten öffnen, mit Face ID entsperren,
    **Vorschläge** antippen. Dort stehen alle Angaben und der vollständige Text.
    Nach **Ja** meldet die App „Eingereiht"; der Mac führt es aus, sobald er wach
@@ -63,8 +65,8 @@ Vorschlag hinterlassen, den du ablehnst — es kann nie selbst bestätigen.
 
 - **Nach „Ja" ist noch keine Notiz da:** „Eingereiht" heißt noch nicht erledigt.
   Wecke den Mac; die Mac-App muss laufen.
-- **„Notizen sind nur in diesen Ordnern erlaubt":** Die Mac-App schreibt nur in den
-  Ordner „Rezepte". Andere Ordner werden gleich abgelehnt.
+- **„Notizen sind nur in diesen Ordnern erlaubt":** Die Mac-App schreibt nur in
+  „Mnemo" und „Rezepte". Andere Ordner werden gleich abgelehnt.
 - **„Schon beantwortet":** Jeder Vorschlag lässt sich genau einmal beantworten.
 - **„Bitte in einer Minute noch einmal versuchen":** zu viele Anfragen in kurzer
   Zeit. Der Vorschlag bleibt offen.

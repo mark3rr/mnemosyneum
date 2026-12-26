@@ -47,8 +47,9 @@ class WerkzeugFehler(Exception):
 
 
 # Folders the Mac app agrees to write notes into (its own allow-list, Notiz.swift;
-# owner's decision 2026-12-24). Any other folder would only fail after the "Yes".
-NOTIZ_ORDNER = ("Rezepte",)
+# owner's decisions 2026-12-24 and 2026-12-26). Any other folder would only fail
+# after the "Yes". The first one is used when a request names none.
+NOTIZ_ORDNER = ("Mnemo", "Rezepte")
 
 
 # --- the changing tools' real actions (run only after the owner's "Yes") -----
@@ -212,8 +213,11 @@ def ausfuehren(name: str, parameter: dict | None, bereich: str, von: str = "") -
         if len(str(parameter.get(feld) or "")) > grenze:
             raise WerkzeugFehler(f"{feld} ist zu lang (höchstens {grenze} Zeichen)", 400)
 
-    if name == "notiz_anlegen" and parameter.get("ordner") not in NOTIZ_ORDNER:
-        raise WerkzeugFehler("Notizen sind nur in diesen Ordnern erlaubt: " + ", ".join(NOTIZ_ORDNER), 400)
+    if name == "notiz_anlegen":
+        # Filled in before queueing, so the owner sees the folder in the app.
+        parameter = {**parameter, "ordner": parameter.get("ordner") or NOTIZ_ORDNER[0]}
+        if parameter["ordner"] not in NOTIZ_ORDNER:
+            raise WerkzeugFehler("Notizen sind nur in diesen Ordnern erlaubt: " + ", ".join(NOTIZ_ORDNER), 400)
 
     titel = _vorschlag_titel(w, parameter)
 

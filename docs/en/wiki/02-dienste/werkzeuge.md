@@ -2,7 +2,7 @@
 
 🇬🇧 **English** · 🇩🇪 [Deutsch](../../../wiki/02-dienste/werkzeuge.md)
 
-The chat, voice/terminal and the `mnemo` command all use the **same** tool list.
+The chat can use tools; `mnemo werkzeuge` shows the list.
 Read-only tools run straight away; tools that change something run only after a
 **confirmation in the app**.
 
@@ -26,8 +26,8 @@ confirm in the app before anything happens.
 
 - **Read-only** — runs at once, changes nothing: ask the knowledge base, search
   the web, read a web page, system state, search recipes, read the shopping list.
-- **Changing** — **never runs on a request alone**: create a note, send an
-  iMessage, add something to the shopping list. A call queues a **proposal**. In
+- **Changing** — **never runs on a request alone**: create a note (only in
+  the folder "Rezepte"), send an iMessage, add something to the shopping list. A call queues a **proposal**. In
   the app you see the proposal and tap **Yes** or **No**. Only after "Yes" does
   anything actually happen.
 
@@ -43,10 +43,12 @@ you decline — it can never confirm by itself.
    whether it only reads or is confirmed in the app.
 2. **Use a read-only tool:** just ask in the chat or speak at the terminal — the
    answer comes at once.
-3. **Use a changing tool:** e.g. in the chat say "make a note …". The chat replies
-   that the proposal is now in your app.
-4. **Confirm in the app:** open the app, tap **Yes** on the proposal — now the
-   note is created / the message sent.
+3. **Use a changing tool:** e.g. in the chat say "save this as a note in the folder
+   Rezepte". The chat replies that the proposal is now in your app.
+4. **Confirm in the app:** open Messages, unlock with Face ID, tap **Proposals**.
+   All details and the full text are shown there. After **Yes** the app says
+   "Queued"; the Mac carries it out as soon as it is awake. Proposals for the
+   shopping list are under **Reminders**.
 
 ---
 
@@ -60,11 +62,25 @@ you decline — it can never confirm by itself.
 
 ## Common problems
 
-- **"Queued as a proposal in your app" but nothing in the app:** the app screen
-  for general proposals is still being added. Until then the proposal waits;
-  shopping-list proposals already appear as usual.
+- **No note yet after "Yes":** "Queued" does not mean done. Wake the Mac; the Mac
+  app must be running.
+- **"Notizen sind nur in diesen Ordnern erlaubt"** (notes are only allowed in these
+  folders): the Mac app writes only to the folder "Rezepte". Other folders are
+  refused right away.
+- **"Already answered":** each proposal can be answered exactly once.
+- **"Please try again in a minute":** too many requests in a short time. The
+  proposal stays open.
 - **The chat doesn't use the tool on its own:** that depends on the chat model;
   ask it explicitly ("create a note: …").
+
+---
+
+## What has been tested
+
+- **On the iPhone:** showing a proposal, Yes, note created (2026-12-26).
+- **Only in the simulator:** No, leaving the app and unlocking again, too many
+  requests.
+- **Not tested yet:** sending an iMessage and calling a tool from the chat.
 
 ---
 

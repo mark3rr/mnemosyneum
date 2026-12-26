@@ -7,7 +7,7 @@ bereit. MCP-fähige Clients (der lokale Chat über mcpo, Claude Desktop, Claude
 Code, der Mac) nutzen damit **eine einheitliche Schnittstelle** statt je
 Fähigkeit eine eigene Anbindung.
 
-## Werkzeuge (nur lesend)
+## Werkzeuge
 
 - **wissen_fragen** – stellt eine Frage an die Wissensbasis und gibt die Antwort
   mit Quellen zurück.
@@ -24,7 +24,12 @@ Fähigkeit eine eigene Anbindung.
   Anfrage der Seite an private/lokale Adressen wird abgebrochen).
 - **system_status** – Live-Zustand des Servers: CPU, RAM, GPUs, Container.
 
-Es wird nichts verändert. Karte und Erinnerungen folgen später.
+Diese Werkzeuge verändern nichts. Zwei weitere legen nur einen **Vorschlag** an, den
+du in der iPhone-App bestätigst (ADR-0213, siehe
+[Gemeinsame Werkzeuge](../02-dienste/werkzeuge.md)):
+
+- **notiz_anlegen** – Notiz in Apple Notizen, nur im Ordner „Rezepte".
+- **nachricht_senden** – iMessage über den Mac.
 
 ## Anbinden
 
@@ -63,7 +68,7 @@ dem Server, keine Cloud), läuft der stdio-Server hinter **mcpo** (MCP→OpenAPI
    (`scripts/openwebui_seed_config.py`, vom Installer aufgerufen) trägt den
    OpenAPI-Server `http://mcpo:8000` ein, sobald mcpo konfiguriert ist (ADR-0191).
    Danach bietet der Chat `wissen_fragen`, `wissen_suchen`, `web_suchen`,
-   `web_seite_lesen` und `system_status` als Werkzeuge an. Falls du es später von
+   `web_seite_lesen`, `system_status` und die beiden Vorschlags-Werkzeuge an. Falls du es später von
    Hand brauchst: Admin → Einstellungen → Werkzeuge → OpenAPI-Server
    `http://mcpo:8000` hinzufügen (ohne Authentifizierung).
 

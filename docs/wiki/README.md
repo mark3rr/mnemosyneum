@@ -68,7 +68,7 @@ Wenn du dieses Wiki zum ersten Mal aufschlägst: lies zuerst
 - [Werkzeuge im Chat](02-dienste/chat-werkzeuge.md) — eigene Dateien öffnen, Kalender und Listen, Websuche, Code ausführen, Coding-Modell automatisch wählen
 - [Nachrichten](02-dienste/nachrichten.md) — aus iPhone- und Mac-App an Modelle und Geräte schreiben, mit Face ID/Touch ID
 - [Geteilte Erinnerungen](02-dienste/erinnerungen.md) — geteilte Listen im Chat abfragen und ergänzen, schreiben nur nach „Ja“
-- [Gemeinsame Werkzeuge](02-dienste/werkzeuge.md) — eine Werkzeugliste für Chat, Sprache/Terminal und `mnemo`; verändernde erst nach Bestätigung in der App
+- [Gemeinsame Werkzeuge](02-dienste/werkzeuge.md) — was der Chat tun darf; Veränderndes erst nach Bestätigung in der iPhone-App
 - [Ollama](02-dienste/ollama.md) — die KI-Modelle selbst
 - [Eigene Stimme](02-dienste/eigene-stimme.md) — eigene Stimme aus einer Aufnahme (Klon), als Antwortstimme wählbar
 - [Externes LLM](02-dienste/externes-llm.md) — optional ein externes, OpenAI-kompatibles Modell per API-Key (lokal bleibt Standard)

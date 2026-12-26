@@ -36,7 +36,16 @@ struct NachrichtEintrag: Decodable, Identifiable, Equatable {
     let zeit: Double
 }
 
-enum NachrichtenFehler: Error { case keinSchluessel, abgelaufen, nichtGefunden, server }
+enum NachrichtenFehler: Error {
+    case keinSchluessel, abgelaufen, nichtGefunden, server
+    /// 429: refused before the server looked at the request, so nothing has happened.
+    case gebremst
+
+    static var zuVieleAnfragen: String {
+        mnemoT("Der Server lässt gerade keine weiteren Anfragen zu. Bitte in einer Minute noch einmal versuchen.",
+               "The server accepts no more requests right now. Please try again in a minute.")
+    }
+}
 
 // --- Client --------------------------------------------------------------------------
 enum NachrichtenClient {
@@ -95,6 +104,7 @@ enum NachrichtenClient {
         let code = (antwort as? HTTPURLResponse)?.statusCode ?? 0
         if code == 401 { throw NachrichtenFehler.abgelaufen }
         if code == 404 { throw NachrichtenFehler.nichtGefunden }
+        if code == 429 { throw NachrichtenFehler.gebremst }
         guard (200...299).contains(code) else { throw NachrichtenFehler.server }
         return daten
     }
@@ -112,6 +122,8 @@ final class NachrichtenHinweis: NSObject, UNUserNotificationCenterDelegate {
     private static let takt: UInt64 = 30
 
     private var laeuft = false
+    private var laufend: Task<Void, Never>?
+    private var zuletzt = Date.distantPast
 
     func starten() {
         guard !laeuft else { return }
@@ -128,8 +140,21 @@ final class NachrichtenHinweis: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    /// One question per mailbox; a notification only when its newest message changed.
+    /// Asks for news, at most once in 20 s: the start, the return to the app and the end of
+    /// every Face ID sheet all call this, and the server counts each request. A call during a
+    /// running check waits for it, so a background refresh does not end before the answer.
     func pruefen() async {
+        if let laufend { return await laufend.value }
+        guard Date().timeIntervalSince(zuletzt) > 20 else { return }
+        zuletzt = Date()
+        let lauf = Task { await fragen() }
+        laufend = lauf
+        await lauf.value
+        laufend = nil
+    }
+
+    /// One question per mailbox; a notification only when its newest message changed.
+    private func fragen() async {
         struct Antwort: Decodable {
             struct Neueste: Decodable { let id: String; let name: String }
             let neueste: Neueste?
@@ -221,12 +246,9 @@ final class NachrichtenModell: ObservableObject {
         } catch { return }                                     // cancelled or failed: stay locked
         do {
             token = try await NachrichtenClient.sitzungOeffnen()
-            let liste = try await NachrichtenClient.adressen()
-            // Own mailbox is not a conversation partner; "claude" first, then by name.
-            adressen = liste.filter { $0.key != NachrichtenClient.eigeneAdresse }
-                .map { (id: $0.key, name: $0.value) }
-                .sorted { ($0.id == "claude" ? 0 : 1, $0.name) < ($1.id == "claude" ? 0 : 1, $1.name) }
             await laden()
+        } catch NachrichtenFehler.gebremst {
+            fehler = NachrichtenFehler.zuVieleAnfragen
         } catch NachrichtenFehler.keinSchluessel {
             fehler = mnemoT("Kein Verwalter-Schlüssel – unter Einstellungen → Verbindungen eintragen.",
                             "No administrator key – add it under Settings → Connections.")
@@ -237,10 +259,24 @@ final class NachrichtenModell: ObservableObject {
 
     func laden() async {
         guard let token else { return }
-        do { nachrichten = try await NachrichtenClient.postfach(token) }
-        catch NachrichtenFehler.abgelaufen { sperren() }
-        catch { fehler = mnemoT("Nachrichten nicht geladen.", "Messages not loaded.") }
+        do {
+            // The address book does not change while the app runs: asked once, not per unlock.
+            if adressen.isEmpty {
+                // Own mailbox is not a conversation partner; "claude" first, then by name.
+                adressen = try await NachrichtenClient.adressen().filter { $0.key != NachrichtenClient.eigeneAdresse }
+                    .map { (id: $0.key, name: $0.value) }
+                    .sorted { ($0.id == "claude" ? 0 : 1, $0.name) < ($1.id == "claude" ? 0 : 1, $1.name) }
+            }
+            nachrichten = try await NachrichtenClient.postfach(token)
+            fehler = nil
+        }
+        catch NachrichtenFehler.abgelaufen { abgelaufen(token) }
+        catch NachrichtenFehler.gebremst { fehler = NachrichtenFehler.zuVieleAnfragen }
+        catch { if !Task.isCancelled { fehler = mnemoT("Nachrichten nicht geladen.", "Messages not loaded.") } }
     }
+
+    /// The server no longer knows this session. A newer one, unlocked meanwhile, stays open.
+    func abgelaufen(_ alt: String) { if token == alt { sperren() } }
 
     func senden(an: String, text: String) async -> Bool {
         guard let token else { return false }
@@ -273,6 +309,9 @@ struct NachrichtenView: View {
                     gesperrt
                 } else {
                     List {
+                        if let f = modell.fehler {
+                            Text(f).font(.footnote).foregroundStyle(M.crit).listRowBackground(M.panel)
+                        }
                         // Proposals and shared reminder lists, behind the same unlock.
                         Section {
                             NavigationLink {
@@ -310,7 +349,7 @@ struct NachrichtenView: View {
                         }
                     }
                     .scrollContentBackground(.hidden)
-                    .refreshable { await modell.laden(); await vorschlaegeLaden() }
+                    .refreshable { await modell.laden(); await vorschlaegeLaden(neu: true) }
                     .task { await vorschlaegeLaden() }
                     .toolbar {
                         Button { modell.sperren() } label: { Image(systemName: "lock") }
@@ -320,14 +359,17 @@ struct NachrichtenView: View {
             .background(M.bg.ignoresSafeArea())
             .navigationTitle(mnemoT("Nachrichten", "Messages"))
         }
+        // Locking builds the stack anew. Otherwise an opened sub-view stayed on top: it hid the
+        // unlock button, and the reminders kept showing their content (2026-12-26).
+        .id(modell.token == nil)
         // Leaving the app locks the messages again.
         .onChange(of: phase) { _, neu in if neu == .background { modell.sperren() } }
         .onChange(of: modell.token) { _, neu in if neu == nil { vorschlaege.leeren() } }
     }
 
-    private func vorschlaegeLaden() async {
+    private func vorschlaegeLaden(neu: Bool = false) async {
         guard let token = modell.token else { return }
-        if !(await vorschlaege.laden(token)) { modell.sperren() }
+        if await vorschlaege.laden(token, neu: neu) == .abgelaufen { modell.abgelaufen(token) }
     }
 
     private var gesperrt: some View {

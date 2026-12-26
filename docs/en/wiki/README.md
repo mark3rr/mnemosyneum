@@ -57,7 +57,7 @@ If you open this wiki for the first time, read
 - [Tools in the chat](02-dienste/chat-werkzeuge.md) – open your own files, calendars and lists, web search, run code, pick the coding model automatically
 - [Messages](02-dienste/nachrichten.md) – write from the iPhone and Mac apps to models and devices, with Face ID/Touch ID
 - [Shared reminders](02-dienste/erinnerungen.md) – ask about and add to shared lists in the chat, written only after "yes"
-- [Shared tools](02-dienste/werkzeuge.md) – one tool list for chat, voice/terminal and `mnemo`; changing ones only after a confirmation in the app
+- [Shared tools](02-dienste/werkzeuge.md) – what the chat may do; changes only after a confirmation in the iPhone app
 - [Ollama](02-dienste/ollama.md) – the AI models themselves
 - [Own voice](02-dienste/eigene-stimme.md) – your own voice from a recording (clone), selectable as the answer voice
 - [External LLM](02-dienste/externes-llm.md) – optionally an external OpenAI-compatible model via API key (local stays the default)

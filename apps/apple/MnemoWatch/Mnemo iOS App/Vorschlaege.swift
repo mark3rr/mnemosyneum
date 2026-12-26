@@ -39,8 +39,8 @@ struct Vorschlag: Decodable, Identifiable, Equatable {
     let parameter: [String: VorschlagWert]?
     let von: String?
     let zeit: Double?
-    let status: String?
-    let ergebnis: String?
+    var status: String?
+    var ergebnis: String?
 
     struct Feld: Identifiable, Equatable { let id: String; let name: String; let text: String }
 
@@ -77,33 +77,57 @@ struct Vorschlag: Decodable, Identifiable, Equatable {
 
 @MainActor
 final class VorschlaegeModell: ObservableObject {
-    @Published var offen: [Vorschlag] = []
-    @Published var verlauf: [Vorschlag] = []
-    @Published var meldung: String?
-    @Published var fehlgeschlagen = false
+    /// What a request came to: lists up to date, possibly outdated, or the session has ended.
+    enum Stand { case aktuell, unklar, abgelaufen }
+
+    @Published private(set) var offen: [Vorschlag] = []
+    @Published private(set) var verlauf: [Vorschlag] = []
+    @Published private(set) var meldung: String?          // outcome of the last answer
+    @Published private(set) var fehlgeschlagen = false
+    @Published private(set) var ladefehler: String?       // why the lists may be outdated
     @Published private(set) var arbeitet = false
+    private var geholt: [String: Date] = [:]              // list -> last successful request
 
-    /// Nothing of the content stays in memory once the tab is locked.
-    func leeren() { offen = []; verlauf = []; meldung = nil; fehlgeschlagen = false }
+    /// False until the server has answered once: an unknown list is not an empty one.
+    var geladen: Bool { geholt["offen"] != nil }
 
-    /// false: the session has ended, the tab must be unlocked again.
-    func laden(_ token: String) async -> Bool {
-        struct Offen: Decodable { let offen: [Vorschlag] }
-        struct Verlauf: Decodable { let verlauf: [Vorschlag] }
+    /// Drops the content when the tab is locked.
+    func leeren() { offen = []; verlauf = []; geholt = [:]; meldung = nil; fehlgeschlagen = false; ladefehler = nil }
+
+    /// Fetches the open proposals and, with `mitVerlauf`, the last answered ones. Tab and view
+    /// share a result for half a minute unless `neu` is set: the server counts every request,
+    /// and loading twice helped to use up the allowance before the first "Ja" (2026-12-26).
+    func laden(_ token: String, mitVerlauf: Bool = false, neu: Bool = false) async -> Stand {
         do {
-            let daten = try await NachrichtenClient.anfrage("GET", "/v1/vorschlaege/offen", token: token)
-            offen = try JSONDecoder().decode(Offen.self, from: daten).offen
-        } catch NachrichtenFehler.abgelaufen { return false }
-        catch { melden(mnemoT("Vorschläge nicht geladen.", "Proposals not loaded."), fehler: true); return true }
-        // The history is extra: without it the open ones still work.
-        if let daten = try? await NachrichtenClient.anfrage("GET", "/v1/vorschlaege/verlauf", token: token),
-           let v = try? JSONDecoder().decode(Verlauf.self, from: daten) { verlauf = Array(v.verlauf.prefix(5)) }
-        return true
+            if let v = try await holen("offen", token, neu: neu) { offen = v }
+            if mitVerlauf, let v = try await holen("verlauf", token, neu: neu) { verlauf = Array(v.prefix(5)) }
+            ladefehler = nil
+            return .aktuell
+        } catch NachrichtenFehler.abgelaufen {
+            return .abgelaufen
+        } catch {
+            // A view that goes away cancels its request; that is no failure.
+            if !Task.isCancelled {
+                ladefehler = mnemoT("Vorschläge nicht geladen. ", "Proposals not loaded. ")
+                    + (error as? NachrichtenFehler == .gebremst ? NachrichtenFehler.zuVieleAnfragen
+                       : mnemoT("Zum Wiederholen nach unten ziehen.", "Pull down to try again."))
+            }
+            return .unklar
+        }
+    }
+
+    /// nil: the last result is still fresh.
+    private func holen(_ liste: String, _ token: String, neu: Bool) async throws -> [Vorschlag]? {
+        if !neu, let zeit = geholt[liste], Date().timeIntervalSince(zeit) < 30 { return nil }
+        let daten = try await NachrichtenClient.anfrage("GET", "/v1/vorschlaege/\(liste)", token: token)
+        guard let v = try JSONDecoder().decode([String: [Vorschlag]].self, from: daten)[liste] else { throw NachrichtenFehler.server }
+        geholt[liste] = Date()
+        return v
     }
 
     /// Sends one answer. A second tap while the first is on its way does nothing.
-    func beantworten(_ v: Vorschlag, ja: Bool, token: String) async -> Bool {
-        guard !arbeitet else { return true }
+    func beantworten(_ v: Vorschlag, ja: Bool, token: String) async -> Stand {
+        guard !arbeitet else { return .aktuell }
         arbeitet = true; defer { arbeitet = false }
         meldung = nil
         struct Antwort: Decodable { let status: String; let ergebnis: String? }
@@ -111,34 +135,44 @@ final class VorschlaegeModell: ObservableObject {
         if !ja { koerper["grund"] = "abgelehnt" }
         do {
             let daten = try await NachrichtenClient.anfrage("POST", "/v1/vorschlaege/ergebnis/\(v.id)", token: token, koerper: koerper)
-            offen.removeAll { $0.id == v.id }
-            let a = try? JSONDecoder().decode(Antwort.self, from: daten)
-            switch a?.status {
+            let a = try JSONDecoder().decode(Antwort.self, from: daten)
+            switch a.status {
             case "ja": melden(mnemoT("Eingereiht. Der Mac führt es aus, sobald er wach ist.", "Queued. The Mac carries it out as soon as it is awake."))
             case "nein": melden(mnemoT("Abgelehnt. Es passiert nichts.", "Refused. Nothing happens."))
-            default: melden(mnemoT("Nicht ausgeführt: ", "Not carried out: ") + (a?.ergebnis ?? mnemoT("unbekannte Antwort", "unknown answer")), fehler: true)
+            case "fehler": melden(mnemoT("Nicht ausgeführt: ", "Not carried out: ") + (a.ergebnis ?? "–"), fehler: true)
+            default: throw NachrichtenFehler.server
             }
+            // The reply already says what came of it, so the lists need no new request.
+            var fertig = v
+            fertig.status = a.status; fertig.ergebnis = a.ergebnis
+            offen.removeAll { $0.id == v.id }
+            verlauf = Array(([fertig] + verlauf).prefix(5))
+            return .aktuell
         } catch NachrichtenFehler.abgelaufen {
-            return false                                   // not answered: the proposal is still open
+            return .abgelaufen                             // not answered: the proposal is still open
+        } catch NachrichtenFehler.gebremst {
+            melden(mnemoT("Nicht angenommen. ", "Not accepted. ") + NachrichtenFehler.zuVieleAnfragen, fehler: true)
+            return .aktuell                                // still open as well, no need to look
         } catch NachrichtenFehler.nichtGefunden {
+            offen.removeAll { $0.id == v.id }
             melden(mnemoT("Schon beantwortet.", "Already answered."))
+            return await laden(token, mitVerlauf: true, neu: true)
         } catch {
-            // The answer may have arrived although the confirmation got lost. Never claim either.
-            let geladen = await laden(token)
-            melden(offen.contains { $0.id == v.id }
-                ? mnemoT("Nicht angekommen. Bitte noch einmal antworten.", "Not received. Please answer again.")
-                : mnemoT("Keine Bestätigung vom Server. Unter „Zuletzt beantwortet“ steht, was gilt.",
-                         "No confirmation from the server. See “Recently answered” for what applies."), fehler: true)
-            return geladen
+            // The answer may have arrived although the confirmation got lost: look it up, never guess.
+            let stand = await laden(token, mitVerlauf: true, neu: true)
+            if stand == .unklar {
+                melden(mnemoT("Ob deine Antwort angekommen ist, steht noch nicht fest.", "It is not yet certain whether your answer arrived."), fehler: true)
+            } else if stand == .aktuell {
+                melden(offen.contains { $0.id == v.id }
+                    ? mnemoT("Nicht angekommen. Bitte noch einmal antworten.", "Not received. Please answer again.")
+                    : mnemoT("Keine Bestätigung vom Server. Unter „Zuletzt beantwortet“ steht, was gilt.",
+                             "No confirmation from the server. See “Recently answered” for what applies."), fehler: true)
+            }
+            return stand
         }
-        // The outcome of the answer matters more than a list that could not be refreshed.
-        let text = meldung ?? "", rot = fehlgeschlagen
-        let geladen = await laden(token)
-        melden(text, fehler: rot)
-        return geladen
     }
 
-    private func melden(_ text: String, fehler: Bool = false) { meldung = text.isEmpty ? nil : text; fehlgeschlagen = fehler }
+    private func melden(_ text: String, fehler: Bool = false) { meldung = text; fehlgeschlagen = fehler }
 }
 
 // --- Views -------------------------------------------------------------------------------
@@ -161,7 +195,8 @@ struct VorschlagKarte: View {
             if vorschlag.felder.isEmpty && vorschlag.art != vorschlag.titel { Text(vorschlag.titel).foregroundStyle(M.fg) }
             Text(herkunft).font(.caption).foregroundStyle(M.muted)
             HStack {
-                Button(jaText) { antwort(true) }.buttonStyle(.borderedProminent).tint(M.ok)
+                // Dark text: white on the light green was hard to read.
+                Button { antwort(true) } label: { Text(jaText).foregroundStyle(M.bg) }.buttonStyle(.borderedProminent).tint(M.ok)
                 Button(mnemoT("Nein", "No")) { antwort(false) }.buttonStyle(.bordered).tint(M.crit)
             }
             .disabled(gesperrt)
@@ -190,14 +225,18 @@ struct VorschlaegeView: View {
 
     var body: some View {
         List {
-            if let m = modell.meldung {
-                Section { Text(m).font(.footnote).foregroundStyle(modell.fehlgeschlagen ? M.crit : M.ok) }.listRowBackground(M.panel)
+            if modell.meldung != nil || modell.ladefehler != nil {
+                Section {
+                    if let m = modell.meldung { Text(m).font(.footnote).foregroundStyle(modell.fehlgeschlagen ? M.crit : M.ok) }
+                    if let f = modell.ladefehler { Text(f).font(.footnote).foregroundStyle(M.crit) }
+                }
+                .listRowBackground(M.panel)
             }
             Section {
                 ForEach(modell.offen) { v in
                     VorschlagKarte(vorschlag: v, gesperrt: modell.arbeitet) { antworten(v, ja: $0) }.listRowBackground(M.panel)
                 }
-                if modell.offen.isEmpty {
+                if modell.offen.isEmpty && modell.geladen {
                     Text(mnemoT("Keine offenen Vorschläge.", "No open proposals.")).foregroundStyle(M.muted).listRowBackground(M.panel)
                 }
             } header: { Text(mnemoT("Wartet auf deine Antwort", "Waiting for your answer")) } footer: {
@@ -220,7 +259,7 @@ struct VorschlaegeView: View {
         .background(M.bg.ignoresSafeArea())
         .navigationTitle(mnemoT("Vorschläge", "Proposals"))
         .task { await laden() }
-        .refreshable { await laden() }
+        .refreshable { await laden(neu: true) }
     }
 
     private func zustand(_ v: Vorschlag) -> String {
@@ -231,15 +270,15 @@ struct VorschlaegeView: View {
         }
     }
 
-    private func laden() async {
+    private func laden(neu: Bool = false) async {
         guard let token = nachrichten.token else { return }
-        if !(await modell.laden(token)) { nachrichten.sperren() }
+        if await modell.laden(token, mitVerlauf: true, neu: neu) == .abgelaufen { nachrichten.abgelaufen(token) }
     }
 
     private func antworten(_ v: Vorschlag, ja: Bool) {
         Task {
             guard let token = nachrichten.token else { return }
-            if !(await modell.beantworten(v, ja: ja, token: token)) { nachrichten.sperren() }
+            if await modell.beantworten(v, ja: ja, token: token) == .abgelaufen { nachrichten.abgelaufen(token) }
         }
     }
 }

@@ -7,7 +7,7 @@ Protocol**. MCP-capable clients (the local chat via mcpo, Claude Desktop, Claude
 Code, the Mac) use **one shared interface** instead of a separate integration per
 capability.
 
-## Tools (read-only)
+## Tools
 
 - **wissen_fragen** – ask the knowledge base a question and get the answer with
   its sources.
@@ -24,7 +24,11 @@ capability.
   makes to a private/local address is aborted).
 - **system_status** – live server state: CPU, RAM, GPUs, containers.
 
-Nothing is changed. Map and reminders follow later.
+These tools change nothing. Two more only queue a **proposal** that you confirm in
+the iPhone app (ADR-0213, see [Shared tools](../02-dienste/werkzeuge.md)):
+
+- **notiz_anlegen** – a note in Apple Notes, only in the folder "Rezepte".
+- **nachricht_senden** – an iMessage via the Mac.
 
 ## Connecting
 
@@ -63,7 +67,7 @@ no cloud), the stdio server runs behind **mcpo** (MCP→OpenAPI):
    (`scripts/openwebui_seed_config.py`, run by the installer) registers the
    OpenAPI server `http://mcpo:8000` as soon as mcpo is configured (ADR-0191).
    The chat then offers `wissen_fragen`, `wissen_suchen`, `web_suchen`,
-   `web_seite_lesen` and `system_status` as tools. If you ever need to add it by
+   `web_seite_lesen`, `system_status` and the two proposal tools. If you ever need to add it by
    hand: Admin → Settings → Tools → add the OpenAPI server `http://mcpo:8000`
    (no authentication).
 

@@ -325,6 +325,13 @@ def _vorschlagen(name: str, parameter: dict) -> str:
     try:
         r = _http("POST", JOB_URL + f"/v1/werkzeug/{name}",
                   {"parameter": parameter, "bereich": "chat"}, timeout=30)
+    except urllib.error.HTTPError as exc:
+        # The Job API says why it refused (wrong folder, too long): pass that on.
+        try:
+            grund = json.loads(exc.read())["error"]["message"]
+        except (ValueError, KeyError, TypeError):
+            grund = str(exc)
+        return f"Kein Vorschlag angelegt: {grund}"
     except Exception as exc:  # noqa: BLE001 -- report as a result, do not crash
         return f"Konnte den Vorschlag nicht einreihen: {exc}"
     if r.get("error"):
@@ -339,7 +346,7 @@ def _notiz_anlegen(args) -> str:
     if not titel and not text:
         return "Bitte Titel oder Text der Notiz angeben."
     return _vorschlagen("notiz_anlegen", {
-        "ordner": str(args.get("ordner") or "Notizen").strip(),
+        "ordner": str(args.get("ordner") or "").strip(),
         "titel": titel, "text": text})
 
 
@@ -411,13 +418,13 @@ def werkzeuge() -> list[dict]:
         {"name": "notiz_anlegen",
          "description": "Schlägt eine Notiz in Apple Notes vor. Legt NICHTS sofort an: der "
                         "Vorschlag landet in der iPhone-App und wird erst nach Bestätigung "
-                        "(Face ID / Touch ID) geschrieben. Für „Notier dir …“, Merkzettel, Ideen.",
+                        "(Face ID / Touch ID) geschrieben. Derzeit nur für Rezepte.",
          "inputSchema": {"type": "object",
                          "properties": {"titel": {"type": "string", "description": "Titel der Notiz"},
                                         "text": {"type": "string", "description": "Inhalt der Notiz"},
                                         "ordner": {"type": "string",
-                                                   "description": "Ordner in Apple Notes (Standard: Notizen)"}},
-                         "required": ["text"]},
+                                                   "enum": ["Rezepte"], "description": "Ordner in Apple Notes"}},
+                         "required": ["text", "ordner"]},
          "_run": _notiz_anlegen},
         {"name": "nachricht_senden",
          "description": "Schlägt eine iMessage vor, die der Mac sendet. Sendet NICHTS sofort: der "

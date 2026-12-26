@@ -2,8 +2,7 @@
 
 🇬🇧 [English](../../en/wiki/02-dienste/werkzeuge.md) · 🇩🇪 **Deutsch**
 
-Chat, Sprache/Terminal und der Befehl `mnemo` greifen auf **dieselbe**
-Werkzeugliste zu. Lesende Werkzeuge laufen sofort; Werkzeuge, die etwas ändern,
+Der Chat kann Werkzeuge benutzen; `mnemo werkzeuge` zeigt die Liste. Lesende Werkzeuge laufen sofort; Werkzeuge, die etwas ändern,
 werden erst nach einer **Bestätigung in der App** ausgeführt.
 
 ---
@@ -26,8 +25,8 @@ welche du in der App bestätigst, bevor etwas passiert.
 
 - **Nur lesend** — läuft sofort, ändert nichts: Wissensbasis fragen, im Web
   suchen, Webseite lesen, Systemzustand, Rezepte durchsuchen, Einkaufsliste lesen.
-- **Verändernd** — läuft **nie auf Zuruf**: Notiz anlegen, iMessage senden, etwas
-  auf die Einkaufsliste setzen. Ein Aufruf legt einen **Vorschlag** an. In der App
+- **Verändernd** — läuft **nie auf Zuruf**: Notiz anlegen (nur im Ordner
+  „Rezepte"), iMessage senden, etwas auf die Einkaufsliste setzen. Ein Aufruf legt einen **Vorschlag** an. In der App
   siehst du den Vorschlag und tippst **Ja** oder **Nein**. Erst nach „Ja"
   passiert wirklich etwas.
 
@@ -43,10 +42,12 @@ Vorschlag hinterlassen, den du ablehnst — es kann nie selbst bestätigen.
    es nur liest oder in der App bestätigt wird.
 2. **Lesendes Werkzeug nutzen:** einfach im Chat fragen oder am Terminal sprechen
    — die Antwort kommt sofort.
-3. **Veränderndes Werkzeug nutzen:** z. B. im Chat „Notier dir …" sagen. Der Chat
-   antwortet, dass der Vorschlag in deiner App liegt.
-4. **In der App bestätigen:** öffne die App, tippe beim Vorschlag auf **Ja** —
-   jetzt wird die Notiz angelegt bzw. die Nachricht gesendet.
+3. **Veränderndes Werkzeug nutzen:** z. B. im Chat „Leg das als Notiz im Ordner
+   Rezepte an". Der Chat antwortet, dass der Vorschlag in deiner App liegt.
+4. **In der App bestätigen:** Nachrichten öffnen, mit Face ID entsperren,
+   **Vorschläge** antippen. Dort stehen alle Angaben und der vollständige Text.
+   Nach **Ja** meldet die App „Eingereiht"; der Mac führt es aus, sobald er wach
+   ist. Vorschläge für die Einkaufsliste stehen unter **Erinnerungen**.
 
 ---
 
@@ -60,11 +61,23 @@ Vorschlag hinterlassen, den du ablehnst — es kann nie selbst bestätigen.
 
 ## Häufige Probleme
 
-- **„Als Vorschlag in deine App gelegt", aber nichts in der App:** die
-  App-Oberfläche für allgemeine Vorschläge wird noch ergänzt. Bis dahin wartet der
-  Vorschlag; Einkaufslisten-Vorschläge erscheinen schon jetzt wie gewohnt.
+- **Nach „Ja" ist noch keine Notiz da:** „Eingereiht" heißt noch nicht erledigt.
+  Wecke den Mac; die Mac-App muss laufen.
+- **„Notizen sind nur in diesen Ordnern erlaubt":** Die Mac-App schreibt nur in den
+  Ordner „Rezepte". Andere Ordner werden gleich abgelehnt.
+- **„Schon beantwortet":** Jeder Vorschlag lässt sich genau einmal beantworten.
+- **„Bitte in einer Minute noch einmal versuchen":** zu viele Anfragen in kurzer
+  Zeit. Der Vorschlag bleibt offen.
 - **Der Chat nutzt das Werkzeug nicht von selbst:** das hängt am Chat-Modell; frag
   es ausdrücklich („Leg eine Notiz an: …").
+
+---
+
+## Was geprüft ist
+
+- **Am iPhone:** Vorschlag anzeigen, Ja, Notiz angelegt (26.12.2026).
+- **Nur im Simulator:** Nein, App verlassen und neu entsperren, zu viele Anfragen.
+- **Noch nicht geprüft:** iMessage senden und der Aufruf aus dem Chat heraus.
 
 ---
 

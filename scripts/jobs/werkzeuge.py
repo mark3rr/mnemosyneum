@@ -46,6 +46,11 @@ class WerkzeugFehler(Exception):
         self.code = code
 
 
+# Folders the Mac app agrees to write notes into (its own allow-list, Notiz.swift;
+# owner's decision 2026-12-24). Any other folder would only fail after the "Yes".
+NOTIZ_ORDNER = ("Rezepte",)
+
+
 # --- the changing tools' real actions (run only after the owner's "Yes") -----
 # Each returns a short human line describing what happened; it is stored on the
 # proposal and shown in the app. They import their backend lazily so this module
@@ -55,7 +60,7 @@ def _run_notiz(p: dict) -> str:
     """Queue an Apple-Notes note for the Mac agent (ADR-0206). Apple Notes has no
     server API, so the Mac app writes it; the job waits until the Mac is awake."""
     import mac_agent
-    ordner = str(p.get("ordner") or "Notizen")[:80]
+    ordner = str(p.get("ordner") or "")
     titel = str(p.get("titel") or "").strip()[:200]
     text = str(p.get("text") or "").strip()[:4000]
     if not titel and not text:
@@ -206,6 +211,9 @@ def ausfuehren(name: str, parameter: dict | None, bereich: str, von: str = "") -
     for feld, grenze in w.get("_grenzen", {}).items():
         if len(str(parameter.get(feld) or "")) > grenze:
             raise WerkzeugFehler(f"{feld} ist zu lang (höchstens {grenze} Zeichen)", 400)
+
+    if name == "notiz_anlegen" and parameter.get("ordner") not in NOTIZ_ORDNER:
+        raise WerkzeugFehler("Notizen sind nur in diesen Ordnern erlaubt: " + ", ".join(NOTIZ_ORDNER), 400)
 
     titel = _vorschlag_titel(w, parameter)
 

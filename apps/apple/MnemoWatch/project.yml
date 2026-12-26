@@ -54,6 +54,10 @@ targets:
       path: "Mnemo iOS App/Info.plist"
       properties:
         <<: *ats
+        # The texts are German and English (mnemoT). Without this entry iOS takes the app for
+        # English only: "More" in the tab bar, English dates, and Locale.current (also the
+        # default answer language, Einstellungen) was "en" on a German iPhone.
+        CFBundleLocalizations: [de, en]
         # Handoff "Dienst oeffnen" von der Uhr (MnemoSync.handoffTyp)
         NSUserActivityTypes: ["de.mnemosyneum.Mnemo.dienst"]
         # Background upload of the chosen reminder lists (Erinnerungen.swift)

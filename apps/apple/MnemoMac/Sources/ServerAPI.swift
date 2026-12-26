@@ -8,6 +8,7 @@
 //   POST /v1/mac/ssh             public SSH key (approved on the page /mac)
 //   POST /v1/mac/selbst          "run now" from the menu
 //   POST /v1/mac/nachricht       message to the administrators; server messages come in melden
+//   POST /v1/mac/rezepte         recipes read from Apple Notes (tool rezepte_lesen)
 // TLS: the installation's own CA (mnemo-root.cer in the bundle) is added as an
 // anchor -- the same trust as MnemoTrust in the iPhone app. System CAs stay
 // valid too, so an Immich behind a public certificate also works.
@@ -157,5 +158,11 @@ enum ServerAPI {
                                    verfuegbar: [String]) async throws {
         _ = try await anfrage("/mac/erinnerungen", json: ["listen": listen, "ergebnisse": ergebnisse,
                                                           "verfuegbar": verfuegbar])
+    }
+
+    /// ADR-0206: the recipes read from Apple Notes. Always the complete folder, so the
+    /// server replaces its copy and deleted notes disappear there, too.
+    static func rezepteMelden(ordner: String, notizen: [[String: Any]]) async throws {
+        _ = try await anfrage("/mac/rezepte", json: ["ordner": ordner, "notizen": notizen], timeout: 60)
     }
 }

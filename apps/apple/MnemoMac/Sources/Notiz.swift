@@ -28,13 +28,19 @@ struct NotizWerkzeug: Werkzeug {
     // Notes may need a while on its first event (app start, iCloud sync, a new
     // folder): the default Apple Event timeout gave -1712 on the owner's Mac.
     // So: start Notes first, wait until it runs, then allow up to 120 s.
-    private static let skript = """
-    on anlegen(ordner, inhalt)
+    static let notizenStarten = """
+    on notizenStarten()
         tell application "Notes" to launch
         repeat 40 times
             if application "Notes" is running then exit repeat
             delay 0.25
         end repeat
+    end notizenStarten
+    """
+
+    static let skript = notizenStarten + "\n" + """
+    on anlegen(ordner, inhalt)
+        notizenStarten()
         with timeout of 120 seconds
             tell application "Notes"
                 set konto to default account
@@ -59,7 +65,7 @@ struct NotizWerkzeug: Werkzeug {
         }
         await MainActor.run { lauf.aktuell = "Lege Notiz an …" }
         let html = Self.html(titel: ueberschrift, text: text)
-        try await MainActor.run { try Self.anlegen(ordner: ordner, inhalt: html) }
+        try await MainActor.run { _ = try Self.aufrufen(Self.skript, "anlegen", [ordner, html]) }
         return "Notiz in „\(ordner)“ angelegt"
     }
 
@@ -80,25 +86,27 @@ struct NotizWerkzeug: Werkzeug {
             .replacingOccurrences(of: "\"", with: "&quot;")
     }
 
-    /// Runs the handler "anlegen" with folder and HTML body as arguments.
+    /// Runs one handler of a script with text arguments and returns its result.
+    /// The arguments never become part of the script source.
     @MainActor
-    private static func anlegen(ordner: String, inhalt: String) throws {
+    static func aufrufen(_ skript: String, _ handler: String, _ argumente: [String]) throws -> NSAppleEventDescriptor {
         guard let script = NSAppleScript(source: skript) else { throw Fehler("Skript nicht ladbar") }
         var fehler: NSDictionary?
         guard script.compileAndReturnError(&fehler) else { throw Fehler(meldung(fehler)) }
 
-        let argumente = NSAppleEventDescriptor.list()
-        argumente.insert(NSAppleEventDescriptor(string: ordner), at: 1)
-        argumente.insert(NSAppleEventDescriptor(string: inhalt), at: 2)
+        let liste = NSAppleEventDescriptor.list()
+        for (i, text) in argumente.enumerated() { liste.insert(NSAppleEventDescriptor(string: text), at: i + 1) }
         let aufruf = NSAppleEventDescriptor(eventClass: AEEventClass(kASAppleScriptSuite),
                                             eventID: AEEventID(kASSubroutineEvent),
                                             targetDescriptor: nil,
                                             returnID: AEReturnID(kAutoGenerateReturnID),
                                             transactionID: AETransactionID(kAnyTransactionID))
-        aufruf.setParam(NSAppleEventDescriptor(string: "anlegen"), forKeyword: AEKeyword(keyASSubroutineName))
-        aufruf.setParam(argumente, forKeyword: keyDirectObject)
-        script.executeAppleEvent(aufruf, error: &fehler)
+        // AppleScript stores handler names in lower case; the event must use that form.
+        aufruf.setParam(NSAppleEventDescriptor(string: handler.lowercased()), forKeyword: AEKeyword(keyASSubroutineName))
+        aufruf.setParam(liste, forKeyword: keyDirectObject)
+        let ergebnis = script.executeAppleEvent(aufruf, error: &fehler)
         if let fehler { throw Fehler(meldung(fehler)) }
+        return ergebnis
     }
 
     /// A short, actionable German message for the server (no note content in it).
@@ -110,6 +118,9 @@ struct NotizWerkzeug: Werkzeug {
         if nummer == -1743 {
             return "keine Berechtigung, Notizen zu steuern (Systemeinstellungen → Datenschutz & Sicherheit → Automation → Mnemosyneum → Notizen)"
         }
+        // Own numbers from RezepteLesen.swift.
+        if nummer == 9001 { return "Der Ordner hat sich beim Lesen geändert – beim nächsten Lauf erneut versuchen" }
+        if nummer == 9002 { return "Den Ordner „\(erlaubterOrdner)“ gibt es in Notizen nicht" }
         let text = info?[NSAppleScript.errorMessage] as? String ?? "unbekannter Fehler"
         return "Notizen-Fehler \(nummer): \(text)"
     }

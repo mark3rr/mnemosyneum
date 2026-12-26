@@ -317,3 +317,120 @@ def loeschen(rid: str) -> dict:
     except OSError:
         pass
     return {"rezepte": items}
+
+
+# =============================================================================
+# 6. Recipes from Apple Notes (ADR-0206 extension, 2026-12-26)
+# -----------------------------------------------------------------------------
+# The Mac agent's read-only tool "rezepte_lesen" reports the whole Apple Notes
+# folder "Rezepte"; the server keeps one copy (replaced on every report, so a
+# deleted note disappears here too) SEPARATE from the link-saved recipes, in the
+# same gitignored folder. Questions from chat/voice/terminal search BOTH sources.
+# Recipe texts never go to Git, the package or the web.
+# =============================================================================
+import unicodedata  # noqa: E402
+
+_NOTIZEN = _STORE / "notizen.json"
+_MAX_NOTE_LEN = 20_000
+
+
+def _norm(text: str) -> str:
+    """Lower-case, accent-folded, punctuation->space -- so "Tiramisù" matches
+    "tiramisu" and "Pfannkuchen-Rezept" matches "pfannkuchenrezept"."""
+    s = unicodedata.normalize("NFKD", (text or "").lower())
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9]+", " ", s).strip()
+
+
+def notizen_setzen(notizen: list) -> dict:
+    """Replace the stored Apple-Notes recipe copy. Returns {gespeichert: N}."""
+    sauber = []
+    for n in (notizen or [])[:_MAX_ITEMS]:
+        if not isinstance(n, dict):
+            continue
+        titel = str(n.get("titel") or "").strip()[:200]
+        text = str(n.get("text") or "")[:_MAX_NOTE_LEN]
+        if not titel and not text:
+            continue
+        sauber.append({"id": str(n.get("id") or "")[:120], "titel": titel,
+                       "text": text, "geaendert": int(n.get("geaendert") or 0)})
+    with _lock:
+        _STORE.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=str(_STORE))
+        with os.fdopen(fd, "w") as f:
+            json.dump({"notizen": sauber}, f, ensure_ascii=False)
+        os.replace(tmp, _NOTIZEN)
+        os.chmod(_NOTIZEN, 0o600)        # recipe text stays private to the owner
+    return {"gespeichert": len(sauber)}
+
+
+def _notizen_laden() -> list:
+    try:
+        return json.loads(_NOTIZEN.read_text()).get("notizen") or []
+    except (OSError, ValueError):
+        return []
+
+
+def alle() -> list:
+    """Unified recipe list from both sources: link-saved (markdown) and Apple
+    Notes. De-duplicated by normalised title (a link recipe the "notiz" tool also
+    wrote into the folder appears once); the link copy wins (it is structured)."""
+    rezepte, gesehen = [], set()
+    for e in _load_index():                      # link-saved recipes
+        key = _norm(e.get("titel", ""))
+        try:
+            text = (_STORE / f"{e['id']}.md").read_text()
+        except OSError:
+            text = ""
+        rezepte.append({"titel": e.get("titel", ""), "text": text, "quelle": "gespeichert"})
+        gesehen.add(key)
+    for n in _notizen_laden():                   # Apple Notes recipes
+        key = _norm(n.get("titel", ""))
+        if key and key in gesehen:
+            continue
+        rezepte.append({"titel": n.get("titel", ""), "text": n.get("text", ""), "quelle": "notiz"})
+        gesehen.add(key)
+    return rezepte
+
+
+_REZEPT_STOPP = ("gib", "mir", "zeig", "zeige", "hol", "hole", "mein", "meine", "meinen",
+                 "meins", "das", "der", "die", "ein", "eine", "einen", "einfaches",
+                 "einfache", "fur", "von", "habe", "hast", "ich", "bitte", "rezept",
+                 "rezepte", "kochanleitung", "wie", "mache", "koche", "kannst", "du")
+
+
+def _gericht(frage: str) -> str:
+    """Pull the likely dish out of a recipe question ("Habe ich ein
+    Pfannkuchenrezept" -> "pfannkuchen") for the web query / the 'none' answer."""
+    nf = _norm(frage).replace("rezepte", " ").replace("rezept", " ")
+    worte = [w for w in nf.split() if w not in _REZEPT_STOPP]
+    return " ".join(worte).strip()
+
+
+def suche(frage: str):
+    """Answer recipe questions from the OWN recipes (both sources). Returns a
+    tuple (art, nutzlast): ("liste", [titel,...]) | ("treffer", rezept) |
+    ("keins", gericht) | (None, None) if it is not a recipe question."""
+    nf = _norm(frage)
+    if "rezept" not in nf and "kochen" not in nf and "zubereit" not in nf:
+        return (None, None)
+    rezepte = alle()
+    nf_join = nf.replace(" ", "")
+    # A specific recipe named by (part of) its title, accent-insensitive: the
+    # whole title, or a significant title word ("Pfannkuchen" in "Omas
+    # Pfannkuchen" matches "Pfannkuchenrezept").
+    for r in rezepte:
+        tn = _norm(r["titel"])
+        # significant title words only: length >= 4 and not a generic recipe word
+        # ("rezept", "beste", "das" ...), so a title like "… das beste Rezept"
+        # does not match every question that contains "Rezept".
+        worte = [w for w in tn.split() if len(w) >= 4 and w not in _REZEPT_STOPP
+                 and w not in ("beste", "besten", "bestes", "original", "originalrezept", "einfach")]
+        if tn and (tn in nf or any(w in nf_join for w in worte)):
+            return ("treffer", r)
+    # "Which recipes do I have?" style.
+    if any(w in nf for w in ("welche", "liste", "auflisten", "alle rezepte",
+                             "was fur rezept", "rezepte habe", "rezepte gibt")):
+        return ("liste", [r["titel"] for r in rezepte if r["titel"]])
+    # Named a dish we do not have.
+    return ("keins", _gericht(frage))

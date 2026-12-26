@@ -35,6 +35,21 @@ angelegt (über den Mac-Agenten). Dafür muss der Mac laufen und das
 Notizen-Werkzeug eingerichtet sein; bis dahin liegt das Rezept in der
 Server-Sammlung bereit und wird nachgetragen, sobald der Mac es verarbeitet.
 
+## Vorhandene Rezepte aus Apple Notizen
+
+Rezepte, die schon in Apple Notizen stehen, kann Mnemosyneum mitlesen. Dann
+kannst du im Chat, per Sprache oder am Mnemo-Terminal danach fragen, zum Beispiel
+„Habe ich ein Pfannkuchenrezept?“.
+
+1. Lege die Rezepte in Apple Notizen in den Ordner **„Rezepte"**. Unterordner
+   zählen mit.
+2. Öffne im Dashboard die Seite **Mac-Agent** und starte **„Rezepte aus Notizen
+   lesen"**.
+
+Gelesen wird nur dieser eine Ordner, geändert wird nichts. Gesperrte Notizen
+werden übersprungen. Die Texte bleiben auf deinem eigenen Server. Löschst du eine
+Notiz, verschwindet sie beim nächsten Lauf auch dort.
+
 ## Erfolgskontrolle
 
 Nach dem Speichern steht das Rezept in der Dashboard-Sammlung und — sobald der

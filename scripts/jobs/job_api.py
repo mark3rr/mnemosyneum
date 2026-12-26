@@ -246,6 +246,13 @@ _FRAGEWORT = ("wie", "was", "wann", "wo", "woher", "wohin", "warum", "wieso",
               "gibt", "ist", "sind", "hast", "habe", "hat")
 
 
+def _ist_rezeptfrage(frage: str) -> bool:
+    """Cheap pre-check so the recipe store is only touched for recipe questions
+    (ADR-0206: own recipes from chat/voice/terminal)."""
+    q = frage.lower()
+    return "rezept" in q or "kochen" in q or "zubereit" in q
+
+
 def _ist_folgefrage(frage: str) -> bool:
     """Trigger the follow-up memory for clear back-references AND for short replies
     right after an answer (e.g. "Gehen wir", "ja gerne", "ganz einfache
@@ -1112,6 +1119,13 @@ class Handler(BaseHTTPRequestHandler):
         time, home AND knowledge; ADR-0115/0207), then the direct RAG."""
         cid = self.client_id or "terminal"
         recent = _verlauf_recent(cid)
+        # ADR-0206: own recipes (Apple Notes + link-saved) come first -- a recipe
+        # question is answered from the owner's own recipes, not the web/RAG.
+        if _ist_rezeptfrage(frage):
+            rez = self._rezept_antwort(frage)
+            if rez is not None:
+                _verlauf_merken(cid, frage, rez)
+                return rez
         if recent and _ist_folgefrage(frage) and not _ist_hausbefehl(frage):
             antwort = self._ask_rag(frage, vorlauf=recent)
         else:
@@ -1119,6 +1133,40 @@ class Handler(BaseHTTPRequestHandler):
             antwort = ha[:1500] if ha else self._ask_rag(frage)
         _verlauf_merken(cid, frage, antwort)
         return antwort
+
+    def _rezept_antwort(self, frage: str):
+        """Answer a recipe question from the OWN recipes (both sources). Returns
+        the answer text, or None if it is not actually a recipe lookup (then the
+        normal flow continues). ADR-0206."""
+        try:
+            art, nutzlast = rezept_manager.suche(frage)
+        except Exception:  # noqa: BLE001 -- never let the device see a stack trace
+            return None
+        if art is None:
+            return None
+        if art == "liste":
+            titel = nutzlast
+            if not titel:
+                return t("Du hast noch keine eigenen Rezepte gespeichert.",
+                         "You have no recipes of your own saved yet.")
+            return (t(f"Du hast {len(titel)} Rezepte: ", f"You have {len(titel)} recipes: ")
+                    + ", ".join(titel) + ".")[:1500]
+        if art == "treffer":
+            r = nutzlast
+            text = re.sub(r"[*_`#>]", "", r.get("text", "")).strip()
+            kopf = (r.get("titel") or t("Rezept", "Recipe")).strip()
+            ganz = f"{kopf}:\n{text}".strip()
+            if len(ganz) > 1500:
+                ganz = ganz[:1450].rstrip() + t("\n… (gekürzt)", "\n… (truncated)")
+            return ganz
+        # art == "keins": none of the owner's own -> say so, then offer one from the web
+        gericht = (nutzlast or "").strip()
+        kopf = (t(f"Unter deinen eigenen Rezepten ist keins für {gericht}. ",
+                  f"None of your own recipes is for {gericht}. ")
+                if gericht else t("Dazu habe ich kein eigenes Rezept. ",
+                                  "I have no recipe of your own for that. "))
+        web = self._ask_rag(f"einfaches Rezept für {gericht}") if gericht else ""
+        return (kopf + web).strip()[:1500]
 
     def _ask_rag(self, frage: str, vorlauf: list | None = None) -> str:
         """Direct, short answer from the local Ask service (RAG). `vorlauf` (recent
@@ -1868,6 +1916,11 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/mac/erinnerungen" and post:
                 # ADR-0178: the Mac reports its reminder lists + applied changes (Mac key).
                 return self._json_response(200, mac_agent.erinnerungen_melden(self._read_json()), cache=False)
+            if route == "/mac/rezepte" and post:
+                # ADR-0206: the Mac's read-only tool "rezepte_lesen" reports the whole
+                # Apple Notes folder "Rezepte"; we replace our copy. Numbers only back.
+                return self._json_response(200, rezept_manager.notizen_setzen(
+                    (self._read_json().get("notizen")) or []), cache=False)
             # Everything else changes or shows the agent: administrators only (not the Mac's own key).
             if not _is_admin(self.client_id):
                 return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))

@@ -68,6 +68,10 @@ WERKZEUGE = {
     # Der Server reiht {ordner, titel, text} ein; bis die Mac-App das Werkzeug
     # kennt, bleibt der Auftrag "wartet".
     "notiz": {"titel": "Notiz in Apple Notes anlegen", "titel_en": "Create note in Apple Notes", "aendert": True},
+    # Apple-Notes LESEN (ADR-0206): den Ordner "Rezepte" einlesen, damit Fragen
+    # aus Chat/Sprache/Terminal die vorhandenen Rezepte finden. Nur lesen, kein
+    # Parameter; die App meldet das Ergebnis an POST /v1/mac/rezepte.
+    "rezepte_lesen": {"titel": "Rezepte aus Notizen lesen", "titel_en": "Read recipes from Notes", "aendert": False},
 }
 IMMICH_CONTAINER = "immich-server"   # its /data mount = where uploads land (free space shown on /mac)
 _URL = re.compile(r"^https?://[A-Za-z0-9.-]+(:\d{1,5})?(/[\w./-]*)?$")
@@ -85,7 +89,7 @@ _UNTERORDNER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,60}$")
 # the server queues the scheduled tools itself, the app runs them when the Mac is
 # awake, failures and long silence end up as push messages -- no Claude session
 # and no hand-started step in the daily operation.
-ZEITPLAN_STANDARD = {"icloud_sync": 3, "fotos_sync": 4}   # hour of the day; None = off
+ZEITPLAN_STANDARD = {"icloud_sync": 3, "fotos_sync": 4, "rezepte_lesen": 5}   # hour of the day; None = off
 WAECHTER_TAGE = 3                  # no successful run for this many days -> push
 WAECHTER_INTERVALL = 3600          # seconds between watchdog checks
 
@@ -249,6 +253,13 @@ def ergebnis(auftrag_id: str, ok: bool, ausgabe: str) -> dict:
         if ok:
             daten.setdefault("zuletzt_ok", {})[a["werkzeug"]] = time.time()
         _speichern(daten)
+    # ADR-0206: after a recipe note was created, read the folder back so the new
+    # recipe is answerable right away (only if none is already waiting).
+    if ok and a.get("werkzeug") == "notiz":
+        try:
+            auftrag("rezepte_lesen", None, "auto-nach-notiz")
+        except Exception:  # noqa: BLE001 -- best effort; the daily run covers it anyway
+            pass
     if not ok:
         # Only the tool's name and the first line of the error -- the output may name private files.
         _melden(f"Mac: {WERKZEUGE.get(a['werkzeug'], {}).get('titel', a['werkzeug'])} fehlgeschlagen",
@@ -267,6 +278,8 @@ def _aktiv(daten: dict, werkzeug: str) -> bool:
         return bool(daten.get("ziel") and (daten.get("ssh") or {}).get("freigegeben"))
     if werkzeug == "fotos_sync":
         return bool((daten.get("fotos") or {}).get("aktiv"))
+    if werkzeug == "rezepte_lesen":
+        return True   # read-only, needs no setup beyond the app offering the tool
     return False
 
 

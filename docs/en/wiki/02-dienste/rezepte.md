@@ -34,6 +34,21 @@ Every recipe is also created as a note in the folder **"Rezepte"** in Apple Note
 then the recipe waits in the server collection and is added once the Mac
 processes it.
 
+## Existing recipes from Apple Notes
+
+Mnemosyneum can also read recipes that already are in Apple Notes. You can then ask
+for them in the chat, by voice or on the Mnemo-Terminal, for example "Do I have a
+pancake recipe?".
+
+1. Put the recipes into the folder **"Rezepte"** in Apple Notes. Subfolders count,
+   too.
+2. Open the page **Mac agent** on the dashboard and start **"Rezepte aus Notizen
+   lesen"**.
+
+Only this one folder is read and nothing is changed. Locked notes are skipped. The
+texts stay on your own server. If you delete a note, it disappears there with the
+next run.
+
 ## Check the result
 
 After saving, the recipe is in the dashboard collection and — once the Mac has

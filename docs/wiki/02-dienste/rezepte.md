@@ -50,12 +50,12 @@ Gelesen wird nur dieser eine Ordner, geändert wird nichts. Gesperrte Notizen
 werden übersprungen. Die Texte bleiben auf deinem eigenen Server. Löschst du eine
 Notiz, verschwindet sie beim nächsten Lauf auch dort.
 
-## Lange Rezepte: erst die Zutaten, dann „weiter“
+## Rezepte vorlesen lassen
 
-Fragst du per Sprache oder am Terminal nach einem langen Rezept, liest es
-Mnemosyneum **stückweise** vor: zuerst Titel und **Zutaten**, dann sagst du
-**„weiter"** (oder „mehr"), und es liest die **Zubereitung** Schritt für Schritt.
-So bekommst du keine Textwand auf einmal. Ein kurzes Rezept kommt in einem Stück.
+Fragst du am Terminal nach einem Rezept, liest es Mnemosyneum **am Stück** vor: erst
+die Zutaten, dann die Zubereitung. Bei einem langen Rezept dauert es bis zu gut einer
+Minute, bis die Stimme beginnt. Am Cardputer ADV stoppt eine beliebige Taste das Vorlesen
+(ab Firmware 1.0.47), der Text bleibt stehen.
 
 ## Erfolgskontrolle
 

@@ -49,12 +49,12 @@ Only this one folder is read and nothing is changed. Locked notes are skipped. T
 texts stay on your own server. If you delete a note, it disappears there with the
 next run.
 
-## Long recipes: ingredients first, then "next"
+## Having recipes read aloud
 
-If you ask by voice or at the terminal for a long recipe, Mnemosyneum reads it
-**in pieces**: first the title and **ingredients**, then you say **"next"** (or
-"more") and it reads the **preparation** step by step. That way you don't get a
-wall of text at once. A short recipe comes in one piece.
+If you ask for a recipe at the terminal, Mnemosyneum reads it **in one piece**: the
+ingredients first, then the preparation. With a long recipe it can take a good minute until
+the voice starts. On the Cardputer ADV any key stops the reading (from firmware 1.0.47 on),
+the text stays.
 
 ## Check the result
 

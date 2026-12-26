@@ -22,7 +22,9 @@ settings:
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "5.9"
-    MARKETING_VERSION: "1.0"
+    # Raise it with every version that gets installed: the page /mac and the iPhone show it,
+    # and the server cannot tell in any other way which app is running.
+    MARKETING_VERSION: "1.1"
     CURRENT_PROJECT_VERSION: "1"
 targets:
   Mnemosyneum:

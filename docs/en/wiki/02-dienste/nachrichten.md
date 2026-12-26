@@ -28,7 +28,8 @@ app, and you know who sees which messages.
 1. **Open:** iPhone: tab **"Nachrichten"**. Mac: the **"Postfächer"** section in
    the main window.
 2. **Unlock:** confirm Face ID or Touch ID. Only then does the app open a session
-   with the server.
+   with the server. If the iPhone says "Nicht entsperrt" (not unlocked), tap the
+   button again.
 3. **Choose the recipient:**
    - **Chat model** – answers with the knowledge base and names up to three
      sources.

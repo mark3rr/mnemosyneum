@@ -243,7 +243,12 @@ final class NachrichtenModell: ObservableObject {
             let ok = try await kontext.evaluatePolicy(.deviceOwnerAuthentication,
                                                       localizedReason: mnemoT("Nachrichten öffnen", "Open messages"))
             guard ok else { return }
-        } catch { return }                                     // cancelled or failed: stay locked
+        } catch let e as LAError where [.userCancel, .systemCancel, .appCancel].contains(e.code) {
+            return                                              // cancelled: stay locked
+        } catch {
+            // iOS gave up, for example when its Face ID window did not open within 5 seconds.
+            fehler = mnemoT("Nicht entsperrt. Bitte noch einmal versuchen.", "Not unlocked. Please try again."); return
+        }
         do {
             token = try await NachrichtenClient.sitzungOeffnen()
             await laden()

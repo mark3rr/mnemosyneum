@@ -26,7 +26,8 @@ oder einem Gerät führen und weißt, wer welche Nachrichten sieht.
 1. **Öffnen:** iPhone: Tab **„Nachrichten“**. Mac: im Hauptfenster der
    Abschnitt **„Postfächer“**.
 2. **Entsperren:** Face ID bzw. Touch ID bestätigen. Erst danach öffnet die App
-   eine Sitzung beim Server.
+   eine Sitzung beim Server. Steht auf dem iPhone „Nicht entsperrt“, tippe noch
+   einmal auf den Knopf.
 3. **Empfänger wählen:**
    - **Chat-Modell** – beantwortet Fragen mit der Wissensbasis und nennt bis zu
      drei Quellen.

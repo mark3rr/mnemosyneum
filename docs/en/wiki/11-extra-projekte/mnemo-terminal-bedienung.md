@@ -57,6 +57,16 @@ long answers up with Fn + ; and down with Fn + .
 left, wait until "Sprich jetzt ..." (speak now) appears at the bottom, speak, release. A
 recording is at most 60 seconds. The answer is shown and read aloud.
 
+**Have something read aloud or repeated on the Cardputer ADV:** speak on FRAGEN (in German): "Sprich: Das
+Essen ist fertig" or "Sag Guten Morgen" speaks exactly this text in the chosen voice. "Lies mir das Rezept
+Tiramisu vor" (recipe), "Lies mir die Einkaufsliste vor" (shopping list) and "Lies mir den Artikel über die
+Nachtschicht vor" (article) read the content instead of summarising it. "Lies das noch mal vor" repeats the
+last answer.
+
+**Limits of reading aloud on the Cardputer ADV:** it cannot read notes and messages. Of a long article you
+hear the beginning, about three minutes. With long texts it takes a good minute until the voice starts. Away
+from home a very long recipe arrives as text only.
+
 **Stop the reading on the Cardputer ADV:** press any key, the text stays. Fn + ; and Fn + . scroll the
 text while the voice keeps reading.
 

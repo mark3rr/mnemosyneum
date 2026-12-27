@@ -34,6 +34,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from rag import core
 from rag import sprachbefehle
+from rag import vorlesen
 
 # --- Konfiguration -----------------------------------------------------------
 HOST = "0.0.0.0"
@@ -250,6 +251,8 @@ class Handler(BaseHTTPRequestHandler):
         # Custom voice command ("Drucke den Einkaufszettel")? Then start the stored
         # command and only return its answer -- no knowledge lookup.
         eigene_antwort = sprachbefehle.antwort_fuer(question)
+        if eigene_antwort is None:   # "Sprich: …", "Lies mir … vor" (ADR-0215)
+            eigene_antwort = vorlesen.antwort_fuer(question, _client_may_see_private(self.client_id))
         if eigene_antwort is not None:
             self._json_response(200, {"answer": eigene_antwort, "sources": [], "request_id": self.request_id})
             return
@@ -297,6 +300,8 @@ class Handler(BaseHTTPRequestHandler):
         # Custom voice command? Send as one text piece + completion -- the same
         # event sequence as a normal answer, just without sources.
         eigene_antwort = sprachbefehle.antwort_fuer(question)
+        if eigene_antwort is None:   # "Sprich: …", "Lies mir … vor" (ADR-0215)
+            eigene_antwort = vorlesen.antwort_fuer(question, _client_may_see_private(self.client_id))
         if eigene_antwort is not None:
             ereignisse = iter([{"type": "chunk", "text": eigene_antwort},
                                {"type": "done", "answer": eigene_antwort, "hits": []}])

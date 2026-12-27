@@ -79,6 +79,8 @@ import logo_manager  # ADR-0153: logo & SVG page (picture -> vector with sliders
 import studio_manager  # ADR-0183: private video drafts
 import slicer_manager  # ADR-0201: isolated STL conversion
 import rezept_manager  # ADR-0206: save a recipe link as a note
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from rag.vorlesen import vorlesebitte  # noqa: E402  -- ADR-0215: "Sprich: …", "Lies mir … vor"
 import pegel  # ADR-0212: one loudness for every voice
 import stimmen_manager  # ADR-0212: own voices cloned from a recording (OmniVoice)
 import mac_agent  # ADR-0172: Mac agent ("Nemo für den Mac"), tools run by the macOS app
@@ -191,6 +193,19 @@ def _ist_hausbefehl(frage: str) -> bool:
 
 
 TEXT_MAX = 4000            # characters of one terminal answer; the device reads this length
+
+
+# A question TYPED on the terminal that wants a spoken answer (firmware 1.0.54+) uses the
+# voice route: this mark instead of a WAV, the text as UTF-8, then the usual ADPCM marker.
+_TEXT_MARKE = b"mnmoTEXT"
+_IMA_MARKE = b"mnmo\x08\x00\x00\x00ton=ima\x00"
+
+
+def _getippte_frage(koerper: bytes) -> str | None:
+    """The typed question of such an upload, or None when it is a recording."""
+    if not koerper.startswith(_TEXT_MARKE):
+        return None
+    return koerper[len(_TEXT_MARKE):].removesuffix(_IMA_MARKE).decode("utf-8", "replace").strip()[:1000]
 
 
 def _kuerzen(text: str, grenze: int = TEXT_MAX) -> str:
@@ -1183,6 +1198,19 @@ class Handler(BaseHTTPRequestHandler):
         time, home AND knowledge; ADR-0115/0207), then the direct RAG."""
         cid = self.client_id or "terminal"
         recent = _verlauf_recent(cid)
+        # "Sprich: …" and "Lies mir … vor" (ADR-0215) come first, before a word in the text
+        # looks like a recipe, house or weather question.
+        art, inhalt = vorlesebitte(frage) or (None, "")
+        if art == "text":
+            _verlauf_merken(cid, frage, inhalt)           # for "Lies das noch mal vor"
+            return inhalt                                 # exactly as said
+        if art == "letzte":
+            return recent[-1][1] if recent else t("Es gibt noch keine Antwort, die ich wiederholen kann.",
+                                                  "There is no answer yet that I could repeat.")
+        if art == "dokument":
+            antwort = self._ask_rag(frage)                # the Ask API knows the rights of this device
+            _verlauf_merken(cid, frage, antwort)
+            return antwort
         # ADR-0206: own recipes (Apple Notes + link-saved) come first -- a recipe
         # question is answered from the owner's own recipes, not the web/RAG.
         if _ist_rezeptfrage(frage):
@@ -1358,9 +1386,33 @@ class Handler(BaseHTTPRequestHandler):
                     src, language="de", initial_prompt="Mnemosyneum ist ein lokales Wissenssystem.")
                 return " ".join(s.text.strip() for s in segments).strip()
 
+    def _gesprochene_frage(self, wav: bytes) -> str | None:
+        """What was said in the recording ("" = nothing recognised). None when it cannot
+        be used -- then the error has already been sent."""
+        # Decode WHATEVER the device sent (WAV incl. non-standard ESP32 headers,
+        # or raw PCM) to canonical 16 kHz mono 16-bit PCM -- far more tolerant than
+        # Python's strict wave parser (which rejected the Cardputer's recordings).
+        pcm = self._dekodiere_pcm(wav)
+        if not pcm:
+            self._error(400, "invalid_audio", t("Aufnahme nicht lesbar.", "Recording not readable."))
+            return None
+        dauer = len(pcm) / 2 / 16000.0
+        if dauer < 0.2:
+            self._error(400, "empty", t("Aufnahme ist leer.", "Recording is empty."))
+            return None
+        if dauer > 62:
+            self._error(400, "too_long", t("Aufnahme zu lang (max ~60 s).", "Recording too long (max ~60 s)."))
+            return None
+        try:
+            return (self._transkribiere_pcm(pcm) or "").strip()
+        except Exception:  # noqa: BLE001 -- the device should never see a 500
+            self._error(503, "stt", t("Spracherkennung nicht verfügbar.", "Speech recognition unavailable."))
+            return None
+
     def _handle_terminal_sprache(self):
         """ADR-0207: push-to-talk. WAV in (16 kHz mono 16-bit, <=~15 s) -> Whisper
-        -> same RAG answer as /terminal/frage -> {frage, antwort}. With ?stimme=1
+        -> same RAG answer as /terminal/frage -> {frage, antwort}. A typed question
+        (_getippte_frage) skips the recognition. With ?stimme=1
         the answer is also returned as audio (ha_tts), frage/antwort in headers.
         Never 500: every failure maps to a short, localized error."""
         lengths = self.headers.get_all("Content-Length", [])
@@ -1377,22 +1429,12 @@ class Handler(BaseHTTPRequestHandler):
         # ending the upload with a "mnmo" chunk carrying "ton=ima". If present, the
         # spoken answer is sent as ADPCM (~1/4 the size); older firmware (no marker)
         # keeps PCM. ffmpeg ignores the unknown chunk when decoding the input.
-        will_ima = wav.endswith(b"mnmo\x08\x00\x00\x00ton=ima\x00")
-        # Decode WHATEVER the device sent (WAV incl. non-standard ESP32 headers,
-        # or raw PCM) to canonical 16 kHz mono 16-bit PCM -- far more tolerant than
-        # Python's strict wave parser (which rejected the Cardputer's recordings).
-        pcm = self._dekodiere_pcm(wav)
-        if not pcm:
-            return self._error(400, "invalid_audio", t("Aufnahme nicht lesbar.", "Recording not readable."))
-        dauer = len(pcm) / 2 / 16000.0
-        if dauer < 0.2:
-            return self._error(400, "empty", t("Aufnahme ist leer.", "Recording is empty."))
-        if dauer > 62:
-            return self._error(400, "too_long", t("Aufnahme zu lang (max ~60 s).", "Recording too long (max ~60 s)."))
-        try:
-            frage = (self._transkribiere_pcm(pcm) or "").strip()
-        except Exception:  # noqa: BLE001 -- the device should never see a 500
-            return self._error(503, "stt", t("Spracherkennung nicht verfügbar.", "Speech recognition unavailable."))
+        will_ima = wav.endswith(_IMA_MARKE)
+        frage = _getippte_frage(wav)
+        if frage is None:
+            frage = self._gesprochene_frage(wav)
+            if frage is None:
+                return                            # the error has been sent
         if not frage:
             return self._error(400, "empty", t("Nichts erkannt. Bitte deutlicher sprechen.",
                                                "Nothing recognised. Please speak more clearly."))

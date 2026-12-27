@@ -34,9 +34,10 @@ HAUSWOERTER = (
 # "Wetter heute/morgen" as room names. It can't do forecasts at all.
 # So the integration answers weather ITSELF from the HA weather entity
 # (wetter.py) -- robust for any phrasing, never guessed (ADR-0115,
-# 2026-11-22). "sonnig" instead of the stem "sonn", so "Sonntag" doesn't match.
+# 2026-11-22). "sonnig" instead of the stem "sonn", so "Sonntag" doesn't match; "sonne"
+# only as a whole word, or "Sonnensystem" got the weather report (2026-12-27).
 WETTERWOERTER = (
-    "wetter", "regen", "regn", "schnee", "schneit", "sonne", "sonnig", "bewölkt",
+    "wetter", "regen", "regn", "schnee", "schneit", "sonnig", "sonnensch", "bewölkt",
     "bewoelkt", "wolk", "nebel", "neblig", "vorhersage", "frost", "frier", "hagel",
     "sturm", "stürm", "glätte", "glatt", "regenschirm", "schirm",
 )
@@ -46,12 +47,56 @@ WETTERWOERTER = (
 _FUELLWOERTER = re.compile(r"^(?:(?:frage|frag|sag mir|ich möchte wissen|bitte)\s+)+", re.IGNORECASE)
 
 
+# --- "Say this" and "read that to me" (ADR-0215) -----------------------------
+# Pure text matching, also loaded by scripts/rag/vorlesen.py, which does the reading:
+# one place decides on every path what is such a request.
+_ANREDE = re.compile(r"^(?:(?:hey|hallo|nemo|mnemo|mnemote|bitte|kannst du|könntest du|kannst du mir|könntest du mir)[\s,]+)+", re.I)
+_FOLGENDES = r"(?:folgendes|folgenden (?:satz|text)|den (?:satz|text)|diesen (?:satz|text))"
+# "Sprich lauter" or "wiederhole das" is not a text to be spoken.
+_KEIN_TEXT = re.compile(r"^(?:lauter|leiser|langsamer|schneller|deutlicher|weiter|mit|über|von|deutsch|englisch|"
+                        r"das|das (?:bitte|noch ?mal)|noch ?(?:ein)?mal|bitte)\b[\s\w]{0,12}$|^(?:mit|über|von)\s", re.I)
+# "Sag mir, wie …", "sag die Uhrzeit": wants information, not an echo.
+_AUSKUNFT = re.compile(r"^(?:mir|uns|ihm|ihr|mal|bescheid|etwas|was|wie|wer|wen|wo|woher|wohin|wann|warum|wieso|ob|"
+                       r"welche\w*|der|die|das|den|dem|ein|eine|einen|meine?n?)\b", re.I)
+
+
+# "Lies das noch mal vor", "wiederhole die Antwort": the last answer once more.
+_LETZTE = re.compile(r"^(?:(?:lies|lese?)(?: mir| uns)?(?: bitte)?|wiederhole?(?: bitte)?|sage?(?: bitte)?)\s+"
+                     r"(?:das|es|die (?:letzte )?antwort)(?: bitte)?(?: noch ?(?:ein)?mal)?(?: bitte)?(?: vor)?(?: bitte)?[.!?]*$", re.I)
+
+
+def vorlesebitte(text: str) -> tuple[str, str] | None:
+    """("text", words to speak exactly), ("dokument", what to read out) or
+    ("letzte", "") for the last answer; None when it is an ordinary question."""
+    satz = _ANREDE.sub("", text.strip())
+    if _LETZTE.match(satz):
+        return "letzte", ""
+    m = re.match(rf"(?:sprich|spreche?|wiederhole?)(?: mir)?(?: bitte)?(?: {_FOLGENDES})?(?: nach)?\s*[:,]?\s+(.+)$", satz, re.I | re.S)
+    if m:
+        inhalt = m.group(1).strip()
+        return None if _KEIN_TEXT.match(inhalt.rstrip(".!")) else ("text", inhalt)
+    m = re.match(rf"sage?(?: bitte)?(?:\s*:\s*| {_FOLGENDES}\s*[:,]?\s+)(.+)$", satz, re.I | re.S)
+    if m:
+        return "text", m.group(1).strip()
+    m = re.match(r"sage?(?: bitte)?\s+(.+)$", satz, re.I | re.S)
+    if m:
+        inhalt = m.group(1).strip()
+        return None if inhalt.endswith("?") or _AUSKUNFT.match(inhalt) else ("text", inhalt)
+    m = re.match(rf"(?:lies|lese?)(?: mir| uns)?(?: bitte)?(?: mal)?(?: {_FOLGENDES})?(?: vor)?\s*:\s*(.+)$", satz, re.I | re.S) \
+        or re.match(rf"(?:lies|lese?)(?: mir| uns)?(?: bitte)?(?: mal)? {_FOLGENDES} vor[,.]?\s+(.+)$", satz, re.I | re.S)
+    if m:
+        return "text", m.group(1).strip()
+    m = re.match(r"(?:lies|lese?)(?: mir| uns)?(?: bitte)?(?: mal)?\s+(.+?)(?: bitte)? vor(?: bitte)?[.!?]*$", satz, re.I | re.S) \
+        or re.match(r"(?:mir |uns )?(?:bitte )?(.+?) vorlesen[.!?]*$", satz, re.I | re.S)
+    return ("dokument", m.group(1).strip()) if m else None
+
+
 def ist_wetterfrage(text: str) -> bool:
     """Is it about the weather? Then the integration answers itself (wetter.py),
     not the built-in agent (it can't forecast) and not the
     knowledge base (it would guess)."""
     woerter = re.findall(r"\w+", fuer_assist(text).lower())
-    return any(wort.startswith(WETTERWOERTER) for wort in woerter)
+    return any(wort == "sonne" or wort.startswith(WETTERWOERTER) for wort in woerter)
 
 
 def ist_hausfrage(text: str, bereiche: list[str]) -> bool:

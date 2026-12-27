@@ -1,0 +1,65 @@
+# =============================================================================
+# test_terminal.py -- typed and spoken requests of the Mnemo-Terminal (ADR-0207/0215)
+# -----------------------------------------------------------------------------
+# Run with: python3 -B scripts/jobs/test_terminal.py
+# Only the functions needed are taken from job_api.py: no server, voice or model runs.
+# =============================================================================
+import ast
+import sys
+import types
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+from rag.vorlesen import vorlesebitte  # noqa: E402
+
+
+def laden(*namen):
+    """Compile single functions and constants of job_api.py on their own."""
+    baum = ast.parse((HERE / "job_api.py").read_text())
+    handler = next(n for n in baum.body if isinstance(n, ast.ClassDef) and n.name == "Handler")
+    gesucht = [n for n in baum.body + handler.body
+               if getattr(n, "name", "") in namen or any(getattr(z, "id", "") in namen for z in getattr(n, "targets", []))]
+    raum = {"vorlesebitte": vorlesebitte, "t": lambda de, en: de, "_verlauf_recent": lambda c: [], "_verlauf_merken": lambda *a: None}
+    exec(compile(ast.Module(gesucht, []), "job_api.py", "exec"), raum)
+    return raum
+
+
+class GetipptTest(unittest.TestCase):
+    def setUp(self):
+        self.raum = laden("_TEXT_MARKE", "_IMA_MARKE", "_getippte_frage")
+        self.lesen = self.raum["_getippte_frage"]
+
+    def test_text_mit_und_ohne_marker(self):
+        ima = b"mnmo\x08\x00\x00\x00ton=ima\x00"
+        text = "Sprich: Schöne Grüße".encode()
+        self.assertEqual(self.lesen(b"mnmoTEXT" + text + ima), "Sprich: Schöne Grüße")
+        self.assertEqual(self.lesen(b"mnmoTEXT" + text), "Sprich: Schöne Grüße")
+        self.assertEqual(self.lesen(b"mnmoTEXT  " + ima), "")
+        self.assertEqual(len(self.lesen(b"mnmoTEXT" + b"x" * 5000)), 1000)
+
+    def test_aufnahme_bleibt_aufnahme(self):
+        self.assertIsNone(self.lesen(b"RIFF\x00\x00"))
+
+
+class AntwortTest(unittest.TestCase):
+    def _frage(self, frage, verlauf=()):
+        raum = laden("_ask_kurz")
+        raum["_verlauf_recent"] = lambda c: list(verlauf)
+        geraet = types.SimpleNamespace(client_id="terminal", _ask_rag=lambda f, **k: f"[Wissen] {f}")
+        return raum["_ask_kurz"](geraet, frage)
+
+    def test_text_kommt_genau_so_zurueck(self):
+        self.assertEqual(self._frage("Sprich: Das *Licht* im Rezept ist aus."), "Das *Licht* im Rezept ist aus.")
+
+    def test_letzte_antwort(self):
+        self.assertEqual(self._frage("Lies das noch mal vor", [("a", "erste"), ("b", "zweite")]), "zweite")
+        self.assertIn("noch keine Antwort", self._frage("Lies das noch mal vor"))
+
+    def test_dokument_kommt_von_der_wissensbasis(self):
+        self.assertEqual(self._frage("Lies mir das Rezept Tiramisu vor"), "[Wissen] Lies mir das Rezept Tiramisu vor")
+
+
+if __name__ == "__main__":
+    unittest.main()

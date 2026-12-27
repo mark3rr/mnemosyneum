@@ -35,7 +35,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import API_KEY_FILE, ASK_API_STREAM_URL, DOMAIN
-from .weiche import fuer_assist, ist_hausfrage, ist_wetterfrage
+from .weiche import fuer_assist, ist_hausfrage, ist_wetterfrage, vorlesebitte
 from .wetter import wetter_antwort
 
 # Home Assistant's built-in agent (devices, rooms, states)
@@ -124,7 +124,11 @@ class MnemosyneumConversationAgent(ConversationEntity):
         # Weather question? Answer it ourselves from the HA weather entity -- the
         # built-in agent can't forecast, the LLM would guess
         # (ADR-0115, wetter.py).
-        if ist_wetterfrage(user_input.text):
+        # "Sprich: Das Licht ist aus" must not end up as a weather or house question; the
+        # Ask API speaks the text as it is or reads out the document (ADR-0215).
+        vorlesen = vorlesebitte(user_input.text) is not None
+
+        if not vorlesen and ist_wetterfrage(user_input.text):
             antwort = await wetter_antwort(self.hass)
             chat_log.async_add_assistant_content_without_tools(
                 conversation.AssistantContent(agent_id=user_input.agent_id, content=antwort))
@@ -134,7 +138,7 @@ class MnemosyneumConversationAgent(ConversationEntity):
         # found", instead of the knowledge base reading out old values from
         # documents (ADR-0114/0115).
         bereiche = [bereich.name.lower() for bereich in ar.async_get(self.hass).async_list_areas()]
-        if ist_hausfrage(user_input.text, bereiche):
+        if not vorlesen and ist_hausfrage(user_input.text, bereiche):
             ergebnis = await conversation.async_converse(
                 self.hass, fuer_assist(user_input.text), None, user_input.context,
                 language=user_input.language, agent_id=EINGEBAUTER_AGENT, device_id=user_input.device_id)

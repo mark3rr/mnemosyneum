@@ -85,6 +85,7 @@ import mac_agent  # ADR-0172: Mac agent ("Nemo für den Mac"), tools run by the 
 import nachrichten  # ADR-0173: message module (mailboxes, 30-minute sessions)
 import erinnerungen  # ADR-0173: shared reminder lists, changes only after the owner's yes on the phone
 import werkzeuge  # ADR-0213: shared tool list for chat/voice/terminal/mnemo
+import hinweise  # ADR-0207: short notices for the terminal, no private content
 import vorschlaege  # ADR-0213: "propose, then confirm in the app" queue for changing tools
 import verlauf  # ADR-0179: shared, configurable limit for histories/messages, with clear
 
@@ -669,7 +670,7 @@ def _rate_bucket(method: str, route: str) -> str:
     background polling from using up what the owner taps: on 2026-12-26 a "Ja" was
     refused with 429 because opening the app had spent the shared 10 requests.
     Returns fixed names only -- never derive a bucket from user input."""
-    if method == "GET" and route in ("/erinnerungen/hinweis", "/vorschlaege/hinweis",
+    if method == "GET" and route in ("/erinnerungen/hinweis", "/vorschlaege/hinweis", "/terminal/hinweise",
                                      "/nachrichten/hinweis/mac", "/nachrichten/hinweis/iphone",
                                      "/nachrichten/hinweis/watch"):
         return "notification"
@@ -1131,11 +1132,16 @@ class Handler(BaseHTTPRequestHandler):
         POST /v1/terminal/einkaufen {titel} -> SUGGEST an item (erinnerungen.
              vorschlagen; the owner confirms it as usual in the iPhone app --
              nothing is written to the list here).
+        GET  /v1/terminal/hinweise -> open proposals (kind only) and server warnings.
         POST /v1/terminal/frage {text} -> a short plain-text answer from Mnemo,
              proxied to the Ask service (RAG).
         """
         if route == "/terminal/einkaufen" and self.command == "GET":
             return self._json_response(200, self._einkaufsliste(), cache=False)
+        if route == "/terminal/hinweise" and self.command == "GET":
+            return self._json_response(200, hinweise.sammeln(
+                vorschlaege.offen(), erinnerungen.offene_aenderungen("iphone"), system_stats.snapshot(),
+                push_notify._read_json(push_notify.BACKUP_STATE_FILE, {})), cache=False)
         if route == "/terminal/sprache" and self.command == "POST":   # push-to-talk (WAV)
             return self._handle_terminal_sprache()
         if route in ("/terminal/einkaufen", "/terminal/frage") and self.command == "POST":

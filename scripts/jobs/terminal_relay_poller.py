@@ -160,6 +160,14 @@ def _antwort_fuer(art: str, klartext: str, local_key: str) -> str:
             return json.dumps(_local_post("/v1/terminal/einkaufen", local_key, {"titel": titel}), ensure_ascii=False)
         return json.dumps(_local_get("/v1/terminal/einkaufen", local_key), ensure_ascii=False)   # read the list
     if art == "status":
+        # {"was": "hinweise"} asks for the notices instead. It shares this operation, so
+        # the webspace needs no change and does not see what was asked.
+        try:
+            wunsch = json.loads(klartext) if klartext.strip() else {}
+        except ValueError:
+            wunsch = {}
+        if isinstance(wunsch, dict) and wunsch.get("was") == "hinweise":
+            return json.dumps(_local_get("/v1/terminal/hinweise", local_key), ensure_ascii=False)
         # Server status, key-less like the dashboard (/v1/stats = /api/stats).
         return json.dumps(_local_get("/v1/stats"), ensure_ascii=False)
     return json.dumps({"fehler": "unbekannte Operation"}, ensure_ascii=False)

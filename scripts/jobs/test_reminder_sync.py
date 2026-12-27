@@ -93,7 +93,7 @@ class Traffic(unittest.TestCase):
     def test_polls_cannot_block_the_owners_answer(self):
         """2026-12-26: a "Ja" got 429 because polling had spent the shared allowance.
         Without an open session the answer ends in 401 -- the point is: not in 429."""
-        for path in ("/vorschlaege/hinweis", "/nachrichten/hinweis/iphone"):
+        for path in ("/vorschlaege/hinweis", "/nachrichten/hinweis/iphone", "/terminal/hinweise"):
             self.assertEqual(self.api["_rate_bucket"]("GET", path), "notification")
         self.assertEqual([self.request() for _ in range(3)], [200, 200, 429])
         answer = "/vorschlaege/ergebnis/0123456789ab"

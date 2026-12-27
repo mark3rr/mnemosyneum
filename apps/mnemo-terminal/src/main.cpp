@@ -30,6 +30,7 @@
 #include <time.h>
 #include <vector>
 
+#include "logo.h"
 #include "site.h"
 #include "relay_ca.h"
 #include "gcm_stream.h"
@@ -55,7 +56,7 @@ static const uint32_t OFF_AFTER_MS = 180000;
 
 // Mnemosyneum palette (same as the dashboard / Mnemote / Mnemo-Band)
 #ifndef LOGO_BEHIND_TEXT
-#define LOGO_BEHIND_TEXT 38            // per cent; text over it has to stay easy to read
+#define LOGO_BEHIND_TEXT 48            // per cent; text over it has to stay easy to read
 #endif
 static const uint32_t C_BG = 0x000000, C_FG = 0xFFFFFF, C_MUTED = 0xC9D3F2, C_LINE = 0x3A3A50,
                       C_VIOLET = 0xC8B4FF, C_CYAN = 0x7FEEFF, C_WARN = 0xFFCD75, C_CRIT = 0xFF879B;
@@ -1850,58 +1851,37 @@ static void drawLock()
     drawInput("Passwort eingeben", true);
 }
 
-// The Mnemosyneum logo, `size` pixels high, from cyan (top left) to violet (bottom right).
-// `percent` dims it for the background. Shapes and colours as in the app icon, measured in its
-// pixels (the logo is 962 high there); edges are smoothed.
-static float strokeDistance(float x, float y, const int16_t (*p)[2], int n)   // to a line through n points
+// The Mnemosyneum logo as small colour blocks, one per character: denser character = brighter.
+// Colours as in the app icon: the frame and the M each run from cyan (top left) to violet (bottom
+// right), the three nodes (drawn with @) have one colour each. `percent` dims it for the background.
+static void drawLogo(int centreY, int rowHeight, int percent)
 {
-    float best = 1e9f;
-    for (int i = 0; i + 1 < n; i++) {
-        float ax = p[i][0], ay = p[i][1], dx = p[i + 1][0] - ax, dy = p[i + 1][1] - ay;
-        float k = constrain(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0.0f, 1.0f);
-        best = min(best, hypotf(x - ax - k * dx, y - ay - k * dy));
-    }
-    return best;
-}
-
-static void drawLogo(int centreY, int size, int percent)
-{
-    static const int16_t FRAME[7][2] = {{555, 108}, {934, 325}, {934, 766}, {555, 985}, {176, 766}, {176, 325}, {555, 108}};
-    static const int16_t LETTER[5][2] = {{362, 723}, {362, 389}, {555, 597}, {748, 389}, {748, 723}};
-    static const int16_t NODES[3][3] = {{555, 108, 0}, {176, 766, 140}, {934, 766, 255}};   // position, colour
-    static const int MAX = 112;
-    static uint8_t dots[MAX][MAX];       // high half: how much of the pixel, low half: which colour
-    static int made = 0;
-    size = min(size, MAX);
-    const float unit = 962.0f / size;
-    if (made != size) {
-        made = size;
-        for (int y = 0; y < size; y++)
-            for (int x = 0; x < size; x++) {
-                float px = 555 + (x + 0.5f - size / 2.0f) * unit, py = 56 + (y + 0.5f) * unit;
-                float d = strokeDistance(px, py, FRAME, 7) - 32, c = (px - 144 + py - 76) / (822 + 941);
-                float m = strokeDistance(px, py, LETTER, 5) - 43;
-                if (m < d) { d = m; c = (px - 319 + py - 346) / (472 + 420); }
-                for (auto &k : NODES) {
-                    float q = hypotf(px - k[0], py - k[1]) - 52;
-                    if (q < unit / 2) { d = min(d, q); c = k[2] / 255.0f; }
-                }
-                dots[y][x] = (uint8_t)(15 * constrain(0.5f - d / unit, 0.0f, 1.0f) + 0.5f) << 4 | (uint8_t)(15 * constrain(c, 0.0f, 1.0f) + 0.5f);
-            }
-    }
-    for (int y = 0; y < size; y++)
-        for (int x = 0; x < size; x++) {
-            if (dots[y][x] < 16) continue;
-            int k = (dots[y][x] >> 4) * 17 * percent / 100, c = (dots[y][x] & 15) * 17;
-            uint32_t r = (110 + 36 * c / 255) * k / 255, g = (212 - 101 * c / 255) * k / 255, bl = (239 - 3 * c / 255) * k / 255;
-            canvas.drawPixel(120 - size / 2 + x, centreY - size / 2 + y, col(r << 16 | g << 8 | bl));
+    // Centred by its real bounding box, not by its padded text width.
+    static int minx = 999, maxx = -1, miny = 999, maxy = -1;
+    if (maxx < 0)
+        for (int y = 0; y < LOGO_ROW_COUNT; y++)
+            for (int x = 0; LOGO_ROWS[y][x]; x++)
+                if (LOGO_ROWS[y][x] != ' ') { minx = min(minx, x); maxx = max(maxx, x); miny = min(miny, y); maxy = max(maxy, y); }
+    const int cw = 3, w = (maxx - minx + 1) * cw, h = (maxy - miny + 1) * rowHeight;
+    static const char *ramp = " .:-=+*#%@&";
+    for (int y = miny; y <= maxy; y++)
+        for (int x = 0; LOGO_ROWS[y][x]; x++) {
+            char c = LOGO_ROWS[y][x];
+            if (c == ' ') continue;
+            const char *hit = strchr(ramp, c);
+            int dim = min(255, 46 + (hit ? (int)(hit - ramp) : 5) * 24) * percent / 100;
+            int px = (x - minx) * cw, py = (y - miny) * rowHeight, k = (px + py) * 255 / (w + h);
+            if (c == '@') k = y < 8 ? 0 : x < 20 ? 140 : 255;
+            else if (x >= 13 && x <= 34 && y >= 7 && y <= 15) k = constrain(((x - 13) * 12 + (y - 7) * 20) * 255 / 420, 0, 255);   // the M
+            uint32_t r = (110 + 36 * k / 255) * dim / 255, g = (212 - 101 * k / 255) * dim / 255, bl = (239 - 3 * k / 255) * dim / 255;
+            canvas.fillRect(120 - w / 2 + px, centreY - h / 2 + py, cw - 1, rowHeight - 1, col(r << 16 | g << 8 | bl));
         }
 }
 
 static void draw()
 {
     canvas.fillSprite(col(C_BG));
-    drawLogo(66, 96, LOGO_BEHIND_TEXT);
+    drawLogo(67, 4, LOGO_BEHIND_TEXT);
     drawHeader();
     if (locked) drawLock();
     else switch (page) {
@@ -2118,7 +2098,7 @@ static void handleSerial()
 static void drawSplash(uint32_t ms)
 {
     canvas.fillSprite(col(C_BG));
-    drawLogo(60, 112, 100);
+    drawLogo(60, 5, 100);
     canvas.setFont(&fonts::efontJA_10);
     canvas.setTextColor(col(C_VIOLET));
     canvas.drawCenterString("Mnemosyneum", 120, 124);

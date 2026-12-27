@@ -38,7 +38,7 @@ Alles ist sofort gespeichert. Bei **Alarme** lässt sich jeder Alarm einzeln ein
 |---|---|
 | Handy, Tablet | die ganze Mitteilung, je Gerät wählbar |
 | Eigene App | Hinweis der Mnemosyneum-App auf iPhone, Uhr und Mac, nur bei Nachrichten und Vorschlägen |
-| Terminal | am Mnemo-Terminal nur der Name des Dienstes, zwölf Stunden lang |
+| Cardputer | am Mnemo-Terminal nur der Name des Dienstes, zwölf Stunden lang; unterwegs reicht Internet |
 | Ansage | über einen Lautsprecher oder Sprach-Satelliten aus Home Assistant |
 | Telegram | über deinen [Telegram-Bot](telegram.md) |
 | iMessage | an dich selbst, über den Mac |

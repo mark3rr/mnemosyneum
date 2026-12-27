@@ -24,6 +24,15 @@ None.
 
 ## Questions and answers
 
+**What can I use to talk to the Mnemosyneum? Which devices work?**
+The **chat** in the browser, the apps on **iPhone, iPad, Apple Watch and Mac**, the
+**Cardputer** (Mnemo-Terminal), the **voice satellite** (Voice PE), **Alexa**, and
+**Telegram**. On the Cardputer you type or speak.
+
+**Does the Cardputer also work on the road?**
+Yes. It only needs internet, for example your phone's hotspot, and no VPN. Set it up
+once: [Mnemo-Terminal](../11-extra-projekte/mnemo-terminal.md).
+
 **Does Mnemosyneum have a CAD program?**
 Yes. Mnemosyneum has its own CAD program, **Forma CAD**, for designing 3D parts
 right in the browser — local, no cloud. See

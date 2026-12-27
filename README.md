@@ -42,17 +42,19 @@ my home server.
 | Languages | Installable language packs, each with its own voice and voice-assistant pipeline |
 | Websites | Webflyer agent: a small website from a flyer (products, map, imprint, privacy policy), protected test mode, publish to a webspace, WYSIWYG editor |
 | Security & privacy | Vaultwarden (passwords), local TLS certificate authority (Caddy), third-party data strictly isolated, non-destructive scan of your own LAN |
-| Apps & tools | Dashboard (service search, tile groups, live load, notifications per service and device), native iPhone/Watch/Mac apps ([read-only MCP status](docs/en/wiki/04-betrieb/mac-mcp.md)), project workshop, chat import, backup manager, iCloud sync, CSR editor, [OctoPrint theme](apps/octoprint-theme/dist/octoprint-mnemosyneum-theme.zip) |
+| Apps & tools | Dashboard (service search, tile groups, live load, notifications per service and device), [Mnemo-Terminal](docs/en/wiki/11-extra-projekte/mnemo-terminal.md) (Cardputer: type or speak questions, on the road with internet and no VPN), native iPhone/Watch/Mac apps ([read-only MCP status](docs/en/wiki/04-betrieb/mac-mcp.md)), project workshop, chat import, backup manager, iCloud sync, CSR editor, [OctoPrint theme](apps/octoprint-theme/dist/octoprint-mnemosyneum-theme.zip) |
 | Documentation | MediaWiki, auto-published from `docs/wiki/` (German & English) |
 
 ## How it fits together
 
 <p align="center">
-  <img src="docs/assets/schaubild-en.png" alt="Diagram: iPhone, Mac, Apple Watch and a voice satellite reach the Mnemosyneum server two ways – at home directly over Wi-Fi/LAN, on the road through an always-on VPN – each via the router; there an HTTPS proxy leads to AI & chat, knowledge & wiki, photos & media, smart home, personal and system & network; data on your own disks, optional encrypted backup to a webspace." width="420">
+  <img src="docs/assets/schaubild-en.png" alt="Diagram: iPhone, Mac, Cardputer, Apple Watch and a voice satellite reach the Mnemosyneum server – at home directly over Wi-Fi/LAN, on the road through an always-on VPN, the Cardputer also without a VPN over the internet – each via the router; there an HTTPS proxy leads to AI & chat, knowledge & wiki, photos & media, smart home, personal and system & network; data on your own disks, optional encrypted backup to a webspace." width="420">
 </p>
 
 At home your devices connect directly over Wi-Fi; on the road an always-on VPN
 keeps them connected. The server is not reachable from the internet.
+The Cardputer also works without a VPN: through an encrypted relay on your own
+webspace, which the server checks by itself.
 
 ---
 

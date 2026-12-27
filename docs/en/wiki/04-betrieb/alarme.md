@@ -144,7 +144,7 @@ Selectable per alarm (also both):
 - **Announcement** via Home Assistant on a voice satellite or speaker. You choose the
   speaker under [Notifications](../02-dienste/mitteilungen.md) → **Set up ways**. If the announcement fails and no notification was chosen, the message
   comes as a notification instead – it's never silently lost.
-- **More ways** (a single device, terminal, Telegram, iMessage) and the quiet hours:
+- **More ways** (a single device, Cardputer, Telegram, iMessage) and the quiet hours:
   also under [Notifications](../02-dienste/mitteilungen.md).
 
 **How the messages read (ADR-0160):** they say in everyday words what is affected,

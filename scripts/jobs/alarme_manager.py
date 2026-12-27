@@ -1196,7 +1196,7 @@ def _deutung_text(w: dict) -> str:
     """Short, understandable sentence of the interpretation -- shown for confirmation.
     In the reader's language (ADR-0149): the UI shows it right away."""
     wie = " + ".join({"push": t("Benachrichtigung", "notification"), "voice": t("Ansage", "announcement"),
-                      "terminal": "Terminal", "telegram": "Telegram", "imessage": "iMessage"}.get(k.split(":")[0], k)
+                      "terminal": "Cardputer", "telegram": "Telegram", "imessage": "iMessage"}.get(k.split(":")[0], k)
                      for k in w["kanaele"])
     p = w["parameter"]
     if w["typ"] == "preis":

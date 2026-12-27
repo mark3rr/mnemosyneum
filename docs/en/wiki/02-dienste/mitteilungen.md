@@ -37,7 +37,7 @@ Everything is saved at once. Under **Alarms** every alarm can be set on its own.
 |---|---|
 | Phone, tablet | the whole message, selectable per device |
 | Native app | a notice from the Mnemosyneum app on iPhone, watch and Mac, for messages and proposals only |
-| Terminal | on the Mnemo-Terminal only the name of the service, for twelve hours |
+| Cardputer | on the Mnemo-Terminal only the name of the service, for twelve hours; away from home internet is enough |
 | Spoken | on a speaker or voice satellite from Home Assistant |
 | Telegram | through your [Telegram bot](telegram.md) |
 | iMessage | to yourself, through the Mac |

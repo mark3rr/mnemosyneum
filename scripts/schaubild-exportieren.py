@@ -86,7 +86,8 @@ ENGLISCH = {
     "Satellit": "Satellite",
     # Zugangswege
     "Unterwegs": "On the road",
-    "Always-on VPN · WireGuard": "Always-on VPN · WireGuard",
+    "VPN · WireGuard": "VPN · WireGuard", "Cardputer": "Cardputer",
+    "Nur Cardputer": "Cardputer only", "Internet, ohne VPN": "internet, no VPN",
     "Zuhause": "At home",
     "WLAN · LAN direkt": "Wi-Fi · LAN direct",
     "Router · VPN-Server": "Router · VPN server",

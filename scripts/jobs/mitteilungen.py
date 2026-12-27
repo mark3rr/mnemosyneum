@@ -366,7 +366,7 @@ def _kanaele() -> list[dict]:
     return [
         {"id": "push", "titel": t("Handy", "Phone"), "bereit": bool(push_notify.load_subscriptions())},
         {"id": "app", "titel": t("Eigene App", "Native app"), "bereit": True},
-        {"id": "terminal", "titel": "Terminal", "bereit": terminal},
+        {"id": "terminal", "titel": "Cardputer", "bereit": terminal},
         {"id": "voice", "titel": t("Ansage", "Spoken"), "bereit": bool(ha_tts.ansage_ziel())},
         {"id": "telegram", "titel": "Telegram", "bereit": _telegram_ziel() is not None},
         {"id": "imessage", "titel": "iMessage", "bereit": bool(_lesen(KONFIG).get("imessage_ziel"))},

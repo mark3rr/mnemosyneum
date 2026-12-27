@@ -132,6 +132,7 @@ If you open this wiki for the first time, read
 - [Voice PE with the wake word "Nemo"](07-sprache-ueberall/voice-pe-nemo.md) – Home Assistant voice satellite with a self-trained wake word
 - [Voice via Alexa](07-sprache-ueberall/sprache-alexa.md) – talk to the knowledge base with all Echo devices
 - [Alexa and Home Assistant](07-sprache-ueberall/alexa-home-assistant.md) – control lamps in both (Matterbridge)
+- [Mnemo-Terminal (Cardputer)](11-extra-projekte/mnemo-terminal.md) – type or speak questions, also on the road with just internet, no VPN
 - [Voice in the terminal](07-sprache-ueberall/sprache-terminal.md) – how it fits next to the other ways
 
 ### 11 – Extra projects

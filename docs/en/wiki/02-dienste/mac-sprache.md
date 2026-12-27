@@ -4,8 +4,9 @@
 
 The Mac app can listen for a **wake word**: say it, ask your question, and the
 answer comes from the knowledge base — shown and spoken aloud in the
-Voice Assist voice (OmniVoice "lena", the same as the voice assistant; a local
-voice if the server is unreachable).
+Voice Assist voice (the one chosen on the server, the same as the voice assistant; a local
+voice if the server is unreachable). From app version 1.2 on, the Mac reads long answers piece by
+piece: the first sentence starts soon, the rest loads meanwhile.
 Everything runs **locally**: the wake word and the question are recognized on the
 Mac itself, and nothing but the question goes to your own server. It is **off**
 by default.

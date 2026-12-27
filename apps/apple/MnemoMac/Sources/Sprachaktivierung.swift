@@ -67,11 +67,14 @@ final class SprachModell: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
 
     // The injected answer provider (set by MnemoMacApp); returns the answer text.
     private let antwortGeber: (String) async throws -> String
-    /// Optional server text-to-speech: returns audio (the Mnemosyneum's own Piper
-    /// voice, the same as Assist) for the answer. Set by MnemoMacApp. When nil or
+    /// Optional server text-to-speech: returns audio (the voice chosen on the
+    /// server, the same as Assist) for the answer. Set by MnemoMacApp. When nil or
     /// it fails, we fall back to a local macOS voice.
     var stimmeGeber: ((String) async throws -> Data)?
     private var spieler: AVAudioPlayer?
+    private var vorleseTask: Task<Void, Never>?
+    // Waiting for the current piece of audio to end; resumed exactly once.
+    private var stueckEnde: CheckedContinuation<Bool, Never>?
 
     private let erkenner = SFSpeechRecognizer(locale: Locale(identifier: "de-DE"))
     private let motor = AVAudioEngine()
@@ -161,7 +164,8 @@ final class SprachModell: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
             pausenTimer?.invalidate(); pausenTimer = nil
             lauschenBeenden()
             stimme.stopSpeaking(at: .immediate)
-            spieler?.stop(); spieler = nil
+            vorleseTask?.cancel(); vorleseTask = nil
+            spieler?.stop(); stueckFertig(true)      // stop() calls no delegate
             imFrageModus = false; frageBisher = ""
             zustand = gewuenscht ? .pausiert : .aus
         }
@@ -324,30 +328,42 @@ final class SprachModell: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
         Task { @MainActor in self.nachDemSprechen() }
     }
     nonisolated func audioPlayerDidFinishPlaying(_ p: AVAudioPlayer, successfully flag: Bool) {
-        Task { @MainActor in self.nachDemSprechen() }
+        let wer = ObjectIdentifier(p)
+        Task { @MainActor in self.stueckFertig(true, von: wer) }
     }
     // A decode error mid-MP3 calls only this, not didFinish -- resume anyway.
     nonisolated func audioPlayerDecodeErrorDidOccur(_ p: AVAudioPlayer, error: Error?) {
-        Task { @MainActor in self.nachDemSprechen() }
+        let wer = ObjectIdentifier(p)
+        Task { @MainActor in self.stueckFertig(true, von: wer) }
+    }
+    /// Ends the wait for the current piece. A late call of an older player is ignored.
+    private func stueckFertig(_ ok: Bool, von wer: ObjectIdentifier? = nil) {
+        if let wer, spieler.map(ObjectIdentifier.init) != wer { return }
+        spieler = nil
+        stueckEnde?.resume(returning: ok); stueckEnde = nil
     }
 
-    // Speak the answer. Preferred: the Mnemosyneum's own voice from the server
-    // (same as Assist); if that is unset or unreachable, a local macOS voice.
+    // Speak the answer in the server voice (same as Assist), piece by piece
+    // (Vorlesen.swift). Only what the server cannot deliver is read by a local voice.
     private func sprechen(_ text: String) {
-        guard let geber = stimmeGeber else { return lokalSprechen(text) }
-        Task { @MainActor in
-            do {
-                let audio = try await geber(text)
-                guard zustand == .fragt else { return }     // switched off meanwhile
-                let p = try AVAudioPlayer(data: audio)
-                p.delegate = self
-                spieler = p
-                // play() can fail (e.g. no output device) with NO delegate call,
-                // which would hang listening in .fragt -> fall back to the local voice.
-                if !p.play() { spieler = nil; lokalSprechen(text) }
-            } catch {
-                lokalSprechen(text)       // server voice unavailable -> local voice
-            }
+        let teile = Vorlesen.teile(text)
+        guard let geber = stimmeGeber, !teile.isEmpty else { return lokalSprechen(text) }
+        vorleseTask = Task { @MainActor in
+            let rest = await Vorlesen.abspielen(teile, laden: geber, spielen: { await self.spielen($0) })
+            guard !Task.isCancelled else { return }     // switched off meanwhile
+            if let rest { lokalSprechen(rest) } else { nachDemSprechen() }
+        }
+    }
+
+    /// Plays one piece and waits for its end; false when it cannot be played.
+    private func spielen(_ audio: Data) async -> Bool {
+        guard let p = try? AVAudioPlayer(data: audio) else { return false }
+        p.delegate = self
+        spieler = p
+        return await withCheckedContinuation { warten in
+            stueckEnde = warten
+            // play() can fail (e.g. no output device) with NO delegate call.
+            if !p.play() { stueckFertig(false) }
         }
     }
 

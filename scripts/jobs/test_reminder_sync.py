@@ -103,6 +103,9 @@ class Traffic(unittest.TestCase):
         for method, path in (("POST", "/stimme"), ("GET", "/stimmen"), ("POST", "/stimme/alex/probe")):
             self.assertEqual(self.api["_rate_bucket"](method, path), "voice")
 
+    def test_reading_aloud_has_its_own_allowance(self):
+        self.assertEqual(self.api["_rate_bucket"]("POST", "/tts"), "speech")
+
     def test_locking_is_never_refused(self):
         while self.api["_check_rate_limit"]("test", bucket="owner_action"):
             pass

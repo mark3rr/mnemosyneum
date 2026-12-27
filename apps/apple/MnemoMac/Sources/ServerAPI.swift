@@ -133,13 +133,13 @@ enum ServerAPI {
         _ = try await anfrage("/mac/ssh", json: ["schluessel": oeffentlich])
     }
 
-    /// ADR-0192: text -> speech in the Mnemosyneum's own voice (Piper, the same
-    /// voice as Assist). Returns the audio bytes (the Job API proxies to the local
+    /// ADR-0192: text -> speech in the voice chosen on the server (the same
+    /// voice as Assist; so no voice is sent along). Returns the audio bytes (the Job API proxies to the local
     /// TTS bridge). `anfrage` returns the raw response body, which here is audio.
     static func tts(_ text: String) async throws -> Data {
-        // Short timeout: on a server hang, fall back to the local voice quickly
-        // instead of leaving the owner in silence.
-        try await anfrage("/tts", json: ["text": text], timeout: 8)
+        // The server voice needs about a third of the speaking time, more when it is
+        // busy. An unreachable server fails at once and does not wait for this limit.
+        try await anfrage("/tts", json: ["text": text], timeout: 90)
     }
 
     static func selbst(_ werkzeug: String) async throws {

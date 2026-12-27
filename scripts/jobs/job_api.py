@@ -662,7 +662,7 @@ _rate_windows: dict[tuple[str, str], deque] = defaultdict(deque)
 # --- Rate limit and request log ----------------------------------------------
 # Minimum per minute for the cheap buckets. The client's own limit (usually 10) is
 # meant for expensive jobs; the phone alone polls four notices every 30 s.
-_BUCKET_MINDESTENS = {"notification": 30, "owner_action": 30, "voice": 40}
+_BUCKET_MINDESTENS = {"notification": 30, "owner_action": 30, "voice": 40, "speech": 40}
 
 
 def _rate_bucket(method: str, route: str) -> str:
@@ -679,6 +679,10 @@ def _rate_bucket(method: str, route: str) -> str:
     # Unlocking, reading and answering inside the app.
     if route.startswith(("/nachrichten/", "/vorschlaege/", "/erinnerungen/")):
         return "owner_action"
+    # The Mac reads long answers piece by piece; a refusal in between would switch to
+    # the Apple voice in the middle of an answer (ADR-0192).
+    if route == "/tts":
+        return "speech"
     # Recording a few sentences in a row takes three requests each (ADR-0212).
     if route == "/stimmen" or route.startswith("/stimme"):
         return "voice"

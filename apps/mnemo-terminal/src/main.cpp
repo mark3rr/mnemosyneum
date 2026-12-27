@@ -1595,27 +1595,14 @@ static int voiceDirect(File &audio, const String &wavPath, String &frage, String
     return code;
 }
 
-static void voiceSend()
+// Sends a file (a recording or a typed request, see spokenRequest) and reads the answer aloud.
+static void voiceAsk(const String &path)
 {
-    talking = false;
-    if (!voiceFile) return;
-    recFinish();
-    uint8_t h[WAV_HEAD];
-    wavHeader(h, voiceSamples, recBytes);
-    voiceFile.write(WAV_MARK, sizeof WAV_MARK);
-    voiceFile.seek(0);
-    voiceFile.write(h, WAV_HEAD);
-    voiceFile.close();
-    lastQuestion = "(Sprachfrage)";                   // replaced by the transcript, stays on an error
-    speakerNote = "";
-    scroll = 0;
-    if (voiceSamples < VOICE_RATE / 2) { answer = "Zu kurz - länger halten"; return; }
-
     busy("sende Frage ...");
-    String stamp = voicePath.substring(voicePath.lastIndexOf('/') + 1);
-    stamp.replace(".wav", "");
+    String stamp = path.substring(path.lastIndexOf('/') + 1);
+    stamp = stamp.substring(0, stamp.lastIndexOf('.'));
     const String wavPath = "/antworten/" + stamp + ".wav";
-    File audio = SD.open(voicePath, FILE_READ);
+    File audio = SD.open(path, FILE_READ);
     if (!audio) { answer = "Aufnahme nicht lesbar"; return; }
 
     String frage, antwort, err;
@@ -1642,6 +1629,66 @@ static void voiceSend()
     draw();                                           // show the answer while it is spoken
     busy(READING);
     playWavFile(wavPath);
+}
+
+static void voiceSend()
+{
+    talking = false;
+    if (!voiceFile) return;
+    recFinish();
+    uint8_t h[WAV_HEAD];
+    wavHeader(h, voiceSamples, recBytes);
+    voiceFile.write(WAV_MARK, sizeof WAV_MARK);
+    voiceFile.seek(0);
+    voiceFile.write(h, WAV_HEAD);
+    voiceFile.close();
+    lastQuestion = "(Sprachfrage)";                   // replaced by the transcript, stays on an error
+    speakerNote = "";
+    scroll = 0;
+    if (voiceSamples < VOICE_RATE / 2) { answer = "Zu kurz - länger halten"; return; }
+    voiceAsk(voicePath);
+}
+
+// "Lies mir ... vor", "Sag ...", "Sprich ...": a typed request that is to be heard, not only read.
+static bool wantsSpeech(const String &text)
+{
+    String word;
+    bool first = true;
+    for (size_t i = 0; i <= text.length(); i++) {
+        char c = i < text.length() ? tolower(text[i]) : ' ';
+        if (isalnum((unsigned char)c) || (c & 0x80)) { word += c; continue; }
+        if (!word.length()) continue;
+        if (word == "vorlesen" || word == "vorzulesen") return true;
+        if (first && (word == "lies" || word == "lese" || word == "les" || word == "sag" || word == "sage" ||
+                      word == "sprich" || word == "spreche")) return true;
+        first = first && (word == "bitte" || word == "mnemo" || word == "nemo" || word == "hey");
+        word = "";
+    }
+    return false;
+}
+
+// Sends a typed request the way a recording goes, so the answer comes back as sound. Instead of a
+// WAV the file holds "mnmoTEXT", the text and WAV_MARK; the server then skips the speech recognition.
+// False when the card cannot be used: then the answer is only shown.
+static bool spokenRequest(const String &text)
+{
+    if (!sdOk) return false;
+    const String path = "/aufnahmen/" + String(millis()) + ".txt";
+    File f = SD.open(path, FILE_WRITE);
+    if (!f) return false;
+    size_t n = f.write((const uint8_t *)"mnmoTEXT", 8);
+    n += f.write((const uint8_t *)text.c_str(), text.length());
+    n += f.write(WAV_MARK, sizeof WAV_MARK);
+    f.close();
+    bool ok = n == 8 + text.length() + sizeof WAV_MARK;
+    if (ok) {
+        lastQuestion = text;
+        speakerNote = "";
+        scroll = 0;
+        voiceAsk(path);
+    }
+    SD.remove(path);                                  // the question is in /antworten
+    return ok;
 }
 
 // Stores both networks and connects once.
@@ -2039,8 +2086,10 @@ static void submit()
         return;
     }
     if (page == P_FRAGEN && text.length()) {
-        busy("Mnemo denkt nach ...");
-        ask(text);
+        if (!wantsSpeech(text) || !spokenRequest(text)) {
+            busy("Mnemo denkt nach ...");
+            ask(text);
+        }
         lastKeyMs = millis();                       // waiting for an answer is not idling
     } else if (page == P_LISTE && text.length()) {
         busy("sende Vorschlag ...");

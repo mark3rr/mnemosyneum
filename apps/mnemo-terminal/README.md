@@ -80,6 +80,8 @@ is only possible in the iPhone app. Locked or dark it does not ask, missed ones 
 
 Answers to spoken questions are read aloud, the text is on the screen meanwhile.
 
+- **Typed:** if the question starts with "Lies" (read), "Sag" (say) or "Sprich" (speak) or contains "vorlesen"
+  (read aloud), the answer is read aloud, too. This needs the SD card and a server that knows typed requests.
 - **Stop:** press any key. The text stays.
 - **Read along:** Fn + . turns the page, Fn + ; goes back. The voice keeps reading.
 

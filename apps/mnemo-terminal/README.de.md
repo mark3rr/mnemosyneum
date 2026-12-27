@@ -82,6 +82,8 @@ Bestätigt wird nur in der iPhone-App. Gesperrt oder dunkel fragt es nicht, Verp
 
 Antworten auf Sprachfragen werden vorgelesen, der Text steht dabei schon auf dem Bildschirm.
 
+- **Getippt:** Beginnt die Frage mit „Lies“, „Sag“ oder „Sprich“ oder enthält sie „vorlesen“, wird die Antwort
+  ebenfalls vorgelesen. Das braucht die SD-Karte und einen Server, der getippte Vorlese-Bitten kennt.
 - **Stoppen:** eine beliebige Taste drücken. Der Text bleibt stehen.
 - **Mitlesen:** Fn + . blättert weiter, Fn + ; zurück. Die Stimme liest dabei weiter.
 

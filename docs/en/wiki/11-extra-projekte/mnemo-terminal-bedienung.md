@@ -19,7 +19,7 @@ up Wi-Fi and a password, and lock the device.
 
 ## Requirements
 
-- A [Mnemo-Terminal](mnemo-terminal.md) that is set up (keys as of firmware 1.0.53).
+- A [Mnemo-Terminal](mnemo-terminal.md) that is set up (keys as of firmware 1.0.54).
   The page SETUP shows the version running on the Cardputer ADV. What differs in 1.0.45 is
   listed under "Common problems".
 - For spoken questions on the Cardputer ADV: a microSD card in the slot.
@@ -62,6 +62,11 @@ Essen ist fertig" or "Sag Guten Morgen" speaks exactly this text in the chosen v
 Tiramisu vor" (recipe), "Lies mir die Einkaufsliste vor" (shopping list) and "Lies mir den Artikel über die
 Nachtschicht vor" (article) read the content instead of summarising it. "Lies das noch mal vor" repeats the
 last answer.
+
+**Reading aloud on the Cardputer ADV by keyboard (typed):** from firmware 1.0.54 on it also works typed, if
+the input starts with "Lies" or "Lese" (read), "Sag" (say) or "Sprich" (speak) or contains "vorlesen" (read
+aloud), for example "sag: Das Essen ist fertig". This needs the SD card in the slot. Other typed questions
+are answered as text only.
 
 **Limits of reading aloud on the Cardputer ADV:** it cannot read notes and messages. Of a long article you
 hear the beginning, about three minutes. With long texts it takes a good minute until the voice starts. Away
@@ -141,7 +146,7 @@ or off). The key s is the same. Fn + L does nothing without a password.
 comes with firmware 1.0.51. Before that, SETUP is the last page and Fn + Tab moves on like Tab.
 
 **What has been tested on the Cardputer ADV:** 1.0.48 is confirmed. Everything newer (logo in colour, page
-TASTEN, Fn + Tab, no click on leaving the page, notices, more status values) has been tested in the simulator only. For 1.0.48: the firmware runs on the device (2026-12-27), the
+TASTEN, Fn + Tab, no click on leaving the page, notices, more status values, typed read-aloud requests) has been tested in the simulator only. For 1.0.48: the firmware runs on the device (2026-12-27), the
 individual functions were tested in the simulator. Which way of switching does not click can only be
 heard on the device, that is still open.
 

@@ -53,8 +53,8 @@ name resolution problems away from home, install it via the port address
 iOS keeps the installed app's data separate from Safari – a key already saved
 in Safari is **not** available in the app.
 
-1. In the app, tap **Mehr** (More) → **Benachrichtigungen** (Notifications) at
-   the bottom.
+1. In the app, tap **Mehr** (More) → **Mitteilungen** (Notifications) at the
+   bottom, then **Gerät an- oder abmelden** (add or remove a device).
 2. Paste the API key and tap **Merken** (Remember).
 
 The key then applies to all pages of the app (Knowledge, Health, Jobs,
@@ -62,7 +62,7 @@ Backup …).
 
 ### 3. Switch on notifications (optional)
 
-1. On the same page (**Mehr** → **Benachrichtigungen**) tap **Aktivieren**
+1. On the same page (**App & Benachrichtigungen**) tap **Aktivieren**
    (Activate).
 2. iOS asks whether "Mnemosyneum" may send notifications → **Allow**.
 3. Tap **Testnachricht** (test message). After a few seconds a notification
@@ -100,7 +100,7 @@ way.
   bar.
 - The tab bar at the bottom of every app page; the current section is
   highlighted.
-- Under **Mehr** → **Benachrichtigungen** it says "Läuft als installierte App."
+- The page **App & Benachrichtigungen** says "Läuft als installierte App."
   (running as installed app) and – after activating – "Aktiv auf diesem
   Gerät." (active on this device), with your device in the list of registered
   devices.
@@ -123,7 +123,8 @@ way.
 
 ## Undo
 
-- **Turn off notifications:** **Mehr** → **Benachrichtigungen** → **Auf diesem
+- **Turn off notifications:** single services under **Mehr** →
+  [**Mitteilungen**](../02-dienste/mitteilungen.md), a whole device there via **Gerät an- oder abmelden** → **Auf diesem
   Gerät abmelden** (unsubscribe this device) – or switch off notifications for
   Mnemosyneum in iOS Settings.
 - **Remove the app:** long-press the icon on the home screen → **Remove App**.

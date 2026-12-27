@@ -88,6 +88,7 @@ import nachrichten  # ADR-0173: message module (mailboxes, 30-minute sessions)
 import erinnerungen  # ADR-0173: shared reminder lists, changes only after the owner's yes on the phone
 import werkzeuge  # ADR-0213: shared tool list for chat/voice/terminal/mnemo
 import hinweise  # ADR-0207: short notices for the terminal, no private content
+import mitteilungen  # ADR-0216: per service, whether and where notifications arrive
 import vorschlaege  # ADR-0213: "propose, then confirm in the app" queue for changing tools
 import verlauf  # ADR-0179: shared, configurable limit for histories/messages, with clear
 
@@ -677,7 +678,7 @@ _rate_windows: dict[tuple[str, str], deque] = defaultdict(deque)
 # --- Rate limit and request log ----------------------------------------------
 # Minimum per minute for the cheap buckets. The client's own limit (usually 10) is
 # meant for expensive jobs; the phone alone polls four notices every 30 s.
-_BUCKET_MINDESTENS = {"notification": 30, "owner_action": 30, "voice": 40, "speech": 40}
+_BUCKET_MINDESTENS = {"notification": 30, "owner_action": 30, "voice": 40, "speech": 40, "settings": 60}
 
 
 def _rate_bucket(method: str, route: str) -> str:
@@ -701,6 +702,9 @@ def _rate_bucket(method: str, route: str) -> str:
     # Recording a few sentences in a row takes three requests each (ADR-0212).
     if route == "/stimmen" or route.startswith("/stimme"):
         return "voice"
+    # Every tap on the notifications page saves at once (ADR-0216).
+    if route == "/mitteilungen" or route.startswith("/mitteilungen/"):
+        return "settings"
     return "general"
 
 
@@ -1158,9 +1162,13 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/terminal/einkaufen" and self.command == "GET":
             return self._json_response(200, self._einkaufsliste(), cache=False)
         if route == "/terminal/hinweise" and self.command == "GET":
+            hier = {d: mitteilungen.weg_offen(d, "terminal") for d in ("vorschlaege", "erinnerungen", "system", "backup")}
             return self._json_response(200, hinweise.sammeln(
-                vorschlaege.offen(), erinnerungen.offene_aenderungen("iphone"), system_stats.snapshot(),
-                push_notify._read_json(push_notify.BACKUP_STATE_FILE, {})), cache=False)
+                vorschlaege.offen() if hier["vorschlaege"] else [],
+                erinnerungen.offene_aenderungen("iphone") if hier["erinnerungen"] else [],
+                system_stats.snapshot() if hier["system"] else {},
+                push_notify._read_json(push_notify.BACKUP_STATE_FILE, {}) if hier["backup"] else {},
+                mitteilungen=mitteilungen.terminal_eintraege()), cache=False)
         if route == "/terminal/sprache" and self.command == "POST":   # push-to-talk (WAV)
             return self._handle_terminal_sprache()
         if route in ("/terminal/einkaufen", "/terminal/frage") and self.command == "POST":
@@ -1758,6 +1766,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.command == "POST" and m_imp and m_imp.group(2):
             return self._handle_import_commit(m_imp.group(1))
 
+        if route == "/mitteilungen" or route.startswith("/mitteilungen/"):   # ADR-0216
+            return self._handle_mitteilungen(route)
         if route.startswith("/push/"):
             return self._handle_push(route)
         if route == "/nachtschicht" or route.startswith("/nachtschicht/"):
@@ -2130,7 +2140,8 @@ class Handler(BaseHTTPRequestHandler):
                 # It never carries message text, and a device key sees only its own address.
                 if not _is_admin(self.client_id) and _CLIENTS.get(self.client_id, {}).get("nachrichten_adresse") != m.group(1):
                     return self._error(403, "forbidden", t("nur die eigene Adresse", "own address only"))
-                return self._json_response(200, nachrichten.hinweis(m.group(1)), cache=False)
+                offen = mitteilungen.weg_offen("nachrichten", "app")
+                return self._json_response(200, nachrichten.hinweis(m.group(1)) if offen else {"neueste": None}, cache=False)
             if route == "/nachrichten/sitzung" and self.command == "DELETE":
                 nachrichten.sitzung_beenden((self.headers.get("X-Nachrichten-Sitzung") or "").strip())
                 return self._json_response(200, {"ok": True}, cache=False)
@@ -2315,7 +2326,8 @@ class Handler(BaseHTTPRequestHandler):
             if not _is_admin(self.client_id):
                 return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
             if route == "/vorschlaege/hinweis" and get:
-                return self._json_response(200, vorschlaege.hinweis(), cache=False)
+                offen = mitteilungen.weg_offen("vorschlaege", "app")
+                return self._json_response(200, vorschlaege.hinweis() if offen else {"offen": 0, "neueste": None}, cache=False)
             if not nachrichten.sitzung_pruefen((self.headers.get("X-Nachrichten-Sitzung") or "").strip()):
                 return self._error(401, "session", t("Sitzung abgelaufen oder nicht offen -- bitte neu entsperren", "session expired or not open -- unlock again"))
             if route == "/vorschlaege/offen" and get:
@@ -2346,7 +2358,8 @@ class Handler(BaseHTTPRequestHandler):
             # asked: only a count and an id -- no title, no list name (they stay behind the unlock).
             if not _is_admin(self.client_id):
                 return self._error(403, "forbidden", t("nur mit Verwalter-Schlüssel", "administrator key only"))
-            offen = erinnerungen.offene_aenderungen("iphone")   # ADR-0178: Mac-managed lists don't notify here
+            # ADR-0178: Mac-managed lists don't notify here; ADR-0216: neither does a switched-off app.
+            offen = erinnerungen.offene_aenderungen("iphone") if mitteilungen.weg_offen("erinnerungen", "app") else []
             neueste = max(offen, key=lambda e: e.get("zeit", 0))["id"] if offen else None
             return self._json_response(200, {"offen": len(offen), "neueste": neueste}, cache=False)
         token = (self.headers.get("X-Nachrichten-Sitzung") or "").strip()
@@ -3869,6 +3882,31 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as exc:
             return self._error(400, "invalid_request", str(exc))
         return self._error(404, "not_found", t(f"unbekannter Push-Endpunkt {route}", f"unknown push endpoint {route}"))
+
+    def _handle_mitteilungen(self, route: str):
+        """ADR-0216: which service reports, and where to. Administrators only.
+          GET  /v1/mitteilungen                 everything the page shows
+          POST /v1/mitteilungen/dienst          {dienst, aktiv?, kanaele?, nachts?}
+          POST /v1/mitteilungen/einstellungen   {ruhezeit?, telegram?, imessage?, lautsprecher?}
+          POST /v1/mitteilungen/test            {dienst} -> a sample on its ways, result per way
+        """
+        if not _is_admin(self.client_id):
+            return self._error(403, "forbidden", t("Mitteilungen sind nur für Verwalter-Zugänge", "notifications are for administrator access only"))
+        try:
+            if self.command == "GET" and route == "/mitteilungen":
+                return self._json_response(200, mitteilungen.uebersicht(), cache=False)
+            b = self._read_json() if self.command == "POST" else {}
+            if self.command == "POST" and route == "/mitteilungen/dienst":
+                return self._json_response(200, mitteilungen.dienst_setzen(
+                    str(b.get("dienst", "")), aktiv=b.get("aktiv"), kanaele=b.get("kanaele"), nachts=b.get("nachts")), cache=False)
+            if self.command == "POST" and route == "/mitteilungen/einstellungen":
+                mitteilungen.einstellungen_setzen(b)
+                return self._json_response(200, mitteilungen.uebersicht(), cache=False)
+            if self.command == "POST" and route == "/mitteilungen/test":
+                return self._json_response(200, mitteilungen.testen(str(b.get("dienst", ""))), cache=False)
+        except (ValueError, TypeError, AttributeError) as exc:   # MitteilungFehler and AlarmError are ValueErrors
+            return self._error(400, "invalid_request", str(exc))
+        return self._error(404, "not_found", "unbekannte Route")
 
     # --- Night shift and test service (ADR-0107/0108) --------------------------
     def _handle_nachtschicht(self, route: str):

@@ -256,7 +256,7 @@ enum DienstIcon {
         ("home assistant|homeassistant", "home"),
         ("kamera|camera|webcam", "camera"),
         ("openmediavault|\\bomv\\b|nas", "nas"),
-        ("alarm|wecker|benachrichtig|morgenbrief|briefing", "bell"),
+        ("alarm|wecker|benachrichtig|mitteilung|notification|morgenbrief|briefing", "bell"),
         // ICON-REGELN-ENDE
     ]
     static func schluessel(_ name: String) -> String? {

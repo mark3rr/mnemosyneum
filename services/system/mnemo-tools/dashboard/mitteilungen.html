@@ -1,0 +1,303 @@
+<!doctype html>
+<!--
+  Mnemosyneum notifications (ADR-0216), served as /mitteilungen.html by the dashboard.
+  One line per service: a switch (report at all?); opened, chips (where to: each phone or
+  tablet, native app, terminal, spoken, Telegram, iMessage). Every tap saves at once,
+  there is no save button to forget. Only ways that are set up are offered; setting
+  them up is further down the page. Data and rules: scripts/jobs/mitteilungen.py via
+  /v1/mitteilungen*. Admin key, dashboard i18n, shared bottom navigation, no external
+  libraries.
+-->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060912">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="base-uri 'none'; connect-src 'self'">
+<title>Mitteilungen · Mnemosyneum</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script src="/mnemo-i18n.js"></script>
+<script src="/admin-key.js" defer></script>
+<style>
+  :root { color-scheme:dark; --bg:#060912; --field:#0a1221; --line:#283853; --ink:#f2f5ff;
+    --muted:#a5b3cf; --cyan:#67e4ff; --hot:#ffae82; --on:#153449;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace; }
+  * { box-sizing:border-box }
+  [hidden] { display:none !important }
+  body { margin:0; color:var(--ink); min-height:100vh;
+    background:radial-gradient(ellipse at 68% 0%,#171c3a,transparent 58%) var(--bg);
+    font:15px/1.5 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif;
+    padding:env(safe-area-inset-top) max(16px,env(safe-area-inset-right)) calc(30px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left)) }
+  header,main { max-width:760px; margin:auto }
+  header { padding:12px 0; border-bottom:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; gap:10px }
+  .brand { font-weight:700; letter-spacing:-.02em; font-size:17px; display:flex; align-items:center; gap:10px }
+  .brand img { width:30px }
+  a { text-decoration:none; color:inherit } a:hover { color:var(--cyan) }
+  main a:not(.weg) { color:var(--cyan) }
+  h1,h2,h3,p { margin:0 } h1 { font-size:clamp(1.7rem,4vw,2.4rem); letter-spacing:-.03em }
+  h2 { font-size:.82rem; font-weight:600; color:var(--muted); margin:26px 0 10px }
+  h3 { font-size:1rem; letter-spacing:-.01em; overflow-wrap:anywhere }
+  .intro { padding:18px 0 0 }
+  p { color:var(--muted) } .note { font-size:.84rem; color:var(--muted) }
+  input,select,button,.weg { font:inherit; color:inherit; background:var(--field); border:1px solid var(--line); border-radius:10px; min-height:44px }
+  input,select { padding:9px 12px; font-size:16px; width:100%; accent-color:var(--cyan) }
+  button { padding:9px 15px; cursor:pointer; font-size:.9rem; font-weight:600 }
+  button:hover { border-color:#4d708e; color:var(--cyan) } button:disabled { opacity:.5; cursor:default }
+  .primary { color:#052034; background:var(--cyan); border-color:transparent }
+  .primary:not(:disabled):hover { color:#031421; background:#a1efff }
+  .ghost { background:transparent; border-color:transparent; color:var(--muted) }
+  .icon { width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round }
+  header button { min-width:44px; height:44px; padding:0 10px; white-space:nowrap }
+  .panel,.card { border:1px solid var(--line); border-radius:16px; padding:18px; background:linear-gradient(133deg,#131e33,#0d1526) }
+  .card { padding:10px 16px; border-radius:14px; margin-bottom:10px }
+  .kopf { display:flex; align-items:center; justify-content:space-between; gap:14px } .kopf > div { min-width:0 }
+  .titel { flex:1; min-width:0; text-align:left; background:none; border:0; border-radius:8px; padding:0; min-height:44px; font-weight:400 }
+  .titel:disabled { opacity:1 } .titel h3 { color:var(--ink) } .titel .note { display:block }
+  .unter { border-top:1px solid var(--line); padding-top:8px; margin-top:10px }
+  .card.aus h3 { color:var(--muted) }
+  /* Switch: a real checkbox, drawn as a slider with a 44 px touch area. */
+  .schalter { flex:none; width:52px; height:44px; min-height:0; padding:0; margin:0; appearance:none; -webkit-appearance:none;
+    border:0; cursor:pointer; background:none; position:relative }
+  .schalter::before { content:""; position:absolute; inset:7px 0; border-radius:99px; background:#22304a; transition:background .15s }
+  .schalter::after { content:""; position:absolute; top:10px; left:3px; width:24px; height:24px; border-radius:50%; background:#dfe7f7; transition:transform .15s }
+  .schalter:checked::before { background:#1f9fbd } .schalter:checked::after { transform:translateX(22px) }
+  :focus-visible { outline:2px solid var(--cyan); outline-offset:2px }
+  .wege { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px }
+  .weg { min-height:40px; padding:7px 13px; border-radius:99px; font-size:.86rem; font-weight:600; color:var(--muted); display:inline-flex; align-items:center }
+  .weg[aria-pressed=true] { color:var(--cyan); background:var(--on); border-color:#2f6a86 }
+  .weg.fehlt { color:var(--hot); border-color:#6b4632 }
+  .weg.probe { margin-left:auto; background:transparent; border-color:transparent }
+  .ergebnis { font-size:.84rem; margin-top:8px } .ergebnis:empty { display:none }
+  details > summary { cursor:pointer; min-height:44px; display:flex; align-items:center; color:var(--cyan); font-size:.9rem; font-weight:600 }
+  .feld { margin-top:14px } .feld label { display:block; font-size:.86rem; margin-bottom:5px }
+  .paar { display:flex; gap:10px; align-items:end; margin-top:12px } .paar > * { flex:1; min-width:0 } .paar button { flex:none }
+  .err { color:var(--hot) }
+  .zeile { display:flex; justify-content:space-between; gap:12px; font-size:.88rem; padding:7px 0; border-top:1px solid var(--line) }
+  .zeile time { font:.78rem var(--mono); color:var(--muted); white-space:nowrap }
+  #meldung { position:sticky; top:8px; z-index:5; margin-top:10px; padding:10px 14px; border-radius:12px; background:#3a1c14; color:#ffd9c2; font-size:.9rem }
+  .login { display:flex; gap:10px; flex-wrap:wrap }
+  @media (prefers-reduced-motion:reduce) { .schalter::before,.schalter::after { transition:none } }
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="/"><img src="/favicon.svg" alt="">Mnemosyneum</a>
+  <div style="display:flex;gap:8px">
+    <button id="change" class="ghost" hidden aria-label="Schlüssel wechseln" title="Schlüssel wechseln" data-en-aria-label="Change key" data-en-title="Change key">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3M14 9l2 2"/></svg></button>
+    <button id="lang" data-en="DE" lang="en">EN</button>
+  </div>
+</header>
+<main>
+  <!-- Login -->
+  <section id="welcome" class="panel" style="margin-top:6vh">
+    <h1 data-en="Notifications">Mitteilungen</h1>
+    <p style="margin:10px 0 16px" data-en="Choose what Mnemosyneum tells you, and where.">Lege fest, was Mnemosyneum dir meldet und wo.</p>
+    <form id="login" class="login">
+      <input type="password" id="apiKey" required autocomplete="off" spellcheck="false" autocapitalize="off" style="flex:1;min-width:200px"
+        placeholder="API-Schlüssel für Verwalter" data-en-placeholder="Administrator API key" aria-label="API-Schlüssel für Verwalter" data-en-aria-label="Administrator API key">
+      <button class="primary" id="enter" data-en="Open">Öffnen</button>
+    </form>
+    <p id="loginError" class="note err" hidden></p>
+  </section>
+
+  <!-- Workspace -->
+  <section id="workspace" hidden>
+    <div class="intro"><h1 data-en="Notifications">Mitteilungen</h1>
+      <p data-en="Tap a service to choose where it reaches you. It is saved at once.">Tippe einen Dienst an und wähle, wo er dich erreicht. Es ist sofort gespeichert.</p></div>
+    <p id="meldung" role="alert" hidden></p>
+    <div id="dienste"></div>
+
+    <h2 data-en="Quiet hours">Ruhezeit</h2>
+    <div class="card">
+      <div class="kopf"><div><h3 data-en="Do not disturb">Nicht stören</h3>
+        <p class="note" data-en="Messages wait and arrive afterwards. “Also at night” makes an exception.">Mitteilungen warten und kommen danach. „Auch nachts“ macht eine Ausnahme.</p></div>
+        <input type="checkbox" class="schalter" id="ruheAn" role="switch" aria-label="Ruhezeit" data-en-aria-label="Quiet hours"></div>
+      <div class="paar" id="ruheZeiten">
+        <div><label class="note" for="ruheVon" data-en="from">von</label><input type="time" id="ruheVon"></div>
+        <div><label class="note" for="ruheBis" data-en="to">bis</label><input type="time" id="ruheBis"></div>
+      </div>
+    </div>
+
+    <h2 data-en="Set up ways">Wege einrichten</h2>
+    <div class="card">
+      <h3 data-en="Phone and tablet">Handy und Tablet</h3>
+      <p class="note"><span id="geraeteText"></span> <a href="/app.html" data-en="Add or remove a device">Gerät an- oder abmelden</a></p>
+      <div class="feld"><label for="lautsprecher" data-en="Spoken: which speaker">Ansage: welcher Lautsprecher</label><select id="lautsprecher"></select></div>
+      <div class="feld" id="telegramFeld"><label for="telegram" data-en="Telegram: which chat">Telegram: welcher Chat</label><select id="telegram"></select></div>
+      <form class="paar" id="imessageForm"><div><label for="imessage" style="font-size:.86rem" data-en="iMessage: your number or Apple ID">iMessage: deine Nummer oder Apple-ID</label>
+        <input id="imessage" autocomplete="off" autocapitalize="off" spellcheck="false"></div><button data-en="Save">Speichern</button></form>
+      <p class="note" style="margin-top:12px" data-en="iMessage needs the Mac app running. Private content only comes as a push; the other ways just say that there is news.">iMessage braucht die laufende Mac-App. Privates kommt nur als Push im Wortlaut, die anderen Wege sagen nur, dass es etwas Neues gibt.</p>
+    </div>
+
+    <h2 data-en="With their own settings">Mit eigenen Einstellungen</h2>
+    <div class="card"><p class="note"><a href="/morgenbriefing.html" data-en="Morning briefing">Morgenbriefing</a> <span data-en="(per person, with time and way) and">(je Person, mit Uhrzeit und Weg) und</span>
+      <a href="/workflow.html" data-en="Workflows">Workflows</a> <span data-en="(in each workflow).">(im jeweiligen Workflow).</span></p></div>
+
+    <details class="card" id="zuletzt"><summary data-en="Recent messages">Zuletzt gemeldet</summary><div id="verlauf"></div></details>
+  </section>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const T = window.mnemoT || (de => de);
+  let key = "", daten = null;
+  const offen = new Set();                             // ids of the opened services
+
+  async function api(path, body) {
+    let r;
+    try {
+      r = await fetch("/v1/mitteilungen" + path, {method:body ? "POST" : "GET", mode:"same-origin", cache:"no-store", redirect:"error",
+        headers:{"X-Mnemo-Api-Key":key, ...(body && {"Content-Type":"application/json"})}, body:body && JSON.stringify(body)});
+    } catch { throw new Error(T("Dienst nicht erreichbar.", "Service unreachable.")); }
+    if (r.status === 401 || r.status === 403) { sperren(T("Bitte prüfe deinen Verwalterschlüssel.", "Check your administrator key.")); throw new Error(); }
+    const d = await r.json().catch(() => null);
+    if (!r.ok) throw new Error(d?.error?.message || T("Anfrage fehlgeschlagen", "Request failed") + " (HTTP " + r.status + ")");
+    return d;
+  }
+  function melden(text = "") { $("meldung").textContent = text; $("meldung").hidden = !text; }
+
+  // --- small builders ---
+  function el(tag, klasse, ...kinder) { const e = document.createElement(tag); if (klasse) e.className = klasse; e.append(...kinder); return e; }
+  function schalter(an, name, tun) {
+    const s = el("input", "schalter"); s.type = "checkbox"; s.checked = an; s.setAttribute("role", "switch"); s.setAttribute("aria-label", name);
+    s.onchange = () => tun(s.checked); return s;
+  }
+  function chip(text, an, tun, klasse = "") {
+    const b = el("button", "weg " + klasse, text); b.type = "button";
+    if (an !== null) b.setAttribute("aria-pressed", an);
+    b.onclick = () => tun(b); return b;
+  }
+
+  // --- one service: where it may go ---
+  const istAn = (d, weg) => d.kanaele.includes(weg) || (weg.startsWith("push:") && d.kanaele.includes("push"));
+  function umschalten(d, weg) {
+    const geraete = daten.geraete.map(g => g.id);
+    let wege = d.kanaele.filter(w => w !== "push" && !w.startsWith("push:"));
+    let push = geraete.filter(g => istAn(d, g) !== (g === weg));
+    if (!weg.startsWith("push:")) { push = geraete.filter(g => istAn(d, g)); wege = istAn(d, weg) ? wege.filter(w => w !== weg) : [...wege, weg]; }
+    // All devices = "push": a phone added later is then included.
+    return [...(push.length && push.length === geraete.length ? ["push"] : push), ...wege];
+  }
+  function wegeZeile(d) {
+    const zeile = el("div", "wege");
+    if (d.wege.includes("push") && !daten.geraete.length) {
+      const a = el("a", "weg fehlt", T("Handy anmelden", "Add a phone")); a.href = "/app.html"; zeile.append(a);
+    }
+    if (d.wege.includes("push")) for (const g of daten.geraete) zeile.append(chip(g.titel, istAn(d, g.id), () => speichern(d, {kanaele:umschalten(d, g.id)})));
+    for (const k of daten.kanaele) {
+      if (k.id === "push" || !d.wege.includes(k.id) || !(k.bereit || d.kanaele.includes(k.id))) continue;
+      zeile.append(chip(k.titel, istAn(d, k.id), () => speichern(d, {kanaele:umschalten(d, k.id)}), k.bereit ? "" : "fehlt"));
+    }
+    if (daten.ruhezeit.aktiv && "nachts" in d) zeile.append(chip(T("Auch nachts", "Also at night"), d.nachts, () => speichern(d, {nachts:!d.nachts})));
+    return zeile;
+  }
+
+  async function speichern(d, was) {
+    melden();
+    try { Object.assign(d, await api("/dienst", {dienst:d.id, ...was})); }
+    catch (e) { if (e.message) melden(e.message); }
+    zeigen();
+  }
+
+  function namen(weg) { return weg === "push" ? T("Handy", "Phone") : daten.kanaele.find(k => k.id === weg)?.titel || weg; }
+  function probe(d, ausgabe) {
+    const knopf = chip(T("Probe", "Test"), null, async b => {
+      b.disabled = true; ausgabe.textContent = T("Wird gesendet …", "Sending …"); ausgabe.classList.remove("err");
+      try {
+        const {wege} = await api("/test", {dienst:d.id});
+        const teile = Object.entries(wege).map(([w, ok]) => w === "app" ? namen(w) + T(": meldet sich nur bei echten Nachrichten", ": only reports real messages") : namen(w) + (ok ? T(": gesendet", ": sent") : T(": hat nicht geklappt", ": did not work")));
+        ausgabe.textContent = teile.join(" · "); ausgabe.classList.toggle("err", Object.values(wege).includes(false));
+      } catch (e) { ausgabe.textContent = e.message; ausgabe.classList.add("err"); }
+      b.disabled = false;
+    }, "probe");
+    return knopf;
+  }
+
+  /** Where a service goes right now, in words: "iPhone, iPad, Terminal". */
+  function ziele(d) {
+    if (!d.aktiv) return T("aus", "off");
+    return [...daten.geraete.filter(g => d.wege.includes("push") && istAn(d, g.id)).map(g => g.titel),
+      ...daten.kanaele.filter(k => k.id !== "push" && d.kanaele.includes(k.id)).map(k => k.titel)].join(", ") || T("Handy", "Phone");
+  }
+
+  /** One service (or one alarm): one line with a switch; a tap on it opens the ways. */
+  function teil(d) {
+    const auf = d.aktiv && offen.has(d.id);
+    const titel = el("button", "titel", el("h3", "", d.titel), el("span", "note", d.id === "alarme" && d.aktiv ? d.text : "→ " + ziele(d)));
+    titel.type = "button"; titel.disabled = !d.aktiv; titel.setAttribute("aria-expanded", auf);
+    titel.onclick = () => { offen.has(d.id) ? offen.delete(d.id) : offen.add(d.id); zeigen(); };
+    const kopf = el("div", "kopf", titel, schalter(d.aktiv, d.titel, an => speichern(d, {aktiv:an})));
+    if (!auf) return [kopf];
+    if (d.id === "alarme") {
+      const nachts = daten.ruhezeit.aktiv ? [el("div", "wege", chip(T("Auch nachts", "Also at night"), d.nachts, () => speichern(d, {nachts:!d.nachts})))] : [];
+      return [kopf, ...nachts, ...daten.alarme.map(a => el("div", "unter", ...teil(a)))];
+    }
+    const ausgabe = el("p", "ergebnis"), zeile = wegeZeile(d);
+    ausgabe.setAttribute("role", "status");
+    // Faults only show up in the terminal's own list, a sample would not appear there.
+    if (d.id !== "system") zeile.append(probe(d, ausgabe));
+    return [kopf, ...(d.text ? [el("p", "note", d.text)] : []), zeile, ausgabe];
+  }
+
+  // --- whole page ---
+  function auswahl(feld, eintraege, gewaehlt, leer) {
+    feld.replaceChildren(new Option(leer, ""), ...eintraege.map(e => new Option(e.name, e.id)));
+    if (gewaehlt && !eintraege.some(e => e.id === gewaehlt)) feld.add(new Option(gewaehlt, gewaehlt));
+    feld.value = gewaehlt || "";
+  }
+  function zeigen() {
+    if (!daten) return;
+    $("dienste").replaceChildren(...daten.gruppen.flatMap(g => [el("h2", "", g.titel),
+      ...daten.dienste.filter(d => d.gruppe === g.id).map(d => el("div", "card" + (d.aktiv ? "" : " aus"), ...teil(d)))]));
+    const r = daten.ruhezeit;
+    $("ruheAn").checked = r.aktiv; $("ruheZeiten").hidden = !r.aktiv; $("ruheVon").value = r.von; $("ruheBis").value = r.bis;
+    $("geraeteText").textContent = daten.geraete.length ? daten.geraete.map(g => g.titel).join(", ") + "." : T("Noch keins angemeldet.", "None yet.");
+    auswahl($("lautsprecher"), daten.lautsprecher.liste, daten.lautsprecher.gewaehlt, T("keiner", "none"));
+    auswahl($("telegram"), daten.telegram.chats, daten.telegram.gewaehlt, T("keiner", "none"));
+    $("telegramFeld").hidden = !daten.telegram.chats.length;
+    $("imessage").placeholder = daten.imessage ? daten.imessage + T(" (gespeichert)", " (saved)") : "+49 …";
+    const wann = new Intl.DateTimeFormat(window.mnemoLang === "en" ? "en-GB" : "de-DE", {day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
+    const zeilen = daten.verlauf.map(v => {
+      const wege = Object.entries(v.wege).map(([w, ok]) => namen(w) + (ok ? "" : T(" (nicht geklappt)", " (failed)"))).join(", ");
+      const zeit = el("time", "", wann.format(v.zeit * 1000));
+      return el("div", "zeile", el("span", "", v.titel + (wege ? " → " + wege : "")), zeit);
+    });
+    if (daten.wartend) zeilen.unshift(el("p", "note", daten.wartend + T(" warten auf das Ende der Ruhezeit.", " waiting for the end of the quiet hours.")));
+    $("verlauf").replaceChildren(...(zeilen.length ? zeilen : [el("p", "note", T("Noch nichts.", "Nothing yet."))]));
+  }
+
+  async function einstellen(was) {
+    melden();
+    try { daten = await api("/einstellungen", was); } catch (e) { if (e.message) melden(e.message); }
+    zeigen();
+  }
+  const ruhe = () => einstellen({ruhezeit:{aktiv:$("ruheAn").checked, von:$("ruheVon").value, bis:$("ruheBis").value}});
+  $("ruheAn").onchange = $("ruheVon").onchange = $("ruheBis").onchange = ruhe;
+  $("lautsprecher").onchange = e => einstellen({lautsprecher:e.target.value});
+  $("telegram").onchange = e => einstellen({telegram:e.target.value});
+  $("imessageForm").onsubmit = async e => { e.preventDefault(); await einstellen({imessage:$("imessage").value.trim()}); $("imessage").value = ""; };
+
+  // --- key handling, like the other admin pages ---
+  function sperren(text = "") {
+    key = ""; daten = null; $("workspace").hidden = $("change").hidden = true; $("welcome").hidden = false;
+    $("enter").disabled = false; $("apiKey").value = ""; $("loginError").textContent = text; $("loginError").hidden = !text;
+  }
+  async function verbinden() {
+    $("enter").disabled = true; $("loginError").hidden = true;
+    try { daten = await api(""); $("welcome").hidden = true; $("workspace").hidden = $("change").hidden = false; zeigen(); }
+    catch (e) { $("enter").disabled = false; if (e.message) { $("loginError").textContent = e.message; $("loginError").hidden = false; } }
+  }
+  $("login").onsubmit = e => { e.preventDefault(); key = $("apiKey").value.trim(); $("apiKey").value = ""; if (key) verbinden(); };
+  $("change").onclick = () => { sperren(); $("apiKey").focus(); };
+  $("lang").onclick = () => window.mnemoSetLang(window.mnemoLang === "de" ? "en" : "de");
+  try { key = localStorage.getItem("mnemoJobApiKey") || ""; } catch { /* storage off */ }
+  if (key) verbinden();
+})();
+</script>
+<script src="/app-nav.js"></script>
+</body>
+</html>

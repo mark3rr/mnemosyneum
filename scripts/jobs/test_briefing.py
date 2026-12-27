@@ -55,7 +55,7 @@ class BriefingTests(unittest.TestCase):
 
     def test_senden_inert_without_config(self):
         with mock.patch.object(br, "konfig", return_value=None), \
-             mock.patch.object(br.push_notify, "send_all") as push:
+             mock.patch.object(br.mitteilungen, "senden") as push:
             erg = br.senden()
         self.assertFalse(erg["gesendet"])
         push.assert_not_called()
@@ -64,11 +64,11 @@ class BriefingTests(unittest.TestCase):
         with mock.patch.object(br, "konfig", return_value={"enabled": True, "kanaele": ["push"]}), \
              mock.patch.object(br.erinnerungen, "offene_aenderungen", return_value=[]), \
              mock.patch.object(br.erinnerungen, "listen", return_value={}), \
-             mock.patch.object(br.push_notify, "send_all", return_value={"sent": 1}) as push:
+             mock.patch.object(br.mitteilungen, "senden", return_value={"sent": 1}) as push:
             erg = br.senden()
         self.assertTrue(erg["gesendet"])
         push.assert_called_once()
-        self.assertEqual(push.call_args.args[0], "Fokus-Briefing")   # title first
+        self.assertEqual(push.call_args.args[:2], ("fokus", "Fokus-Briefing"))
 
 
 if __name__ == "__main__":

@@ -151,11 +151,12 @@ Je Alarm wählbar (auch beides):
 
 - **Benachrichtigung** (Push) an die App.
 - **Ansage** über Home Assistant auf einem Sprach-Satelliten oder Lautsprecher.
-  Einmalig einrichten: `config/mnemo/alarme-stimme.example.json` nach
-  `config/mnemo/zugaenge/alarme-stimme.json` kopieren und bei `ziel` das Gerät
-  aus Home Assistant eintragen (`assist_satellite.…` oder `media_player.…`).
+  Den Lautsprecher wählst du unter [Mitteilungen](../02-dienste/mitteilungen.md) →
+  **Wege einrichten**.
   Scheitert die Ansage und war keine Benachrichtigung gewählt, kommt die
   Meldung ersatzweise als Benachrichtigung – sie geht nie still verloren.
+- **Weitere Wege** (ein einzelnes Gerät, Terminal, Telegram, iMessage) und die
+  Ruhezeit: ebenfalls unter [Mitteilungen](../02-dienste/mitteilungen.md).
 
 **So lesen sich die Meldungen (ADR-0160):** Sie sagen in Alltagssprache, was
 betroffen ist, was das für dich bedeutet und was zu tun ist; der technische

@@ -16,7 +16,7 @@
 # (a secret-less local config, 0600, not in Git/the package). The installer
 # enables the timer only when that file exists. Without it this exits cleanly.
 #
-# Delivery: the existing Web-Push channel (push_notify.send_all, ADR-0105). It is
+# Delivery: the ways chosen on the notifications page (mitteilungen.py, ADR-0216). It is
 # inert when nobody is subscribed, so an unconfigured push stack causes no error.
 # Telegram can be added as a second channel later (the bridge from ADR-0187).
 #
@@ -30,7 +30,7 @@ import os
 from pathlib import Path
 
 import erinnerungen
-import push_notify
+import mitteilungen
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 KONFIG = REPO_ROOT / "config" / "mnemo" / "zugaenge" / "briefing.json"
@@ -111,7 +111,7 @@ def senden() -> dict:
         # Tapping the push shows its full text (nachricht.html); one tag so a new briefing
         # replaces the previous one instead of stacking.
         ergebnis["kanaele"]["push"] = _sicher(
-            lambda: push_notify.send_all(inhalt["titel"], inhalt["text"], url="/nachricht", tag="fokus-briefing"),
+            lambda: mitteilungen.senden("fokus", inhalt["titel"], inhalt["text"], url="/nachricht", tag="fokus-briefing"),
             {"fehler": "push nicht verfügbar"})
     return ergebnis
 

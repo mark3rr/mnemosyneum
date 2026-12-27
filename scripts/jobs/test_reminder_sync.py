@@ -63,7 +63,7 @@ class Traffic(unittest.TestCase):
         tree = ast.parse((HERE / "job_api.py").read_text())
         tree.body = [node for node in tree.body if getattr(node, "name", "") in ("_check_rate_limit", "_rate_bucket")]
         api.update(_rate_windows=defaultdict(deque), _rate_lock=threading.Lock(),
-                   DEFAULT_RATE_LIMIT_PER_MINUTE=2, _BUCKET_MINDESTENS={}, erinnerungen=Mock(), nachrichten=Mock())
+                   DEFAULT_RATE_LIMIT_PER_MINUTE=2, _BUCKET_MINDESTENS={}, erinnerungen=Mock(), nachrichten=Mock(), mitteilungen=Mock())
         api["erinnerungen"].offene_aenderungen.return_value = []
         api["erinnerungen"].snapshot.return_value = {"anzahl": 0}
         api["nachrichten"].sitzung_pruefen.return_value = False
@@ -83,6 +83,11 @@ class Traffic(unittest.TestCase):
         h.wfile = io.BytesIO()
         h.handle_one_request()
         return int(h.wfile.getvalue().split()[1])
+
+    def test_app_switched_off_hears_nothing(self):          # ADR-0216
+        self.api["mitteilungen"].weg_offen.return_value = False
+        self.request()
+        self.api["erinnerungen"].offene_aenderungen.assert_not_called()
 
     def test_polls_cannot_starve_uploads(self):
         self.assertEqual([self.request() for _ in range(3)], [200, 200, 429])

@@ -54,7 +54,8 @@ installiert sie besser über die Portadresse `:1443`.
 iOS hält die Daten der installierten App getrennt von Safari – ein dort
 schon gespeicherter Schlüssel ist in der App **nicht** vorhanden.
 
-1. In der App unten auf **Mehr** → **Benachrichtigungen** tippen.
+1. In der App unten auf **Mehr** → **Mitteilungen** tippen und dort auf
+   **Gerät an- oder abmelden**.
 2. Den API-Schlüssel einfügen und **Merken** tippen.
 
 Der Schlüssel gilt danach für alle Seiten der App (Wissen, Gesundheit,
@@ -62,7 +63,7 @@ Jobs, Backup …).
 
 ### 3. Mitteilungen einschalten (optional)
 
-1. Auf derselben Seite (**Mehr** → **Benachrichtigungen**) auf
+1. Auf derselben Seite (**App & Benachrichtigungen**) auf
    **Aktivieren** tippen.
 2. iOS fragt, ob „Mnemosyneum" Mitteilungen senden darf → **Erlauben**.
 3. **Testnachricht** tippen. Nach wenigen Sekunden erscheint eine
@@ -101,7 +102,7 @@ eine Nachricht für dein Gerät unterwegs ist.
 - Ein Mnemosyneum-Symbol auf dem Home-Bildschirm, das ohne Safari-
   Adressleiste startet.
 - Unten in jeder App-Seite die Tab-Leiste; der aktuelle Bereich leuchtet.
-- Auf **Mehr** → **Benachrichtigungen** steht „Läuft als installierte
+- Auf der Seite **App & Benachrichtigungen** steht „Läuft als installierte
   App." und – nach dem Aktivieren – „Aktiv auf diesem Gerät.", darunter
   dein Gerät in der Liste „Angemeldete Geräte".
 
@@ -123,7 +124,8 @@ eine Nachricht für dein Gerät unterwegs ist.
 
 ## Rückgängig machen
 
-- **Mitteilungen abschalten:** **Mehr** → **Benachrichtigungen** →
+- **Mitteilungen abschalten:** einzelne Dienste unter **Mehr** →
+  [**Mitteilungen**](../02-dienste/mitteilungen.md), ein ganzes Gerät dort über **Gerät an- oder abmelden** →
   **Auf diesem Gerät abmelden** (oder in den iOS-Einstellungen
   Mitteilungen für Mnemosyneum ausschalten).
 - **App entfernen:** Symbol auf dem Home-Bildschirm lange drücken →

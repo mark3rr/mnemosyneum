@@ -304,10 +304,10 @@ def main(argv: list) -> int:
         raise
     _schreiben(z)
     try:
-        import push_notify
+        import mitteilungen
         b = z["zusammenfassung"]
-        push_notify.send_all("Netzwerk-Scan fertig", f"{b['geraete']} Geräte, {b['befunde']} Befunde.",
-                             url="/netzscan", tag="netzscan")
+        mitteilungen.senden("netzscan", "Netzwerk-Scan fertig", f"{b['geraete']} Geräte, {b['befunde']} Befunde.",
+                            url="/netzscan", tag="netzscan")
     except Exception:  # noqa: BLE001
         pass
     return 0

@@ -157,8 +157,8 @@ def main() -> int:
          "index_ok": r.returncode == 0, "start": z["start"]}
     _status(z)
     try:
-        import push_notify
-        push_notify.send_all("Karte: ins Wissen übernommen",
+        import mitteilungen
+        mitteilungen.senden("karte", "Karte: ins Wissen übernommen",
                              f"{len(orte)} Orte und {len(routen)} Routen sind jetzt im Chat auffindbar.",
                              url="/karte", tag="karte-wissen")
     except Exception:  # noqa: BLE001

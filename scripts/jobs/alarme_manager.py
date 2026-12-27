@@ -57,6 +57,7 @@ from urllib.parse import quote_plus, urlparse
 # push_notify lives in the same directory (scripts/jobs/) -- sends to all subscriptions.
 import ha_tts  # ADR-0212: the one answer voice
 import klartext  # ADR-0160: plain-language names in push messages
+import mitteilungen  # ADR-0216: whether and where a message arrives
 import push_notify
 
 from sprache import t  # ADR-0149: messages German/English per request
@@ -70,10 +71,6 @@ STATE_DATEI = REPO_ROOT / "generated" / "alarme" / "state.json"
 # "Externes LLM"); used for free-text interpretation and the AI cross-check
 # when active.
 EXTLLM_KONFIG = REPO_ROOT / "config" / "mnemo" / "zugaenge" / "externes-llm.json"
-# Voice announcement via Home Assistant (channel "voice"): connection and
-# target data (HA URL, token, service variant, target entity). Lives in
-# config/mnemo/zugaenge/ (0600, gitignored); template: alarme-stimme.example.json.
-VOICE_KONFIG = REPO_ROOT / "config" / "mnemo" / "zugaenge" / "alarme-stimme.json"
 
 # Generic browser user agent that clearly states its purpose. A plain
 # "Python-urllib" UA is rejected by Amazon with 503; a realistic
@@ -94,8 +91,8 @@ PREIS_QUELLEN = ("amazon", "geizhals")
 # Applies both to a configured product URL and to the link opened when
 # tapping the notification -- never a foreign target.
 ERLAUBTE_HOSTS = ("amazon.de", "geizhals.de", "geizhals.eu")
-# Allowed notification channels (action "then ..."). Open for later
-# channels (email/log); currently push and voice announcement via Home Assistant.
+# Channels the alarms page itself offers; the notifications page knows more
+# (mitteilungen.UEBERALL, single devices as "push:<id>").
 KANAELE = ("push", "voice")
 # Allowed metrics of the resource watcher.
 RESSOURCEN = ("cpu", "ram", "gpu", "platte")
@@ -250,8 +247,8 @@ def validiere_waechter(roh: dict) -> dict:
         if not (0 < schwelle <= obergrenze):
             raise AlarmError(t(f"Schwelle muss eine Zahl zwischen 0 und {obergrenze} sein", f"threshold must be a number between 0 and {obergrenze}"))
 
-    # Notification channels (action): push and/or voice; default push.
-    kanaele = [k for k in (roh.get("kanaele") or _kanaele_aus_aktion(roh.get("aktion"))) if k in KANAELE]
+    # Notification channels (action); default push.
+    kanaele = [k for k in (roh.get("kanaele") or _kanaele_aus_aktion(roh.get("aktion"))) if mitteilungen.weg_gueltig(k)]
     if not kanaele:
         kanaele = ["push"]
 
@@ -916,69 +913,44 @@ _MELDE_TITEL = {"preis": "Preisalarm", "dienst_offline": "Dienst ausgefallen",
                 "drucker": "3D-Drucker"}
 
 
-# --- Notification channels (push, voice) -------------------------------------
-def voice_bereit() -> bool:
-    ziel = str(_lies_json(VOICE_KONFIG, {}).get("ziel") or "")
-    return bool(re.fullmatch(r"(assist_satellite|media_player)\.[a-z0-9_]+", ziel))
-
-
-def _voice_ansage(text: str) -> dict:
-    """Announcement via Home Assistant. The target is in the unversioned file
-    config/mnemo/zugaenge/alarme-stimme.json: {"ziel": "assist_satellite.…"
-    or "media_player.…", "tts": "tts.piper"}. A voice satellite gets
-    assist_satellite.announce, a speaker tts.speak. Without "tts" the chosen answer
-    voice speaks (ADR-0212), like everywhere else."""
-    k = _lies_json(VOICE_KONFIG, {})
-    ziel = str(k.get("ziel") or "")
-    if not re.fullmatch(r"(assist_satellite|media_player)\.[a-z0-9_]+", ziel):
-        return {"ok": False, "grund": "kein Lautsprecher konfiguriert (alarme-stimme.json)"}
-    antwort = ha_tts._assist_stimme()
-    tts = str(k.get("tts") or antwort["engine"])
-    if not re.fullmatch(r"tts\.[a-z0-9_]+", tts):
-        return {"ok": False, "grund": "tts-Angabe ungueltig"}
-    if ziel.startswith("assist_satellite."):
-        dienst, daten = "assist_satellite/announce", {"entity_id": ziel, "message": text}
-    else:
-        dienst, daten = "tts/speak", {"entity_id": tts, "media_player_entity_id": ziel, "message": text}
-        if not k.get("tts"):
-            daten.update(language=antwort["language"], options={"voice": antwort["voice"]})
-    try:
-        token = HA_TOKEN_DATEI.read_text().strip()
-        req = urllib.request.Request(
-            f"{HA_URL}/api/services/{dienst}", data=json.dumps(daten).encode("utf-8"),
-            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
-            method="POST")
-        with urllib.request.urlopen(req, timeout=20) as r:
-            return {"ok": r.status in (200, 201)}
-    except (OSError, urllib.error.URLError) as exc:
-        return {"ok": False, "grund": str(exc)[:120]}
-
-
+# --- Notification channels ----------------------------------------------------
 def _melden(waechter: dict, text: str, tipp_url: str | None, titel: str | None = None) -> dict:
-    """Notify via the chosen channels. Fail-safe: if the announcement fails
-    and push was not chosen anyway, the message goes out as push
-    instead -- a message is never silently lost, nothing crashes.
+    """Notify via the ways chosen for this watcher (mitteilungen.py, ADR-0216). If none
+    works, the message goes out as push instead -- never silently lost, nothing crashes.
 
     ``tipp_url`` (already whitelist-checked) becomes ``url`` in the push: the
     service worker opens foreign links in a new window, otherwise the app page.
     """
     # A check may bring its own, more precise title (ADR-0160, e.g. "Störung: Zertifikatsprüfung").
-    titel = titel or _MELDE_TITEL.get(waechter["typ"], "Alarm")
-    kanaele = waechter.get("kanaele") or ["push"]
-    ergebnis: dict = {}
+    return mitteilungen.senden("alarme", titel or _MELDE_TITEL.get(waechter["typ"], "Alarm"), text,
+                               url=tipp_url or "/alarme", tag=f"alarm:{waechter['id']}", urgency="high",
+                               kanaele=waechter.get("kanaele") or ["push"])
 
-    def push() -> dict:
-        return push_notify.send_all(titel, text, url=(tipp_url or "/alarme"),
-                                    tag=f"alarm:{waechter['id']}", urgency="high")
 
-    if "push" in kanaele:
-        ergebnis["push"] = push()
-    if "voice" in kanaele:
-        gesprochen = f"{titel}: {text}".replace("€", "Euro").replace("—", ",").replace("%", "Prozent")
-        ergebnis["voice"] = _voice_ansage(gesprochen)
-        if not ergebnis["voice"].get("ok") and "push" not in kanaele:
-            ergebnis["push_ersatz"] = push()
-    return ergebnis
+def _waechter(waechter_id: str) -> dict:
+    for w in konfig_laden()["waechter"]:
+        if w.get("id") == waechter_id:
+            return w
+    raise mitteilungen.MitteilungFehler(t("Diesen Alarm gibt es nicht mehr.", "This alarm no longer exists."))
+
+
+def kanaele_von(waechter_id: str) -> list[str]:
+    return validiere_waechter(_waechter(waechter_id))["kanaele"]
+
+
+def kanaele_setzen(waechter_id: str, kanaele: list | None = None, aktiv: bool | None = None) -> dict:
+    """From the notifications page: where one alarm reports, and whether it watches at all."""
+    neu = {**_waechter(waechter_id)}
+    if kanaele is not None and (not isinstance(kanaele, list) or not all(mitteilungen.weg_gueltig(k) for k in kanaele)):
+        raise mitteilungen.MitteilungFehler(t("Diesen Weg gibt es hier nicht.", "This way is not available here."))
+    if kanaele:
+        neu["kanaele"] = kanaele
+    elif kanaele is not None:
+        neu["aktiv"] = False
+    if aktiv is not None:
+        neu["aktiv"] = bool(aktiv)
+    waechter_speichern([neu if w.get("id") == waechter_id else w for w in konfig_laden()["waechter"]])
+    return {"aktiv": neu.get("aktiv", True), "kanaele": kanaele_von(waechter_id)}
 
 
 # --- Evaluating a watcher ----------------------------------------------------
@@ -1093,7 +1065,7 @@ def status() -> dict:
         }})
     return {"waechter": waechter, "typen": list(TYPEN), "quellen": list(PREIS_QUELLEN),
             "kanaele": list(KANAELE), "ressourcen": list(RESSOURCEN),
-            "voice_bereit": voice_bereit(), "push_abos": abos, "jetzt": _jetzt_iso()}
+            "voice_bereit": bool(ha_tts.ansage_ziel()), "push_abos": abos, "jetzt": _jetzt_iso()}
 
 
 # --- Free text -> watcher (local/external LLM, strictly validated) -----------
@@ -1223,7 +1195,8 @@ def freitext_deuten(freitext: str) -> dict:
 def _deutung_text(w: dict) -> str:
     """Short, understandable sentence of the interpretation -- shown for confirmation.
     In the reader's language (ADR-0149): the UI shows it right away."""
-    wie = " + ".join({"push": t("Benachrichtigung", "notification"), "voice": t("Ansage", "announcement")}.get(k, k)
+    wie = " + ".join({"push": t("Benachrichtigung", "notification"), "voice": t("Ansage", "announcement"),
+                      "terminal": "Terminal", "telegram": "Telegram", "imessage": "iMessage"}.get(k.split(":")[0], k)
                      for k in w["kanaele"])
     p = w["parameter"]
     if w["typ"] == "preis":

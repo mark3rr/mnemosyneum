@@ -154,8 +154,8 @@ def _push(eintrag: dict) -> None:
     """Web push "new message from X". Only the sender's name -- the text stays behind
     Face ID, it would otherwise show on the lock screen. Never breaks storing the message."""
     try:
-        import push_notify
-        push_notify.send_all("Neue Nachricht", f"von {ADRESSEN.get(eintrag['von'], eintrag['von'])}",
+        import mitteilungen
+        mitteilungen.senden("nachrichten", "Neue Nachricht", f"von {ADRESSEN.get(eintrag['von'], eintrag['von'])}",
                              url="/", tag="nachrichten")
     except Exception:  # noqa: BLE001 -- no push setup on this installation
         pass

@@ -111,14 +111,14 @@ def log(z: dict, text: str) -> None:
 
 
 def melden(z: dict, titel: str, text: str, dringend: bool = False) -> None:
-    """Push to the owner's devices (web push, scripts/jobs/push_notify.py) for the moments
+    """Push to the owner's devices (scripts/jobs/mitteilungen.py) for the moments
     that need attention or end a project: done, waiting for a hint, failed. Never breaks the run."""
     try:
         sys.path.insert(0, str(REPO / "scripts" / "jobs"))
-        import push_notify
-        ergebnis = push_notify.send_all(titel[:80], text[:180], url="/werkstatt",
+        import mitteilungen
+        ergebnis = mitteilungen.senden("werkstatt", titel[:80], text[:180], url="/werkstatt",
                                         tag=f"werkstatt-{z.get('projekt', '')}", urgency="high" if dringend else "normal")
-        log(z, f"Push: {titel} ({ergebnis.get('sent', 0)} Gerät(e))")
+        log(z, f"Push: {titel} ({ergebnis.get('sent', 0)} Weg(e))")
     except Exception as exc:  # noqa: BLE001 -- no push setup on this installation
         log(z, f"Push nicht gesendet: {exc.__class__.__name__}")
 

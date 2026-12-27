@@ -51,7 +51,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-import push_notify  # ADR-0105: Web Push to the Mnemosyneum app (iPhone, watch via the phone)
+import mitteilungen  # ADR-0216: "your picture is ready" on the ways the owner chose
 from sprache import gespeichert_felder, t  # ADR-0149: messages German/English
 
 # --- Configuration -----------------------------------------------------------
@@ -307,12 +307,12 @@ def _melden(pid: str, ok: bool) -> None:
     leaves the house through Apple's/Google's push service (encrypted, but still)."""
     try:
         if ok:
-            push_notify.send_all(t("Logo fertig", "Logo ready"),
+            mitteilungen.senden("logo", t("Logo fertig", "Logo ready"),
                                  t("Dein Bild ist gezeichnet – antippen, um das SVG mit Farben und Detail feinzujustieren.",
                                    "Your picture is ready – tap to fine-tune the SVG (colours, detail)."),
                                  url=f"/logo#{pid}", tag=f"logo-{pid}")
         else:
-            push_notify.send_all(t("Logo fehlgeschlagen", "Logo failed"),
+            mitteilungen.senden("logo", t("Logo fehlgeschlagen", "Logo failed"),
                                  t("Das Bild konnte nicht gezeichnet werden (meist ist die Bilderzeugung gerade belegt). Antippen, um es erneut zu versuchen.",
                                    "The picture could not be drawn (usually the image generator is busy). Tap to try again."),
                                  url=f"/logo#{pid}", tag=f"logo-{pid}")

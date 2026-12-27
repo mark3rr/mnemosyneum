@@ -204,6 +204,12 @@
       kZeile.appendChild(cb); kZeile.appendChild(el("label", null, k[1]));
     });
     box.appendChild(kZeile);
+    // Other ways (single device, Telegram, terminal) are chosen on the notifications page
+    // (ADR-0216); saving this card must not drop them.
+    var weitere = gewaehlt.filter(function (k) { return k !== "push" && k !== "voice"; });
+    box.setAttribute("data-weitere", weitere.join(" "));
+    var mehr = el("a", { href: "/mitteilungen.html" }, weitere.length ? mnemoT("Weitere Wege sind gewählt – ansehen", "More ways are chosen – view") : mnemoT("Weitere Wege wählen", "Choose more ways"));
+    box.appendChild(el("div", { "class": "hinweis" })).appendChild(mehr);
 
     // Local types have only few fields -> own, short card
     if (typ !== "preis") {
@@ -357,7 +363,7 @@
   }
   function sammleWaechter(box) {
     var typ = box.getAttribute("data-typ") || "preis";
-    var kanaele = [];
+    var kanaele = (box.getAttribute("data-weitere") || "").split(" ").filter(Boolean);
     box.querySelectorAll("[data-k]").forEach(function (cb) { if (cb.checked) { kanaele.push(cb.getAttribute("data-k")); } });
     var w = { typ: typ, titel: txt(box, "titel"), kanaele: kanaele,
               aktiv: box.querySelector('[data-f="aktiv"]').checked };
@@ -424,7 +430,7 @@
         var liste = $("liste"); liste.innerHTML = "";
         (d.waechter || []).forEach(function (w) { liste.appendChild(karte(w)); });
         $("voiceHinweis").textContent = d.voice_bereit ? "" :
-          mnemoT("Ansage noch nicht eingerichtet: Lautsprecher in config/mnemo/zugaenge/alarme-stimme.json eintragen (siehe Wiki).", "Announcement not set up yet: enter a speaker in config/mnemo/zugaenge/alarme-stimme.json (see wiki).");
+          mnemoT("Ansage noch nicht eingerichtet: Lautsprecher unter „Mitteilungen“ wählen.", "Announcement not set up yet: choose a speaker under “Notifications”.");
         if (!(d.waechter || []).length) { liste.appendChild(el("p", { "class": "hinweis" }, mnemoT("Noch kein Waechter. Oben per Freitext oder mit \u201e+ Neu\u201c anlegen.", "No watcher yet. Create one above via free text or with \"+ New\"."))); }
         pushBanner(d.push_abos);
       })

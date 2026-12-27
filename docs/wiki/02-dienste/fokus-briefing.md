@@ -17,7 +17,8 @@ gelesen, und nichts geht verloren. Standardmäßig **aus**.
    ```
 2. Timer aktivieren (oder beim nächsten `mnemo update`/Installer-Lauf):
    `sudo systemctl enable --now mnemo-briefing.timer`
-3. Fertig. Das Briefing kommt täglich um **08:00** als Push.
+3. Fertig. Das Briefing kommt täglich um **08:00** als Push. Andere Wege wählst du unter
+   [Mitteilungen](mitteilungen.md).
 
 ## Anpassen
 

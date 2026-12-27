@@ -246,6 +246,9 @@ config/mnemo/health/
 # Neu erzeugen: sudo python3 scripts/jobs/push_notify.py genkeys (danach
 # müssen sich alle Geräte neu anmelden).
 config/mnemo/push/
+# Mitteilungen je Dienst (ADR-0216): Chat-Kennung und iMessage-Ziel sind privat.
+config/mnemo/mitteilungen.json
+config/mnemo/mitteilungen.lock
 
 # Installationspaket zum Download (scripts/install/build-release.sh --publish)
 services/system/mnemo-tools/dashboard/download/

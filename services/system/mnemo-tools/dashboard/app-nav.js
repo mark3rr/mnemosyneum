@@ -72,7 +72,7 @@
     // ADR-0153/0154: describe or sketch a logo -> SVG; the push "Logo fertig" opens /logo#<id>
     { label: "Logo & SVG", icon: "pen", href: "/logo", match: /^\/logo/, note: tr("Skizze → SVG", "Sketch → SVG") },
     { label: "Wiki", icon: "wiki", href: WIKI, external: true },
-    { label: tr("Benachrichtigungen", "Notifications"), icon: "bell", href: "/app.html", match: /^\/app\.html/, note: "App & Push" },
+    { label: tr("Mitteilungen", "Notifications"), icon: "bell", href: "/mitteilungen.html", match: /^\/(mitteilungen|app)\.html/, note: tr("Was, wie und wo", "What, how and where") },
   ];
   var path = location.pathname.replace(/\/+$/, "") || "/";
   var moreActive = MORE.some(function (m) { return m.match && m.match.test(path); });

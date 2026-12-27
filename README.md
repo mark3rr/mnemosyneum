@@ -42,7 +42,7 @@ my home server.
 | Languages | Installable language packs, each with its own voice and voice-assistant pipeline |
 | Websites | Webflyer agent: a small website from a flyer (products, map, imprint, privacy policy), protected test mode, publish to a webspace, WYSIWYG editor |
 | Security & privacy | Vaultwarden (passwords), local TLS certificate authority (Caddy), third-party data strictly isolated, non-destructive scan of your own LAN |
-| Apps & tools | Dashboard (service search, tile groups, live load, push), native iPhone/Watch/Mac apps ([read-only MCP status](docs/en/wiki/04-betrieb/mac-mcp.md)), project workshop, chat import, backup manager, iCloud sync, CSR editor, [OctoPrint theme](apps/octoprint-theme/dist/octoprint-mnemosyneum-theme.zip) |
+| Apps & tools | Dashboard (service search, tile groups, live load, notifications per service and device), native iPhone/Watch/Mac apps ([read-only MCP status](docs/en/wiki/04-betrieb/mac-mcp.md)), project workshop, chat import, backup manager, iCloud sync, CSR editor, [OctoPrint theme](apps/octoprint-theme/dist/octoprint-mnemosyneum-theme.zip) |
 | Documentation | MediaWiki, auto-published from `docs/wiki/` (German & English) |
 
 ## How it fits together

@@ -59,6 +59,7 @@ If you open this wiki for the first time, read
 - [Shared reminders](02-dienste/erinnerungen.md) – ask about and add to shared lists in the chat, written only after "yes"
 - [Shared tools](02-dienste/werkzeuge.md) – what the chat may do; changes only after a confirmation in the iPhone app
 - [Ollama](02-dienste/ollama.md) – the AI models themselves
+- [Notifications](02-dienste/mitteilungen.md) – decide per service what is reported, how and on which device
 - [Own voice](02-dienste/eigene-stimme.md) – your own voice from a recording (clone), selectable as the answer voice
 - [External LLM](02-dienste/externes-llm.md) – optionally an external OpenAI-compatible model via API key (local stays the default)
 - [Coding assistant (local)](02-dienste/coding-assistent.md) – Mnemo-Coder in the chat and in VS Code

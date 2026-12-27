@@ -3,7 +3,7 @@
   ollama()          text generation with keep_alive=1m; remembers the model as
                     "own" (so bedingungen.fremde_modelle distinguishes
                     night shift load from user activity)
-  push()            Web Push to the Mnemosyneum app (scripts/jobs/push_notify.py)
+  push()            notification to the owner (scripts/jobs/mitteilungen.py, ADR-0216)
   offene_doku()      documentation pages not learned yet
   pipeline_starten() knowledge pipeline + index in the background (like the Job API)
   dienstnutzer_besitz() give new files to the service user (the pipeline container
@@ -45,8 +45,8 @@ def ollama(modell: str, prompt: str, num_ctx: int | None = None, max_token: int 
 
 def push(titel: str, text: str, url: str = "/nachtschicht", tag: str = "nachtschicht") -> dict:
     try:
-        import push_notify
-        return push_notify.send_all(titel, text, url=url, tag=tag)
+        import mitteilungen
+        return mitteilungen.senden("nachtschicht", titel, text, url=url, tag=tag)
     except Exception as exc:  # noqa: BLE001 -- ohne Push-Einrichtung einfach weiter
         return {"sent": 0, "fehler": type(exc).__name__}
 

@@ -141,11 +141,11 @@ A fixed **product URL** remains the most reliable.
 Selectable per alarm (also both):
 
 - **Notification** (push) to the app.
-- **Announcement** via Home Assistant on a voice satellite or speaker. Set up once: copy
-  `config/mnemo/alarme-stimme.example.json` to `config/mnemo/zugaenge/alarme-stimme.json`
-  and enter the Home Assistant device as `ziel` (`assist_satellite.…` or
-  `media_player.…`). If the announcement fails and no notification was chosen, the message
+- **Announcement** via Home Assistant on a voice satellite or speaker. You choose the
+  speaker under [Notifications](../02-dienste/mitteilungen.md) → **Set up ways**. If the announcement fails and no notification was chosen, the message
   comes as a notification instead – it's never silently lost.
+- **More ways** (a single device, terminal, Telegram, iMessage) and the quiet hours:
+  also under [Notifications](../02-dienste/mitteilungen.md).
 
 **How the messages read (ADR-0160):** they say in everyday words what is affected,
 what it means for you and what to do; the technical name only comes at the end in

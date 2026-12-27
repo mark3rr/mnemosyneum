@@ -17,7 +17,8 @@ seconds, and nothing gets lost. **Off** by default.
    ```
 2. Enable the timer (or on the next `mnemo update`/installer run):
    `sudo systemctl enable --now mnemo-briefing.timer`
-3. Done. The briefing arrives daily at **08:00** as a push.
+3. Done. The briefing arrives daily at **08:00** as a push. Choose other ways under
+   [Notifications](mitteilungen.md).
 
 ## Adjust
 

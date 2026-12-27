@@ -67,8 +67,10 @@ def _warnungen(stand: dict, backups: dict, jetzt: float) -> list[dict]:
 
 
 def sammeln(werkzeuge: list[dict], erinnerungen: list[dict], stand: dict, backups: dict,
-            jetzt: float | None = None) -> dict:
-    """{"anzahl", "neueste", "eintraege"}: newest first, at most HOECHSTENS entries."""
-    alle = _vorschlaege(werkzeuge, erinnerungen) + _warnungen(stand, backups, jetzt or time.time())
+            jetzt: float | None = None, mitteilungen: tuple | list = ()) -> dict:
+    """{"anzahl", "neueste", "eintraege"}: newest first, at most HOECHSTENS entries.
+    ``mitteilungen``: other services the owner sends here (mitteilungen.terminal_eintraege).
+    What the owner switched off for the terminal is passed in empty (job_api.py)."""
+    alle = [*_vorschlaege(werkzeuge, erinnerungen), *mitteilungen] + _warnungen(stand, backups, jetzt or time.time())
     alle.sort(key=lambda e: e["zeit"], reverse=True)
     return {"anzahl": len(alle), "neueste": alle[0]["id"] if alle else None, "eintraege": alle[:HOECHSTENS]}

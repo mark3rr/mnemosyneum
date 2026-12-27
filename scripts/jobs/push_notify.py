@@ -16,7 +16,8 @@ Files (not in Git, see .gitignore):
   config/mnemo/push/subscriptions.json  device subscriptions (endpoint + device key)
   generated/push/watch-state.json       what has already been reported
 
-Notifications are sent for (background thread in job_api.py, watch_loop()):
+This module only delivers. WHETHER and WHERE a service reports is decided in
+mitteilungen.py (ADR-0216). Watched here (background thread in job_api.py, watch_loop()):
   - sprint/task finished or failed (generated/mnemo-jobs/*/status.json)
   - backup run failed (generated/backup/state.json)
   - a reminder-list proposal waits for the owner's yes (config/mnemo/erinnerungen/listen.json,
@@ -32,6 +33,7 @@ CLI:
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import struct
@@ -55,6 +57,7 @@ STATE_FILE = REPO_ROOT / "generated" / "push" / "watch-state.json"
 JOBS_DIR = REPO_ROOT / "generated" / "mnemo-jobs"
 BACKUP_STATE_FILE = REPO_ROOT / "generated" / "backup" / "state.json"
 ERINNERUNGEN_FILE = REPO_ROOT / "config" / "mnemo" / "erinnerungen" / "listen.json"
+VORSCHLAEGE_FILE = REPO_ROOT / "config" / "mnemo" / "vorschlaege.json"
 
 # "sub" claim in the VAPID token: contact for the push service. Apple requires
 # a mailto: or https: address; deliberately not a real email address.
@@ -229,11 +232,23 @@ def send_one(sub: dict, message: dict, ttl: int = 86400, urgency: str = "normal"
         return e.code
 
 
-def send_all(title: str, body: str, url: str = "/", tag: str = "", urgency: str = "normal") -> dict:
-    """An alle Abos senden; abgelaufene Abos (404/410) werden entfernt."""
+def geraet_id(sub: dict) -> str:
+    """Short, stable name of a subscription for settings and the page (the endpoint is a secret)."""
+    return hashlib.sha256(sub["endpoint"].encode()).hexdigest()[:10]
+
+
+def send_all(title: str, body: str, url: str = "/", tag: str = "", urgency: str = "normal",
+             geraete: set | None = None) -> dict:
+    """Send to every subscription, or only to those in ``geraete`` (geraet_id). Expired ones
+    (404/410) are removed. Services use mitteilungen.senden() instead (ADR-0216): only that
+    respects the owner's settings."""
     msg = {"title": title, "body": body, "url": url, "tag": tag or None}
     result = {"sent": 0, "removed": 0, "failed": 0}
-    for sub in load_subscriptions():
+    subs = load_subscriptions()
+    # A device that signed in again has a new id. If none of the chosen ones exists any more,
+    # every device gets the message instead of nobody.
+    gewaehlt = [s for s in subs if geraete is None or geraet_id(s) in geraete] or subs
+    for sub in gewaehlt:
         try:
             status = send_one(sub, msg, urgency=urgency)
         except Exception as exc:  # noqa: BLE001 -- one broken subscription must not block the others
@@ -301,28 +316,39 @@ def _erinnerung_events(seen: dict) -> list[tuple[str, dict]]:
     return out
 
 
+def _vorschlag_events(seen: dict) -> list[tuple[str, dict]]:
+    """Open proposals from the chat (vorschlaege.py, ADR-0213), by kind only."""
+    from hinweise import ARTEN
+    offen = _read_json(VORSCHLAEGE_FILE, {}).get("offen", [])
+    return [(f"vorschlag:{v['id']}", {"mark": "offen", "text": ARTEN.get(v.get("werkzeug"), "Ein Vorschlag wartet auf dein Ja")})
+            for v in offen if seen.get(f"vorschlag:{v['id']}") != "offen"]
+
+
 def check_once(notify: bool = True) -> list[str]:
     """Find new events, report and remember them. notify=False: only remember (first run)."""
+    from mitteilungen import senden   # here, because mitteilungen.py imports this module
     state = _read_json(STATE_FILE, None)
     first_run = state is None
     seen = (state or {}).get("seen", {})
     sent = []
-    for key, ev in _job_events(seen) + _backup_events(seen) + _erinnerung_events(seen):
+    for key, ev in _job_events(seen) + _backup_events(seen) + _erinnerung_events(seen) + _vorschlag_events(seen):
         if notify and not first_run:
             if key.startswith("erinnerung:"):
                 was = "Hinzufügen" if ev["aktion"] == "hinzufuegen" else "Abhaken"
-                send_all(f"Vorschlag für „{ev['liste']}“"[:80],
-                         f"{was}: {ev['titel']} -- in der App mit Ja bestätigen.", url="/", tag=key)
+                senden("erinnerungen", f"Vorschlag für „{ev['liste']}“"[:80],
+                       f"{was}: {ev['titel']} -- in der App mit Ja bestätigen.", url="/", tag=key)
+            elif key.startswith("vorschlag:"):
+                senden("vorschlaege", "Vorschlag aus dem Chat", ev["text"], url="/", tag=key)
             elif key.startswith("job:"):
                 ok = ev["status"] == "FINISHED"
                 kind = "Sprint" if ev["type"] == "sprint" else "Auftrag" if ev["type"] == "task" else "Job"
-                send_all(f"{kind} {'fertig' if ok else 'fehlgeschlagen'}: {ev['title']}"[:80],
+                senden("auftraege", f"{kind} {'fertig' if ok else 'fehlgeschlagen'}: {ev['title']}"[:80],
                          "Ergebnis und Bericht auf der Job-Seite." if ok else
                          "Der Auftrag ist abgebrochen. Antippen für das Protokoll.",
                          url="/jobs", tag=key, urgency="normal" if ok else "high")
             else:
                 titel, text = klartext.backup(ev["id"], ev["error"])   # ADR-0160: job name + plain reason
-                send_all(titel, text, url="/backup", tag=key, urgency="high")
+                senden("backup", titel, text, url="/backup", tag=key, urgency="high")
             sent.append(key)
         seen[key] = ev["mark"]
     if first_run or sent or len(seen) != len((state or {}).get("seen", {})):
@@ -332,9 +358,11 @@ def check_once(notify: bool = True) -> list[str]:
 
 def watch_loop(interval: int = WATCH_INTERVAL_S) -> None:
     """Endless loop for the Job API's background thread."""
+    import mitteilungen
     while True:
         try:
-            check_once(notify=bool(load_subscriptions()))
+            check_once()
+            mitteilungen.nachholen()     # what waited for the end of the quiet hours
         except Exception as exc:  # noqa: BLE001
             sys.stderr.write(f"[push] Beobachter: {exc}\n")
         time.sleep(interval)

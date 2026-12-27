@@ -89,7 +89,8 @@ such as graphics cards, AI models, disks and network, Fn + ; goes back up.
 **Notices on the Cardputer ADV (notifications):** from firmware 1.0.53 on, the device announces open
 proposals and server warnings with a soft tone and a line at the bottom. The number at the top right
 counts all of them. Fn + M opens the list, any key closes it. Confirming is only possible in the
-iPhone app.
+iPhone app. What appears here is chosen on the dashboard under
+[Notifications](../02-dienste/mitteilungen.md).
 
 **When the Cardputer ADV asks for notices:** about every 2 minutes, but not while you type or speak,
 not while locked and not with a dark display. Missed ones follow after waking or unlocking.

@@ -321,8 +321,8 @@ def zeitplan_setzen(plan: dict) -> dict:
 def _melden(titel: str, text: str) -> None:
     """Push to the owner's devices; a missing push setup must never break the agent."""
     try:
-        import push_notify
-        push_notify.send_all(titel, text, url="/mac", tag="mac-agent")
+        import mitteilungen
+        mitteilungen.senden("mac", titel, text, url="/mac", tag="mac-agent")
     except Exception:  # noqa: BLE001
         pass
 

@@ -18,6 +18,8 @@
 from __future__ import annotations
 
 import json
+import os
+import re
 import urllib.request
 from pathlib import Path
 
@@ -26,6 +28,9 @@ import pegel
 REPO_ROOT = Path(__file__).resolve().parents[2]
 HA_URL = "http://127.0.0.1:8123"
 HA_TOKEN_DATEI = REPO_ROOT / "config" / "mnemo" / "zugaenge" / "ha-kameras.secret"
+# Speaker for announcements: {"ziel": "assist_satellite.…" | "media_player.…", "tts": optional engine}
+ANSAGE_KONFIG = REPO_ROOT / "config" / "mnemo" / "zugaenge" / "alarme-stimme.json"
+ANSAGE_ZIEL_RE = re.compile(r"(assist_satellite|media_player)\.[a-z0-9_]+")
 PIPELINES = (REPO_ROOT / "services" / "smarthome" / "homeassistant"
              / "config" / ".storage" / "assist_pipeline.pipelines")
 
@@ -171,3 +176,63 @@ def cache_leeren() -> None:
     token = _token()
     if token:
         _http("POST", HA_URL + "/api/services/tts/clear_cache", token, {}, timeout=10)
+
+
+# --- Announcements on a speaker (alarms ADR-0123, notifications ADR-0216) ----
+def _ansage_konfig() -> dict:
+    try:
+        k = json.loads(ANSAGE_KONFIG.read_text(encoding="utf-8"))
+        return k if isinstance(k, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def ansage_ziel() -> str:
+    """The chosen speaker, "" if none is set up."""
+    ziel = str(_ansage_konfig().get("ziel") or "")
+    return ziel if ANSAGE_ZIEL_RE.fullmatch(ziel) else ""
+
+
+def lautsprecher() -> list[dict]:
+    """Voice satellites and speakers Home Assistant knows: [{"id", "name"}]; [] if it does not answer."""
+    token = _token()
+    if not token:
+        return []
+    try:
+        roh, _ = _http("GET", HA_URL + "/api/states", token, timeout=4)
+        return sorted(({"id": e["entity_id"], "name": e.get("attributes", {}).get("friendly_name") or e["entity_id"]}
+                       for e in json.loads(roh) if ANSAGE_ZIEL_RE.fullmatch(e["entity_id"])), key=lambda e: e["name"].lower())
+    except (OSError, ValueError, KeyError):
+        return []
+
+
+def ansage_ziel_setzen(ziel: str) -> bool:
+    """Choose the speaker ("" = none). A fixed "tts" engine from an older setup is dropped,
+    so the chosen answer voice speaks here as well (ADR-0212)."""
+    if ziel and ziel not in {e["id"] for e in lautsprecher()}:
+        return False
+    neu = ANSAGE_KONFIG.with_suffix(".tmp")
+    with os.fdopen(os.open(neu, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+        json.dump({"ziel": ziel}, f)
+    os.replace(neu, ANSAGE_KONFIG)
+    return True
+
+
+def ansage(text: str) -> dict:
+    """Speak a text on the chosen speaker. A voice satellite gets assist_satellite.announce,
+    a speaker tts.speak in the chosen answer voice. {"ok": bool, "grund"?}; never raises."""
+    k, ziel, token = _ansage_konfig(), ansage_ziel(), _token()
+    if not ziel or not token:
+        return {"ok": False, "grund": "kein Lautsprecher gewählt"}
+    if ziel.startswith("assist_satellite."):
+        dienst, daten = "assist_satellite/announce", {"entity_id": ziel, "message": text}
+    else:
+        stimme = _assist_stimme()
+        dienst, daten = "tts/speak", {"entity_id": k.get("tts") or stimme["engine"], "media_player_entity_id": ziel, "message": text}
+        if not k.get("tts"):
+            daten.update(language=stimme["language"], options={"voice": stimme["voice"]})
+    try:
+        _http("POST", f"{HA_URL}/api/services/{dienst}", token, daten, timeout=20)
+        return {"ok": True}
+    except OSError as exc:
+        return {"ok": False, "grund": str(exc)[:120]}

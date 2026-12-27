@@ -351,6 +351,14 @@ window.DASHBOARD_CONFIG = {
       port: "https://mnemosyneum.fritz.box:9443/nachtschicht",
     },
     {
+      // ADR-0216: which service reports, and on which way and device.
+      name: "Mitteilungen",
+      name_en: "Notifications",
+      app: "/mitteilungen.html",
+      description: "Je Dienst: was, wie und wo gemeldet wird",
+      description_en: "Per service: what is reported, how and where",
+    },
+    {
       // ADR-0123: alarm agent -- monitor conditions and notify via push
       // (first alarm: GPU price alarm). Page from the Job API (/alarme),
       // actions behind the API key (administrators only).

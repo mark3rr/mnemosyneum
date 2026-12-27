@@ -42,6 +42,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from rag import voice
 from sprachen import sprachpakete  # ADR-0157: voice matching the answer language
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "jobs"))
+import ha_tts  # noqa: E402  -- the chosen speaking rate (ADR-0212)
+import pegel   # noqa: E402  -- one loudness for every voice (ADR-0212)
 
 HOST = "0.0.0.0"
 PORT = 5050
@@ -61,9 +64,26 @@ TAIL_SILENCE_SECONDS = 0.08
 OUTPUT_RATE = 48000
 
 
+def pick_voice(text: str, requested: str | None) -> str | None:
+    """The voice for this text. German is always spoken by the chosen answer voice, whatever
+    German voice the chat still has in its settings; a text or a requested voice in another
+    installed language keeps that language's voice (ADR-0157)."""
+    chosen = voice.gewaehlte_stimme()
+    german = not requested or requested.startswith(("de_", voice.OMNIVOICE_PREFIX))
+    if not chosen or not german:
+        return sprachpakete.stimme_fuer_text(text, requested)
+    spoken = sprachpakete.stimme_fuer_text(text, voice.PIPER_FALLBACK_VOICE_ID)
+    return chosen if spoken == voice.PIPER_FALLBACK_VOICE_ID else spoken
+
+
 def wav_to_mp3(wav: bytes) -> bytes:
-    """Encode WAV to MP3 with soft edges at 48 kHz (ffmpeg); raises on failure."""
-    filters = (f"afade=t=in:d={FADE_SECONDS},areverse,afade=t=in:d={FADE_SECONDS},areverse,"
+    """Encode WAV to MP3 at the common level and speaking rate, with soft edges at 48 kHz
+    (ffmpeg); raises on failure."""
+    try:
+        level = pegel.filterkette(wav, ha_tts.tempo())
+    except Exception:  # noqa: BLE001 -- numpy missing: speak without levelling
+        level = None
+    filters = ((level + "," if level else "") + f"afade=t=in:d={FADE_SECONDS},areverse,afade=t=in:d={FADE_SECONDS},areverse,"
                f"apad=pad_dur={TAIL_SILENCE_SECONDS},"
                f"aresample={OUTPUT_RATE}:resampler=soxr")
     proc = subprocess.run(
@@ -96,9 +116,7 @@ class Handler(BaseHTTPRequestHandler):
         if not text:
             self.send_error(400, "missing 'input'")
             return
-        # ADR-0157: a French answer is read by the French voice (if that language
-        # pack is installed) instead of the German one chosen in Open WebUI.
-        voice_id = sprachpakete.stimme_fuer_text(text, payload.get("voice"))
+        voice_id = pick_voice(text, payload.get("voice"))
 
         with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
             out_path = Path(tmp.name)

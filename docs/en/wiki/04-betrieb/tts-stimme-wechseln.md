@@ -7,6 +7,13 @@ if needed.
 
 ---
 
+> **In short:** choose the answer voice on the page
+> [Own voice](../02-dienste/eigene-stimme.md). It then applies everywhere, also in Open WebUI and
+> Home Assistant, and takes precedence over the choice there. This article describes the
+> technology; its part about choosing applies only while no voice is chosen there.
+
+---
+
 ## Goal
 
 After this article you know which speech output technology Mnemosyneum uses, which voices

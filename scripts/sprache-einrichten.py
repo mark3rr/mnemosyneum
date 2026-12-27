@@ -55,18 +55,24 @@ PIPELINE = {
 
 
 def _antwortstimme() -> None:
-    """Use the central answer voice ("stimme" in config/mnemo/ki-modelle.json).
+    """Use the voice chosen on the page "Eigene Stimme" (config/mnemo/stimme.json,
+    ADR-0212), otherwise the central one ("stimme" in config/mnemo/ki-modelle.json).
 
     "omnivoice-<name>" -> Home Assistant's OmniVoice entity. Its voices are
     listed under the language "de-DE" (not "de_DE" like Piper; HA returns no
     voices for "de_DE" there). Requires the omnivoice Compose profile and a
     Wyoming integration on port 10201 (wiki "Sprache über Home Assistant").
     """
-    pfad = Path(__file__).resolve().parents[1] / "config" / "mnemo" / "ki-modelle.json"
-    try:
-        stimme = json.loads(pfad.read_text()).get("stimme") or ""
-    except (OSError, ValueError):
-        return
+    ordner = Path(__file__).resolve().parents[1] / "config" / "mnemo"
+
+    def lesen(datei: str, feld: str) -> str:
+        try:
+            return str(json.loads((ordner / datei).read_text()).get(feld) or "")
+        except (OSError, ValueError, AttributeError):
+            return ""
+
+    gewaehlt = lesen("stimme.json", "voice")
+    stimme = f"omnivoice-{gewaehlt}" if gewaehlt else lesen("ki-modelle.json", "stimme")
     if stimme.startswith("omnivoice-"):
         PIPELINE.update(tts_engine="tts.omnivoice", tts_language="de-DE", tts_voice=stimme[len("omnivoice-"):])
         WYOMING_DIENSTE[10201] = ("Sprachausgabe (OmniVoice)", "omnivoice")

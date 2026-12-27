@@ -55,6 +55,7 @@ from pathlib import Path
 from urllib.parse import quote_plus, urlparse
 
 # push_notify lives in the same directory (scripts/jobs/) -- sends to all subscriptions.
+import ha_tts  # ADR-0212: the one answer voice
 import klartext  # ADR-0160: plain-language names in push messages
 import push_notify
 
@@ -925,18 +926,22 @@ def _voice_ansage(text: str) -> dict:
     """Announcement via Home Assistant. The target is in the unversioned file
     config/mnemo/zugaenge/alarme-stimme.json: {"ziel": "assist_satellite.…"
     or "media_player.…", "tts": "tts.piper"}. A voice satellite gets
-    assist_satellite.announce, a speaker tts.speak."""
+    assist_satellite.announce, a speaker tts.speak. Without "tts" the chosen answer
+    voice speaks (ADR-0212), like everywhere else."""
     k = _lies_json(VOICE_KONFIG, {})
     ziel = str(k.get("ziel") or "")
     if not re.fullmatch(r"(assist_satellite|media_player)\.[a-z0-9_]+", ziel):
         return {"ok": False, "grund": "kein Lautsprecher konfiguriert (alarme-stimme.json)"}
-    tts = str(k.get("tts") or "tts.piper")
+    antwort = ha_tts._assist_stimme()
+    tts = str(k.get("tts") or antwort["engine"])
     if not re.fullmatch(r"tts\.[a-z0-9_]+", tts):
         return {"ok": False, "grund": "tts-Angabe ungueltig"}
     if ziel.startswith("assist_satellite."):
         dienst, daten = "assist_satellite/announce", {"entity_id": ziel, "message": text}
     else:
         dienst, daten = "tts/speak", {"entity_id": tts, "media_player_entity_id": ziel, "message": text}
+        if not k.get("tts"):
+            daten.update(language=antwort["language"], options={"voice": antwort["voice"]})
     try:
         token = HA_TOKEN_DATEI.read_text().strip()
         req = urllib.request.Request(

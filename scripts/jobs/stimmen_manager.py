@@ -16,8 +16,10 @@
 #               (mounted into wyoming-omnivoice as /data/stimmen). Recordings are
 #               the owner's own data; they live only on the server (not in Git --
 #               the stimmen tree is gitignored -- and never on the web).
-# Selection   : config/mnemo/stimme.json {"voice": <name>}; ha_tts reads it so the
-#               terminal/voice/Mac answer in the chosen voice.
+# Selection   : config/mnemo/stimme.json {"voice": <name>} is the ONE answer voice for
+#               everything that speaks: ha_tts (terminal, Mac, dashboard), the chat's
+#               speech bridge (rag/tts_server.py) and `mnemo voice` read it; the German
+#               Assist pipelines (Home Assistant app, Voice PE) are set by _ueberall().
 # Refinement  : OmniVoice does not learn from more material: it copies ONE short
 #               reference (the maker recommends 3-10 s; above 20 s it gets worse).
 #               So a voice improves by collecting several recordings ("takes")
@@ -35,6 +37,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -101,6 +104,18 @@ def _einstellen(**neu) -> None:
     tmp = CFG.with_suffix(".tmp")
     tmp.write_text(json.dumps({**_einstellung(), **neu}, ensure_ascii=False))
     os.replace(tmp, CFG)
+
+
+def _ueberall(name: str) -> bool:
+    """Carry the choice over to Home Assistant. False if that did not work -- the other
+    ways read the setting themselves and speak in the new voice anyway."""
+    try:
+        import ha_tts
+        ha_tts.ha_stimme_setzen(name)
+        return True
+    except Exception as exc:  # noqa: BLE001 -- HA may be restarting; the page says so
+        print(f"[stimmen] Home Assistant: {exc}", file=sys.stderr)
+        return False
 
 
 def gewaehlt() -> str:
@@ -383,6 +398,7 @@ def loeschen(name: str) -> dict:
                 entfernt = True
         if gewaehlt() == slug:               # chosen voice gone -> back to default
             _einstellen(voice="")
+            _ueberall("")
     if entfernt:
         _reload()
     return {"geloescht": entfernt, "name": slug}
@@ -395,4 +411,4 @@ def waehlen(name: str) -> dict:
     if slug and not any(s["name"] == slug for s in liste()["stimmen"]):
         raise StimmeFehler(t("Stimme nicht gefunden.", "Voice not found."), 404)
     _einstellen(voice=slug)
-    return {"gewaehlt": slug}
+    return {"gewaehlt": slug, "home_assistant": _ueberall(slug)}

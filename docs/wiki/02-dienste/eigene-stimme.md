@@ -30,8 +30,7 @@ als Antwortstimme gewählt.
 3. Tippe auf **Aufnahme starten** und lies den angezeigten Satz ruhig vor. Gefällt
    er dir nicht, tippe auf **Anderer Satz**.
 4. Tippe auf **Aufnahme stoppen**, dann auf **Aufnahme speichern**.
-5. Tippe in der Liste auf **Wählen** — ab dann antwortet Mnemosyneum (Terminal,
-   Sprache, Mac) in dieser Stimme.
+5. Tippe in der Liste auf **Wählen** — ab dann spricht diese Stimme **überall**.
 
 **Stimme verbessern**
 
@@ -45,11 +44,22 @@ als Antwortstimme gewählt.
 
 ---
 
+## Eine Stimme für alles
+
+Die gewählte Stimme spricht auf Deutsch überall: Terminal, Dashboard, Mac, Chat-Fenster,
+`mnemo voice`, Alarme und in Home Assistant samt App und Voice PE. Antworten in einer anderen
+installierten Sprache behalten deren Stimme. Alexa spricht weiter mit ihrer eigenen.
+
+Antwortet Home Assistant beim Wählen nicht, sagt die Seite das. Wähle die Stimme dann später
+noch einmal.
+
+---
+
 ## Sprechtempo ändern
 
 Auf derselben Seite unter **Sprechtempo** wählst du normal, etwas schneller, schneller
 oder sehr schnell. Es gilt für alle Stimmen und ab der nächsten Antwort, die Tonhöhe bleibt
-gleich. Nach der Auswahl hörst du gleich eine Probe.
+gleich. In Home Assistant und auf dem Voice PE wirkt das Tempo nicht, dort spricht die Stimme normal. Nach der Auswahl hörst du gleich eine Probe.
 
 ---
 

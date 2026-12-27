@@ -120,6 +120,51 @@ def synthesize(text: str, voice: str | None = None, timeout: float = 30):
         return None
 
 
+def ha_stimme_setzen(name: str) -> int:
+    """Use this OmniVoice voice in every German Assist pipeline, so Home Assistant, its
+    app and the Voice PE speak like everything else (ADR-0212). "" = the default voice.
+    Pipelines in other languages keep theirs. Returns how many were changed; raises on
+    failure. The pipelines can only be changed over the websocket."""
+    import asyncio
+    import websockets
+    name = name or STANDARD["voice"]
+    token = _token()
+    if not token:
+        raise OSError("kein Zugang zu Home Assistant")
+
+    async def setzen() -> int:
+        async with websockets.connect(HA_URL.replace("http", "ws", 1) + "/api/websocket", max_size=2 ** 24) as ws:
+            await ws.recv()
+            await ws.send(json.dumps({"type": "auth", "access_token": token}))
+            if json.loads(await ws.recv()).get("type") != "auth_ok":
+                raise OSError("Home Assistant lehnt den Zugang ab")
+            nummer = 0
+
+            async def befehl(daten: dict) -> dict:
+                nonlocal nummer
+                nummer += 1
+                await ws.send(json.dumps({"id": nummer, **daten}))
+                while True:
+                    antwort = json.loads(await ws.recv())
+                    if antwort.get("id") == nummer:
+                        if not antwort.get("success"):
+                            raise OSError(str(antwort.get("error")))
+                        return antwort["result"]
+
+            geaendert = 0
+            neu = {"tts_engine": "tts.omnivoice", "tts_language": "de-DE", "tts_voice": name}
+            for p in (await befehl({"type": "assist_pipeline/pipeline/list"}))["pipelines"]:
+                deutsch = str(p.get("tts_language") or "").lower().startswith("de")
+                if not p.get("tts_engine") or not deutsch or all(p.get(k) == v for k, v in neu.items()):
+                    continue
+                kennung = p.pop("id")
+                await befehl({"type": "assist_pipeline/pipeline/update", "pipeline_id": kennung, **p, **neu})
+                geaendert += 1
+            return geaendert
+
+    return asyncio.run(asyncio.wait_for(setzen(), 20))
+
+
 def cache_leeren() -> None:
     """Drop Home Assistant's cached speech, needed when a voice of the same name
     sounds different from now on (ADR-0212). Raises on failure."""

@@ -46,6 +46,8 @@ PIPER_FALLBACK_VOICE_ID = "de_DE-thorsten-medium"
 # (e.g. "omnivoice-lena"); without that entry Thorsten stays the default.
 DEFAULT_VOICE_ID = core.ki_modelle_roh().get("stimme") or PIPER_FALLBACK_VOICE_ID
 WHISPER_MODEL_SIZE = "base"
+# The one answer voice for everything that speaks, chosen on the page "Eigene Stimme" (ADR-0212).
+ANTWORTSTIMME = core.REPO_ROOT / "config" / "mnemo" / "stimme.json"
 
 # --- OmniVoice (optional, Wyoming service wyoming-omnivoice) ------------------
 # Natural voices described in words or cloned (one folder per voice under
@@ -55,6 +57,16 @@ OMNIVOICE_PREFIX = "omnivoice-"
 OMNIVOICE_ADDR = (os.environ.get("MNEMO_OMNIVOICE_HOST", "127.0.0.1"),
                   int(os.environ.get("MNEMO_OMNIVOICE_PORT", "10201")))
 OMNIVOICE_VOICE_DIR = core.REPO_ROOT / "services" / "smarthome" / "sprache" / "omnivoice" / "stimmen" / "de_DE"
+
+
+def gewaehlte_stimme() -> str | None:
+    """The chosen answer voice as a voice id, or None. Read on every call: a change
+    applies at once, without restarting the service."""
+    try:
+        name = str(json.loads(ANTWORTSTIMME.read_text()).get("voice") or "")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return OMNIVOICE_PREFIX + name if name else None
 
 
 def list_voices() -> list[dict[str, str]]:
@@ -164,7 +176,7 @@ def _omnivoice_synthesize(text: str, out_path: Path, name: str) -> None:
 
 
 def synthesize(text: str, out_path: Path, voice: str | None = None) -> None:
-    voice = voice or DEFAULT_VOICE_ID
+    voice = voice or gewaehlte_stimme() or DEFAULT_VOICE_ID
     if voice.startswith(OMNIVOICE_PREFIX):
         try:
             _omnivoice_synthesize(text, out_path, voice[len(OMNIVOICE_PREFIX):])

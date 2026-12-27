@@ -31,8 +31,7 @@ as the answer voice.
    not like it, tap **Another sentence**. The sentences are German because the
    answers are; a reference in another language adds an accent.
 4. Tap **Stop recording**, then **Save recording**.
-5. In the list tap **Choose** — from then on Mnemosyneum (terminal, voice, Mac)
-   answers in that voice.
+5. In the list tap **Choose** — from then on this voice speaks **everywhere**.
 
 **Refine a voice**
 
@@ -46,10 +45,22 @@ as the answer voice.
 
 ---
 
+## One voice for everything
+
+The chosen voice speaks German everywhere: terminal, dashboard, Mac, chat window, `mnemo voice`,
+alarms and in Home Assistant including its app and the Voice PE. Answers in another installed
+language keep that language's voice. Alexa keeps speaking with its own.
+
+If Home Assistant does not answer while you choose, the page says so. Then choose the voice again
+later.
+
+---
+
 ## Changing the speaking speed
 
 On the same page, under **Speaking speed**, choose normal, a little faster, faster or very
-fast. It applies to all voices from the next answer on, the pitch stays the same. After
+fast. It applies to all voices from the next answer on, the pitch stays the same. In Home Assistant and on the Voice PE
+the speed has no effect, the voice speaks at its normal rate there. After
 choosing you hear a sample right away.
 
 ---

@@ -74,6 +74,8 @@ class StimmenTest(unittest.TestCase):
         sm.CFG = Path(tmp.name) / "stimme.json"
         self.neu_geladen = 0
         sm._reload = self._zaehlen
+        self.ha = []
+        sm._ueberall = lambda name: self.ha.append(name) or True   # never the real Home Assistant
 
     def _zaehlen(self):
         self.neu_geladen += 1
@@ -135,6 +137,7 @@ class StimmenTest(unittest.TestCase):
         self.assertEqual((sm.liste()["gewaehlt"], sm.liste()["tempo"]), ("alex", 1.2))
         sm.loeschen("alex")
         self.assertEqual((sm.liste()["gewaehlt"], sm.liste()["tempo"]), ("", 1.2))
+        self.assertEqual(self.ha, ["alex", ""])            # chosen, then back to the default voice
         with self.assertRaises(sm.StimmeFehler):
             sm.tempo_setzen(9)
 

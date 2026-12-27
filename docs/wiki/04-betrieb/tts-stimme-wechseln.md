@@ -5,6 +5,13 @@ benutzt, eingerichtet ist, gewechselt und bei Bedarf zurückgesetzt wird.
 
 ---
 
+> **Kurz:** Die Antwortstimme wählst du auf der Seite
+> [Eigene Stimme](../02-dienste/eigene-stimme.md). Sie gilt dann überall, auch in Open WebUI und
+> Home Assistant, und geht der Auswahl dort vor. Dieser Artikel beschreibt die Technik und gilt
+> für die Auswahl nur, solange dort keine Stimme gewählt ist.
+
+---
+
 ## Ziel
 
 Nach diesem Artikel weißt du, welche Sprachausgabe-Technik Mnemosyneum

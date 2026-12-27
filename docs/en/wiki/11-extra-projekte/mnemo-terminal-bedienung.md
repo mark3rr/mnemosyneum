@@ -4,7 +4,7 @@
 
 The Mnemo-Terminal on the M5 Cardputer ADV has these keys and key combinations: Tab = next
 page, Fn + Tab = previous page, Enter = send, Del = delete a character, hold Esc = speak, Fn + ; = scroll up,
-Fn + . = scroll down, Fn + L = lock, Fn + R = restart, Fn + T = sound test. There are no
+Fn + . = scroll down, Fn + L = lock, Fn + M = notices, Fn + R = restart, Fn + T = sound test. There are no
 combinations with Ctrl. The Cardputer ADV is used with its keyboard only, the display is not
 a touchscreen. The device shows German labels.
 
@@ -19,7 +19,7 @@ up Wi-Fi and a password, and lock the device.
 
 ## Requirements
 
-- A [Mnemo-Terminal](mnemo-terminal.md) that is set up (keys as of firmware 1.0.52).
+- A [Mnemo-Terminal](mnemo-terminal.md) that is set up (keys as of firmware 1.0.53).
   The page SETUP shows the version running on the Cardputer ADV. What differs in 1.0.45 is
   listed under "Common problems".
 - For spoken questions on the Cardputer ADV: a microSD card in the slot.
@@ -36,7 +36,8 @@ up Wi-Fi and a password, and lock the device.
 | **Del** | delete the last character |
 | **hold Esc** (top left) | on FRAGEN: speak, releasing sends |
 | **Fn + ;** | scroll up |
-| **Fn + .** | scroll down |
+| **Fn + .** | scroll down; on STATUS: more values (from firmware 1.0.53 on) |
+| **Fn + M** | show the notices (from firmware 1.0.53 on) |
 | **Fn + L** | lock at once; without a password: set one |
 | **Fn + R** | restart |
 | **Fn + T** | sound test against clicks in the speaker |
@@ -67,7 +68,16 @@ remembers it.
 a proposal. It reaches the list only when you confirm it in the iPhone app.
 
 **Status on the Cardputer ADV:** the page STATUS shows the time, processor, memory, services and
-night shift of the server. Enter refreshes at once.
+night shift of the server. Enter refreshes at once. From firmware 1.0.53 on, Fn + . shows more values
+such as graphics cards, AI models, disks and network, Fn + ; goes back up.
+
+**Notices on the Cardputer ADV (notifications):** from firmware 1.0.53 on, the device announces open
+proposals and server warnings with a soft tone and a line at the bottom. The number at the top right
+counts all of them. Fn + M opens the list, any key closes it. Confirming is only possible in the
+iPhone app.
+
+**When the Cardputer ADV asks for notices:** about every 2 minutes, but not while you type or speak,
+not while locked and not with a dark display. Missed ones follow after waking or unlocking.
 
 **Set up Wi-Fi on the Cardputer ADV:** press Tab until SETUP. The key n adds a network: name, Enter,
 password, Enter. Fn + ; and Fn + . select a saved network, Enter edits it, d deletes it, p makes it
@@ -121,7 +131,7 @@ or off). The key s is the same. Fn + L does nothing without a password.
 comes with firmware 1.0.51. Before that, SETUP is the last page and Fn + Tab moves on like Tab.
 
 **What has been tested on the Cardputer ADV:** 1.0.48 is confirmed. Everything newer (logo in colour, page
-TASTEN, Fn + Tab, no click on leaving the page) has been tested in the simulator only. For 1.0.48: the firmware runs on the device (2026-12-27), the
+TASTEN, Fn + Tab, no click on leaving the page, notices, more status values) has been tested in the simulator only. For 1.0.48: the firmware runs on the device (2026-12-27), the
 individual functions were tested in the simulator. Which way of switching does not click can only be
 heard on the device, that is still open.
 

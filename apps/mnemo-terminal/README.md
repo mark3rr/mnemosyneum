@@ -66,6 +66,16 @@ revoke its keys on the server.
 
 The page TASTEN lists all key combinations. **Tab** opens the next page, **Fn + Tab** the previous one.
 
+## Notices
+
+About every 2 minutes the device asks for open proposals and server warnings. New ones come with a soft tone
+and a line at the bottom, the number at the top right counts all. **Fn + M** opens the list. Confirming
+is only possible in the iPhone app. Locked or dark it does not ask, missed ones follow afterwards.
+
+## Status
+
+**Fn + .** on STATUS shows more values: graphics cards, AI models, disks, network and more.
+
 ## Reading aloud
 
 Answers to spoken questions are read aloud, the text is on the screen meanwhile.

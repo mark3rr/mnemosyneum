@@ -98,6 +98,7 @@ struct Stats {
     float cpu = -1, mem = -1, temp = -1;
     int containers = 0, healthy = 0;
     String night, error;
+    std::vector<std::pair<String, String>> more;     // label and value, shown with Fn + .
 } stats;
 
 static std::vector<String> listItems;
@@ -964,6 +965,11 @@ static void parseStats(const String &body)
     filter["containers"]["total"] = true;
     filter["containers"]["healthy"] = true;
     filter["nachtschicht"]["status"] = true;
+    for (const char *k : {"util", "temp", "mem_used", "mem_total"}) filter["gpus"][0][k] = true;
+    for (const char *k : {"name", "pct", "used", "total"}) filter["disks"][0][k] = true;
+    filter["net"]["rx"] = filter["net"]["tx"] = filter["uptime"] = filter["cpu"]["load"] = filter["temps"]["nvme"] = true;
+    filter["models"][0]["name"] = filter["tokens"]["heute"]["anfragen"] = filter["jobs"][0]["unit"] = true;
+    filter["icloud"]["configured"] = filter["icloud"]["needs_auth"] = true;
     JsonDocument d;
     if (deserializeJson(d, body, DeserializationOption::Filter(filter))) { stats.error = "Antwort unlesbar"; return; }
     stats.valid = true;
@@ -974,6 +980,65 @@ static void parseStats(const String &body)
     stats.containers = d["containers"]["total"] | 0;
     stats.healthy = d["containers"]["healthy"] | 0;
     stats.night = (const char *)(d["nachtschicht"]["status"] | "");
+
+    // The rest is optional: an installation without a GPU or iCloud simply has fewer lines.
+    auto &m = stats.more;
+    m.clear();
+    char b[64];
+    int n = 0, gpus = d["gpus"].size();
+    for (JsonVariant g : d["gpus"].as<JsonArray>()) {
+        snprintf(b, sizeof b, "%.0f%%  %.0f°C  %.0f/%.0f GB", g["util"] | 0.0f, g["temp"] | 0.0f, (g["mem_used"] | 0.0f) / 1024, (g["mem_total"] | 0.0f) / 1024);
+        m.push_back({gpus > 1 ? "GPU " + String(++n) : String("GPU"), b});
+    }
+    for (JsonVariant v : d["models"].as<JsonArray>()) m.push_back({"KI", String((const char *)(v["name"] | "")).substring(0, 26)});
+    if (d["tokens"]["heute"]["anfragen"].is<int>()) m.push_back({"KI heute", String(d["tokens"]["heute"]["anfragen"].as<int>()) + " Anfragen"});
+    for (JsonVariant v : d["disks"].as<JsonArray>()) {
+        snprintf(b, sizeof b, "%.0f%% voll, %.0f GB frei", v["pct"] | 0.0f, ((v["total"] | 0.0) - (v["used"] | 0.0)) / 1e9);
+        m.push_back({(const char *)(v["name"] | ""), b});
+    }
+    if (d["net"].is<JsonObject>()) {
+        snprintf(b, sizeof b, "rein %.0f, raus %.0f KB/s", (d["net"]["rx"] | 0.0f) / 1024, (d["net"]["tx"] | 0.0f) / 1024);
+        m.push_back({"Netz", b});
+    }
+    if (d["cpu"]["load"][0].is<float>()) { snprintf(b, sizeof b, "%.1f", d["cpu"]["load"][0].as<float>()); m.push_back({"Last", b}); }
+    if (d["temps"]["nvme"].is<float>()) { snprintf(b, sizeof b, "%.0f°C", d["temps"]["nvme"].as<float>()); m.push_back({"SSD", b}); }
+    if (d["icloud"]["configured"] | false) m.push_back({"iCloud", (d["icloud"]["needs_auth"] | false) ? "Anmeldung nötig" : "ok"});
+    if (d["jobs"].is<JsonArray>()) m.push_back({"Jobs", d["jobs"].size() ? String((int)d["jobs"].size()) + " laufen" : String("keine")});
+    if (d["uptime"].is<float>()) {
+        uint32_t h = d["uptime"].as<float>() / 3600;
+        m.push_back({"Läuft", String(h / 24) + " Tage, " + String(h % 24) + " Std"});
+    }
+}
+
+// Notices from the server: proposals waiting for a yes in the iPhone app, and warnings. Read only.
+// New ones are recognised by their ids, which are kept over a restart.
+static std::vector<String> hints;            // texts, newest first
+static int hintCount = 0;                    // all, also those not listed
+static uint32_t hintsMs = 0;                 // last question, 0 = ask as soon as possible
+static uint32_t hintNewsUntil = 0;           // the newest one is shown at the bottom until then
+static bool hintsOpen = false;               // the list covers the page (Fn + M)
+static const uint32_t HINTS_EVERY_MS = 120000;
+
+static bool fetchHints()                     // true if something new is among them
+{
+    hintsMs = max((uint32_t)1, (uint32_t)millis());
+    String body, err;
+    int code = relayPreferred() ? CODE_RELAY_FIRST : request(apiBase() + "/hinweise", "GET", "", body, 6000, true);
+    if (relayNeeded(code)) code = relayJob("status", "{\"was\": \"hinweise\"}", body, 15000, err) ? 200 : 0;
+    JsonDocument d;
+    if (code != 200 || deserializeJson(d, body) || !d["eintraege"].is<JsonArray>()) return false;   // tried again later
+    String known = "," + prefs.getString("hints", "") + ",", ids;
+    bool news = false;
+    hints.clear();
+    for (JsonVariant v : d["eintraege"].as<JsonArray>()) {
+        String id = v["id"] | "";
+        hints.push_back(String(v["art"] == "warnung" ? "! " : "- ") + (v["text"] | ""));
+        if (known.indexOf("," + id + ",") < 0) news = true;
+        ids += (ids.length() ? "," : "") + id;
+    }
+    hintCount = d["anzahl"] | (int)hints.size();
+    if ("," + ids + "," != known) prefs.putString("hints", ids);
+    return news;
 }
 
 static bool printable(const String &s)
@@ -1405,6 +1470,21 @@ static void speakerTest()
     lastKeyMs = millis();
 }
 
+// Two soft notes for a new notice.
+static void hintTone()
+{
+    static int16_t note[2][2048];                // 128 ms each
+    if (!speakerOn()) return;
+    for (int n = 0; n < 2; n++) {
+        for (int i = 0; i < 2048; i++) {
+            float x = i / 2048.0f, swell = sinf((float)M_PI * x);
+            note[n][i] = (int16_t)(4500 * swell * swell * sinf(2 * (float)M_PI * (n ? 113 : 85) * x));
+        }
+        M5.Speaker.playRaw(note[n], 2048, VOICE_RATE, false, 1, 0, false);
+    }
+    speakerOff();
+}
+
 // Moves to the first sample. Returns the block size for IMA ADPCM, 0 for plain 16-bit PCM.
 static size_t wavOpen(File &f)
 {
@@ -1614,10 +1694,16 @@ static void drawHeader()
     struct tm t;
     char b[24];
     int bat = M5Cardputer.Power.getBatteryLevel();
-    if (getLocalTime(&t, 0)) snprintf(b, sizeof b, "%02d:%02d %d%%", t.tm_hour, t.tm_min, bat);
+    const char *percent = hintCount && bat > 99 ? "" : "%";       // room for the number of notices
+    if (getLocalTime(&t, 0)) snprintf(b, sizeof b, "%02d:%02d %d%s", t.tm_hour, t.tm_min, bat, percent);
     else snprintf(b, sizeof b, "%d%%", bat);
     canvas.setTextColor(col(bat >= 0 && bat < 15 ? C_CRIT : C_FG));
     canvas.drawRightString(b, 236, 3);
+    if (hintCount) {
+        canvas.fillRoundRect(180, 2, 9, 12, 3, col(C_WARN));
+        canvas.setTextColor(col(C_BG));
+        canvas.drawString(hintCount > 9 ? String("+") : String(hintCount), 182, 3);
+    }
     canvas.drawFastHLine(0, 17, 240, col(C_LINE));
 }
 
@@ -1651,6 +1737,24 @@ static String waitText(const char *loading)   // what the page is waiting for
 
 static void drawStatus()
 {
+    const int rows = 6, count = stats.valid ? stats.more.size() : 0;
+    scroll = constrain(scroll, 0, count ? max(1, count - rows + 1) : 0);
+    if (count) {
+        canvas.setFont(&fonts::efontJA_10);
+        canvas.setTextColor(col(C_MUTED));
+        canvas.drawRightString(scroll ? "Fn+; hoch  Fn+. runter" : "Fn+. mehr Werte", 236, 122);
+    }
+    if (scroll) {
+        canvas.setFont(&fonts::efontJA_12);
+        for (int r = 0; r < rows && scroll - 1 + r < count; r++) {
+            auto &line = stats.more[scroll - 1 + r];
+            canvas.setTextColor(col(C_MUTED));
+            canvas.drawString(line.first, 8, 24 + r * 16);
+            canvas.setTextColor(col(C_FG));
+            canvas.drawString(wrap(line.second, 160)[0], 74, 24 + r * 16);
+        }
+        return;
+    }
     struct tm t;
     canvas.setFont(&fonts::efontJA_24);
     canvas.setTextColor(col(C_FG));
@@ -1702,7 +1806,7 @@ static void drawStatus()
     snprintf(b, sizeof b, "Dienste %d/%d", stats.healthy, stats.containers);
     canvas.drawString(b, 8, y);
     canvas.setTextColor(col(C_MUTED));
-    canvas.drawString("Nachtschicht: " + (stats.night.length() ? stats.night : String("-")), 110, y);
+    canvas.drawRightString("Nachtschicht: " + (stats.night.length() ? stats.night : String("-")), 236, y);
 }
 
 // Scrollable text area between header and input line.
@@ -1825,8 +1929,8 @@ static void drawTasten()
 {
     static const char *KEYS[][2] = {
         {"Tab", "nächste Seite"}, {"Fn+Tab", "vorige Seite"}, {"Esc halten", "auf FRAGEN: sprechen"},
-        {"Fn+; Fn+.", "hoch, runter blättern"}, {"jede Taste", "stoppt das Vorlesen"}, {"Fn+L", "sperren"},
-        {"Fn+T", "Ton-Test gegen Knacken"}, {"Fn+R", "Neustart"}, {"Enter", "Eingabe absenden"}, {"Del", "Zeichen löschen"}};
+        {"Fn+; Fn+.", "blättern, STATUS: mehr"}, {"jede Taste", "stoppt das Vorlesen"}, {"Fn+L", "sperren"},
+        {"Fn+M", "Meldungen öffnen"}, {"Fn+T", "Ton-Test gegen Knacken"}, {"Fn+R", "Neustart"}, {"Enter", "Eingabe absenden"}, {"Del", "Zeichen löschen"}};
     canvas.setFont(&fonts::efontJA_12);
     std::vector<String> effects;
     for (auto &k : KEYS) effects.push_back(k[1]);
@@ -1878,18 +1982,39 @@ static void drawLogo(int centreY, int rowHeight, int percent)
         }
 }
 
+static void drawHints()
+{
+    canvas.setFont(&fonts::efontJA_12);
+    std::vector<String> lines;
+    for (auto &h : hints) for (auto &l : wrap(h, 226)) lines.push_back(l);
+    if (hintCount > (int)hints.size()) lines.push_back("und " + String(hintCount - (int)hints.size()) + " weitere");
+    if (lines.empty()) lines.push_back("Keine Meldungen.");
+    drawLines(lines, 22, 114, C_FG);
+    canvas.drawFastHLine(0, 116, 240, col(C_LINE));
+    canvas.setFont(&fonts::efontJA_10);
+    canvas.setTextColor(col(C_MUTED));
+    canvas.drawString("Bestätigen in der iPhone-App. Taste = zurück", 4, 120);
+}
+
 static void draw()
 {
     canvas.fillSprite(col(C_BG));
     drawLogo(67, 4, LOGO_BEHIND_TEXT);
     drawHeader();
     if (locked) drawLock();
+    else if (hintsOpen) drawHints();
     else switch (page) {
     case P_STATUS: drawStatus(); break;
     case P_FRAGEN: drawFragen(); break;
     case P_LISTE: drawListe(); break;
     case P_SETUP: drawSetup(); break;
     case P_TASTEN: drawTasten(); break;
+    }
+    if (hintNewsUntil && (int32_t)(hintNewsUntil - millis()) > 0 && hints.size() && !locked && !hintsOpen && !talking && !input.length()) {
+        canvas.fillRect(0, 117, 240, 18, col(C_BG));
+        canvas.setFont(&fonts::efontJA_10);
+        canvas.setTextColor(col(C_WARN));
+        canvas.drawString(wrap("Neu, Fn+M öffnet: " + hints[0].substring(2), 232)[0], 4, 120);
     }
     canvas.pushSprite(&M5.Display, 0, 0);
 }
@@ -1967,6 +2092,15 @@ static void handleKeys()
     Keyboard_Class::KeysState k = M5Cardputer.Keyboard.keysState();
     setupNote = "";
     if (locked && (k.tab || k.fn || lockWaitS())) return;   // only typing, Del and Enter
+    bool toggle = k.fn && k.word.size() == 1 && (k.word[0] == 'm' || k.word[0] == 'M');
+    bool turn = k.fn && k.word.size() == 1 && (k.word[0] == ';' || k.word[0] == '.');
+    if (toggle || (hintsOpen && !turn)) {            // any key closes the list
+        if (!toggle && k.fn && !k.word.size() && !k.tab) return;     // Fn alone, more follows
+        hintsOpen = !hintsOpen;
+        hintNewsUntil = 0;
+        scroll = 0;
+        return;
+    }
     if (k.tab) {
         page = (page + (k.fn ? P_COUNT - 1 : 1)) % P_COUNT;   // Fn + Tab = back
         pageSinceMs = millis();
@@ -1996,7 +2130,7 @@ static void handleKeys()
         }
         return;
     }
-    if (!locked && page == P_TASTEN) return;     // nothing to type here
+    if (!locked && (page == P_TASTEN || (page == P_STATUS && !k.enter))) return;     // nothing to type here
     if (k.del) {
         if (input.length()) input.remove(input.length() - 1);
         else if (page == P_SETUP && setupMode) setupMode = 0;   // empty + Del cancels an edit
@@ -2202,6 +2336,8 @@ void loop()
     if (brightness == 1 && now - lastKeyMs > OFF_AFTER_MS) {
         brightness = 0;
         M5.Display.setBrightness(0);
+        hintsMs = 0;                             // ask at once after waking
+        hintsOpen = false;
         wifiReset();
         WiFi.mode(WIFI_OFF);
         lockNow();
@@ -2217,6 +2353,13 @@ void loop()
         if (page == P_STATUS && (!stats.fetchedMs || millis() - stats.fetchedMs > STATS_EVERY_MS)) fetchStats();
         // Once per visit, then at an interval.
         if (page == P_LISTE && (listFetchedMs <= pageSinceMs || millis() - listFetchedMs > LIST_EVERY_MS)) fetchList();
+        // Not while something is typed or said: a question to the server blocks the keyboard.
+        if (key.length() && !talking && !input.length() && setupMode == 0 && millis() - lastKeyMs > 3000 &&
+            (!hintsMs || millis() - hintsMs > HINTS_EVERY_MS) && fetchHints()) {
+            hintNewsUntil = millis() + 10000;
+            draw();
+            hintTone();
+        }
     }
     delay(brightness > 0 ? 10 : 50);
 }

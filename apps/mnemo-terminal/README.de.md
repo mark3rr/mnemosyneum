@@ -68,6 +68,16 @@ Bei Verlust deshalb die Schlüssel des Geräts auf dem Server sperren.
 
 Die Seite TASTEN zeigt alle Tastenkombinationen. **Tab** blättert zur nächsten Seite, **Fn + Tab** zurück.
 
+## Meldungen
+
+Etwa alle 2 Minuten fragt das Gerät nach offenen Vorschlägen und Warnungen des Servers. Neues meldet es mit
+einem leisen Ton und einer Zeile unten, die Zahl oben rechts zeigt alle. **Fn + M** öffnet die Liste.
+Bestätigt wird nur in der iPhone-App. Gesperrt oder dunkel fragt es nicht, Verpasstes kommt danach.
+
+## Status
+
+**Fn + .** zeigt auf STATUS weitere Werte: Grafikkarten, KI-Modelle, Festplatten, Netz und mehr.
+
 ## Vorlesen
 
 Antworten auf Sprachfragen werden vorgelesen, der Text steht dabei schon auf dem Bildschirm.

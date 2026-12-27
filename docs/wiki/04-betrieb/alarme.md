@@ -155,7 +155,7 @@ Je Alarm wählbar (auch beides):
   **Wege einrichten**.
   Scheitert die Ansage und war keine Benachrichtigung gewählt, kommt die
   Meldung ersatzweise als Benachrichtigung – sie geht nie still verloren.
-- **Weitere Wege** (ein einzelnes Gerät, Cardputer, Telegram, iMessage) und die
+- **Weitere Wege** (ein einzelnes Gerät, Mnemo-Terminal, Telegram, iMessage) und die
   Ruhezeit: ebenfalls unter [Mitteilungen](../02-dienste/mitteilungen.md).
 
 **So lesen sich die Meldungen (ADR-0160):** Sie sagen in Alltagssprache, was

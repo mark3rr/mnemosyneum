@@ -35,7 +35,7 @@
         <!-- Mnemo-Terminal (ADR-0207): in the middle, right above its own way in -->
         <rect class="box" x="148" y="10" width="64" height="58" rx="12"/>
         <path class="ic" transform="translate(171 17) scale(.75)" d="M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM6.5 7h8v4h-8zM6.5 14.2h.1M10.2 14.2h.1M13.9 14.2h.1M17.5 14.2h.1M6.5 17h.1M10.2 17h.1M13.9 17h.1M17.5 17h.1"/>
-        <text class="t" x="180" y="58">Cardputer</text>
+        <text class="t" x="180" y="58">Terminal</text>
         <rect class="box" x="219" y="10" width="64" height="58" rx="12"/>
         <path class="ic" transform="translate(242 17) scale(.75)" d="M8 6h8v12H8zM9 6l1-4h4l1 4M9 18l1 4h4l1-4"/>
         <text class="t" x="251" y="58">Watch</text>
@@ -51,14 +51,14 @@
       <path class="flow" d="M38 88 H322"/>
       <path class="flow" d="M62 88 V100"/><path class="flow" d="M298 88 V100"/>
 
-      <!-- Ebene 2: drei Zugangswege: unterwegs per VPN, der Cardputer unterwegs ohne VPN
+      <!-- Ebene 2: drei Zugangswege: unterwegs per VPN, das Mnemo-Terminal unterwegs ohne VPN
            (verschlüsseltes Relais, ADR-0209), zuhause direkt im Netz -->
       <g class="vpn">
         <rect class="accent" x="6" y="100" width="112" height="50" rx="14"/>
         <text class="t" x="62" y="124">Unterwegs</text>
         <text class="s" x="62" y="139">VPN · WireGuard</text>
         <rect class="accent" x="124" y="100" width="112" height="50" rx="14"/>
-        <text class="t" x="180" y="124">Nur Cardputer</text>
+        <text class="t" x="180" y="124">Mnemo-Terminal</text>
         <text class="s" x="180" y="139">Internet, ohne VPN</text>
       </g>
       <rect class="box" x="242" y="100" width="112" height="50" rx="14"/>

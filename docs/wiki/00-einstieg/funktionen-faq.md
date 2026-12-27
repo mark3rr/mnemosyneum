@@ -26,12 +26,12 @@ Keine.
 
 **Womit kann ich mit dem Mnemosyneum reden? Welche Geräte gehen?**
 Im **Chat** im Browser, mit den Apps auf **iPhone, iPad, Apple Watch und Mac**, mit
-dem **Cardputer** (Mnemo-Terminal), über den **Sprach-Satelliten** (Voice PE), über
-**Alexa** und über **Telegram**. Am Cardputer tippst oder sprichst du.
+dem **Mnemo-Terminal** (Taschengerät), über den **Sprach-Satelliten** (Voice PE), über
+**Alexa** und über **Telegram**. Am Mnemo-Terminal tippst oder sprichst du.
 
-**Geht der Cardputer auch unterwegs?**
-Ja. Er braucht nur Internet, zum Beispiel über den Handy-Hotspot, und kein VPN. Einmal
-einrichten: [Mnemo-Terminal](../11-extra-projekte/mnemo-terminal.md).
+**Geht das Mnemo-Terminal auch unterwegs?**
+Ja. Es braucht nur Internet, zum Beispiel über den Handy-Hotspot, und kein VPN. Einmal
+einrichten: [Anleitung](../11-extra-projekte/mnemo-terminal.md).
 
 **Hat das Mnemosyneum ein CAD-Programm?**
 Ja. Das Mnemosyneum hat mit **Forma CAD** ein eigenes CAD-Programm zum

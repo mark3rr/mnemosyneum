@@ -54,7 +54,7 @@ Notiz, verschwindet sie beim nächsten Lauf auch dort.
 
 Fragst du am Terminal nach einem Rezept, liest es Mnemosyneum **am Stück** vor: erst
 die Zutaten, dann die Zubereitung. Bei einem langen Rezept dauert es bis zu gut einer
-Minute, bis die Stimme beginnt. Am Cardputer ADV stoppt eine beliebige Taste das Vorlesen
+Minute, bis die Stimme beginnt. Am Mnemo-Terminal stoppt eine beliebige Taste das Vorlesen
 (ab Firmware 1.0.47), der Text bleibt stehen.
 
 ## Erfolgskontrolle

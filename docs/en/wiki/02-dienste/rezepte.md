@@ -53,7 +53,7 @@ next run.
 
 If you ask for a recipe at the terminal, Mnemosyneum reads it **in one piece**: the
 ingredients first, then the preparation. With a long recipe it can take a good minute until
-the voice starts. On the Cardputer ADV any key stops the reading (from firmware 1.0.47 on),
+the voice starts. On the Mnemo-Terminal any key stops the reading (from firmware 1.0.47 on),
 the text stays.
 
 ## Check the result

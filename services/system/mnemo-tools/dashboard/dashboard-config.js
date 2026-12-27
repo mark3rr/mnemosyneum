@@ -359,6 +359,13 @@ window.DASHBOARD_CONFIG = {
       description_en: "Per service: what is reported, how and where",
     },
     {
+      // ADR-0217: pocket terminal -- lock it when lost, see the last contact.
+      name: "Mnemo-Terminal",
+      app: "/terminal.html",
+      description: "Sperren bei Verlust · letzter Kontakt",
+      description_en: "Lock when lost · last contact",
+    },
+    {
       // ADR-0123: alarm agent -- monitor conditions and notify via push
       // (first alarm: GPU price alarm). Page from the Job API (/alarme),
       // actions behind the API key (administrators only).

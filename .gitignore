@@ -270,6 +270,8 @@ services/system/mnemo-tools/dashboard/webprojekte.json
 # Testdienst-Website (ADR-0108/0109): eigene Instanz -- versteckter Ordner,
 # Worker-Token, Admin-Passwort-Hash, PayPal-Sandbox-Daten. Nie versionieren.
 config/mnemo/service-webspace.json
+# Schon beantwortete Terminal-Anfragen (ADR-0217, Schutz vor Wiederholung) -- nicht löschen.
+config/mnemo/terminal-gesehen.txt
 # Aus der obigen Datei erzeugt bzw. Laufzeitdaten der Website (lokale Tests)
 services/website/config/config.php
 services/website/data/

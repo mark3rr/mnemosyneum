@@ -33,6 +33,10 @@ dem **Mnemo-Terminal** (Taschengerät), über den **Sprach-Satelliten** (Voice P
 Ja. Es braucht nur Internet, zum Beispiel über den Handy-Hotspot, und kein VPN. Einmal
 einrichten: [Anleitung](../11-extra-projekte/mnemo-terminal.md).
 
+**Ich habe das Mnemo-Terminal verloren. Was tun?**
+Im Dashboard die Kachel **Mnemo-Terminal** öffnen und **Terminal sperren** antippen. Es
+bekommt dann sofort keine Antworten mehr.
+
 **Hat das Mnemosyneum ein CAD-Programm?**
 Ja. Das Mnemosyneum hat mit **Forma CAD** ein eigenes CAD-Programm zum
 Konstruieren von 3D-Teilen direkt im Browser — lokal, ohne Cloud. Siehe

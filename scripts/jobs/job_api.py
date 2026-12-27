@@ -88,6 +88,7 @@ import nachrichten  # ADR-0173: message module (mailboxes, 30-minute sessions)
 import erinnerungen  # ADR-0173: shared reminder lists, changes only after the owner's yes on the phone
 import werkzeuge  # ADR-0213: shared tool list for chat/voice/terminal/mnemo
 import hinweise  # ADR-0207: short notices for the terminal, no private content
+import terminal_zustand  # ADR-0217: lock and last contact of the Mnemo-Terminal
 import mitteilungen  # ADR-0216: per service, whether and where notifications arrive
 import vorschlaege  # ADR-0213: "propose, then confirm in the app" queue for changing tools
 import verlauf  # ADR-0179: shared, configurable limit for histories/messages, with clear
@@ -1646,7 +1647,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._handle_band_einkaufen()
         # ADR-0207: M5 Cardputer "Mnemo-Terminal" -- scoped client "terminal".
         if route.startswith("/terminal/"):
+            # The relay poller calls from this host and records its contacts itself.
+            if not ipaddress.ip_address(self.client_address[0]).is_loopback:
+                terminal_zustand.kontakt("direkt")
             return self._handle_terminal(route)
+        if route == "/geraete/terminal":
+            return self._handle_terminal_sperre()
         # ADR-0192: text -> speech with the Mnemosyneum's own Piper voice (the same
         # voice as Assist), so the Mac voice feature speaks in that voice instead
         # of a macOS system voice. Proxies to the local TTS bridge (127.0.0.1:5050,
@@ -3882,6 +3888,19 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as exc:
             return self._error(400, "invalid_request", str(exc))
         return self._error(404, "not_found", t(f"unbekannter Push-Endpunkt {route}", f"unknown push endpoint {route}"))
+
+    def _handle_terminal_sperre(self):
+        """ADR-0217: GET the state, POST {gesperrt: bool} to lock or unlock. Administrators
+        only, and outside /terminal/ on purpose: the terminal must not unlock itself."""
+        if not _is_admin(self.client_id):
+            return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
+        if self.command == "POST":
+            eintrag = terminal_zustand.client()
+            sperren = self._read_json().get("gesperrt")
+            if eintrag is None or not isinstance(sperren, bool):
+                return self._error(400, "invalid_request", t("Kein Terminal eingerichtet oder ungültige Anfrage.", "No terminal set up or invalid request."))
+            _set_user_enabled(eintrag[0], not sperren)
+        return self._json_response(200, terminal_zustand.zustand(), cache=False)
 
     def _handle_mitteilungen(self, route: str):
         """ADR-0216: which service reports, and where to. Administrators only.

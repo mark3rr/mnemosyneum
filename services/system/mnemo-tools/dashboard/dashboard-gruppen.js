@@ -29,8 +29,8 @@
     { name: "Erstellen", kacheln: ["Kreativstudio", "Logo & SVG", "3D aus Fotos", "Forma CAD", "Slicer", "Fritzing", "TidalCycles", "Webprojekte"] },
     { name: "Medien", kacheln: ["Immich", "Jellyfin", "Navidrome", "Music Assistant", "iCloud"] },
     { name: "Zuhause", kacheln: ["Home Assistant", "Kameras", "OctoPrint", "Weckwort aufnehmen"] },
-    { name: "Persönlich", kacheln: ["Gesundheit", "Karte", "Vaultwarden", "Alarme", "Morgenbriefing"] },
-    { name: "Sicherheit & Netz", kacheln: ["Netzwerk-Scan", "Sicherheit", "CSR-Editor", "Pi-hole 1", "Pi-hole 2"] },
+    { name: "Persönlich", kacheln: ["Gesundheit", "Karte", "Vaultwarden", "Mitteilungen", "Alarme", "Morgenbriefing"] },
+    { name: "Sicherheit & Netz", kacheln: ["Netzwerk-Scan", "Sicherheit", "Mnemo-Terminal", "CSR-Editor", "Pi-hole 1", "Pi-hole 2"] },
     { name: "System", kacheln: ["Container", "Backup", "OpenMediaVault", "Nachtschicht", "Workflows", "Sprint/Task starten", "n8n", "Sprachen", "Mac-Agent"] },
   ];
 

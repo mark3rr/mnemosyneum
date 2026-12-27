@@ -1,0 +1,161 @@
+<!doctype html>
+<!--
+  Mnemo-Terminal (ADR-0217), served as /terminal.html by the dashboard. One job: lock
+  the pocket terminal when it is lost, and show when it was last in contact. The lock
+  sits on the server and works at once, no matter where the device is. Locking needs no
+  confirmation (it is urgent and can be undone), unlocking does.
+  API: GET/POST /v1/geraete/terminal (admin key). No external libraries.
+-->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060912">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="base-uri 'none'; connect-src 'self'">
+<title>Mnemo-Terminal · Mnemosyneum</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script src="/mnemo-i18n.js"></script>
+<script src="/admin-key.js" defer></script>
+<style>
+  :root { color-scheme:dark; --bg:#060912; --field:#0a1221; --line:#283853; --ink:#f2f5ff;
+    --muted:#a5b3cf; --cyan:#67e4ff; --hot:#ffae82; --on:#153449;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace; }
+  * { box-sizing:border-box }
+  [hidden] { display:none !important }
+  body { margin:0; color:var(--ink); min-height:100vh;
+    background:radial-gradient(ellipse at 68% 0%,#171c3a,transparent 58%) var(--bg);
+    font:15px/1.5 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif;
+    padding:env(safe-area-inset-top) max(16px,env(safe-area-inset-right)) calc(30px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left)) }
+  header,main { max-width:760px; margin:auto }
+  header { padding:12px 0; border-bottom:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; gap:10px }
+  .brand { font-weight:700; letter-spacing:-.02em; font-size:17px; display:flex; align-items:center; gap:10px }
+  .brand img { width:30px }
+  a { text-decoration:none; color:inherit } a:hover { color:var(--cyan) }
+  main a:not(.weg) { color:var(--cyan) }
+  h1,h2,h3,p { margin:0 } h1 { font-size:clamp(1.7rem,4vw,2.4rem); letter-spacing:-.03em }
+  h2 { font-size:.82rem; font-weight:600; color:var(--muted); margin:26px 0 10px }
+  h3 { font-size:1rem; letter-spacing:-.01em; overflow-wrap:anywhere }
+  .intro { padding:18px 0 0 }
+  p { color:var(--muted) } .note { font-size:.84rem; color:var(--muted) }
+  input,select,button,.weg { font:inherit; color:inherit; background:var(--field); border:1px solid var(--line); border-radius:10px; min-height:44px }
+  input,select { padding:9px 12px; font-size:16px; width:100%; accent-color:var(--cyan) }
+  button { padding:9px 15px; cursor:pointer; font-size:.9rem; font-weight:600 }
+  button:hover { border-color:#4d708e; color:var(--cyan) } button:disabled { opacity:.5; cursor:default }
+  .primary { color:#052034; background:var(--cyan); border-color:transparent }
+  .primary:not(:disabled):hover { color:#031421; background:#a1efff }
+  .ghost { background:transparent; border-color:transparent; color:var(--muted) }
+  .icon { width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round }
+  header button { min-width:44px; height:44px; padding:0 10px; white-space:nowrap }
+  .panel,.card { border:1px solid var(--line); border-radius:16px; padding:18px; background:linear-gradient(133deg,#131e33,#0d1526) }
+  .card { padding:10px 16px; border-radius:14px; margin-bottom:10px }
+  .err { color:var(--hot) }
+  .panel { margin-top:18px } .panel h2 { font-size:1.25rem; color:var(--ink); margin:0 0 4px; display:flex; align-items:center; gap:10px }
+  .punkt { width:12px; height:12px; border-radius:50%; background:#5fd38d; flex:none } .gesperrt .punkt { background:var(--hot) }
+  #knopf { width:100%; min-height:56px; font-size:1.05rem; margin-top:18px }
+  #knopf.sperren { color:#fff; background:#b3283f; border-color:transparent }
+  .login { display:flex; gap:10px; flex-wrap:wrap }
+  :focus-visible { outline:2px solid var(--cyan); outline-offset:2px }
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="/"><img src="/favicon.svg" alt="">Mnemosyneum</a>
+  <div style="display:flex;gap:8px">
+    <button id="change" class="ghost" hidden aria-label="Schlüssel wechseln" title="Schlüssel wechseln" data-en-aria-label="Change key" data-en-title="Change key">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3M14 9l2 2"/></svg></button>
+    <button id="lang" data-en="DE" lang="en">EN</button>
+  </div>
+</header>
+<main>
+  <!-- Login -->
+  <section id="welcome" class="panel" style="margin-top:6vh">
+    <h1>Mnemo-Terminal</h1>
+    <p style="margin:10px 0 16px" data-en="Lock the terminal if it is lost.">Sperre das Terminal, wenn es verloren ist.</p>
+    <form id="login" class="login">
+      <input type="password" id="apiKey" required autocomplete="off" spellcheck="false" autocapitalize="off" style="flex:1;min-width:200px"
+        placeholder="API-Schlüssel für Verwalter" data-en-placeholder="Administrator API key" aria-label="API-Schlüssel für Verwalter" data-en-aria-label="Administrator API key">
+      <button class="primary" id="enter" data-en="Open">Öffnen</button>
+    </form>
+    <p id="loginError" class="note err" hidden></p>
+  </section>
+
+  <!-- Workspace -->
+  <section id="workspace" hidden>
+    <div class="intro"><h1>Mnemo-Terminal</h1></div>
+    <div class="panel" id="karte">
+      <h2><span class="punkt" aria-hidden="true"></span><span id="titel" role="status"></span></h2>
+      <p id="text"></p>
+      <p class="note" id="kontakt" style="margin-top:8px"></p>
+      <button type="button" id="knopf" hidden></button>
+      <p class="note err" id="fehler" role="alert" style="margin-top:10px" hidden></p>
+    </div>
+    <div class="panel" id="verloren" hidden>
+      <h2 data-en="Device gone for good?">Gerät endgültig weg?</h2>
+      <p class="note" data-en="Leave it locked. Before you set up a new one, have new keys made: the old ones could be read from the device.">Lass es gesperrt. Bevor du ein neues einrichtest, lass neue Schlüssel erzeugen: Die alten könnten aus dem Gerät ausgelesen werden.</p>
+    </div>
+    <p class="note" style="margin-top:18px"><a href="/mitteilungen.html" style="color:var(--cyan)" data-en="Choose what appears on the terminal">Festlegen, was am Terminal erscheint</a></p>
+  </section>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const T = window.mnemoT || (de => de);
+  let key = "", stand = null;
+
+  async function api(body) {
+    let r;
+    try {
+      r = await fetch("/v1/geraete/terminal", {method:body ? "POST" : "GET", mode:"same-origin", cache:"no-store", redirect:"error",
+        headers:{"X-Mnemo-Api-Key":key, ...(body && {"Content-Type":"application/json"})}, body:body && JSON.stringify(body)});
+    } catch { throw new Error(T("Dienst nicht erreichbar.", "Service unreachable.")); }
+    if (r.status === 401 || r.status === 403) { abmelden(T("Bitte prüfe deinen Verwalterschlüssel.", "Check your administrator key.")); throw new Error(); }
+    const d = await r.json().catch(() => null);
+    if (!r.ok) throw new Error(d?.error?.message || T("Anfrage fehlgeschlagen", "Request failed") + " (HTTP " + r.status + ")");
+    return d;
+  }
+
+  function zeigen() {
+    const {eingerichtet, gesperrt, kontakt, relais} = stand;
+    $("karte").classList.toggle("gesperrt", gesperrt); $("verloren").hidden = !gesperrt;
+    $("titel").textContent = !eingerichtet ? T("Noch nicht eingerichtet", "Not set up yet") : gesperrt ? T("Gesperrt", "Locked") : T("Aktiv", "Active");
+    $("text").textContent = !eingerichtet ? T("Die Anleitung steht im Wiki unter „Mnemo-Terminal“.", "The instructions are in the wiki under “Mnemo-Terminal”.")
+      : gesperrt ? T("Das Terminal bekommt keine Antworten mehr und kann nichts schalten.", "The terminal gets no more answers and cannot switch anything.")
+      : T("Es kann Fragen stellen, im Haus schalten und die Einkaufsliste lesen.", "It can ask questions, switch things at home and read the shopping list.");
+    const wann = kontakt && new Intl.DateTimeFormat(window.mnemoLang === "en" ? "en-GB" : "de-DE", {dateStyle:"medium", timeStyle:"short"}).format(kontakt.zeit * 1000);
+    $("kontakt").textContent = kontakt ? T("Letzter Kontakt: ", "Last contact: ") + wann + (relais && kontakt.weg === "relais" ? T(", über den Webspace", ", through the webspace") : "")
+      : eingerichtet ? T("Letzter Kontakt: noch keiner aufgezeichnet.", "Last contact: none recorded yet.") : "";
+    $("knopf").hidden = !eingerichtet; $("knopf").className = gesperrt ? "" : "sperren"; $("knopf").disabled = false;
+    $("knopf").textContent = gesperrt ? T("Terminal entsperren", "Unlock terminal") : T("Terminal sperren", "Lock terminal");
+  }
+
+  $("knopf").onclick = async () => {
+    const sperren = !stand.gesperrt;
+    if (!sperren && !confirm(T("Hast du das Terminal wieder in der Hand?", "Do you have the terminal back in your hands?"))) return;
+    $("knopf").disabled = true; $("fehler").hidden = true;
+    try { stand = await api({gesperrt:sperren}); zeigen(); }
+    catch (e) { $("knopf").disabled = false; if (e.message) { $("fehler").textContent = e.message; $("fehler").hidden = false; } }
+  };
+
+  // --- key handling, like the other admin pages ---
+  function abmelden(text = "") {
+    key = ""; stand = null; $("workspace").hidden = $("change").hidden = true; $("welcome").hidden = false;
+    $("enter").disabled = false; $("apiKey").value = ""; $("loginError").textContent = text; $("loginError").hidden = !text;
+  }
+  async function verbinden() {
+    $("enter").disabled = true; $("loginError").hidden = true;
+    try { stand = await api(); $("welcome").hidden = true; $("workspace").hidden = $("change").hidden = false; zeigen(); }
+    catch (e) { $("enter").disabled = false; if (e.message) { $("loginError").textContent = e.message; $("loginError").hidden = false; } }
+  }
+  $("login").onsubmit = e => { e.preventDefault(); key = $("apiKey").value.trim(); $("apiKey").value = ""; if (key) verbinden(); };
+  $("change").onclick = () => { abmelden(); $("apiKey").focus(); };
+  $("lang").onclick = () => window.mnemoSetLang(window.mnemoLang === "de" ? "en" : "de");
+  try { key = localStorage.getItem("mnemoJobApiKey") || ""; } catch { /* storage off */ }
+  if (key) verbinden();
+})();
+</script>
+<script src="/app-nav.js"></script>
+</body>
+</html>

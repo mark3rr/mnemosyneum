@@ -18,7 +18,8 @@
 # Config      : config/mnemo/service-webspace.json (gitignored, 0600) --
 #               public_url, worker_token, terminal_enc_key. The local terminal
 #               API key comes from config/mnemo/job-api-clients.json.
-# Decision    : ADR-0209.
+#               A locked terminal (ADR-0217) gets "locked" as its answer.
+# Decision    : ADR-0209, ADR-0217 (each request only once, lock).
 # =============================================================================
 from __future__ import annotations
 
@@ -31,11 +32,14 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import OrderedDict
 from pathlib import Path
+
+import terminal_zustand
 
 REPO = Path(__file__).resolve().parents[2]
 WEBSPACE_CFG = REPO / "config" / "mnemo" / "service-webspace.json"
-CLIENTS = REPO / "config" / "mnemo" / "job-api-clients.json"
+GESEHEN = REPO / "config" / "mnemo" / "terminal-gesehen.txt"   # nonces, one per line; never delete
 LOCAL = "http://127.0.0.1:5070"                            # local job-api (host)
 
 POLL_SECONDS = 1.5            # pickup cadence; the small screen tolerates ~1-2 s
@@ -46,6 +50,7 @@ HTTP_TIMEOUT = 140           # answering and speaking a long answer; the device 
 # base64 ≈ 4/3) -- otherwise the relay would reject the answer and the device
 # would never get one. On exceed we drop the audio and return text only.
 MAX_ANTWORT_JSON = 2_300_000
+ANTWORTEN_MAX = 8            # answers kept for a repeated request (a spoken one is up to 3 MB)
 
 
 # --- Configuration -----------------------------------------------------------
@@ -77,16 +82,41 @@ def _load():
 def _local_terminal_key() -> str:
     """The key of the local job-api client with the 'terminal' scope -- used to
     call the local terminal route, so the relay reuses the exact same answering
-    logic. Matched by scope, not by the free-form client name."""
+    logic."""
+    c = terminal_zustand.client()
+    return (c[1].get("key") or "") if c else ""
+
+
+# --- Replay protection (ADR-0217) ----------------------------------------------
+# Whoever controls the webspace cannot read a request, but could store it and hand it
+# in again ("turn the light on"). Every request carries a random nonce that AES-GCM
+# protects against changes, so a request is carried out only once per nonce -- forever.
+
+def _schon_gesehen() -> set[str]:
+    """All nonces seen so far; read once, afterwards kept in RAM (_gesehen)."""
     try:
-        clients = json.loads(CLIENTS.read_text())
-    except (OSError, json.JSONDecodeError):
-        return ""
-    items = clients.values() if isinstance(clients, dict) else clients
-    for c in items:
-        if isinstance(c, dict) and "terminal" in (c.get("scopes") or []) and c.get("enabled", True):
-            return c.get("key") or ""
-    return ""
+        return set(GESEHEN.read_text().split())
+    except FileNotFoundError:
+        return set()
+
+
+_gesehen: set[str] | None = None
+# nonce -> encrypted answer. The device sends the same request again if the connection
+# broke; it then gets the same answer and nothing is carried out twice.
+_antworten: OrderedDict[str, str] = OrderedDict()
+
+
+def _merken(nonce: str) -> None:
+    """Written to disk BEFORE the request is carried out. If that fails, the error
+    propagates and nothing is carried out: better no answer than no protection."""
+    neu = not GESEHEN.exists()
+    with open(GESEHEN, "a") as f:
+        f.write(nonce + "\n")
+        f.flush()
+        os.fsync(f.fileno())
+    if neu:
+        os.chmod(GESEHEN, 0o600)
+    _gesehen.add(nonce)
 
 
 # --- Encryption (AES-256-GCM, compatible with the ESP32 mbedtls side) ---------
@@ -214,28 +244,52 @@ def _antwort_sprache(local_key: str, wav: bytes) -> str:
 
 # --- Main loop ----------------------------------------------------------------
 
+def _hinweis(art: str, text: str) -> str:
+    """A short message in the shape the device expects for this operation."""
+    if art == "frage":
+        return text
+    return json.dumps({"frage": "", "antwort": text} if art == "sprache" else {"fehler": text}, ensure_ascii=False)
+
+
+def _ausfuehren(art: str, klar: bytes, local_key: str) -> str:
+    """Carry out one request and return the answer in plain text."""
+    if terminal_zustand.gesperrt():
+        return _hinweis(art, "Dieses Terminal ist gesperrt.")
+    try:
+        if art == "sprache":
+            return _antwort_sprache(local_key, klar)                 # klar = WAV bytes
+        return _antwort_fuer(art, klar.decode("utf-8"), local_key) or "Keine Antwort."
+    except Exception as exc:  # noqa: BLE001 -- one bad job must not block the others
+        return _hinweis(art, "Konnte gerade nicht antworten." if art == "frage" else str(exc)[:120])
+
+
+def _antwort_chiffrat(art: str, c: str, enc: bytes, local_key: str) -> str | None:
+    """Encrypted answer for one encrypted request; None if it is not from the device."""
+    global _gesehen
+    try:
+        klar = _entschluesseln(enc, c)
+        nonce = base64.b64decode(c)[:12].hex()
+    except Exception:  # noqa: BLE001 -- a corrupt/foreign blob must not stall the loop
+        return None
+    if _gesehen is None:
+        _gesehen = _schon_gesehen()
+    if nonce in _gesehen:
+        return _antworten.get(nonce) or _verschluesseln(enc, _hinweis(art, "Diese Anfrage wurde schon beantwortet."))
+    _merken(nonce)
+    terminal_zustand.kontakt("relais")
+    antwort = _verschluesseln(enc, _ausfuehren(art, klar, local_key))
+    _antworten[nonce] = antwort
+    while len(_antworten) > ANTWORTEN_MAX:
+        _antworten.popitem(last=False)
+    return antwort
+
+
 def _runde(api: str, worker: str, enc: bytes, local_key: str) -> None:
-    offen = _get(f"{api}/offen", worker).get("offen") or []
-    for eintrag in offen:
-        rid = eintrag.get("id") or ""
-        art = eintrag.get("art") or "frage"
-        c = eintrag.get("c") or ""
-        if not rid or not c:
-            continue
-        try:
-            klar = _entschluesseln(enc, c)          # raw bytes
-        except Exception:  # noqa: BLE001 -- a corrupt/foreign blob must not stall the loop
-            continue
-        try:
-            if art == "sprache":
-                antwort = _antwort_sprache(local_key, klar)           # klar = WAV bytes
-            else:
-                antwort = _antwort_fuer(art, klar.decode("utf-8"), local_key) or "Keine Antwort."
-        except Exception as exc:  # noqa: BLE001 -- one bad job must not block the others
-            antwort = ("Konnte gerade nicht antworten." if art == "frage"
-                       else json.dumps({"fehler": str(exc)[:120]}, ensure_ascii=False))
-        c2 = _verschluesseln(enc, antwort)
-        _post(f"{api}/antwort/{rid}", worker, {"c": c2})
+    for eintrag in _get(f"{api}/offen", worker).get("offen") or []:
+        rid, c = eintrag.get("id") or "", eintrag.get("c") or ""
+        antwort = _antwort_chiffrat(eintrag.get("art") or "frage", c, enc, local_key) if rid and c else None
+        if antwort is not None:
+            _post(f"{api}/antwort/{rid}", worker, {"c": antwort})
 
 
 def main() -> int:

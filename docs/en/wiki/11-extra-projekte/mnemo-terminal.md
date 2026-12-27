@@ -86,6 +86,23 @@ for the terminal — hence the two ways above.
 
 ---
 
+## Terminal lost? Lock it
+
+1. Open the tile **Mnemo-Terminal** on the dashboard (`/terminal.html`).
+2. Tap **Lock terminal**. It works at once and on every way: at home, through the webspace
+   and through the port forwarding.
+3. **Last contact** shows when the device was last heard of. Through the webspace this also
+   works while it is locked.
+
+Got it back? **Unlock terminal**. What was asked in the meantime is not carried out later. If
+it stays lost, leave it locked. Before you set up a new device, all three keys must be made
+anew (API key, device token, AES key), because the old ones can be read from the device's memory.
+
+**Protection against repetition:** the server carries out every request from the webspace only
+once. A request that was captured and handed in again, such as "light on", has no effect.
+
+---
+
 ## Verification
 
 - At home: a typed question gets an answer; the server status shows a data age of
@@ -148,6 +165,9 @@ Two ways, both documented and usable:
 ### User management / API keys
 
 - Local client `terminal` (scope `terminal`) in `job-api-clients.json`.
+- Lock and unlock: `GET/POST /v1/geraete/terminal` (administrators only, ADR-0217);
+  switches off the client `terminal`.
+- Requests already answered: `config/mnemo/terminal-gesehen.txt`, do not delete.
 - Relay: device token (bearer) on the device; its hash is in the webspace
   `config.php`. The AES key lives only on the device and the home server
   (`config/mnemo/service-webspace.json`), **never** on the webspace. All

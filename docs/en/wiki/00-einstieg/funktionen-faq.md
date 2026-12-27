@@ -33,6 +33,10 @@ The **chat** in the browser, the apps on **iPhone, iPad, Apple Watch and Mac**, 
 Yes. It only needs internet, for example your phone's hotspot, and no VPN. Set it up
 once: [instructions](../11-extra-projekte/mnemo-terminal.md).
 
+**I lost the Mnemo-Terminal. What now?**
+Open the tile **Mnemo-Terminal** on the dashboard and tap **Lock terminal**. It gets no more
+answers from that moment on.
+
 **Does Mnemosyneum have a CAD program?**
 Yes. Mnemosyneum has its own CAD program, **Forma CAD**, for designing 3D parts
 right in the browser — local, no cloud. See

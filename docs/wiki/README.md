@@ -78,6 +78,7 @@ Wenn du dieses Wiki zum ersten Mal aufschlägst: lies zuerst
 - [Qdrant](02-dienste/qdrant.md) — die Wissens-Datenbank
 - [Immich](02-dienste/immich.md) — deine Foto- und Videobibliothek
 - [Navidrome](02-dienste/navidrome.md) — dein Musik-Streaming-Server
+- [Gekaufte Musik holen](02-dienste/gekaufte-musik.md) — früher bei Apple gekaufte Lieder ohne iTunes über den Mac auf den Server laden
 - [Music Assistant](02-dienste/music-assistant.md) — Musik aus Navidrome auf allen Lautsprechern, steuerbar in Home Assistant
 - [TidalCycles (Strudel)](02-dienste/tidalcycles.md) — Live-Coding Musik im Browser, lokal gehostet, mit Beispiel-Tracks
 - [Vaultwarden](02-dienste/vaultwarden.md) — deine Passwortverwaltung

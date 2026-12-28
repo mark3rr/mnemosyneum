@@ -218,7 +218,7 @@ Release-Notes lesen und das neue Image mit Trivy prüfen, dann
 | Spotify fehlt in der Liste | Einrichtung vor dem letzten Schritt beendet | Spotify noch einmal hinzufügen, bis **Fertig** |
 | Spotify findet Lieder, spielt sie aber nicht („audio key“ im Protokoll) | Spotify lehnt librespot für das Konto ab | auf Spotify Soloist umstellen |
 | Lied steht in der Bibliothek, liegt aber nicht auf dem Server | Es ist ein Lieblingssong von Spotify. In den Angaben zum Lied steht dessen Quelle | – |
-| Gekaufte oder geladene iTunes-Lieder fehlen | Dateien mit der Endung `.m4p` sind kopiergeschützt, Navidrome liest sie nicht ein | über Spotify abspielen |
+| Gekaufte oder geladene iTunes-Lieder fehlen | Dateien mit der Endung `.m4p` sind kopiergeschützt, Navidrome liest sie nicht ein | gekaufte Lieder [neu laden lassen](gekaufte-musik.md), andere über Spotify abspielen |
 | „Die Musiksuche ist gerade zu langsam“ | Spotify bremst den gemeinsamen Schlüssel | eigenen Entwickler-Schlüssel eintragen |
 | Fehler „Smart Fades“ im Protokoll | Zusatzfunktion lädt ein KI-Modell aus dem Netz | abgeschaltet lassen (macht `musik-einrichten.py`) |
 

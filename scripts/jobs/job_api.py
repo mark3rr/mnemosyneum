@@ -84,6 +84,7 @@ from rag.vorlesen import ist_fuers_haus, musikbitte, vorlesebitte  # noqa: E402 
 import pegel  # ADR-0212: one loudness for every voice
 import stimmen_manager  # ADR-0212: own voices cloned from a recording (OmniVoice)
 import mac_agent  # ADR-0172: Mac agent ("Nemo für den Mac"), tools run by the macOS app
+import musik_import  # ADR-0224: purchased music from the Mac
 import nachrichten  # ADR-0173: message module (mailboxes, 30-minute sessions)
 import erinnerungen  # ADR-0173: shared reminder lists, changes only after the owner's yes on the phone
 import werkzeuge  # ADR-0213: shared tool list for chat/voice/terminal/mnemo
@@ -694,7 +695,7 @@ _rate_windows: dict[tuple[str, str], deque] = defaultdict(deque)
 # --- Rate limit and request log ----------------------------------------------
 # Minimum per minute for the cheap buckets. The client's own limit (usually 10) is
 # meant for expensive jobs; the phone alone polls four notices every 30 s.
-_BUCKET_MINDESTENS = {"notification": 30, "owner_action": 30, "voice": 40, "speech": 40, "settings": 60}
+_BUCKET_MINDESTENS = {"notification": 30, "owner_action": 30, "voice": 40, "speech": 40, "settings": 60, "music_upload": 120}
 
 
 def _extllm_anwenden() -> bool:
@@ -719,6 +720,9 @@ def _rate_bucket(method: str, route: str) -> str:
         return "notification"
     if method == "POST" and route in ("/erinnerungen/listen", "/mac/erinnerungen"):
         return "reminder_upload"
+    # One request per purchased song (ADR-0224).
+    if route.startswith("/mac/musik/"):
+        return "music_upload"
     # Unlocking, reading and answering inside the app.
     if route.startswith(("/nachrichten/", "/vorschlaege/", "/erinnerungen/")):
         return "owner_action"
@@ -2172,6 +2176,10 @@ class Handler(BaseHTTPRequestHandler):
                                  Mac key = to the server (see mac_agent.nachricht)
         POST /mac/selbst         (Mac key or admin) {werkzeug}: "run now" from the app's menu,
                                  queued like any job so it shows on /mac
+        POST /mac/musik/liste    (Mac key or admin) {lieder}: purchases -> ids to fetch (ADR-0224)
+        POST /mac/musik/datei    (Mac key or admin) one song as body, its id in X-Musik-Id
+        POST /mac/musik/fehler   (Mac key or admin) {id, grund}: a song the Mac could not get
+        POST /mac/musik          (admins) {aktiv, nochmal}: switch, try failed songs again
         POST /mac/ziel           (admins) {bereich, unterordner}: where the files land
         POST /mac/ssh/freigeben  (admins) approve the app's SSH key for that target
         POST /mac/fotos          (admins) {aktiv, immich_url, album}: photos library -> Immich
@@ -2205,6 +2213,13 @@ class Handler(BaseHTTPRequestHandler):
                 # Apple Notes folder "Rezepte"; we replace our copy. Numbers only back.
                 return self._json_response(200, rezept_manager.notizen_setzen(
                     (self._read_json().get("notizen")) or []), cache=False)
+            if route == "/mac/musik/liste" and post:
+                return self._json_response(200, musik_import.liste(self._read_json().get("lieder")), cache=False)
+            if route == "/mac/musik/fehler" and post:
+                b = self._read_json()
+                return self._json_response(200, musik_import.fehler(str(b.get("id", "")), str(b.get("grund", ""))), cache=False)
+            if route == "/mac/musik/datei" and post:
+                return self._musik_datei()
             # Everything else changes or shows the agent: administrators only (not the Mac's own key).
             if not _is_admin(self.client_id):
                 return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
@@ -2243,15 +2258,28 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/mac/fotos" and post:
                 b = self._read_json()
                 return self._json_response(200, mac_agent.fotos_setzen(bool(b.get("aktiv")), str(b.get("immich_url", "")), str(b.get("album", ""))), cache=False)
+            if route == "/mac/musik" and post:
+                b = self._read_json()
+                return self._json_response(200, musik_import.einstellen(bool(b.get("aktiv")), bool(b.get("nochmal"))), cache=False)
             if route == "/mac/ssh/freigeben" and post:
                 return self._json_response(200, mac_agent.ssh_freigeben(), cache=False)
             if route == "/mac/schluessel" and post:
                 return self._json_response(201, mac_agent.schluessel_neu(_add_user, _remove_user, _bind_message_address), cache=False)
-        except mac_agent.MacFehler as exc:
+        except (mac_agent.MacFehler, musik_import.MusikFehler) as exc:
             return self._error(exc.code, "mac", str(exc))
         except Exception as exc:  # noqa: BLE001 -- e.g. BackupError from the path check
             return self._error(400, "mac", str(exc))
         return self._error(404, "not_found", t(f"unbekannter Mac-Endpunkt {self.command} {route}", f"unknown Mac endpoint {self.command} {route}"))
+
+    def _musik_datei(self):
+        """ADR-0224: one purchased song from the Mac, streamed to the disk and checked there."""
+        lengths = self.headers.get_all("Content-Length", [])
+        if "Transfer-Encoding" in self.headers or len(lengths) != 1 or not re.fullmatch(r"[1-9][0-9]{0,9}", lengths[0]):
+            return self._error(400, "invalid_length", t("Ungültige Länge.", "Invalid length."))
+        # A refusal before the body was read would leave its bytes on the connection.
+        self.close_connection = True
+        self.connection.settimeout(90)
+        return self._json_response(200, musik_import.datei(self.headers.get("X-Musik-Id", ""), self.rfile.read, int(lengths[0])), cache=False)
 
     def _handle_nachrichten(self, route: str):
         """ADR-0173 -- message module (scripts/jobs/nachrichten.py):

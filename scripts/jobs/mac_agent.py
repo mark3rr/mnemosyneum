@@ -34,6 +34,7 @@ import time
 from pathlib import Path
 
 from sprache import t  # ADR-0149: messages German/English
+import musik_import    # ADR-0224: purchased music, piece by piece into the own collection
 import erinnerungen    # ADR-0178: the Mac is the autonomous executor for its reminder lists
 import verlauf         # ADR-0179: shared limit for histories/messages, with clear
 
@@ -72,6 +73,10 @@ WERKZEUGE = {
     # aus Chat/Sprache/Terminal die vorhandenen Rezepte finden. Nur lesen, kein
     # Parameter; die App meldet das Ergebnis an POST /v1/mac/rezepte.
     "rezepte_lesen": {"titel": "Rezepte aus Notizen lesen", "titel_en": "Read recipes from Notes", "aendert": False},
+    # Songs bought in the iTunes Store (ADR-0224): the app downloads a small package and
+    # sends it here; the next package is queued by itself (_musik_anlegen). Adds downloads
+    # to the Music app, deletes nothing.
+    "musik_kaeufe": {"titel": "Gekaufte Musik laden", "titel_en": "Fetch purchased music", "aendert": False},
 }
 IMMICH_CONTAINER = "immich-server"   # its /data mount = where uploads land (free space shown on /mac)
 _URL = re.compile(r"^https?://[A-Za-z0-9.-]+(:\d{1,5})?(/[\w./-]*)?$")
@@ -179,6 +184,7 @@ def melden(bericht: dict) -> dict:
         }
         _verloren_markieren(daten)
         _zeitplan_anlegen(daten, werkzeuge)
+        _musik_anlegen(daten, werkzeuge)
         offen = [a for a in daten["auftraege"] if a["status"] == "wartet" and a["werkzeug"] in werkzeuge]
         for a in offen:
             a.update(status="laeuft", abgeholt=time.time())
@@ -261,6 +267,8 @@ def ergebnis(auftrag_id: str, ok: bool, ausgabe: str) -> dict:
             auftrag("rezepte_lesen", None, "auto-nach-notiz")
         except Exception:  # noqa: BLE001 -- best effort; the daily run covers it anyway
             pass
+    if ok and a.get("werkzeug") == "musik_kaeufe" and (meldung := musik_import.fertig_text()):
+        _melden(*meldung)
     if not ok:
         # Only the tool's name and the first line of the error -- the output may name private files.
         _melden(f"Mac: {WERKZEUGE.get(a['werkzeug'], {}).get('titel', a['werkzeug'])} fehlgeschlagen",
@@ -299,6 +307,21 @@ def _zeitplan_anlegen(daten: dict, werkzeuge: list) -> None:
         daten["auftraege"] = verlauf.kappen(daten["auftraege"] + [{"id": secrets.token_hex(6), "werkzeug": werkzeug, "parameter": {},
                                                     "status": "wartet", "angelegt": time.time(), "von": "zeitplan"}])
         gelaufen[werkzeug] = heute
+
+
+def _musik_anlegen(daten: dict, werkzeuge: list) -> None:
+    """Queue the next small package of purchased songs once the previous one is done (ADR-0224)."""
+    if "musik_kaeufe" not in werkzeuge:
+        return
+    bisher = [a for a in daten["auftraege"] if a["werkzeug"] == "musik_kaeufe"]
+    for a in bisher:
+        if a["status"] == "laeuft" and musik_import.haengt(a):
+            a.update(status="verloren", fertig=time.time())
+    if any(a["status"] in ("wartet", "laeuft") for a in bisher):
+        return
+    if musik_import.faellig(bisher[-1] if bisher else None):
+        daten["auftraege"] = verlauf.kappen(daten["auftraege"] + [{"id": secrets.token_hex(6), "werkzeug": "musik_kaeufe", "parameter": {},
+                                                    "status": "wartet", "angelegt": time.time(), "von": "zeitplan"}])
 
 
 def zeitplan_setzen(plan: dict) -> dict:
@@ -523,6 +546,8 @@ def auftrag(werkzeug: str, parameter: dict | None = None, von: str = "") -> dict
         raise MacFehler(t(f"Unbekanntes Werkzeug: {werkzeug}", f"unknown tool: {werkzeug}"))
     if werkzeug == "fotos_sync" and not _fotos(_laden())["aktiv"]:
         raise MacFehler(t("Fotos nach Immich ist auf dieser Installation nicht eingeschaltet", "photos to Immich is not switched on for this installation"))
+    if werkzeug == "musik_kaeufe" and not musik_import.uebersicht()["aktiv"]:
+        raise MacFehler(t("Gekaufte Musik laden ist nicht eingeschaltet", "fetching purchased music is not switched on"))
     eintrag = {"id": secrets.token_hex(6), "werkzeug": werkzeug,
                "parameter": parameter if isinstance(parameter, dict) else {},
                "status": "wartet", "angelegt": time.time(), "von": str(von)[:40]}
@@ -620,6 +645,7 @@ def uebersicht() -> dict:
                     "fingerabdruck": ssh.get("schluessel", "")[-24:]},
             "fotos": {**_fotos(daten), "platz_gb": immich_platz_gb()},
             "icloud": _icloud(daten),
+            "musik": musik_import.uebersicht(),
             "erinnerungen": erinnerungen.mac_konfig(),   # ADR-0178: per-list routing + switch
             "verlauf_grenze": verlauf.grenze(),          # ADR-0179: shared limit for histories/messages
             "zeitplan": _zeitplan(daten), "zuletzt_ok": daten.get("zuletzt_ok") or {}}

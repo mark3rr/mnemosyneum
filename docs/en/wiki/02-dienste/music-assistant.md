@@ -204,7 +204,7 @@ Once a year: renew Home Assistant's token (see API keys).
 | Spotify is missing from the list | setup ended before the last step | add Spotify again, up to **Finish** |
 | Spotify finds songs but does not play them ("audio key" in the log) | Spotify rejects librespot for the account | switch to Spotify Soloist |
 | A song is in the library but not on the server | It is a liked song from Spotify. The details of the song name its source | – |
-| Songs bought or downloaded in iTunes are missing | Files ending in `.m4p` are copy-protected, Navidrome does not read them | play them from Spotify |
+| Songs bought or downloaded in iTunes are missing | Files ending in `.m4p` are copy-protected, Navidrome does not read them | have purchased songs [fetched again](gekaufte-musik.md), play others from Spotify |
 | "Die Musiksuche ist gerade zu langsam" | Spotify slows the shared key down | enter a developer key of your own |
 | "Smart Fades" error in the log | extra feature downloads an AI model from the internet | leave it switched off (`musik-einrichten.py` does that) |
 

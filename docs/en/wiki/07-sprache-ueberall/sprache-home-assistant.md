@@ -108,6 +108,8 @@ installation package** – your own devices and projects stay private):
   also matches "drucke" and "ausdrucken".
 - **befehl** (command): a fixed argument list, runs in the background without a shell. Nothing
   from the spoken sentence gets into the command.
+- **ausgabe_sprechen** (say the output): with `true` the system waits for the command and reads out the last line it
+  prints, for example "Der Drucker antwortet nicht". The fixed answer is then not used.
 - **antwort** (answer): read aloud immediately; command errors only appear in the journal
   (`journalctl -u mnemo-ask-api`).
 - Changes to the file take effect immediately, without a restart.

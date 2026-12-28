@@ -17,6 +17,7 @@ and not in the installation package). A list of entries:
     [{"stichwoerter": ["druck", "einkauf"],          # all must occur
       "befehl": ["python3", "scripts/mein-skript.py"],  # without shell, fixed arguments
       "antwort": "Ich drucke den Einkaufszettel.",   # is read out
+      "ausgabe_sprechen": true,                      # optional: wait and say what the command prints
       "timeout_s": 30}]                              # optional
 
 Security: only what the operator stored in this file is executed
@@ -71,6 +72,20 @@ def _ausfuehren(b: dict) -> None:
         sys.stderr.write(f"[sprachbefehl] fehlgeschlagen: {type(exc).__name__}\n")
 
 
+def _gesprochen(b: dict) -> str:
+    """Wait for the command and say its last line: "9 Sachen gedruckt" or "Der Drucker antwortet
+    nicht" is worth a second of patience, a promise without a result is not."""
+    try:
+        r = subprocess.run([str(x) for x in b["befehl"]], cwd=str(REPO), capture_output=True, text=True, timeout=min(b.get("timeout_s", 20), 40))
+        zeilen = [z.strip() for z in r.stdout.splitlines() if z.strip()]
+        if r.returncode == 0 and zeilen:
+            return zeilen[-1][:300]
+        sys.stderr.write(f"[sprachbefehl] Kommando endete mit {r.returncode}\n")
+    except Exception as exc:  # noqa: BLE001 -- a command must never disturb the service
+        sys.stderr.write(f"[sprachbefehl] fehlgeschlagen: {type(exc).__name__}\n")
+    return "Das hat gerade nicht geklappt."
+
+
 def antwort_fuer(frage: str) -> str | None:
     """Does a custom command match? Then start it in the background and return the
     stored answer; otherwise None (the normal path continues).
@@ -79,5 +94,7 @@ def antwort_fuer(frage: str) -> str | None:
     b = passender_befehl(frage)
     if b is None:
         return None
+    if b.get("ausgabe_sprechen"):
+        return _gesprochen(b)
     threading.Thread(target=_ausfuehren, args=(b,), daemon=True).start()
     return str(b.get("antwort") or "Erledigt.")

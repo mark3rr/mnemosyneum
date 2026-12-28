@@ -114,6 +114,8 @@ Die Zuordnung steht in `config/mnemo/zugaenge/sprachbefehle.json` (nur root,
   trifft also auch „drucke“ und „ausdrucken“.
 - **befehl:** feste Argumentliste, läuft im Hintergrund ohne Shell. Aus dem
   gesprochenen Satz gelangt nichts in das Kommando.
+- **ausgabe_sprechen:** mit `true` wartet das System auf das Kommando und liest dessen letzte Ausgabezeile vor, zum Beispiel
+  „Der Drucker antwortet nicht“. Die feste Antwort entfällt dann.
 - **antwort:** wird sofort vorgelesen; Fehler des Kommandos stehen nur im
   Journal (`journalctl -u mnemo-ask-api`).
 - Änderungen an der Datei gelten sofort, ohne Neustart.

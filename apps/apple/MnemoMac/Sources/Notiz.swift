@@ -101,10 +101,11 @@ struct NotizWerkzeug: Werkzeug {
     /// Runs one handler of a script with text arguments and returns its result.
     /// The arguments never become part of the script source.
     @MainActor
-    static func aufrufen(_ skript: String, _ handler: String, _ argumente: [String]) throws -> NSAppleEventDescriptor {
+    static func aufrufen(_ skript: String, _ handler: String, _ argumente: [String],
+                         app: String = "Notizen") throws -> NSAppleEventDescriptor {
         guard let script = NSAppleScript(source: skript) else { throw Fehler("Skript nicht ladbar") }
         var fehler: NSDictionary?
-        guard script.compileAndReturnError(&fehler) else { throw Fehler(meldung(fehler)) }
+        guard script.compileAndReturnError(&fehler) else { throw meldung(fehler, app) }
 
         let liste = NSAppleEventDescriptor.list()
         for (i, text) in argumente.enumerated() { liste.insert(NSAppleEventDescriptor(string: text), at: i + 1) }
@@ -117,28 +118,35 @@ struct NotizWerkzeug: Werkzeug {
         aufruf.setParam(NSAppleEventDescriptor(string: handler.lowercased()), forKeyword: AEKeyword(keyASSubroutineName))
         aufruf.setParam(liste, forKeyword: keyDirectObject)
         let ergebnis = script.executeAppleEvent(aufruf, error: &fehler)
-        if let fehler { throw Fehler(meldung(fehler)) }
+        if let fehler { throw meldung(fehler, app) }
         return ergebnis
     }
 
     /// A short, actionable German message for the server (no note content in it).
-    private static func meldung(_ info: NSDictionary?) -> String {
+    private static func meldung(_ info: NSDictionary?, _ app: String) -> Fehler {
         let nummer = info?[NSAppleScript.errorNumber] as? Int ?? 0
+        return Fehler(text(nummer, info, app), nummer: nummer)
+    }
+
+    private static func text(_ nummer: Int, _ info: NSDictionary?, _ app: String) -> String {
         if nummer == -1712 {
-            return "Notizen hat nicht rechtzeitig geantwortet (Zeitüberschreitung) – Notizen einmal öffnen und erneut versuchen"
+            return "\(app) hat nicht rechtzeitig geantwortet (Zeitüberschreitung) – \(app) einmal öffnen und erneut versuchen"
         }
         if nummer == -1743 {
-            return "keine Berechtigung, Notizen zu steuern (Systemeinstellungen → Datenschutz & Sicherheit → Automation → Mnemosyneum → Notizen)"
+            return "keine Berechtigung, \(app) zu steuern (Systemeinstellungen → Datenschutz & Sicherheit → Automation → Mnemosyneum → \(app))"
         }
         // Own numbers from RezepteLesen.swift.
         if nummer == 9001 { return "Der Ordner hat sich beim Lesen geändert – beim nächsten Lauf erneut versuchen" }
         if nummer == 9002 { return "Den Ordner „\(RezepteLesenWerkzeug.ordner)“ gibt es in Notizen nicht" }
+        // From MusikKaeufe.swift.
+        if nummer == 9003 { return "Die Mediathek hat sich beim Lesen geändert – beim nächsten Lauf erneut versuchen" }
         let text = info?[NSAppleScript.errorMessage] as? String ?? "unbekannter Fehler"
-        return "Notizen-Fehler \(nummer): \(text)"
+        return "\(app)-Fehler \(nummer): \(text)"
     }
 
     struct Fehler: LocalizedError {
         let errorDescription: String?
-        init(_ text: String) { errorDescription = text }
+        var nummer = 0                               // of the AppleScript error, 0 = our own
+        init(_ text: String, nummer: Int = 0) { errorDescription = text; self.nummer = nummer }
     }
 }

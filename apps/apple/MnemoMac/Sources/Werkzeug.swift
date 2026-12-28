@@ -25,7 +25,7 @@ protocol Werkzeug {
 
 enum WerkzeugListe {
     static let alle: [Werkzeug] = [ICloudSync(), FotosSync(), StatusWerkzeug(), IMessageWerkzeug(), NotizWerkzeug(),
-                                    RezepteLesenWerkzeug()]
+                                    RezepteLesenWerkzeug(), MusikKaeufeWerkzeug()]
     static func finden(_ name: String) -> Werkzeug? { alle.first { $0.name == name } }
 }
 

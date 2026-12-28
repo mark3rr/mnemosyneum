@@ -9,6 +9,7 @@
 //   POST /v1/mac/selbst          "run now" from the menu
 //   POST /v1/mac/nachricht       message to the administrators; server messages come in melden
 //   POST /v1/mac/rezepte         recipes read from Apple Notes (tool rezepte_lesen)
+//   POST /v1/mac/musik/...       purchased songs (tool musik_kaeufe)
 // TLS: the installation's own CA (mnemo-root.cer in the bundle) is added as an
 // anchor -- the same trust as MnemoTrust in the iPhone app. System CAs stay
 // valid too, so an Immich behind a public certificate also works.
@@ -52,6 +53,7 @@ struct MeldeAntwort: Decodable {
 
 struct ServerFehler: LocalizedError {
     let text: String
+    var code = 0                      // HTTP status, 0 = no answer from the server
     var errorDescription: String? { text }
 }
 
@@ -105,12 +107,16 @@ enum ServerAPI {
         r.setValue(Einstellungen.appSchluessel, forHTTPHeaderField: "X-Mnemo-Api-Key")
         r.httpBody = try JSONSerialization.data(withJSONObject: json)
         let (daten, antwort) = try await MnemoVertrauen.shared.session.data(for: r)
+        return try pruefen(daten, antwort)
+    }
+
+    private static func pruefen(_ daten: Data, _ antwort: URLResponse) throws -> Data {
         let code = (antwort as? HTTPURLResponse)?.statusCode ?? 0
         guard (200...299).contains(code) else {
             // The Job API answers {"error": {"message": "..."}}
             let text = ((try? JSONSerialization.jsonObject(with: daten)) as? [String: Any])
                 .flatMap { $0["error"] as? [String: Any] }?["message"] as? String
-            throw ServerFehler(text: text ?? "Server antwortete mit \(code)")
+            throw ServerFehler(text: text ?? "Server antwortete mit \(code)", code: code)
         }
         return daten
     }
@@ -164,5 +170,31 @@ enum ServerAPI {
     /// server replaces its copy and deleted notes disappear there, too.
     static func rezepteMelden(ordner: String, notizen: [[String: Any]]) async throws {
         _ = try await anfrage("/mac/rezepte", json: ["ordner": ordner, "notizen": notizen], timeout: 60)
+    }
+
+    /// ADR-0224: all purchases; the answer names the songs the server wants now.
+    static func musikListe(_ lieder: [[String: Any]]) async throws -> [String] {
+        struct Antwort: Decodable { let laden: [String] }
+        return try JSONDecoder().decode(Antwort.self, from: try await anfrage("/mac/musik/liste", json: ["lieder": lieder],
+                                                                              timeout: 120)).laden
+    }
+
+    /// One song, streamed from the file. Returns what the server did with it.
+    static func musikDatei(_ id: String, _ datei: URL) async throws -> String {
+        guard let url = URL(string: Einstellungen.server + "/v1/mac/musik/datei"), url.scheme == "https" else {
+            throw ServerFehler(text: "Server-Adresse ungültig (nur https://)")
+        }
+        var r = URLRequest(url: url, timeoutInterval: 300)
+        r.httpMethod = "POST"
+        r.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        r.setValue(Einstellungen.appSchluessel, forHTTPHeaderField: "X-Mnemo-Api-Key")
+        r.setValue(id, forHTTPHeaderField: "X-Musik-Id")
+        let (daten, antwort) = try await MnemoVertrauen.shared.session.upload(for: r, fromFile: datei)
+        struct Antwort: Decodable { let status: String }
+        return try JSONDecoder().decode(Antwort.self, from: try pruefen(daten, antwort)).status
+    }
+
+    static func musikFehler(_ id: String, grund: String) async throws {
+        _ = try await anfrage("/mac/musik/fehler", json: ["id": id, "grund": grund])
     }
 }

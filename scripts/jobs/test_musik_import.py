@@ -97,6 +97,10 @@ class ImportTest(unittest.TestCase):
         self.assertIsNone(m.fertig_text())
         self.assertEqual(m.fehler("AAAA0002", "nicht_erhaeltlich"), {"status": "nicht_erhaeltlich"})
         self.assertIn("1 neu", m.fertig_text()[1])
+        m.liste([lied("AAAA0003", "Alt")])
+        self.assertEqual(m.fehler("AAAA0003", "lokal_geschuetzt"), {"status": "geschuetzt"})
+        self.assertEqual(m.liste([lied("AAAA0003", "Alt")]), {"laden": []})                              # not again and again
+        self.assertIn("1 gibt Apple nur mit Kopierschutz", m.fertig_text()[1])
         self.assertIsNone(m.fertig_text())                                                               # told once
 
     def test_paket_fuer_paket(self):

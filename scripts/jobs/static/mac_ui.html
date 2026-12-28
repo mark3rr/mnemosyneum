@@ -303,7 +303,7 @@
       ? z.importiert + T(" geladen · ", " fetched · ") + z.vorhanden + T(" waren schon da · ", " were already there · ") + z.offen + T(" offen", " left")
       : !m.aktiv ? "" : kann ? T("Startet, sobald der Mac wach ist.", "Starts as soon as the Mac is awake.")
       : T("Wartet auf eine neue Version der Mac-App.", "Waiting for a new version of the Mac app.");
-    var GRUND = { geschuetzt: T("noch mit Kopierschutz", "still copy-protected"), nicht_erhaeltlich: T("bei Apple nicht mehr erhältlich", "no longer available from Apple"),
+    var GRUND = { geschuetzt: T("gibt Apple nur mit Kopierschutz heraus", "Apple only hands it out copy-protected"), nicht_erhaeltlich: T("bei Apple nicht mehr erhältlich", "no longer available from Apple"),
                   fehler: T("ließ sich nicht laden", "could not be fetched") };
     $("musikProbleme").hidden = !m.probleme.length;
     $("musikProbleme").querySelector("summary").textContent = m.probleme.length + T(" gingen nicht", " did not work");

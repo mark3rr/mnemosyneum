@@ -2,17 +2,16 @@
 
 🇬🇧 **English** · 🇩🇪 [Deutsch](../../../wiki/02-dienste/gekaufte-musik.md)
 
-Songs once bought from Apple are often copy-protected (ending `.m4p`) and only play in Apple's programs. Today Apple hands
-out the same songs again without protection. Your Mac downloads them a few at a time, the server files them into your
-collection. You do not need iTunes.
+You can download songs once bought from Apple again. Your Mac fetches them a few at a time, the server files them into
+your collection. You do not need iTunes. A part of the oldest purchases (before 2009), however, Apple only hands out with
+copy protection (ending `.m4p`), which the server cannot play.
 
 ---
 
 ## Status (2026-12-28)
 
-**Tested:** the server side with test files: duplicates, checks, filing, progress.
-
-**Not tested yet:** downloading on the Mac. It needs a new version of the Mac app.
+**Tested:** the whole way with Mac app 1.3. First package: 1,447 purchases read, 1,051 were already in the collection, of 20
+downloaded songs 3 came without and 17 with copy protection.
 
 ---
 
@@ -60,7 +59,7 @@ On the page **Mac agent** a bar shows how many songs were fetched, were already 
 |---|---|
 | "Waiting for a new version of the Mac app" | update the Mac app |
 | "no longer available from Apple" | Apple no longer offers the song |
-| "still copy-protected" | the old file is still on the Mac. Remove it in the Music app and download it again, then **Try these again** |
+| "Apple only hands it out copy-protected" | the song only plays in Apple's programs. Listen to it on Spotify, see [Music Assistant](music-assistant.md) |
 | It does not go on | open the Mac; in the system settings under **Privacy & Security → Automation**, **Music** must be allowed |
 
 ---

@@ -1,16 +1,15 @@
 # Gekaufte Musik auf den Server holen
 
-Früher bei Apple gekaufte Lieder sind oft kopiergeschützt (Endung `.m4p`) und spielen nur in Apples Programmen. Apple
-gibt dieselben Lieder heute ohne Kopierschutz noch einmal heraus. Dein Mac lädt sie stückweise, der Server sortiert sie in
-deine Sammlung ein. iTunes brauchst du nicht.
+Früher bei Apple gekaufte Lieder kannst du noch einmal laden. Dein Mac holt sie stückweise, der Server sortiert sie in
+deine Sammlung ein. iTunes brauchst du nicht. Einen Teil der ältesten Käufe (vor 2009) gibt Apple allerdings nur mit
+Kopierschutz heraus (Endung `.m4p`), die kann der Server nicht abspielen.
 
 ---
 
 ## Stand (2026-12-28)
 
-**Geprüft:** die Serverseite mit Testdateien: Dubletten, Prüfung, Einsortieren, Fortschritt.
-
-**Noch nicht geprüft:** das Laden am Mac. Es braucht eine neue Version der Mac-App.
+**Geprüft:** der ganze Weg mit der Mac-App 1.3. Erstes Paket: 1.447 Käufe gelesen, 1.051 waren schon in der Sammlung, von
+20 geladenen kamen 3 ohne und 17 mit Kopierschutz.
 
 ---
 
@@ -58,7 +57,7 @@ Auf der Seite **Mac-Agent** zeigt ein Balken, wie viele Lieder geladen, schon vo
 |---|---|
 | „Wartet auf eine neue Version der Mac-App“ | Mac-App aktualisieren |
 | „bei Apple nicht mehr erhältlich“ | Apple bietet das Lied nicht mehr an |
-| „noch mit Kopierschutz“ | Auf dem Mac liegt noch die alte Datei. In der App Musik entfernen und neu laden, dann **Diese noch einmal versuchen** |
+| „gibt Apple nur mit Kopierschutz heraus“ | Das Lied spielt nur in Apples Programmen. Über Spotify hören, siehe [Music Assistant](music-assistant.md) |
 | Es geht nicht weiter | Mac aufklappen; in den Systemeinstellungen unter **Datenschutz & Sicherheit → Automation** muss **Musik** erlaubt sein |
 
 ---

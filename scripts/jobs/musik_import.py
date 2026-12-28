@@ -1,8 +1,8 @@
 """Bring music bought in the iTunes Store into the own collection, piece by piece (ADR-0224).
 
 Why: the archive holds hundreds of songs bought years ago as copy-protected .m4p files, which
-Navidrome cannot read. Apple hands the same purchases out again without protection, but only to
-a Mac signed in with the buyer's account. So the Mac app fetches the songs and this module does
+Navidrome cannot read. Apple hands purchases out again, a part of them without protection, but
+only to a Mac signed in with the buyer's account. So the Mac app fetches the songs and this module does
 the rest: it keeps the list, skips what is already there, checks every file and files it.
 
 Called by: mac_agent.py (when is the next package due), job_api.py (routes /v1/mac/musik...).
@@ -50,6 +50,9 @@ DAUER_TOLERANZ = 3                 # seconds; a remix with the same title differ
 
 OFFEN, IMPORTIERT, VORHANDEN = "offen", "importiert", "vorhanden"
 GESCHUETZT, NICHT_ERHAELTLICH, FEHLER = "geschuetzt", "nicht_erhaeltlich", "fehler"
+# Reasons of the app that end it. Apple hands out many purchases of the years before 2009 with
+# their copy protection again (17 of the first 20, 2026-12-28); asking again changes nothing.
+ENDGUELTIG = {"nicht_erhaeltlich": NICHT_ERHAELTLICH, "lokal_geschuetzt": GESCHUETZT}
 _ENDUNGEN = {"aac": ".m4a", "alac": ".m4a", "mp3": ".mp3"}
 _ID = re.compile(r"^[0-9A-Fa-f]{8,32}$")
 
@@ -159,13 +162,14 @@ def liste(lieder: list) -> dict:
 
 
 def fehler(kennung: str, grund: str) -> dict:
-    """The Mac could not get this song. "nicht_erhaeltlich" is final, anything else is tried again."""
+    """The Mac could not get this song. Still protected and no longer available are final, anything
+    else is tried again."""
     with _lock:
         daten = _laden()
         lied = _lied(daten, kennung)
         lied["versuche"] += 1
-        if grund == NICHT_ERHAELTLICH:
-            lied["status"] = NICHT_ERHAELTLICH
+        if grund in ENDGUELTIG:
+            lied["status"] = ENDGUELTIG[grund]
         elif lied["versuche"] >= MAX_VERSUCHE:
             lied["status"] = FEHLER
         lied["zeit"] = daten["aktivitaet"] = time.time()
@@ -319,7 +323,8 @@ def fertig_text() -> tuple[str, str] | None:
             daten["fertig_gemeldet"] = True
             _speichern(daten)
             return (t("Deine gekaufte Musik ist da", "Your purchased music is here"),
-                    t(f"{zahlen[IMPORTIERT]} neu, {zahlen[VORHANDEN]} waren schon da.", f"{zahlen[IMPORTIERT]} new, {zahlen[VORHANDEN]} were already there."))
+                    t(f"{zahlen[IMPORTIERT]} neu, {zahlen[VORHANDEN]} waren schon da.", f"{zahlen[IMPORTIERT]} new, {zahlen[VORHANDEN]} were already there.")
+                    + (t(f" {zahlen[GESCHUETZT]} gibt Apple nur mit Kopierschutz heraus.", f" Apple only hands out {zahlen[GESCHUETZT]} with copy protection.") if zahlen[GESCHUETZT] else ""))
         _speichern(daten)
         return None
 

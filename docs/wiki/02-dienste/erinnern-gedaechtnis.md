@@ -53,6 +53,13 @@ Das geht am Mnemo-Terminal und im Chat. Ist die Zeit um, kommt sofort eine Mitte
 ein Lautsprecher zu Hause Bescheid sagen, wähle unter [Mitteilungen](mitteilungen.md) bei **Timer** auch
 **Ansage**. Am Sprachgerät von Home Assistant stellst du Timer direkt, es klingelt dann selbst.
 
+### Wenn sich das Terminal verhört
+
+Gesprochenes wird vor dem Beantworten korrigiert, zum Beispiel „Teil mal acht Minuten“ zu „Timer acht
+Minuten“. Oben auf dem Bildschirm steht, was verstanden wurde. Stimmt es nicht, sag oder tippe
+**„Nein, ich meinte …“** und den richtigen Satz. Dann wird neu geantwortet, und derselbe Fehler wird beim
+nächsten Mal von selbst behoben. **Alle Gespräche löschen** im Dashboard löscht auch diese gelernten Paare.
+
 ### Wecker und Timer auf dem iPhone
 
 Noch nicht am iPhone geprüft. Die App „Mnemo“ zeigt auf dem Dashboard die Karte **Timer und Wecker**. Ab iOS 26

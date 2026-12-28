@@ -8,10 +8,12 @@ import ast
 import sys
 import types
 import unittest
+import unittest.mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
+import hoerkorrektur  # noqa: E402
 from rag.vorlesen import vorlesebitte  # noqa: E402
 
 
@@ -49,9 +51,10 @@ class AntwortTest(unittest.TestCase):
         raum["_verlauf_recent"] = lambda c: list(verlauf)
         # Reminders and memory have tests of their own; here they only must not get in the way.
         raum["zeit_erinnerungen"] = types.SimpleNamespace(antwort=lambda f, c: "[Erinnerung]" if f.startswith("Erinnere") else None)
-        self.gemerkt = []
+        self.gemerkt, self.verworfen = [], []
+        raum["hoerkorrektur"] = hoerkorrektur
         raum["gedaechtnis"] = types.SimpleNamespace(antwort=lambda f: "[Rückblick]" if "gestern" in f else None, aus_merksaetzen=lambda f: None,
-                                                    merken=lambda f, a: self.gemerkt.append(f))
+                                                    merken=lambda f, a: self.gemerkt.append(f), letzten_verwerfen=lambda: self.verworfen.append(1))
         geraet = types.SimpleNamespace(client_id="terminal", _ask_rag=lambda f, **k: f"[Wissen] {f}")
         return raum["_ask_kurz"](geraet, frage)
 
@@ -63,6 +66,11 @@ class AntwortTest(unittest.TestCase):
         self.assertEqual(self._frage("Welches Rezept hast du mir gestern empfohlen?"), "[Rückblick]")
         self.assertEqual(self._frage("Sprich: Erinnere mich"), "Erinnere mich")
         self.assertEqual(self.gemerkt, [])
+
+    def test_ich_meinte_fragt_noch_einmal_richtig(self):                # ADR-0220
+        with unittest.mock.patch.object(hoerkorrektur, "DATEI", Path("/proc/gibtsnicht/x.json")):
+            self.assertEqual(self._frage("Nein, ich meinte: Erinnere mich um acht an Tee", [("Erinnere Nicht um acht an Tee", "?")]), "[Erinnerung]")
+        self.assertEqual(self.verworfen, [1])
 
     def test_letzte_antwort(self):
         self.assertEqual(self._frage("Lies das noch mal vor", [("a", "erste"), ("b", "zweite")]), "zweite")

@@ -88,6 +88,7 @@ import nachrichten  # ADR-0173: message module (mailboxes, 30-minute sessions)
 import erinnerungen  # ADR-0173: shared reminder lists, changes only after the owner's yes on the phone
 import werkzeuge  # ADR-0213: shared tool list for chat/voice/terminal/mnemo
 import hinweise  # ADR-0207: short notices for the terminal, no private content
+import hoerkorrektur  # ADR-0220: repair what speech recognition misheard
 import gedaechtnis  # ADR-0219: the terminal remembers earlier conversations
 import zeit_erinnerungen  # ADR-0218: "Erinnere mich um 18 Uhr an …"
 import vorlesefluss  # ADR-0207: the voice starts with the first sentence
@@ -1215,6 +1216,11 @@ class Handler(BaseHTTPRequestHandler):
         time, home AND knowledge; ADR-0115/0207), then the direct RAG."""
         cid = self.client_id or "terminal"
         recent = _verlauf_recent(cid)
+        # "Nein, ich meinte …" asks again the right way; the misheard question is dropped (ADR-0220).
+        richtig = hoerkorrektur.gemeint(frage, recent[-1][0] if recent else None)
+        if richtig:
+            frage, recent = richtig, recent[:-1]
+            gedaechtnis.letzten_verwerfen()
         # "Sprich: …" and "Lies mir … vor" (ADR-0215) come first, before a word in the text
         # looks like a recipe, house or weather question.
         art, inhalt = vorlesebitte(frage) or (None, "")
@@ -1434,10 +1440,12 @@ class Handler(BaseHTTPRequestHandler):
             self._error(400, "too_long", t("Aufnahme zu lang (max ~60 s).", "Recording too long (max ~60 s)."))
             return None
         try:
-            return (self._transkribiere_pcm(pcm) or "").strip()
+            gehoert = (self._transkribiere_pcm(pcm) or "").strip()
         except Exception:  # noqa: BLE001 -- the device should never see a 500
             self._error(503, "stt", t("Spracherkennung nicht verfügbar.", "Speech recognition unavailable."))
             return None
+        vorher = _verlauf_recent(self.client_id or "terminal")
+        return hoerkorrektur.korrigieren(gehoert, vorher[-1][0] if vorher else None)      # ADR-0220
 
     @staticmethod
     def _sprechen(text: str) -> tuple:
@@ -4007,6 +4015,8 @@ class Handler(BaseHTTPRequestHandler):
                 if b.get("alles") is not True and not isinstance(b.get("id"), int):
                     return self._error(400, "invalid_request", t("Was soll gelöscht werden?", "What should be deleted?"))
                 gedaechtnis.loeschen(None if b.get("alles") is True else b["id"])
+                if b.get("alles") is True:
+                    hoerkorrektur.vergessen()              # learned mistakes quote what was said
         except (ValueError, TypeError, AttributeError):
             return self._error(400, "invalid_request", t("Ungültige Anfrage", "invalid request"))
         if route.startswith("/zeit-erinnerungen"):

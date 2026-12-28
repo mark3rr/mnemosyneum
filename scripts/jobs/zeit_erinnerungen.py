@@ -166,9 +166,10 @@ def _uhrzeit(l: _Leser) -> tuple[int, int, bool] | None:
     return stunde % 24, minute, stunde == 0 or stunde > 12 or m.group(1).startswith("0")
 
 
-def zeit_lesen(text: str, jetzt: datetime) -> tuple[datetime | None, str, str]:
+def zeit_lesen(text: str, jetzt: datetime, wecker: bool = False) -> tuple[datetime | None, str, str]:
     """(when, what is left of the sentence, repetition). when is None if no time was found.
-    ValueError with a German sentence if the time cannot be used."""
+    ValueError with a German sentence if the time cannot be used. ``wecker``: "um 7" said at ten
+    in the morning means tomorrow morning, not tonight."""
     l = _Leser(text)
     # --- repetition
     wdh = ""
@@ -246,6 +247,8 @@ def zeit_lesen(text: str, jetzt: datetime) -> tuple[datetime | None, str, str]:
                 stunde = (stunde + 12) % 24
                 tag += timedelta(days=1) if stunde == 0 and genannt else timedelta()
             eindeutig = True
+        elif wecker and 4 <= stunde <= 11 and not genannt:
+            eindeutig = True
         elif (genannt or wdh) and 1 <= stunde <= 5 and not eindeutig:
             stunde += 12                            # "morgen um 3" is hardly meant at night
     wann = datetime(tag.year, tag.month, tag.day, stunde, minute, tzinfo=jetzt.tzinfo)
@@ -307,13 +310,72 @@ def _zeile(e: dict, jetzt: datetime) -> str:
 
 # --- The conversation ------------------------------------------------------------
 _rueckfragen: dict[str, tuple[float, str]] = {}     # channel -> (time, what to be reminded of)
-# "Wie lange läuft der Timer noch?", "Stopp den Timer", "Timer aus"
-_TIMER_REST = re.compile(r"\b(?:wie\s+(?:lange|viel)|wann)\b.*\b(?:timer|wecker)\b|\b(?:timer|wecker)\b.*\bnoch\b", re.I)
-_TIMER_STOPP = re.compile(r"^(?:\W|bitte)*(?:(?:stopp?e?|beende|lösche?|brich|storniere?|schalte?)\b.*\b(?:timer|wecker)\b"
-                          r"|(?:(?:den|alle)\s+)?(?:timer|wecker)\s+(?:\w+\s+){0,4}(?:stopp(?:en)?|aus|ausmachen|ausschalten|abbrechen|beenden|löschen)\W*$)", re.I)
-# "8 Minuten Timer für die Nudeln" -> "Timer 8 Minuten für die Nudeln"
-_DAUER_ZUERST = re.compile(rf"^((?:\W|bitte|einen?\b|stelle?\b|starte?\b|setze?\b|mir\b)*)({_Z}\s*-?\s*(?:sekunden?|minuten?|stunden?))\s*-?\s*timer\b", re.I)
-_TIMER = re.compile(r"^\W*(?:(?:bitte|kannst du|stelle?|setze?|mache?|starte?)\s+)*(?:mir\s+)?(?:bitte\s+)?(?:einen?\s+|den\s+)?(timer|wecker)\b", re.I)
+# Speech recognition decides on commas and hears "Stille" for "Stelle" or "Teimer" for
+# "Timer" (seen on the terminal, 2026-12-28). So no fixed sentence is required: the word, a time
+# and no question are enough, in any order. "Nudeltimer" also gives the name.
+_T = r"(\w*?)(timer|teimer|taimer|tymer|wecker)"
+_TIMER = re.compile(rf"\b{_T}\b", re.I)
+_TIMER_REST = re.compile(rf"\b(?:wie\s+(?:lange|viel)|wann)\b.*\b{_T}\b|\b{_T}\b.*\bnoch\b", re.I)
+_TIMER_STOPP = re.compile(rf"^(?:\W|bitte|kannst du)*(?:(?:stopp?e?|beende|lösche?|brich|storniere?|schalte?)\b.*\b{_T}\b"
+                          rf"|(?:(?:den|der|alle|meinen?|mach\w*)\s+)*{_T}[,.]?\s+(?:(?:bitte|wieder)\s+)?(?:aus|(?:\w+\s+){{0,4}}(?:stopp(?:en)?|ausmachen|ausschalten|abbrechen|beenden|löschen))\W*$)", re.I)
+_FRAGE = re.compile(r"^\W*(?:wie|was|wann|warum|wieso|weshalb|wozu|welche\w*|wer|wo|gibt|ist|sind|hast|habe?|brauch\w*|darf|soll|kann man)\b", re.I)
+TIMER_OFFEN = "\0timer"        # asked "Wie lange?"
+_TIMER_WORTE_MAX = 16          # longer sentences only mention a timer
+# Words around the name: "Kannst du mir bitte einen Timer auf 8 Minuten für die Nudeln stellen"
+_TIMER_FUELL = set("stell stelle stellen still stille stelltest setz setze setzen mach mache machen start starte starten gib geben kannst könntest würdest du "
+                   "mir uns mal bitte doch noch jetzt neu neuen neuer ein eine einen einer den der die das dem auf für wegen von über mit in um bis namens und "
+                   "ja ok okay hey hallo nemo mnemo an ab".split())
+_TIMER_VORSILBEN = {"", "kurzzeit", "küchen", "zeit", "mnemo"}
+
+
+def _ohne_satzzeichen(satz: str) -> str:
+    """Commas, dashes and full stops as spaces, but "3.2.", "14:30" and "3. Februar" stay."""
+    return re.sub(r"\s+", " ", re.sub(r"[,;!?–—]|(?<!\d)[.:]|:(?!\d)|-", " ", satz)).strip()
+
+
+def _timer_name(rest: str, vorsilbe: str) -> str:
+    worte = rest.split()
+    while worte and worte[0].lower() in _TIMER_FUELL:
+        worte.pop(0)
+    while worte and worte[-1].lower().strip(".") in _TIMER_FUELL:
+        worte.pop()
+    name = " ".join(worte).strip(" .")
+    if not name and vorsilbe.lower() not in _TIMER_VORSILBEN:
+        name = vorsilbe
+    return (name[:1].upper() + name[1:])[:MAX_TEXT]
+
+
+def _timer_satz(satz: str, jetzt: datetime) -> str | None:
+    """Set a timer or an alarm if the sentence asks for one, otherwise None."""
+    glatt = _ohne_satzzeichen(satz)
+    m = _TIMER.search(glatt)
+    if not m or len(glatt.split()) > _TIMER_WORTE_MAX or _FRAGE.match(glatt):
+        return None
+    wecken = m.group(2).lower() == "wecker" and m.group(1).lower() not in ("kurzzeit", "küchen")
+    ohne = glatt[:m.start()] + " " + glatt[m.end():]
+    # "Timer zwei Minuten", "auf zwei Minuten" -> "in zwei Minuten"
+    ohne = re.sub(rf"(?:\b(?:auf|für|von|über|mit|in)\s+)?((?:einer?\s+)?\b(?:{_Z}|halbe|viertel|dreiviertel|eineinhalb|anderthalb|zweieinhalb)\s*"
+                  r"(?:sekunden?|sek|minuten?|min|stunden?|std)\b)", r"in \1", ohne, count=1, flags=re.I)
+    wann, rest, wdh = zeit_lesen(ohne, jetzt, wecker=wecken)
+    if wann is None:
+        # Only the bare request asks back; "Der Timer in Excel" stays an ordinary question.
+        if _timer_name(ohne, "") or not re.match(rf"^(?:{'|'.join(_TIMER_FUELL)}|\s)*$", ohne, re.I):
+            return None
+        return ""
+    name = _timer_name(rest, m.group(1))
+    if wecken or wdh or wann - jetzt > timedelta(hours=24):
+        return _wecker_stellen(name or ("Aufstehen" if wecken else "Timer"), wann, wdh, jetzt)
+    return _timer_stellen(name or "Timer", wann, jetzt)
+
+
+def _wecker_stellen(was: str, wann: datetime, wdh: str, jetzt: datetime) -> str:
+    # The terminal rings (firmware 1.0.57). The phone's notification obeys its silent mode:
+    # nobody should rely on that one to get up.
+    e = _eintragen(was, wann, wdh, klingelt=True)
+    if e is None:
+        return ZU_VIELE
+    wofuer = "" if was == "Aufstehen" else f" für {was}"
+    return f"Wecker{wofuer} gestellt: {_zeile(e, jetzt).rsplit(': ' + was, 1)[0]}.{_warnung()} Am Handy kommt nur eine Mitteilung."
 
 
 def antwort(text: str, kanal: str = "", jetzt: datetime | None = None) -> str | None:
@@ -323,47 +385,55 @@ def antwort(text: str, kanal: str = "", jetzt: datetime | None = None) -> str | 
     jetzt = jetzt or _jetzt()
     klein = satz.lower()
     gefragt = _rueckfragen.pop(kanal, None)
-    if gefragt and time.time() - gefragt[0] < RUECKFRAGE_S and not erinnerungsbitte(satz):
-        try:
-            wann, rest, wdh = zeit_lesen(satz, jetzt)
-        except ValueError as exc:
-            _rueckfragen[kanal] = gefragt
-            return f"{exc} Wann soll ich dich erinnern?"
-        if wann and len(_inhalt(rest).split()) <= 1:       # only a time, nothing else
-            return _stellen(gefragt[1], wann, wdh, jetzt)
+    bitte = erinnerungsbitte(satz)
+    if gefragt and time.time() - gefragt[0] < RUECKFRAGE_S and not bitte:
+        fertig = _nachgereicht(gefragt, satz, kanal, jetzt)
+        if fertig:
+            return fertig
     if _TIMER_STOPP.match(satz):
         return _timer_stoppen(satz, jetzt)
-    if _TIMER_REST.search(satz) and not erinnerungsbitte(satz):
+    if _TIMER_REST.search(satz) and not bitte:
         return _timer_rest(jetzt)
-    satz = _DAUER_ZUERST.sub(r"Timer \2 ", satz)
-    timer = _TIMER.match(satz)
-    if not timer and not erinnerungsbitte(satz):
-        return None
-    if re.search(r"\berinnerung(?:en)?\b", klein) and not re.search(r"\berinner(?:e|n|st)?\s+(?:du\s+)?mich\b", klein):
-        if re.search(r"\b(?:lösch|streich|entfern|stornier|vergiss|brich)", klein):
-            return _loeschen_satz(satz, jetzt)
-        return _auflisten(jetzt)
-    if timer:
-        satz = satz[timer.end():]
-        satz = re.sub(rf"^\s*(?:(?:auf|für|von|über|mit)\s+)?(?=(?:einer?\s+)?(?:{_Z}|halbe|viertel|dreiviertel|eineinhalb|anderthalb|zweieinhalb)\s*(?:sek|min|stund|std))", " in ", satz, flags=re.I)
     try:
-        wann, rest, wdh = zeit_lesen(satz, jetzt)
+        if not bitte:
+            neu = re.match(r"^\W*(?:(?:eine|neue)\s+)*erinnerung\b\W*", satz, re.I)      # "Erinnerung um 18 Uhr: Ofen"
+            if not neu:
+                gestellt = _timer_satz(satz, jetzt)
+                if gestellt == "":
+                    _rueckfragen[kanal] = (time.time(), TIMER_OFFEN)
+                    return "Wie lange?"
+                return gestellt
+            satz = satz[neu.end():]
+            if zeit_lesen(satz, jetzt)[0] is None:
+                return None
+        elif not re.search(r"\bmich\b", klein):                # no "erinnere mich": list or delete
+            if re.search(r"\b(?:lösch|streich|entfern|stornier|vergiss|brich)", klein):
+                return _loeschen_satz(satz, jetzt)
+            return _auflisten(jetzt)
+        wecken = bool(re.search(r"\bweck(?:e|en|st)?\b", klein))
+        wann, rest, wdh = zeit_lesen(satz, jetzt, wecker=wecken)
     except ValueError as exc:
         return f"{exc} Ich habe nichts gespeichert."
     was = _inhalt(rest)
-    wecken = bool(timer and timer.group(1).lower() == "wecker" or re.search(r"\bweck(?:e|en|st)?\b", klein))
-    if timer:
-        was = re.sub(r"^(?:für|wegen|namens)\s+(?:den|die|das|dem|der)?\s*", "", was, flags=re.I)
-        was = was[:1].upper() + was[1:] or ("Timer" if not wecken else "Aufstehen")
     if wann is None:
         _rueckfragen[kanal] = (time.time(), was or "Erinnerung")
         return "Wann soll ich dich erinnern?"
-    if timer and not wecken and wann - jetzt <= timedelta(hours=24) and not wdh:
-        return _timer_stellen(was, wann, jetzt)
-    fertig = _stellen(was or ("Aufstehen" if wecken else "Erinnerung"), wann, wdh, jetzt, klingelt=wecken)
-    # The terminal rings (firmware 1.0.57). The phone's notification obeys its silent mode:
-    # nobody should rely on that one to get up.
-    return fertig + (" Am Handy kommt nur eine Mitteilung." if wecken else "")
+    if wecken:
+        return _wecker_stellen(was or "Aufstehen", wann, wdh, jetzt)
+    return _stellen(was or "Erinnerung", wann, wdh, jetzt)
+
+
+def _nachgereicht(gefragt: tuple[float, str], satz: str, kanal: str, jetzt: datetime) -> str | None:
+    """The answer to "Wann?" or "Wie lange?"; None if the subject was changed."""
+    try:
+        if gefragt[1] == TIMER_OFFEN:
+            return _timer_satz(f"Timer {satz}", jetzt) or None
+        wann, rest, wdh = zeit_lesen(satz, jetzt)
+    except ValueError as exc:
+        _rueckfragen[kanal] = gefragt
+        return f"{exc} Wann soll ich dich erinnern?"
+    # Only a time, nothing else.
+    return _stellen(gefragt[1], wann, wdh, jetzt) if wann and len(_inhalt(rest).split()) <= 1 else None
 
 
 def _eintragen(was: str, wann: datetime, wdh: str = "", **mehr) -> dict | None:
@@ -407,15 +477,21 @@ def _timer_rest(jetzt: datetime) -> str:
 
 def _timer_stoppen(satz: str, jetzt: datetime) -> str:
     """The one that is running, the named one, or all. A sentence that names none of several asks back."""
-    alle = [e for e in offene() if e.get("klingelt")]
+    # "Stopp alle Timer" must not take tomorrow's alarm along, and the other way round.
+    wecker = bool(re.search(r"\bwecker\b", satz, re.I))
+    alle = [e for e in offene() if e.get("klingelt") and bool(e.get("timer")) != wecker]
     if not alle:
-        return "Es läuft kein Timer."
+        return "Es ist kein Wecker gestellt." if wecker else "Es läuft kein Timer."
     genannt = [e for e in alle if e["text"] not in ("Timer", "Aufstehen") and any(w[:5] in satz.lower() for w in re.findall(r"\w{4,}", e["text"].lower()))]
     weg = alle if len(alle) == 1 or re.search(r"\balle\b", satz, re.I) else genannt
     if not weg:
+        if wecker:
+            return "Es sind mehrere gestellt: " + "; ".join(_zeile(e, jetzt) for e in alle[:5]) + ". Sag zum Beispiel „Lösche die Erinnerung um 7 Uhr“."
         return "Es laufen mehrere: " + ", ".join(e["text"] for e in alle[:5]) + ". Welchen soll ich stoppen? Oder sag „Stopp alle Timer“."
     for e in weg:
         loeschen(e["id"])
+    if wecker:
+        return "Der Wecker ist aus." if len(weg) == 1 else f"{len(weg)} Wecker sind aus."
     return "Timer gestoppt." if len(weg) == 1 else f"{len(weg)} Timer gestoppt."
 
 
@@ -428,8 +504,8 @@ def laufende_timer(jetzt: float | None = None) -> list[dict]:
             for e in offene() if e.get("klingelt") and e["wann"] - jetzt < TIMER_VORSCHAU_S][:5]
 
 
-def _stellen(was: str, wann: datetime, wdh: str, jetzt: datetime, klingelt: bool = False) -> str:
-    eintrag = _eintragen(was, wann, wdh, **({"klingelt": True} if klingelt else {}))
+def _stellen(was: str, wann: datetime, wdh: str, jetzt: datetime) -> str:
+    eintrag = _eintragen(was, wann, wdh)
     if eintrag is None:
         return ZU_VIELE
     return f"Gut, ich erinnere dich {_zeile(eintrag, jetzt)}." + _warnung()

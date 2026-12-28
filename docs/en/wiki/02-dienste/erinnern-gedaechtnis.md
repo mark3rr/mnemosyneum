@@ -56,6 +56,13 @@ speaker at home should say so as well, also choose **Spoken** for **Timers** und
 [Notifications](mitteilungen.md). On the voice device of Home Assistant you set timers directly, it
 then rings by itself.
 
+### If the terminal misheard
+
+What you say is corrected before it is answered, for example "Teil mal acht Minuten" to "Timer acht
+Minuten". The top of the screen shows what was understood. If it is wrong, say or type **"Nein, ich meinte …"**
+(no, I meant) and the right sentence. It is then answered again, and the same mistake is repaired by itself next
+time. **Delete all conversations** on the dashboard also deletes these learned pairs.
+
 ### Alarms and timers on the iPhone
 
 Not yet tested on an iPhone. The app "Mnemo" shows the card **Timers and alarms** on its dashboard. From iOS 26 on

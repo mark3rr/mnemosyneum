@@ -238,6 +238,12 @@ def antwort(text: str, jetzt: datetime | None = None) -> str | None:
         return "Ich komme gerade nicht an mein Gedächtnis."
 
 
+def letzten_verwerfen() -> None:
+    """The question before was misheard ("Nein, ich meinte …"): do not keep it."""
+    with _lock, closing(_db()) as c, c:
+        c.execute("DELETE FROM zug WHERE id = (SELECT id FROM zug WHERE zeit > ? ORDER BY zeit DESC LIMIT 1) AND art = 'frage'", (time.time() - 600,))
+
+
 def _vergessen(m: re.Match) -> str:
     if m.group(3):
         return "Alles löschen kannst du im Dashboard unter Erinnerungen."

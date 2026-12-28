@@ -51,13 +51,38 @@ SAETZE = {
     "Erinnere mich jeden Tag um 8 Uhr an die Vitamine": ("29.12. 08:00", "Vitamine", "täglich"),
     "Erinnere mich werktags um 17 Uhr an die Pause": ("28.12. 17:00", "Pause", "werktags"),
     "Erinnere mich jeden Donnerstag um 19 Uhr an die Tonne": ("31.12. 19:00", "Tonne", "donnerstag"),
-    "Weck mich um 7 Uhr": ("28.12. 19:00", "Aufstehen", ""),
+    "Weck mich um 7 Uhr": ("29.12. 07:00", "Aufstehen", ""),
+    "Weck mich um 11": ("28.12. 11:00", "Aufstehen", ""),
+    "Weck mich um 2": ("28.12. 14:00", "Aufstehen", ""),
+    "Weck mich heute Abend um 7": ("28.12. 19:00", "Aufstehen", ""),
     "Weck mich morgen um 7": ("29.12. 07:00", "Aufstehen", ""),
     "Stell einen Timer auf 10 Minuten": ("28.12. 09:43", "Timer", ""),
     "Timer 5 Minuten": ("28.12. 09:38", "Timer", ""),
     "Timer 8 Minuten für die Nudeln": ("28.12. 09:41", "Nudeln", ""),
     "Stell mir bitte einen 8 Minuten Timer für Nudeln": ("28.12. 09:41", "Nudeln", ""),
     "Timer auf eine halbe Stunde": ("28.12. 10:03", "Timer", ""),
+    # As speech recognition wrote it down on the terminal, and other orders of the words.
+    "Timer, zwei Minuten.": ("28.12. 09:35", "Timer", ""),
+    "Timer: zwei Minuten": ("28.12. 09:35", "Timer", ""),
+    "Timer. Zwei Minuten.": ("28.12. 09:35", "Timer", ""),
+    "Timer - 2 Minuten": ("28.12. 09:35", "Timer", ""),
+    "2-Minuten-Timer": ("28.12. 09:35", "Timer", ""),
+    "Zwei Minuten Timer bitte": ("28.12. 09:35", "Timer", ""),
+    "Mach einen Timer, zwei Minuten.": ("28.12. 09:35", "Timer", ""),
+    "Timer, 8 Minuten, für die Nudeln.": ("28.12. 09:41", "Nudeln", ""),
+    "Stille einen Timer auf zwei Minuten.": ("28.12. 09:35", "Timer", ""),
+    "Teimer zwei Minuten": ("28.12. 09:35", "Timer", ""),
+    "Kannst du einen Timer auf zwei Minuten stellen?": ("28.12. 09:35", "Timer", ""),
+    "Kannst du mir bitte für die Pizza einen Timer auf 12 Minuten stellen?": ("28.12. 09:45", "Pizza", ""),
+    "Nudeltimer 8 Minuten": ("28.12. 09:41", "Nudel", ""),
+    "Timer 1 Stunde 30 Minuten": ("28.12. 11:03", "Timer", ""),
+    "Timer Tee grün 3 Minuten": ("28.12. 09:36", "Tee grün", ""),
+    "Stelle den Wecker auf 7 Uhr": ("29.12. 07:00", "Aufstehen", ""),
+    "Wecker, 6 Uhr 30.": ("29.12. 06:30", "Aufstehen", ""),
+    "Stell den Wecker auf morgen, 8 Uhr": ("29.12. 08:00", "Aufstehen", ""),
+    "Wecker jeden Tag um 7": ("29.12. 07:00", "Aufstehen", "täglich"),
+    "Erinnere mich, in zwei Minuten, an den Ofen.": ("28.12. 09:35", "Ofen", ""),
+    "Erinnerung um 18 Uhr: Ofen": ("28.12. 18:00", "Ofen", ""),
     "Erinnere mich um 12 an 2 Kisten Wasser": ("28.12. 12:00", "2 Kisten Wasser", ""),
     "Erinnere mich in 5 Minuten an: Tee, grün": ("28.12. 09:38", "Tee, grün", ""),
     "Erinnere mich um Mitternacht ans Feuerwerk": ("29.12. 00:00", "Feuerwerk", ""),
@@ -92,7 +117,7 @@ class VerstehenTest(Basis):
     def test_antwort_nennt_tag_und_uhrzeit(self):
         self.assertEqual(self.sag("Erinnere mich um 6 an Tee"), "Gut, ich erinnere dich heute um 18 Uhr: Tee.")
         self.assertIn("jeden Tag um 8 Uhr: Vitamine", self.sag("Erinnere mich jeden Tag um 8 Uhr an die Vitamine"))
-        self.assertIn("nur eine Mitteilung", self.sag("Weck mich morgen um 7"))
+        self.assertEqual(self.sag("Weck mich morgen um 7"), "Wecker gestellt: morgen um 7 Uhr. Am Handy kommt nur eine Mitteilung.")
 
     def test_andere_saetze_bleiben_fragen(self):
         for satz in ("Das erinnert mich an früher", "Erinnerst du dich an gestern?", "Wie spät ist es?", "Wie funktionieren Erinnerungen auf dem iPhone?",
@@ -147,6 +172,23 @@ class TimerTest(Basis):
         self.sag("Timer 90 Sekunden")
         self.assertEqual(self.sag("Timer aus"), "Timer gestoppt.")
         self.assertEqual(z.offene(), [])
+        for satz in ("Timer stopp.", "Mach den Timer aus!", "Stoppe den Timer", "Timer, bitte abbrechen", "Schalte den Timer aus"):
+            self.sag("Timer 90 Sekunden")
+            self.assertEqual(self.sag(satz), "Timer gestoppt.", satz)
+
+    def test_timer_und_wecker_getrennt_stoppen(self):
+        self.sag("Weck mich morgen um 7")
+        self.sag("Timer 5 Minuten")
+        self.assertEqual(self.sag("Stopp alle Timer"), "Timer gestoppt.")
+        self.assertEqual([e["text"] for e in z.offene()], ["Aufstehen"])
+        self.assertIn("kein Timer", self.sag("Stopp den Timer"))
+        self.assertEqual(self.sag("Schalte den Wecker aus"), "Der Wecker ist aus.")
+
+    def test_rueckfrage_wie_lange(self):
+        self.assertEqual(self.sag("Stelle einen Timer."), "Wie lange?")
+        self.assertEqual(self.sag("Zwei Minuten."), "Timer läuft: 2 Minuten.")
+        self.sag("Timer")
+        self.assertIsNone(self.sag("Wer war Goethe?"))
 
     def test_terminal_bekommt_restsekunden(self):
         self.sag("Timer 10 Minuten")
@@ -172,7 +214,8 @@ class TimerTest(Basis):
                              [(600, True, True, "Timer, noch 10 Minuten"), (8820, False, False, "heute um 12 Uhr")])
 
     def test_licht_und_co_bleiben_beim_haus(self):
-        for satz in ("Schalte das Licht aus", "Stopp", "Wie lange dauert ein Flug nach Rom?", "Wie funktioniert ein Timer?", "Mach die Heizung an"):
+        for satz in ("Schalte das Licht aus", "Stopp", "Wie lange dauert ein Flug nach Rom?", "Wie funktioniert ein Timer?", "Wie stelle ich einen Timer auf 5 Minuten?", "Gibt es einen Timer für 5 Minuten Eier?",
+                     "Der Timer in Excel löst nicht aus", "Welcher Wecker klingelt um 7 Uhr am lautesten?", "Was ist eine Erinnerung?", "Mach die Heizung an"):
             self.assertIsNone(self.sag(satz), satz)
 
 

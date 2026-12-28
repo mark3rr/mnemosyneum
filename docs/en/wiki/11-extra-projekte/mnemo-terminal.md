@@ -200,9 +200,10 @@ Two ways, both documented and usable:
 
 The terminal firmware's source is in the project under
 [`apps/mnemo-terminal`](https://github.com/Mark3rr/mnemosyneum/tree/main/apps/mnemo-terminal)
-(source **1.0.62**, tested in the simulator; 1.0.54 and the start sound of 1.0.62 are confirmed on the device). It is built
-with PlatformIO; your own values (server address, root certificate) go into
-`src/site.h` (template `src/site.example.h`) and are **not** in Git.
+(source **1.0.63**, tested in the simulator; 1.0.54 and the start sound of 1.0.62 are confirmed on the device). It is built
+with PlatformIO. Server, services, keys and name are only entered on the device, see
+[Build and customise your own Mnemo-Terminal](mnemo-terminal-eigenes.md). Address and root certificate can be built in
+with `src/site.h` (template `src/site.example.h`), that file is **not** in Git.
 
 The terminal can **optionally require a password**: when one is set, it locks on
 start and after three idle minutes.
@@ -225,6 +226,7 @@ protection is the device-bound key anyway (and the encrypted relay on the go).
 ## Further reading
 
 - [Using the Mnemo-Terminal](mnemo-terminal-bedienung.md): all keys on the Cardputer ADV
+- [Build and customise your own Mnemo-Terminal](mnemo-terminal-eigenes.md): for your own device, also without a Mnemosyneum server
 - [Extra projects – overview](uebersicht.md)
 - [Mnemo-Band](mnemo-band.md): same principle on the wrist
 - [Ollama](../02-dienste/ollama.md): the language model behind the answers

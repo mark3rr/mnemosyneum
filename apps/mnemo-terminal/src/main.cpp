@@ -33,7 +33,11 @@
 #include <vector>
 
 #include "logo.h"
-#include "site.h"
+#if __has_include("site.h")
+#include "site.h"                      // addresses built in, optional
+#else
+static const char *STATS_URL = "", *API_HOME = "", *API_AWAY = "", MNEMO_ROOT_CA[] = "";
+#endif
 #include "relay_ca.h"
 #include "gcm_stream.h"
 #include "ima_adpcm.h"
@@ -47,7 +51,22 @@
 // --- configuration -----------------------------------------------------------
 
 static bool awayMode = false;   // set after the home server did not answer
-static String apiBase() { return String(awayMode ? API_AWAY : API_HOME); }
+// The server: from site.h, or set with "terminal-server" and "terminal-zertifikat".
+static String apiHome, apiAway, statsUrl, rootCa;
+static String apiBase() { return awayMode ? apiAway : apiHome; }
+
+// Separate services instead of a Mnemosyneum server: an AI and, if wanted, speech recognition and a
+// voice, each with its own address, key and model. They speak the OpenAI interface, which most
+// services and home servers offer. As soon as an AI is set, questions go there.
+struct Service { String url, key, model; };
+static Service ai, hearing, speech;
+static String speechVoice, aiPrompt, askLanguage;
+static bool ownServices() { return ai.url.length(); }
+static bool serverSet();                     // a Mnemosyneum server is used, too
+
+static String deviceName;                    // "" = Mnemosyneum
+static String showName() { return deviceName.length() ? deviceName : String("Mnemosyneum"); }
+static String callName() { return deviceName.length() ? deviceName : String("Mnemo"); }
 static const char *TZ_INFO = "CET-1CEST,M3.5.0,M10.5.0/3";
 
 static const uint32_t STATS_EVERY_MS = 15000;    // only while the STATUS page is open
@@ -239,10 +258,11 @@ static void probeTask(void *arg)
 {
     uint32_t no = (uint32_t)(uintptr_t)arg;
     {
-        String rest = String(API_HOME).substring(8);     // without "https://"
+        String rest = apiHome.substring(8);              // without "https://"
+        rest = rest.substring(0, rest.indexOf('/'));
         int colon = rest.indexOf(':');
         WiFiClient c;
-        if (c.connect(rest.substring(0, colon).c_str(), rest.substring(colon + 1).toInt(), 2000)) directNo = no;
+        if (rest.length() && c.connect(rest.substring(0, colon).c_str(), colon < 0 ? 443 : rest.substring(colon + 1).toInt(), 2000)) directNo = no;
         c.stop();
     }
     probeDoneNo = no;
@@ -329,12 +349,13 @@ static bool wifiUp()                 // waits until connected or every network h
 static const int CODE_NO_WIFI = -100;
 static const int CODE_RELAY_FIRST = -102;    // direct route not tried
 static const int CODE_INCOMPLETE = -103;     // the download stopped half way
+static const int CODE_NO_SERVER = -104;      // no address set
 
 // True if the server cannot have received the request. Only then another route may be tried:
 // a slow server would otherwise get the same question again and become even slower.
 static bool notDelivered(int code)
 {
-    return code < 0 && code != HTTPC_ERROR_READ_TIMEOUT && code != HTTPC_ERROR_CONNECTION_LOST;
+    return code < 0 && code != CODE_NO_SERVER && code != HTTPC_ERROR_READ_TIMEOUT && code != HTTPC_ERROR_CONNECTION_LOST;
 }
 
 static bool relayConfigured();
@@ -346,17 +367,18 @@ static int request(const String &url, const char *method, const String &body, St
 {
     // Every request starts at home. A single failure used to leave the device on the
     // remote address for good; now only the attempt in this call falls back.
-    if (url.startsWith(API_HOME)) awayMode = false;
+    if (!url.length()) return CODE_NO_SERVER;
+    if (url.startsWith(apiHome)) awayMode = false;
     int code = requestOnce(url, method, body, out, timeoutMs, withKey);
     // No connection at all (not a Wi-Fi problem): try the router's remote port once, unless
     // there is a relay, which works everywhere.
-    if (code == CODE_NO_WIFI || !notDelivered(code) || relayConfigured()) return code;
+    if (code == CODE_NO_WIFI || !notDelivered(code) || relayConfigured() || !apiAway.length()) return code;
     String suffix;
-    if (url.startsWith(API_HOME)) suffix = url.substring(strlen(API_HOME));
-    else if (url.startsWith(API_AWAY)) suffix = url.substring(strlen(API_AWAY));
+    if (url.startsWith(apiHome)) suffix = url.substring(apiHome.length());
+    else if (url.startsWith(apiAway)) suffix = url.substring(apiAway.length());
     else return code;
     awayMode = !awayMode;
-    String other = String(awayMode ? API_AWAY : API_HOME) + suffix;
+    String other = apiBase() + suffix;
     return requestOnce(other, method, body, out, timeoutMs, withKey);
 }
 
@@ -364,7 +386,7 @@ static int requestOnce(const String &url, const char *method, const String &body
 {
     if (!wifiUp()) return -100;
     WiFiClientSecure client;
-    client.setCACert(MNEMO_ROOT_CA);
+    client.setCACert(rootCa.c_str());
     HTTPClient http;
     http.setTimeout(min(timeoutMs, (uint32_t)65000));   // 16 bits: 70000 became 4464 ms
     http.setConnectTimeout(6000);
@@ -382,9 +404,12 @@ static int requestOnce(const String &url, const char *method, const String &body
     return code;
 }
 
+static String serviceReason;                 // what a service said about its last error
+
 static String httpError(int code)
 {
     if (code == CODE_NO_WIFI) return "Kein WLAN (Seite SETUP)";
+    if (code == CODE_NO_SERVER) return "Kein Server eingestellt";
     if (code < 0 && !notDelivered(code)) return "Server ist gerade ausgelastet";
     if (code == 401) return "Schlüssel ungültig oder gesperrt";
     if (code == 403) return "Schlüssel darf das nicht";
@@ -426,6 +451,7 @@ static bool b64dec(const char *in, size_t len, std::vector<uint8_t> &out)
 
 static bool b64dec(const String &in, std::vector<uint8_t> &out) { return b64dec(in.c_str(), in.length(), out); }
 
+static bool serverSet() { return key.length() || !ownServices(); }
 static bool relayConfigured() { return relayUrl.length() && relayToken.length() && relayKey.size() == 32; }
 
 static bool relayNeeded(int code)            // after the direct route ended with `code`
@@ -564,7 +590,7 @@ public:
 // --- HTTP over a raw connection ----------------------------------------------------
 struct RawAnswer { int code = 0; long length = -1; bool chunked = false, close = false, keep = false; String frage, antwort; };   // keep: not private, see STORED
 
-static bool readLine(WiFiClientSecure &c, String &line, uint32_t maxMs = 12000)
+static bool readLine(WiFiClient &c, String &line, uint32_t maxMs = 12000)
 {
     line = "";
     uint32_t t = millis();
@@ -580,7 +606,7 @@ static bool readLine(WiFiClientSecure &c, String &line, uint32_t maxMs = 12000)
     }
 }
 
-static bool readHead(WiFiClientSecure &c, RawAnswer &a)   // status and the headers of interest
+static bool readHead(WiFiClient &c, RawAnswer &a)   // status and the headers of interest
 {
     String line;
     if (!readLine(c, line) || !line.startsWith("HTTP/") || line.length() < 12) return false;
@@ -605,7 +631,7 @@ static bool readHead(WiFiClientSecure &c, RawAnswer &a)   // status and the head
 // Reads what is there, up to `want` bytes; 0 if the connection ended or nothing came for 12 s.
 // The library's readBytes() stops on a TLS connection as soon as no data is waiting for a
 // moment, so it cannot be used here.
-static size_t readSome(WiFiClientSecure &c, uint8_t *buf, size_t want)
+static size_t readSome(WiFiClient &c, uint8_t *buf, size_t want)
 {
     uint32_t t = millis();
     while (true) {
@@ -618,7 +644,7 @@ static size_t readSome(WiFiClientSecure &c, uint8_t *buf, size_t want)
 
 // Copies the body to `out`; false if it is not complete. Leaves the connection ready for the
 // next request.
-static bool readBody(WiFiClientSecure &c, const RawAnswer &a, Print &out)
+static bool readBody(WiFiClient &c, const RawAnswer &a, Print &out)
 {
     static uint8_t buf[1024];
     String line;
@@ -695,7 +721,7 @@ struct StringOut : Print {                               // small bodies go to a
 static void showWaiting(uint32_t sinceMs)                // seconds, so it is clear that something happens
 {
     uint32_t s = (millis() - sinceMs) / 1000;
-    busy(s < 3 ? "Mnemo denkt nach ..." : ("Mnemo denkt nach ... " + String(s) + " s").c_str());
+    busy((callName() + " denkt nach ..." + (s < 3 ? String("") : " " + String(s) + " s")).c_str());
 }
 
 // --- relay: one connection for the job and all polls -----------------------------------
@@ -885,17 +911,18 @@ public:
 // raw connection instead of HTTPClient: that one gives up after 65 s at most and shows nothing
 // meanwhile. Returns the HTTP status with the head read, the caller reads the body; or a
 // negative code.
-static int rawPost(const char *base, const String &path, const char *type, File *file, const String &text,
+static int rawPost(const String &base, const String &path, const char *type, File *file, const String &text,
                    WiFiClientSecure &c, RawAnswer &a)
 {
     if (!wifiUp()) return CODE_NO_WIFI;
-    String rest = String(base).substring(8);             // without "https://"
+    if (!base.length()) return CODE_NO_SERVER;
+    String rest = base.substring(8);                     // without "https://"
     String host = rest.substring(0, rest.indexOf('/'));
     int colon = host.indexOf(':');
     size_t size = file ? file->size() : text.length();
-    c.setCACert(MNEMO_ROOT_CA);
+    c.setCACert(rootCa.c_str());
     c.setTimeout(6000);                                  // milliseconds
-    if (!c.connect(host.substring(0, colon).c_str(), host.substring(colon + 1).toInt())) return HTTPC_ERROR_CONNECTION_REFUSED;
+    if (!c.connect(host.substring(0, colon).c_str(), colon < 0 ? 443 : host.substring(colon + 1).toInt())) return HTTPC_ERROR_CONNECTION_REFUSED;
     c.setTimeout(20000);
     c.print("POST " + rest.substring(rest.indexOf('/')) + path + " HTTP/1.1\r\nHost: " + host + "\r\nX-Mnemo-Api-Key: " + key +
             "\r\nContent-Type: " + type + "\r\nContent-Length: " + String(size) + "\r\nConnection: close\r\n\r\n" + text);
@@ -922,7 +949,7 @@ static int rawPost(const char *base, const String &path, const char *type, File 
 // request did not get through.
 static int directPost(const String &path, const char *type, File *file, const String &text, WiFiClientSecure &c, RawAnswer &a)
 {
-    int code = rawPost(API_HOME, path, type, file, text, c, a);
+    int code = rawPost(apiHome, path, type, file, text, c, a);
     // The proxy says 502 or 503 while the service behind it is being restarted. That request is
     // lost, so it is sent once more.
     if (code == 502 || code == 503) {
@@ -930,9 +957,9 @@ static int directPost(const String &path, const char *type, File *file, const St
         busy("Server startet neu ...");
         delay(5000);
         a = RawAnswer();
-        code = rawPost(API_HOME, path, type, file, text, c, a);
+        code = rawPost(apiHome, path, type, file, text, c, a);
     }
-    if (code != CODE_NO_WIFI && notDelivered(code) && !relayConfigured()) code = rawPost(API_AWAY, path, type, file, text, c, a);
+    if (code != CODE_NO_WIFI && notDelivered(code) && !relayConfigured() && apiAway.length()) code = rawPost(apiAway, path, type, file, text, c, a);
     return code;
 }
 
@@ -1021,7 +1048,7 @@ static void parseStats(const String &body);
 static void fetchStats()
 {
     String body;
-    int code = relayPreferred() ? CODE_RELAY_FIRST : request(STATS_URL, "GET", "", body, 6000, false);
+    int code = relayPreferred() ? CODE_RELAY_FIRST : request(statsUrl, "GET", "", body, 6000, false);
     stats.fetchedMs = millis();
     if (code == 200) { parseStats(body); return; }
     if (relayNeeded(code)) {
@@ -1232,11 +1259,14 @@ static void proposeItem(const String &title)
     listNote = (code == 200 || code == 201) ? "Vorschlag gesendet - in der App bestätigen" : httpError(code);
 }
 
+static bool aiAnswer(const String &question, String &text, String &err);
+
 static void ask(const String &question)
 {
     lastQuestion = question;
     scroll = 0;
     speakerNote = "";                                    // belongs to the last spoken answer
+    if (ownServices()) { String err; if (!aiAnswer(question, answer, err)) answer = err; return; }
     JsonDocument d;
     d["text"] = question;
     String body, err;
@@ -1713,17 +1743,29 @@ static void hintTone()
     speakerOff();
 }
 
-// Moves to the first sample. Returns the block size for IMA ADPCM, 0 for plain 16-bit PCM.
+// Moves to the first sample. Returns the block size for IMA ADPCM, 0 for plain 16-bit PCM and a
+// number no block has for anything else. Sets rate and channels for playRaw().
+static uint32_t wavRate = VOICE_RATE;
+static bool wavStereo = false;
+static const size_t WAV_UNKNOWN = 99999;
+
 static size_t wavOpen(File &f)
 {
     uint8_t h[8], fmt[16];
     size_t block = 0;
     uint32_t pos = 12;
+    wavRate = VOICE_RATE;
+    wavStereo = false;
     while (pos + 8 <= f.size() && f.seek(pos) && f.read(h, 8) == 8) {
         if (!memcmp(h, "data", 4)) return block;
         uint32_t len = h[4] | h[5] << 8 | h[6] << 16 | (uint32_t)h[7] << 24;
         if (len > f.size()) break;
-        if (!memcmp(h, "fmt ", 4) && f.read(fmt, 16) == 16 && fmt[0] == 0x11) block = fmt[12] | fmt[13] << 8;
+        if (!memcmp(h, "fmt ", 4) && f.read(fmt, 16) == 16) {
+            wavRate = fmt[4] | fmt[5] << 8 | (uint32_t)fmt[6] << 16;
+            wavStereo = fmt[2] == 2;
+            block = fmt[0] == 0x11 && !wavStereo ? fmt[12] | fmt[13] << 8 : fmt[0] == 0x11 || fmt[14] != 16 ? WAV_UNKNOWN : 0;
+            if (wavRate < 8000 || wavRate > 48000) block = WAV_UNKNOWN;
+        }
         pos += 8 + len + (len & 1);
     }
     f.seek(44);
@@ -1791,7 +1833,7 @@ static void playWavFile(const String &path)
                          : f.read((uint8_t *)play[b], sizeof play[b]) / 2;
         if (n == 0) break;
         complete = readingWait(2);
-        if (complete) M5.Speaker.playRaw(play[b], n, VOICE_RATE, false, 1, 0, false);
+        if (complete) M5.Speaker.playRaw(play[b], n, wavRate, wavStereo, 1, 0, false);
         b = (b + 1) % 3;
     }
     if (!complete || !readingWait(1)) { readingStop(); complete = false; }
@@ -2041,8 +2083,211 @@ static bool voiceExchange(const char *path, const String &stamp)
     return keep;
 }
 
+// --- separate services -----------------------------------------------------------------
+// Certificates of public services are checked against the list that comes with the system, those of
+// a home server against the certificate set with "terminal-zertifikat".
+extern const uint8_t PUBLIC_ROOTS[] asm("_binary_x509_crt_bundle_start");
+extern const uint8_t PUBLIC_ROOTS_END[] asm("_binary_x509_crt_bundle_end");
+
+static const char *hostOf(const String &url, String &host)      // "https://name:port/path" -> "name:port"
+{
+    int from = url.indexOf("://");
+    host = url.substring(from < 0 ? 0 : from + 3);
+    int slash = host.indexOf('/');
+    if (slash >= 0) host = host.substring(0, slash);
+    return host.c_str();
+}
+
+static WiFiClient *serviceConnect(const Service &s, const String &host)
+{
+    const bool tls = s.url.startsWith("https://");
+    int colon = host.indexOf(':');
+    const String name = colon < 0 ? host : host.substring(0, colon);
+    const int port = colon < 0 ? (tls ? 443 : 80) : host.substring(colon + 1).toInt();
+    if (!tls) {
+        WiFiClient *c = new WiFiClient;
+        c->setTimeout(20000);
+        if (c->connect(name.c_str(), port, 6000)) return c;
+        delete c;
+        return nullptr;
+    }
+    for (int own = 0; own < (rootCa.length() ? 2 : 1); own++) {
+        WiFiClientSecure *c = new WiFiClientSecure;
+        if (own) c->setCACert(rootCa.c_str());
+        else c->setCACertBundle(PUBLIC_ROOTS, PUBLIC_ROOTS_END - PUBLIC_ROOTS);
+        c->setTimeout(20000);
+        if (c->connect(name.c_str(), port)) return c;
+        delete c;
+    }
+    return nullptr;
+}
+
+// Sends `head`, the recording as plain WAV (if there is one) and `tail`; the answer's body goes to
+// `out`. Returns the HTTP status or a negative code.
+static int servicePost(const Service &s, const char *path, const String &type, const String &head, File *rec, const String &tail, Print &out)
+{
+    if (!wifiUp()) return CODE_NO_WIFI;
+    String host, base = s.url;
+    hostOf(s.url, host);
+    int slash = base.indexOf('/', 8);
+    base = slash < 0 ? String("") : base.substring(slash);
+    std::unique_ptr<WiFiClient> c(serviceConnect(s, host));
+    if (!c) return HTTPC_ERROR_CONNECTION_REFUSED;
+    const uint32_t sound = rec ? 44 + voiceSamples * 2 : 0;
+    c->print("POST " + base + path + " HTTP/1.1\r\nHost: " + host + "\r\n" +
+             (s.key.length() ? "Authorization: Bearer " + s.key + "\r\n" : String("")) + "Content-Type: " + type +
+             "\r\nContent-Length: " + String(head.length() + sound + tail.length()) + "\r\nConnection: close\r\n\r\n");
+    bool ok = c->write((const uint8_t *)head.c_str(), head.length()) == head.length();
+    if (rec && ok) {
+        uint8_t h[44];
+        auto put32 = [&](int at, uint32_t v) { for (int i = 0; i < 4; i++) h[at + i] = v >> (8 * i); };
+        memcpy(h, "RIFF", 4); put32(4, sound - 8);
+        memcpy(h + 8, "WAVEfmt ", 8); put32(16, 16);
+        put32(20, 1 | 1 << 16);                          // PCM, mono
+        put32(24, VOICE_RATE); put32(28, VOICE_RATE * 2);
+        put32(32, 2 | 16 << 16);                         // bytes per sample, bits
+        memcpy(h + 36, "data", 4); put32(40, sound - 44);
+        ok = c->write(h, 44) == 44;
+        rec->seek(WAV_HEAD);
+        // The microphone is done and the speaker not started, so their buffers are free.
+        for (uint32_t left = voiceSamples; ok && left > 0;) {
+            size_t n = ima_decode_block(packed, rec->read(packed, IMA_BLOCK), play[0], 2048);
+            n = min((uint32_t)n, left);
+            ok = n && c->write((const uint8_t *)play[0], n * 2) == n * 2;
+            left -= n;
+        }
+    }
+    ok = ok && (!tail.length() || c->write((const uint8_t *)tail.c_str(), tail.length()) == tail.length());
+    if (!ok) { c->stop(); return HTTPC_ERROR_SEND_PAYLOAD_FAILED; }
+    uint32_t t = millis();
+    for (uint32_t shown = 0; c->available() <= 0; delay(20)) {
+        if (!c->connected()) return HTTPC_ERROR_CONNECTION_LOST;
+        if (millis() - t > 150000) { c->stop(); return HTTPC_ERROR_READ_TIMEOUT; }
+        if (millis() - shown > 1000) { shown = millis(); showWaiting(t); }
+    }
+    RawAnswer a;
+    bool complete = readHead(*c, a);
+    int code = a.code;
+    if (complete && code != 200) {                       // the reason, shown by serviceError()
+        StringOut why;
+        readBody(*c, a, why);
+        JsonDocument d;
+        serviceReason = "";
+        if (!deserializeJson(d, why.s)) serviceReason = d["error"]["message"].is<const char *>() ? d["error"]["message"].as<String>()
+                                                      : d["error"].is<const char *>() ? d["error"].as<String>() : String("");
+    } else complete = complete && readBody(*c, a, out);
+    c->stop();
+    return !complete ? CODE_INCOMPLETE : code;
+}
+
+static String serviceError(const char *what, int code)
+{
+    String w = String(what) + ": ";
+    if (code == CODE_NO_WIFI) return httpError(code);
+    if (code == CODE_INCOMPLETE) return w + "Antwort kam unvollständig an";
+    if (code == HTTPC_ERROR_READ_TIMEOUT) return w + "keine Antwort in 150 s";
+    if (code < 0) return w + "nicht erreichbar (" + String(code) + ")";
+    if (code == 401 || code == 403) return w + "Schlüssel fehlt oder ist falsch";
+    if (code == 404) return w + "Adresse oder Modell gibt es dort nicht" + (serviceReason.length() ? ". " + serviceReason.substring(0, 160) : String(""));
+    return w + "Fehler " + String(code) + (serviceReason.length() ? ". " + serviceReason.substring(0, 160) : String(""));
+}
+
+static bool aiAnswer(const String &question, String &text, String &err)
+{
+    JsonDocument d;
+    if (ai.model.length()) d["model"] = ai.model;
+    d["messages"][0]["role"] = "system";
+    d["messages"][0]["content"] = aiPrompt.length() ? aiPrompt
+        : String("Du antwortest auf einem sehr kleinen Bildschirm. Antworte in der Sprache der Frage, kurz und in einfachen Sätzen, ohne Formatierung.");
+    d["messages"][1]["role"] = "user";
+    d["messages"][1]["content"] = question;
+    d["stream"] = false;
+    String body;
+    serializeJson(d, body);
+    StringOut reply;
+    int code = servicePost(ai, "/chat/completions", "application/json", body, nullptr, "", reply);
+    if (code != 200) { err = serviceError("KI", code); return false; }
+    JsonDocument filter, r;
+    filter["choices"][0]["message"]["content"] = true;
+    if (deserializeJson(r, reply.s, DeserializationOption::Filter(filter))) { err = "KI: Antwort unlesbar"; return false; }
+    text = r["choices"][0]["message"]["content"] | "";
+    int thought = text.lastIndexOf("</think>");          // some models write down their thoughts first
+    if (thought >= 0) text = text.substring(thought + 8);
+    text.trim();
+    if (!text.length()) { err = "KI: leere Antwort"; return false; }
+    return true;
+}
+
+static bool understand(const char *path, String &text, String &err)
+{
+    if (!hearing.url.length()) { err = "Keine Spracherkennung eingestellt (terminal-erkennung)"; return false; }
+    File rec = SD.open(path, FILE_READ);
+    if (!rec) { err = "Aufnahme nicht lesbar"; return false; }
+    const String line = "----mnemo" + String(esp_random(), HEX) + String(esp_random(), HEX);
+    auto field = [&](const char *name, const String &value) {
+        return "--" + line + "\r\nContent-Disposition: form-data; name=\"" + name + "\"\r\n\r\n" + value + "\r\n";
+    };
+    String head;
+    if (hearing.model.length()) head += field("model", hearing.model);
+    if (askLanguage.length()) head += field("language", askLanguage);
+    head += field("response_format", "json");
+    head += "--" + line + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"frage.wav\"\r\nContent-Type: audio/wav\r\n\r\n";
+    StringOut reply;
+    int code = servicePost(hearing, "/audio/transcriptions", "multipart/form-data; boundary=" + line, head, &rec, "\r\n--" + line + "--\r\n", reply);
+    rec.close();
+    if (code != 200) { err = serviceError("Erkennung", code); return false; }
+    JsonDocument r;
+    if (deserializeJson(r, reply.s)) { err = "Erkennung: Antwort unlesbar"; return false; }
+    text = r["text"] | "";
+    text.trim();
+    if (!text.length()) { err = "Nichts verstanden"; return false; }
+    return true;
+}
+
+// Reads `answer` aloud. Problems go to the small note, the text stays on the screen.
+static void speakAnswer()
+{
+    if (!speech.url.length() || !sdOk || !answer.length()) return;
+    String text = answer;
+    if (text.length() > 3500) {                          // services stop at about 4000 characters
+        int end = text.lastIndexOf(". ", 3500);
+        text = text.substring(0, end > 1000 ? end + 1 : 3500);
+    }
+    JsonDocument d;
+    if (speech.model.length()) d["model"] = speech.model;
+    if (speechVoice.length()) d["voice"] = speechVoice;
+    d["input"] = text;
+    d["response_format"] = "wav";
+    String body;
+    serializeJson(d, body);
+    File out = SD.open(OPEN_ANSWER, FILE_WRITE);
+    if (!out) { speakerNote = "ohne Ton"; return; }
+    busy("lade Stimme ...");
+    int code = servicePost(speech, "/audio/speech", "application/json", body, nullptr, "", out);
+    out.close();
+    if (code != 200) { speakerNote = "Stimme: Fehler " + String(code); Serial.println(serviceError("Stimme", code)); return; }
+    draw();
+    busy(READING);
+    playWavFile(OPEN_ANSWER);
+}
+
+static void ownVoiceQuestion(const char *path)
+{
+    busy("sende Frage ...");
+    String text, err;
+    if (!understand(path, text, err)) { answer = err; return; }
+    ask(text);
+    draw();                                              // the text is there while the voice is made
+    speakAnswer();
+}
+
 static void voiceAsk(const char *path, const String &stamp)
 {
+    if (ownServices()) {
+        ownVoiceQuestion(path);
+        if (!dropOpen()) speakerNote = "Karte: Löschen ging nicht";
+        return;
+    }
     if (voiceExchange(path, stamp)) {
         keepAs(OPEN_REC, "/aufnahmen/" + stamp + ".wav");
         keepAs(OPEN_ANSWER, "/antworten/" + stamp + ".wav");
@@ -2080,7 +2325,9 @@ static bool wantsSpeech(const String &text)
         if (word == "vorlesen" || word == "vorzulesen") return true;
         if (first && (word == "lies" || word == "lese" || word == "les" || word == "sag" || word == "sage" ||
                       word == "sprich" || word == "spreche")) return true;
-        first = first && (word == "bitte" || word == "mnemo" || word == "nemo" || word == "hey");
+        String own = deviceName;
+        own.toLowerCase();
+        first = first && (word == own || word == "bitte" || word == "mnemo" || word == "nemo" || word == "hey");
         word = "";
     }
     return false;
@@ -2092,6 +2339,14 @@ static bool wantsSpeech(const String &text)
 static bool spokenRequest(const String &text)
 {
     if (!sdOk) return false;
+    if (ownServices()) {                         // no recognition needed, only the voice
+        if (!speech.url.length()) return false;
+        ask(text);
+        draw();
+        speakAnswer();
+        dropOpen();
+        return true;
+    }
     File f = SD.open(OPEN_TEXT, FILE_WRITE);
     if (!f) return false;
     size_t n = f.write((const uint8_t *)"mnmoTEXT", 8);
@@ -2151,6 +2406,7 @@ static void drawHeader()
     canvas.setFont(&fonts::efontJA_10);
     int x = 4;
     for (int i = 0; i < P_COUNT && !locked; i++) {
+        if (i == P_LISTE && !serverSet()) continue;
         canvas.setTextColor(col(i == page ? C_VIOLET : C_MUTED));
         canvas.drawString(PAGE_NAMES[i], x, 3);
         if (i == page) canvas.fillRect(x, 14, canvas.textWidth(PAGE_NAMES[i]), 2, col(C_VIOLET));
@@ -2241,6 +2497,20 @@ static void drawStatus()
 
     canvas.setFont(&fonts::efontJA_12);
     int y = 56;
+    if (!serverSet()) {                          // separate services: which ones are set
+        const struct { const char *name; const Service &s; } LIST[] = {{"KI", ai}, {"Erkennung", hearing}, {"Stimme", speech}};
+        for (auto &e : LIST) {
+            String host = "nicht eingestellt";
+            if (e.s.url.length()) hostOf(e.s.url, host);
+            canvas.fillCircle(12, y + 6, 4, col(e.s.url.length() ? C_CYAN : C_LINE));
+            canvas.setTextColor(col(C_MUTED));
+            canvas.drawString(e.name, 22, y);
+            canvas.setTextColor(col(e.s.url.length() ? C_FG : C_MUTED));
+            canvas.drawString(wrap(host, 150)[0], 86, y);
+            y += 18;
+        }
+        return;
+    }
     if (!stats.valid) {
         canvas.setTextColor(col(stats.error.length() ? C_CRIT : C_MUTED));
         canvas.drawString(stats.error.length() ? stats.error : waitText("lade Server-Daten ..."), 8, y);
@@ -2249,7 +2519,9 @@ static void drawStatus()
     bool ok = stats.healthy >= stats.containers;
     canvas.fillCircle(12, y + 6, 4, col(ok ? C_CYAN : C_CRIT));
     canvas.setTextColor(col(C_VIOLET));
-    canvas.drawString(stats.error.length() ? "" : "MNEMOSYNEUM", 22, y);
+    String title = showName();
+    title.toUpperCase();
+    canvas.drawString(stats.error.length() ? String("") : title, 22, y);
     canvas.setTextColor(col(C_MUTED));
     uint32_t age = (millis() - stats.fetchedMs) / 1000;
     snprintf(b, sizeof b, "vor %lus", (unsigned long)age);
@@ -2294,12 +2566,14 @@ static void drawLines(const std::vector<String> &lines, int top, int bottom, uin
 static void drawFragen()
 {
     canvas.setFont(&fonts::efontJA_12);
-    if (!key.length()) {
+    if (!key.length() && !ownServices()) {
         canvas.setTextColor(col(C_MUTED));
-        canvas.drawString("Schlüssel fehlt (per USB eintragen).", 6, 24);
+        canvas.drawString("Noch kein Dienst eingestellt:", 6, 24);
+        canvas.drawString("mnemo-setup.txt auf die Karte legen", 6, 40);
+        canvas.drawString("oder per USB eintragen (Anleitung).", 6, 56);
     } else if (!answer.length()) {
         canvas.setTextColor(col(C_MUTED));
-        canvas.drawString("Frag Mnemo etwas - Enter sendet.", 6, 24);
+        canvas.drawString("Frag " + callName() + " etwas - Enter sendet.", 6, 24);
     } else {
         std::vector<String> lines;
         for (auto &l : wrap("» " + lastQuestion, 226)) lines.push_back(l);
@@ -2352,9 +2626,9 @@ static void drawSetup()
                   : (nets.size() ? String("nicht verbunden") : String("nicht eingerichtet"));
     canvas.drawString(w, 68, 22);
     canvas.setTextColor(col(C_MUTED));
-    canvas.drawString("Schlüssel", 6, 36);
-    canvas.setTextColor(col(key.length() ? C_CYAN : C_WARN));
-    canvas.drawString(key.length() ? "gesetzt" : "fehlt (USB)", 68, 36);
+    canvas.drawString(ownServices() ? "Dienste" : "Schlüssel", 6, 36);
+    canvas.setTextColor(col(key.length() || ownServices() ? C_CYAN : C_WARN));
+    canvas.drawString(ownServices() ? "eigene" : key.length() ? "gesetzt" : "fehlt (USB)", 68, 36);
     canvas.setTextColor(col(C_MUTED));
     snprintf(b, sizeof b, "Version %s", MNEMO_VERSION);
     canvas.drawRightString(b, 234, 36);
@@ -2403,7 +2677,8 @@ static void drawTasten()
         {"Tab", "nächste Seite"}, {"Fn+Tab", "vorige Seite"}, {"Esc halten", "auf FRAGEN: sprechen"},
         {"Fn+; Fn+.", "blättern, STATUS: mehr"},
         {"Fn+- Fn+=", "leiser, lauter"}, {"Fn+, Fn+/", "dunkler, heller"}, {"jede Taste", "stoppt das Vorlesen"}, {"Fn+L", "sperren"},
-        {"Fn+M", "Meldungen öffnen"}, {"Fn+T", "Ton-Test gegen Knacken"}, {"Fn+R", "Neustart"}, {"Enter", "Eingabe absenden"}, {"Del", "Zeichen löschen"}};
+        {"Fn+M", "Meldungen öffnen"}, {"Fn+T", "Ton-Test gegen Knacken"}, {"Fn+R", "Neustart"}, {"Enter", "Eingabe absenden"}, {"Del", "Zeichen löschen"},
+        {"Projekt", "github.com/Mark3rr/"}, {"", "mnemosyneum"}};
     canvas.setFont(&fonts::efontJA_12);
     std::vector<String> effects;
     for (auto &k : KEYS) effects.push_back(k[1]);
@@ -2413,14 +2688,14 @@ static void drawTasten()
     canvas.drawFastHLine(0, 116, 240, col(C_LINE));
     canvas.setFont(&fonts::efontJA_10);
     canvas.setTextColor(col(C_MUTED));
-    canvas.drawString("Fn+. zeigt mehr", 4, 120);
+    canvas.drawString(deviceName.length() ? "Fn+. zeigt mehr   basiert auf Mnemosyneum" : "Fn+. zeigt mehr", 4, 120);
 }
 
 static void drawLock()
 {
     canvas.setFont(&fonts::efontJA_12);
     canvas.setTextColor(col(C_VIOLET));
-    canvas.drawCenterString("Mnemosyneum", 120, 44);
+    canvas.drawCenterString(showName(), 120, 44);
     int wait = lockWaitS();
     canvas.setTextColor(col(wait || lockNote.length() ? C_WARN : C_MUTED));
     canvas.drawCenterString(wait ? "Zu viele Versuche, noch " + String(wait) + " s"
@@ -2431,8 +2706,39 @@ static void drawLock()
 // The Mnemosyneum logo as small colour blocks, one per character: denser character = brighter.
 // Colours as in the app icon: the frame and the M each run from cyan (top left) to violet (bottom
 // right), the three nodes (drawn with @) have one colour each. `percent` dims it for the background.
+static M5Canvas ownLogo;                         // /logo.png from the card, small: there is little RAM
+static bool ownLogoSet = false;
+static const int LOGO_W = 120, LOGO_H = 100;
+
+static void loadLogo()
+{
+    if (!sdOk || !SD.exists("/logo.png")) return;
+    File f = SD.open("/logo.png", FILE_READ);
+    size_t n = f ? f.size() : 0;
+    if (n < 8 || n > 40000) { setupNote = "logo.png: höchstens 40 KB"; return; }
+    std::vector<uint8_t> png(n);
+    n = f.read(png.data(), n);
+    f.close();
+    ownLogo.setColorDepth(8);
+    if (!ownLogo.createSprite(LOGO_W, LOGO_H)) return;
+    ownLogo.fillSprite(0);
+    ownLogoSet = ownLogo.drawPng(png.data(), n, 0, 0, LOGO_W, LOGO_H, 0, 0, 0.0f, 0.0f, middle_center);   // 0 = fit
+    ownLogo.releasePngMemory();                  // the decoder would keep about 45 KB
+    if (!ownLogoSet) { ownLogo.deleteSprite(); setupNote = "logo.png nicht lesbar"; }
+}
+
 static void drawLogo(int percent)
 {
+    if (ownLogoSet) {
+        for (int y = 0; y < LOGO_H; y++)
+            for (int x = 0; x < LOGO_W; x++) {
+                auto c = ownLogo.readPixelRGB(x, y);
+                if (c.r | c.g | c.b)
+                    canvas.drawPixel(120 - LOGO_W / 2 + x, 67 - LOGO_H / 2 + y,
+                                     col((uint32_t)(c.r * percent / 100) << 16 | (c.g * percent / 100) << 8 | c.b * percent / 100));
+            }
+        return;
+    }
     const int centreY = 67, rowHeight = 4;
     // Centred by its real bounding box, not by its padded text width.
     static int minx = 999, maxx = -1, miny = 999, maxy = -1;
@@ -2525,7 +2831,7 @@ static void submit()
     }
     if (page == P_FRAGEN && text.length()) {
         if (!wantsSpeech(text) || !spokenRequest(text)) {
-            busy("Mnemo denkt nach ...");
+            busy((callName() + " denkt nach ...").c_str());
             ask(text);
         }
         askedForTimer();
@@ -2567,6 +2873,7 @@ static void submit()
             saveNetworks();
         }
     } else if (page == P_STATUS) {
+        if (!serverSet()) return;
         busy("aktualisiere ...");
         fetchStats();
     }
@@ -2601,7 +2908,8 @@ static void handleKeys()
         return;
     }
     if (k.tab) {
-        page = (page + (k.fn ? P_COUNT - 1 : 1)) % P_COUNT;   // Fn + Tab = back
+        do page = (page + (k.fn ? P_COUNT - 1 : 1)) % P_COUNT;   // Fn + Tab = back
+        while (page == P_LISTE && !serverSet());          // the shopping list is on the server
         pageSinceMs = millis();
         input = "";
         scroll = 0;
@@ -2663,6 +2971,54 @@ static void handleKeys()
 // The same commands work over USB and as lines of /mnemo-setup.txt on the card. "-" as value
 // removes an entry. While the device is locked only the reset is accepted.
 
+static void loadServer()
+{
+    String base = prefs.getString("srv", ""), pem = prefs.getString("ca", "");
+    while (base.endsWith("/")) base.remove(base.length() - 1);
+    apiHome = base.length() ? base + "/v1/terminal" : String(API_HOME);
+    statsUrl = base.length() ? base + "/api/stats" : String(STATS_URL);
+    apiAway = base.length() ? String("") : String(API_AWAY);
+    rootCa = pem.length() ? pem : String(MNEMO_ROOT_CA);
+}
+
+static void loadService(Service &s, const String &id)
+{
+    s.url = prefs.getString((id + "url").c_str(), "");
+    s.key = prefs.getString((id + "key").c_str(), "");
+    s.model = prefs.getString((id + "model").c_str(), "");
+}
+
+// "<name>" = address, "<name>-schluessel", "<name>-modell". True if the command was one of them;
+// serviceBad says why it was refused.
+static String serviceBad;
+static bool setService(const String &cmd, String v, const char *name, Service &s, const String &id)
+{
+    serviceBad = "";
+    const bool url = cmd == name, key = cmd == String(name) + "-schluessel";
+    if (!url && !key && cmd != String(name) + "-modell") return false;
+    if (url) {
+        while (v.endsWith("/")) v.remove(v.length() - 1);
+        if (v.length() && !v.startsWith("https://") && !v.startsWith("http://")) { serviceBad = "https://... oder http://... erwartet"; return true; }
+    }
+    (url ? s.url : key ? s.key : s.model) = v;
+    prefs.putString((id + (url ? "url" : key ? "key" : "model")).c_str(), v);
+    return true;
+}
+
+// What is set, without any secret.
+static String showSettings()
+{
+    auto one = [](const char *name, const Service &s) {
+        return "\n" + String(name) + ": " + (s.url.length() ? s.url + (s.model.length() ? ", Modell " + s.model : String("")) +
+               (s.key.length() ? ", mit Schlüssel" : ", ohne Schlüssel") : String("nicht eingestellt"));
+    };
+    return "Version " + String(MNEMO_VERSION) + "\nName: " + showName() +
+           (deviceName.length() ? ", basiert auf Mnemosyneum, https://github.com/Mark3rr/mnemosyneum" : "") + "\nServer: " + (apiHome.length() ? apiHome : String("nicht eingestellt")) +
+           (key.length() ? ", mit Schlüssel" : ", ohne Schlüssel") + "\nRelais: " + (relayConfigured() ? "eingestellt" : "nicht eingestellt") +
+           "\nEigenes Zertifikat: " + (rootCa.length() ? "ja" : "nein") + one("KI", ai) + one("Erkennung", hearing) + one("Stimme", speech) +
+           "\nWLANs: " + String((int)nets.size());
+}
+
 static String handleCommand(const String &line)
 {
     int sp = line.indexOf(' ');
@@ -2678,6 +3034,7 @@ static String handleCommand(const String &line)
         ESP.restart();
     }
     if (locked) return cmd + ": Gerät ist gesperrt";
+    if (cmd == "terminal-info") return showSettings();
     if (!v.length()) return cmd + ": Wert fehlt";
     if (v == "-") v = "";
     if (cmd == "terminal-schluessel") { key = v; prefs.putString("key", v); listFetchedMs = 0; }
@@ -2689,6 +3046,44 @@ static String handleCommand(const String &line)
         relayKey = k;
         prefs.putString("rkey", v);
     }
+    else if (cmd == "terminal-name") {
+        if (v.length() > 24) return cmd + ": höchstens 24 Zeichen";
+        deviceName = v;
+        prefs.putString("name", v);
+    }
+    else if (cmd == "terminal-wlan") {               // Name|Passwort
+        int bar = v.indexOf('|');
+        if (bar < 1) return cmd + ": Name|Passwort erwartet";
+        WifiNet w{v.substring(0, bar), v.substring(bar + 1)};
+        size_t i = 0;
+        while (i < nets.size() && nets[i].ssid != w.ssid) i++;
+        if (i == MAX_WIFI) return cmd + ": alle Plätze belegt";
+        if (i == nets.size()) nets.push_back(w); else nets[i] = w;
+        saveNetworks();
+    }
+    else if (cmd == "terminal-server") {
+        if (v.length() && !v.startsWith("https://")) return cmd + ": https://Name:Port erwartet";
+        prefs.putString("srv", v);
+        loadServer();
+    }
+    else if (cmd == "terminal-zertifikat") {         // a file on the card; the content is kept, not the file
+        String pem;
+        if (v.length()) {
+            File f = sdOk ? SD.open(v.startsWith("/") ? v : "/" + v, FILE_READ) : File();
+            if (!f) return cmd + ": Datei nicht gefunden";
+            if (f.size() > 3900) return cmd + ": höchstens 3900 Byte, nur das eine Zertifikat (PEM)";
+            while (f.available()) pem += (char)f.read();
+            f.close();
+            if (pem.indexOf("-----BEGIN CERTIFICATE-----") < 0) return cmd + ": kein Zertifikat im PEM-Format";
+        }
+        prefs.putString("ca", pem);
+        loadServer();
+    }
+    else if (setService(cmd, v, "terminal-ki", ai, "a") || setService(cmd, v, "terminal-erkennung", hearing, "h") ||
+             setService(cmd, v, "terminal-stimme", speech, "s")) { if (serviceBad.length()) return cmd + ": " + serviceBad; }
+    else if (cmd == "terminal-stimme-name") { speechVoice = v; prefs.putString("svoice", v); }
+    else if (cmd == "terminal-ki-anweisung") { aiPrompt = v; prefs.putString("aprompt", v); }
+    else if (cmd == "terminal-sprache") { askLanguage = v; prefs.putString("lang", v); }
     else if (cmd == "terminal-passwort") { if (!lockSet(v)) return cmd + ": mindestens " + String((int)LOCK_MIN_LEN) + " Zeichen"; }
     else return cmd + ": unbekannt";
     return cmd + (v.length() ? " gespeichert" : " entfernt");
@@ -2706,6 +3101,7 @@ static void importSetupFile()
     while (f.available()) {
         String line = f.readStringUntil('\n');
         line.trim();
+        if (line.startsWith("#")) continue;              // a note
         if (line.length()) Serial.println(handleCommand(line));
     }
     f.close();
@@ -2721,7 +3117,7 @@ static void handleSerial()
     static String line;
     while (Serial.available()) {
         char c = Serial.read();
-        if (c != '\n' && c != '\r') { if (line.length() < 200) line += c; continue; }
+        if (c != '\n' && c != '\r') { if (line.length() < 1000) line += c; continue; }
         String reply = handleCommand(line);
         if (reply.length()) Serial.println(reply);
         line = "";
@@ -2729,7 +3125,7 @@ static void handleSerial()
 }
 
 // --- splash ------------------------------------------------------------------
-static const char START_SOUND[] = "/startton.wav";     // 16 kHz mono, 16 bit PCM or IMA ADPCM
+static const char START_SOUND[] = "/startton.wav";     // 16 bit PCM, 8 to 48 kHz, or IMA ADPCM
 static const uint32_t START_SOUND_MAX_MS = 10000;
 
 static void drawSplash(uint32_t ms)
@@ -2738,7 +3134,7 @@ static void drawSplash(uint32_t ms)
     drawLogo(100);                               // same size and place as behind the pages
     canvas.setFont(&fonts::efontJA_10);
     canvas.setTextColor(col(C_VIOLET));
-    canvas.drawCenterString("Mnemosyneum", 120, 124);
+    canvas.drawCenterString(showName(), 120, 124);
     canvas.pushSprite(&M5.Display, 0, 0);
     // The start sound from the card plays meanwhile, as loud as everything else; a key ends both.
     // No file, no sound: it can be replaced or removed without new firmware.
@@ -2756,7 +3152,7 @@ static void drawSplash(uint32_t ms)
             size_t n = block ? ima_decode_block(packed, f.read(packed, block), play[b], 2048)
                              : f.read((uint8_t *)play[b], sizeof play[b]) / 2;
             more = n && millis() - t0 < START_SOUND_MAX_MS;
-            if (n) M5.Speaker.playRaw(play[b], n, VOICE_RATE, false, 1, 0, false);
+            if (n) M5.Speaker.playRaw(play[b], n, wavRate, wavStereo, 1, 0, false);
             b = (b + 1) % 3;
         }
         M5Cardputer.update();
@@ -2809,6 +3205,14 @@ void setup()
     if (chipWay < WAY_OUTPUT || chipWay > WAY_LIBRARY) chipWay = WAY_OUTPUT;
     loadNetworks();
     key = prefs.getString("key", "");
+    loadServer();
+    loadService(ai, "a");
+    loadService(hearing, "h");
+    loadService(speech, "s");
+    speechVoice = prefs.getString("svoice", "");
+    aiPrompt = prefs.getString("aprompt", "");
+    askLanguage = prefs.getString("lang", "");
+    deviceName = prefs.getString("name", "");
     relayUrl = prefs.getString("rurl", "");
     relayToken = prefs.getString("rtoken", "");
     prefs.remove("rssid");                       // remembered routes of 1.0.40 to 1.0.44
@@ -2820,6 +3224,7 @@ void setup()
     sdSetup();
     lockOn = prefs.getBytesLength("pw") == 48;
     if (!lockOn) importSetupFile();              // otherwise after unlocking
+    loadLogo();
     wifiStep();                                  // connects while the logo is shown
     drawSplash(2500);
     lockNow();
@@ -2890,7 +3295,7 @@ void loop()
     // The home server may be back, or was too slow for the first probe.
     if (online && !talking && relayConfigured() && directNo != probeNo && millis() - probeMs > PROBE_AGAIN_MS) startProbe();
     if (online && !locked && millis() - pageSinceMs > PAGE_SETTLE_MS) {
-        if (page == P_STATUS && (!stats.fetchedMs || millis() - stats.fetchedMs > STATS_EVERY_MS)) fetchStats();
+        if (page == P_STATUS && serverSet() && (!stats.fetchedMs || millis() - stats.fetchedMs > STATS_EVERY_MS)) fetchStats();
         // Once per visit, then at an interval.
         if (page == P_LISTE && (listFetchedMs <= pageSinceMs || millis() - listFetchedMs > LIST_EVERY_MS)) fetchList();
         // Not while something is typed or said: a question to the server blocks the keyboard.

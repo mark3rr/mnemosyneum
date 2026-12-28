@@ -148,6 +148,7 @@ Standalone home-network hobby projects — not a Mnemosyneum core function. Most
 - [Mnemo band (wrist companion)](11-extra-projekte/mnemo-band.md) — M5StickC with clock, server status, shopping list and focus timer, actively in development
 - [Mnemo-Terminal (Cardputer)](11-extra-projekte/mnemo-terminal.md) — M5 Cardputer for typing/speaking; on the go via webspace relay or port forwarding+DynDNS (both ways), actively in development
 - [Using the Mnemo-Terminal](11-extra-projekte/mnemo-terminal-bedienung.md) — all keys and key combinations on the Cardputer ADV
+- [Build and customise your own Mnemo-Terminal](11-extra-projekte/mnemo-terminal-eigenes.md) — own server or separate services, own name, logo and start sound
 - [Mnemosyneum on the Fire TV](11-extra-projekte/firetv.md) — the dashboard on your television, a full-screen WebView driven by the remote
 
 ---

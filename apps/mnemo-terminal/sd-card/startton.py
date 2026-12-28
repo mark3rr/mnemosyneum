@@ -1,6 +1,6 @@
 """Makes the start sound: a disk drive, a home computer chip, a modem handshake, "connected".
 
-Everything is calculated here, no recording is used. Writes startup.wav (16 kHz, mono).
+Everything is calculated here, no recording is used. Writes startton.wav (16 kHz, mono).
 """
 import math, random, struct, sys, wave
 
@@ -111,6 +111,6 @@ for start, count, gap, vol in ((0.08, 9, 0.021, 0.50), (0.33, 5, 0.030, 0.55),  
 
 peak = max(map(abs, out))
 end = int((t + 0.55) * R)
-with wave.open(sys.argv[1] if len(sys.argv) > 1 else "startup.wav", "wb") as w:
+with wave.open(sys.argv[1] if len(sys.argv) > 1 else "startton.wav", "wb") as w:
     w.setnchannels(1); w.setsampwidth(2); w.setframerate(R)
     w.writeframes(b"".join(struct.pack("<h", int(s / peak * 0.6 * 32767)) for s in out[:end]))

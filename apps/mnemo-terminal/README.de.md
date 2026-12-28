@@ -3,15 +3,40 @@
 Firmware für den Cardputer ADV: Status, Fragen per Sprache oder Tastatur, Einkaufsliste, Einrichtung.
 English version: [README.md](README.md)
 
+## Als eigenes Gerät einrichten, ohne den Code zu ändern
+
+Alles hier kommt per USB oder mit der Datei `/mnemo-setup.txt` auf der SD-Karte ins Gerät. Eine Vorlage mit
+Erklärungen ist [sd-card/mnemo-setup.example.txt](sd-card/mnemo-setup.example.txt). Schritt für Schritt:
+[Anleitung](../../docs/wiki/11-extra-projekte/mnemo-terminal-eigenes.md).
+
+| Zeile | Bedeutung |
+|---|---|
+| `terminal-wlan <Name>\|<Passwort>` | ein WLAN anlegen oder ändern (bis zu 8) |
+| `terminal-server https://<Name>:<Port>` | dein Mnemosyneum-Server, zusammen mit `terminal-schluessel` |
+| `terminal-zertifikat <Datei auf der Karte>` | Stammzertifikat deines Servers oder Heimdienstes (PEM, höchstens 3.900 Byte) |
+| `terminal-ki <Adresse>`, `-schluessel`, `-modell` | eine eigene KI mit OpenAI-Schnittstelle (`/chat/completions`) |
+| `terminal-ki-anweisung <Text>` | die Anweisung, die die KI bei jeder Frage bekommt |
+| `terminal-erkennung <Adresse>`, `-schluessel`, `-modell` | Spracherkennung (`/audio/transcriptions`) |
+| `terminal-sprache de` | gesprochene Sprache, hilft der Erkennung |
+| `terminal-stimme <Adresse>`, `-schluessel`, `-modell`, `-name` | die Stimme (`/audio/speech`, Antwort als WAV) |
+| `terminal-name <Text>` | Name auf dem Display, höchstens 24 Zeichen |
+| `terminal-info` | zeigt, was eingestellt ist, ohne Schlüssel (nur USB) |
+
+- `-` als Wert entfernt einen Eintrag. Zeilen mit `#` am Anfang sind Notizen.
+- Sobald eine KI eingestellt ist, gehen Fragen dorthin und nicht an einen Mnemosyneum-Server. Erkennung und Stimme
+  sind freiwillig.
+- **Logo:** `/logo.png` auf der Karte, höchstens 40 KB. Es wird auf 120 x 100 Punkte und 256 Farben gebracht;
+  Schwarz und Durchsichtiges bleiben schwarz.
+- **Ton:** `/startton.wav`, siehe unten.
+- **Adressen** enden vor der Funktion, meist mit `/v1`. `http://` geht zu Hause, dann sind Frage, Schlüssel und
+  Aufnahme aber unverschlüsselt unterwegs.
+- Getrennte Dienste sind nur im Simulator geprüft, noch nicht mit echten.
+
 ## Startton
 
-Während das Logo zu sehen ist, spielt das Gerät `/startton.wav` von der SD-Karte (WAV, 16 kHz, mono, 16 Bit oder
+Während das Logo zu sehen ist, spielt das Gerät `/startton.wav` von der SD-Karte (WAV, 16 Bit, 8 bis 48 kHz, oder
 IMA ADPCM, höchstens 10 Sekunden). Für einen anderen Ton die Datei ersetzen, für keinen löschen. Er ist so laut wie
 eingestellt (Fn + - und =), bei Lautstärke 0 bleibt er stumm, und jede Taste beendet ihn.
-
-Ein fertiger liegt bereit: [sd-card/startton.wav](sd-card/startton.wav) mit Diskettenlaufwerk, Heimcomputer-Chip und
-Modem, alles berechnet von `sd-card/startton.py` (Python, ohne Zusatzpakete), keine Aufnahme. Kopiere ihn in den
-obersten Ordner der Karte.
 
 ## Wege zum Server
 
@@ -138,7 +163,9 @@ Voreingestellt ist Art 1. Art 4 schaltet wie bis Version 1.0.45.
 
 ## Bauen
 
-`src/site.example.h` nach `src/site.h` kopieren und ausfüllen (Adresse und Stammzertifikat des eigenen Servers).
+Es muss nichts eingetragen werden: Adressen, Schlüssel und Namen kommen erst auf dem Gerät dazu, siehe oben. Wer
+Adresse und Stammzertifikat seines Servers lieber fest einbaut, kopiert `src/site.example.h` nach `src/site.h` und
+füllt sie aus.
 
 ```
 ~/.platformio/penv/bin/pio run

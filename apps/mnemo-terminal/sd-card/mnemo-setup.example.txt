@@ -1,0 +1,38 @@
+# Setup of the Mnemo-Terminal. / Einrichtung des Mnemo-Terminals.
+#
+# 1. Remove the # in front of the lines you need and enter your values.
+#    Das # vor den Zeilen entfernen, die du brauchst, und eigene Werte eintragen.
+# 2. Save as mnemo-setup.txt in the top folder of the SD card, then start the terminal.
+#    Als mnemo-setup.txt im obersten Ordner der SD-Karte speichern, dann das Terminal starten.
+# The terminal takes the values over and deletes the file, because it can hold keys.
+# Das Terminal übernimmt die Werte und löscht die Datei, weil Schlüssel darin stehen können.
+
+# --- Wi-Fi / WLAN (2.4 GHz) ---
+#terminal-wlan My network|my password
+
+# --- Name on the screen / Name auf dem Display ---
+#terminal-name Jarvis
+
+# --- A: Mnemosyneum server / Mnemosyneum-Server ---
+#terminal-server https://my-server.local:1443
+#terminal-zertifikat ca.pem
+#terminal-schluessel KEY-FROM-THE-SERVER
+
+# --- B: separate services / getrennte Dienste (OpenAI interface) ---
+# The AI is required, recognition and voice are optional.
+# Die KI ist nötig, Erkennung und Stimme sind freiwillig.
+#terminal-ki https://api.example.com/v1
+#terminal-ki-schluessel MY-KEY
+#terminal-ki-modell MODEL-NAME
+#terminal-ki-anweisung Answer briefly and in simple sentences.
+
+#terminal-erkennung http://192.168.1.10:8000/v1
+#terminal-erkennung-modell whisper-1
+#terminal-sprache en
+
+#terminal-stimme http://192.168.1.10:8001/v1
+#terminal-stimme-modell tts-1
+#terminal-stimme-name alloy
+
+# --- Lock / Sperre (at least 4 characters / mindestens 4 Zeichen) ---
+#terminal-passwort 1234

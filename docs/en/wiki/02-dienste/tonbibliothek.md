@@ -54,6 +54,7 @@ Tested on 2026-12-28: "Spion" from six podcasts, 24 places from about 15 voices,
 
 **Names are guesses.** The system does not compare voices with known people. It only gives a name if the person is
 introduced or addressed in the episode, otherwise only the role or nothing is shown.
+For translated guests, the voice under the name can be that of the interpreter.
 
 ---
 

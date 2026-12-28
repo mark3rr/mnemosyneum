@@ -50,6 +50,7 @@ Geprüft am 28.12.2026: „Spion“ aus sechs Podcasts, 24 Fundstellen von rund 
 
 **Namen sind Vermutungen.** Das System vergleicht keine Stimmen mit bekannten Personen. Es nennt einen Namen nur, wenn die
 Person in der Folge vorgestellt oder angesprochen wird, sonst steht dort nur die Rolle oder nichts.
+Bei übersetzten Gästen kann unter dem Namen die Stimme der Übersetzung zu hören sein.
 
 ---
 

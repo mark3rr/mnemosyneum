@@ -86,6 +86,18 @@ for the terminal — hence the two ways above.
 
 ---
 
+## Private knowledge on the terminal
+
+The terminal answers from knowledge marked as private only if you allow it. To do so, add
+`"include_private": true` to the entry `terminal` in `config/mnemo/api-clients.json` and restart
+`mnemo-ask-api`. Home Assistant, Alexa and Telegram still do not get private knowledge.
+
+- **Set a password on the device** (page SETUP, key s). Without one, anybody who holds it can ask.
+- **SD card:** up to firmware 1.0.57 the terminal stores spoken questions with answer and sound readable in the
+  folder `antworten`. The password does not protect the card. Delete the folder if needed.
+
+---
+
 ## Terminal lost? Lock it
 
 1. Open the tile **Mnemo-Terminal** on the dashboard (`/terminal.html`).

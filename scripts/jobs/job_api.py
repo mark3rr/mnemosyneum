@@ -80,7 +80,7 @@ import studio_manager  # ADR-0183: private video drafts
 import slicer_manager  # ADR-0201: isolated STL conversion
 import rezept_manager  # ADR-0206: save a recipe link as a note
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from rag.vorlesen import vorlesebitte  # noqa: E402  -- ADR-0215: "Sprich: …", "Lies mir … vor"
+from rag.vorlesen import ist_fuers_haus, vorlesebitte  # noqa: E402  -- ADR-0215: "Sprich: …", "Lies mir … vor"
 import pegel  # ADR-0212: one loudness for every voice
 import stimmen_manager  # ADR-0212: own voices cloned from a recording (OmniVoice)
 import mac_agent  # ADR-0172: Mac agent ("Nemo für den Mac"), tools run by the macOS app
@@ -1215,6 +1215,7 @@ class Handler(BaseHTTPRequestHandler):
         context. Everything else goes to the assistant agent first (weather,
         time, home AND knowledge; ADR-0115/0207), then the direct RAG."""
         cid = self.client_id or "terminal"
+        self._privat = False                              # set if private knowledge or the memory answered
         recent = _verlauf_recent(cid)
         # "Nein, ich meinte …" asks again the right way; the misheard question is dropped (ADR-0220).
         richtig = hoerkorrektur.gemeint(frage, recent[-1][0] if recent else None)
@@ -1235,6 +1236,7 @@ class Handler(BaseHTTPRequestHandler):
         # long-term memory: answers about answers would only blur it.
         eigene = zeit_erinnerungen.antwort(frage, cid) or gedaechtnis.antwort(frage)
         if eigene:
+            self._privat = True
             _verlauf_merken(cid, frage, eigene)
             return eigene
         if art == "dokument":
@@ -1254,8 +1256,11 @@ class Handler(BaseHTTPRequestHandler):
         else:
             # A fact the owner asked to keep in mind ("Wo steht mein Auto?") beats every other source.
             antwort = None if _ist_hausbefehl(frage) else gedaechtnis.aus_merksaetzen(frage)
+            self._privat = bool(antwort)
             if not antwort:
-                ha = _ha_antwort(frage)
+                # Knowledge goes straight to the Ask API: only the terminal's own key may see
+                # private knowledge, Home Assistant answers everybody in the house (ADR-0106).
+                ha = _ha_antwort(frage) if ist_fuers_haus(frage, hoerkorrektur.raeume()) else None
                 antwort = _kuerzen(ha) if ha else self._ask_rag(frage)
         _verlauf_merken(cid, frage, antwort)
         if not _ist_hausbefehl(frage):                    # "Licht an" is no conversation
@@ -1312,7 +1317,9 @@ class Handler(BaseHTTPRequestHandler):
                 data=json.dumps(body).encode(),
                 headers={"Content-Type": "application/json", "X-Mnemo-Api-Key": key})
             with urllib.request.urlopen(req, timeout=60) as r:
-                antwort = str(json.loads(r.read() or b"{}").get("answer", "")).strip()
+                ergebnis = json.loads(r.read() or b"{}")
+            antwort = str(ergebnis.get("answer", "")).strip()
+            self._privat = bool(ergebnis.get("privat"))
         except Exception:  # noqa: BLE001 -- the device should never see a stack trace
             return t("Konnte gerade nicht antworten.", "Could not answer right now.")
         antwort = re.sub(r"[*_`#>]", "", antwort)          # strip Markdown marks
@@ -1494,7 +1501,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             self.send_response(200)
             for name, wert in (("Content-Type", "audio/wav"), ("Transfer-Encoding", "chunked"), ("Connection", "close"),
-                               ("X-Frage", urllib.parse.quote(frage[:300])), ("X-Antwort", urllib.parse.quote(antwort)),
+                               ("X-Frage", urllib.parse.quote(frage[:300])), ("X-Antwort", urllib.parse.quote(antwort)), ("X-Privat", "1" if self._privat else "0"),
                                ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"), ("X-Request-Id", self.request_id)):
                 self.send_header(name, wert)
             self.end_headers()
@@ -1519,6 +1526,8 @@ class Handler(BaseHTTPRequestHandler):
         (_getippte_frage) skips the recognition. With ?stimme=1
         the answer is also returned as audio (ha_tts), frage/antwort in headers;
         with &fluss=1 (and ADPCM) sentence by sentence while it is being spoken.
+        X-Privat: 1 / "privat": true asks the device not to keep question, answer and
+        sound: its SD card is readable without the device password.
         Never 500: every failure maps to a short, localized error."""
         lengths = self.headers.get_all("Content-Length", [])
         if ("Transfer-Encoding" in self.headers or len(lengths) != 1
@@ -1558,12 +1567,13 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", str(len(audio)))
                 self.send_header("X-Frage", urllib.parse.quote(frage[:300]))
                 self.send_header("X-Antwort", urllib.parse.quote(antwort))
+                self.send_header("X-Privat", "1" if self._privat else "0")
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.send_header("X-Request-Id", self.request_id)
                 self.end_headers()
                 return self.wfile.write(audio)
-        return self._json_response(200, {"frage": frage[:300], "antwort": antwort}, cache=False)
+        return self._json_response(200, {"frage": frage[:300], "antwort": antwort, "privat": self._privat}, cache=False)
 
     # --- Routing -------------------------------------------------------------
     def _dispatch(self):

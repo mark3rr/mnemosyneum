@@ -203,15 +203,15 @@ def _antwort_fuer(art: str, klartext: str, local_key: str) -> str:
     return json.dumps({"fehler": "unbekannte Operation"}, ensure_ascii=False)
 
 
-def _sprache_payload(frage: str, antwort: str, wav: bytes) -> str:
+def _sprache_payload(frage: str, antwort: str, wav: bytes, privat: bool = False) -> str:
     """Build the answer plaintext. Inline the answer WAV as-is while the JSON
     stays under the relay's ciphertext budget; otherwise return text only (so a
     very long answer never exceeds the relay cap and silently fails)."""
-    mit_wav = json.dumps({"frage": frage, "antwort": antwort,
+    mit_wav = json.dumps({"frage": frage, "antwort": antwort, "privat": privat,
                           "wav": base64.b64encode(wav).decode("ascii")}, ensure_ascii=False)
     if len(mit_wav.encode("utf-8")) <= MAX_ANTWORT_JSON:
         return mit_wav
-    return json.dumps({"frage": frage, "antwort": antwort}, ensure_ascii=False)
+    return json.dumps({"frage": frage, "antwort": antwort, "privat": privat}, ensure_ascii=False)
 
 
 def _antwort_sprache(local_key: str, wav: bytes) -> str:
@@ -229,9 +229,9 @@ def _antwort_sprache(local_key: str, wav: bytes) -> str:
                 return _sprache_payload(
                     urllib.parse.unquote(r.headers.get("X-Frage", "")),
                     urllib.parse.unquote(r.headers.get("X-Antwort", "")),
-                    body)
+                    body, r.headers.get("X-Privat") == "1")
             d = json.loads(body or b"{}")        # no voice available -> text only
-            return json.dumps({"frage": d.get("frage", ""), "antwort": d.get("antwort", "")},
+            return json.dumps({"frage": d.get("frage", ""), "antwort": d.get("antwort", ""), "privat": bool(d.get("privat"))},
                               ensure_ascii=False)
     except urllib.error.HTTPError as e:          # the local route localises its errors
         try:

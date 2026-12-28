@@ -45,6 +45,16 @@ except (OSError, AttributeError):          # installation without the Home Assis
         return None
 
 
+def ist_fuers_haus(text: str, bereiche: list[str]) -> bool:
+    """Does the house (or its weather) answer this? The same decision as in Home Assistant's
+    agent; without that component everything goes there, as before."""
+    try:
+        weiche = _weiche()
+        return weiche.ist_wetterfrage(text) or weiche.ist_hausfrage(text, [b.lower() for b in bereiche])
+    except (OSError, AttributeError):
+        return True
+
+
 def sprechtext(markdown: str) -> str:
     """Article text without anything that only makes sense on a screen."""
     t = re.sub(r"<!--.*?-->|^```.*?^```", "", markdown, flags=re.S | re.M)

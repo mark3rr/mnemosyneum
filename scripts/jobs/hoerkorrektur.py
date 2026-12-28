@@ -142,7 +142,7 @@ def vergessen() -> None:
 
 
 # --- Repair ---------------------------------------------------------------------
-def _raeume() -> list[str]:
+def raeume() -> list[str]:
     try:
         return [a["name"] for a in json.loads(AREAS.read_text(encoding="utf-8"))["data"]["areas"]]
     except (OSError, ValueError, KeyError):
@@ -155,11 +155,11 @@ _BEFEHL = re.compile(r"^\W*(?:bitte\s+)?(?:schalte?|mache?|stelle?|dimme|setze|�
 def _raum_richten(satz: str) -> str:
     """"in der Kirche" -> "in der Küche", but only in a sentence to the house, and only if the
     room does not exist and exactly one sounds like it."""
-    raeume = _raeume()
+    namen = raeume()
     m = re.search(r"\b(?:im|in der|in dem|in den|vom|von der|ins)\s+(\w{3,})", satz, re.I) if _BEFEHL.match(satz) else None
-    if not m or any(m.group(1).lower() in r.lower() for r in raeume):
+    if not m or any(m.group(1).lower() in r.lower() for r in namen):
         return satz
-    nah = sorted(((aehnlich(m.group(1), r), r) for r in raeume), reverse=True)
+    nah = sorted(((aehnlich(m.group(1), r), r) for r in namen), reverse=True)
     if not nah or nah[0][0] < MIN_KLANG_RAUM or len(nah) > 1 and nah[1][0] > nah[0][0] - 0.1:
         return satz
     return satz[:m.start(1)] + nah[0][1] + satz[m.end(1):]
@@ -194,7 +194,7 @@ def _vorschlag(gehoert: str, vorige: str | None) -> str:
         "der auch Wissensfragen beantwortet. Ersetze nur Wörter, die offensichtlich falsch gehört wurden, durch fast gleich klingende, die einen sinnvollen Satz ergeben. "
         "Beantworte nichts, füge nichts hinzu, lasse nichts weg, ändere keine Zahlen und keinen Satzbau. Ist der Satz schon sinnvoll, gib ihn unverändert zurück. "
         "Antworte nur mit dem Satz.\n\nSo etwas wird oft gesagt:\n" + BEISPIELE
-        + "\n\nRäume: " + ", ".join(_raeume())
+        + "\n\nRäume: " + ", ".join(raeume())
         + f"\n\nBeispiele für falsch Gehörtes:\n{gelernt}" + (f"\n\nDie Frage davor war: {vorige}" if vorige else ""))
     r = requests.post(f"{core.OLLAMA_URL}/api/chat", timeout=ZEITGRENZE_S, json={
         "model": core.ANSWER_MODEL, "think": False, "stream": False,

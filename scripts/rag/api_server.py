@@ -289,6 +289,8 @@ class Handler(BaseHTTPRequestHandler):
         self._json_response(200, {
             "answer": result["answer"],
             "sources": [_hit_dict(h) for h in result["hits"]],
+            # So a device can decide not to keep the answer (the Mnemo-Terminal's SD card).
+            "privat": any(h.private for h in result["hits"]),
             "request_id": self.request_id,
         })
 

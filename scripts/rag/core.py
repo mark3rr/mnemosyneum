@@ -1538,7 +1538,8 @@ def answer(question: str, top_k: int = 5, spoken: bool = False, sammlung: Option
 
     # Optional: external model (only if switched on + enabled). On
     # any error continue locally -- the existing function is guaranteed to stay.
-    if externes_llm.aktiv_fuer("ask_api"):
+    # Private knowledge (ADR-0106) never leaves the server, whatever is switched on.
+    if externes_llm.aktiv_fuer("ask_api") and not any(h.private for h in hits):
         try:
             return {"answer": externes_llm.chat(system_prompt, question, max_tokens=max_tokens), "hits": hits}
         except Exception as exc:  # noqa: BLE001
@@ -1608,7 +1609,7 @@ def answer_stream(question: str, top_k: int = 5, spoken: bool = False, sammlung:
     # Optional: stream the external model. The connection is established on
     # the first next() -- if it fails (network/key/HTTP) BEFORE the first token,
     # fall back to local Ollama; the local function stays intact.
-    if externes_llm.aktiv_fuer("ask_api"):
+    if externes_llm.aktiv_fuer("ask_api") and not any(h.private for h in hits):   # as in answer()
         _gen = externes_llm.chat_stream(system_prompt, question,
                                         max_tokens=(KURZ["max_tokens"] if kurz else None))
         try:

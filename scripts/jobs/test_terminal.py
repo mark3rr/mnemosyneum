@@ -14,7 +14,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import hoerkorrektur  # noqa: E402
-from rag.vorlesen import vorlesebitte  # noqa: E402
+from rag.vorlesen import ist_fuers_haus, vorlesebitte  # noqa: E402
 
 
 def laden(*namen):
@@ -53,9 +53,11 @@ class AntwortTest(unittest.TestCase):
         raum["zeit_erinnerungen"] = types.SimpleNamespace(antwort=lambda f, c: "[Erinnerung]" if f.startswith("Erinnere") else None)
         self.gemerkt, self.verworfen = [], []
         raum["hoerkorrektur"] = hoerkorrektur
+        raum.update(ist_fuers_haus=ist_fuers_haus, _ist_rezeptfrage=lambda f: False, _ist_folgefrage=lambda f: False, _ist_hausbefehl=lambda f: False,
+                    _ha_antwort=lambda f: "[Haus]", _kuerzen=lambda t: t)
         raum["gedaechtnis"] = types.SimpleNamespace(antwort=lambda f: "[Rückblick]" if "gestern" in f else None, aus_merksaetzen=lambda f: None,
                                                     merken=lambda f, a: self.gemerkt.append(f), letzten_verwerfen=lambda: self.verworfen.append(1))
-        geraet = types.SimpleNamespace(client_id="terminal", _ask_rag=lambda f, **k: f"[Wissen] {f}")
+        self.geraet = geraet = types.SimpleNamespace(client_id="terminal", _ask_rag=lambda f, **k: f"[Wissen] {f}")
         return raum["_ask_kurz"](geraet, frage)
 
     def test_text_kommt_genau_so_zurueck(self):
@@ -71,6 +73,13 @@ class AntwortTest(unittest.TestCase):
         with unittest.mock.patch.object(hoerkorrektur, "DATEI", Path("/proc/gibtsnicht/x.json")):
             self.assertEqual(self._frage("Nein, ich meinte: Erinnere mich um acht an Tee", [("Erinnere Nicht um acht an Tee", "?")]), "[Erinnerung]")
         self.assertEqual(self.verworfen, [1])
+
+    def test_wissen_geht_nicht_ueber_home_assistant(self):               # ADR-0106: that way hides private knowledge
+        for frage, ziel in (("Wann habe ich meinen Mietvertrag unterschrieben?", "[Wissen]"), ("Wer war Goethe?", "[Wissen]"), ("Wie spät ist es?", "[Wissen]"),
+                            ("Wie wird das Wetter morgen?", "[Haus]"), ("Wie warm ist es im Bad?", "[Haus]"), ("Schalte das Licht aus", "[Haus]")):
+            self.assertTrue(self._frage(frage).startswith(ziel), frage)
+        self._frage("Was habe ich gestern gefragt?")
+        self.assertTrue(self.geraet._privat)                          # from the memory: not for the SD card
 
     def test_letzte_antwort(self):
         self.assertEqual(self._frage("Lies das noch mal vor", [("a", "erste"), ("b", "zweite")]), "zweite")

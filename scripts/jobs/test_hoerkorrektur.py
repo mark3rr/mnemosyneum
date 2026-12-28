@@ -20,7 +20,7 @@ class HoerkorrekturTest(unittest.TestCase):
         ordner = tempfile.TemporaryDirectory()
         self.addCleanup(ordner.cleanup)
         self.modell = mock.Mock(side_effect=lambda satz, vorige: satz)
-        for name, wert in (("DATEI", Path(ordner.name) / "k.json"), ("_raeume", lambda: ["Küche", "Badezimmer", "Wohnzimmer", "Kinderzimmer"]), ("_vorschlag", self.modell)):
+        for name, wert in (("DATEI", Path(ordner.name) / "k.json"), ("raeume", lambda: ["Küche", "Badezimmer", "Wohnzimmer", "Kinderzimmer"]), ("_vorschlag", self.modell)):
             p = mock.patch.object(h, name, wert)
             p.start()
             self.addCleanup(p.stop)

@@ -703,6 +703,7 @@ struct DashboardView: View {
                     .padding(.top, 2)
             }
             if let matches { kacheln(matches) }
+            if karteErlaubt { TimerPanel() }             // Wecker.swift, only with the administrator key
             Abschnitt(titel: mnemoT("Telemetrie", "Telemetry"),
                       rechts: zeigeNetz ? AnyView(NetzAnzeige(rx: modell.stats?.net?.rx, tx: modell.stats?.net?.tx)) : nil)
             let s = modell.stats

@@ -18,7 +18,9 @@
 		449A992EDB6435454D4DBD52 /* MnemoKern.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30246AC9A93593B8CD284BA6 /* MnemoKern.swift */; };
 		5C1738A6C63D78FB542315A9 /* MacPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4658A5CFA6ADAB248CDF3ED /* MacPanel.swift */; };
 		6AF311A4884607EE503BA3A0 /* MnemoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF2F0B4287AE3B5D5B7476DB /* MnemoApp.swift */; };
+		6E2BA1A803F2E14F6DCC0AF1 /* WeckerPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8625E9A239B99999EE73B39E /* WeckerPlan.swift */; };
 		81A7B7DF9A386ED16837A678 /* MnemoSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 215C1EFAD606D32C52D3AF30 /* MnemoSync.swift */; };
+		83E29A8A67B75DA791345150 /* Wecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F76E74AD8C3C4FFD269AB18 /* Wecker.swift */; };
 		8415A3D74D7674E68F442507 /* MnemoSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 215C1EFAD606D32C52D3AF30 /* MnemoSync.swift */; };
 		86D8616C781142BA1BD4E054 /* MnemoWatch Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 7738699CACA633BCE9A94E76 /* MnemoWatch Watch App.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AF26BFF0E7B836717A1ACD6F /* mnemo-root.cer in Resources */ = {isa = PBXBuildFile; fileRef = 765FA7487235A76AA1CAEAEC /* mnemo-root.cer */; };
@@ -59,6 +61,7 @@
 
 /* Begin PBXFileReference section */
 		0CA61696F4F61CF561AC8D88 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		0F76E74AD8C3C4FFD269AB18 /* Wecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Wecker.swift; sourceTree = "<group>"; };
 		1436BB59ECE340A9A6FCA82E /* MacStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacStatus.swift; sourceTree = "<group>"; };
 		1BCA0CE9414DB9A9F5FE25FF /* MnemoDienste.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MnemoDienste.swift; sourceTree = "<group>"; };
 		1E5F509C49D65960D415C655 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -74,6 +77,7 @@
 		765FA7487235A76AA1CAEAEC /* mnemo-root.cer */ = {isa = PBXFileReference; path = "mnemo-root.cer"; sourceTree = "<group>"; };
 		7738699CACA633BCE9A94E76 /* MnemoWatch Watch App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "MnemoWatch Watch App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		7F8C2A464BA21EF661C4068C /* Mnemo iOS App.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "Mnemo iOS App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		8625E9A239B99999EE73B39E /* WeckerPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeckerPlan.swift; sourceTree = "<group>"; };
 		A348156DF0CEF4F0B471A2B5 /* Ankunft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ankunft.swift; sourceTree = "<group>"; };
 		B082442A24B359B384990353 /* MnemoWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MnemoWatchApp.swift; sourceTree = "<group>"; };
 		BB80669335D609A8D790F1EE /* Vorschlaege.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Vorschlaege.swift; sourceTree = "<group>"; };
@@ -128,6 +132,8 @@
 				FF2F0B4287AE3B5D5B7476DB /* MnemoApp.swift */,
 				EB679803FF94BEECFE903487 /* Nachrichten.swift */,
 				BB80669335D609A8D790F1EE /* Vorschlaege.swift */,
+				0F76E74AD8C3C4FFD269AB18 /* Wecker.swift */,
+				8625E9A239B99999EE73B39E /* WeckerPlan.swift */,
 				36B4EA4C5E24573B18C24048 /* Wissenskarte.swift */,
 			);
 			path = "Mnemo iOS App";
@@ -261,6 +267,8 @@
 				81A7B7DF9A386ED16837A678 /* MnemoSync.swift in Sources */,
 				C3C5EE361444666AE3C42D3E /* Nachrichten.swift in Sources */,
 				12C9A74D0DDE72D3435756F8 /* Vorschlaege.swift in Sources */,
+				83E29A8A67B75DA791345150 /* Wecker.swift in Sources */,
+				6E2BA1A803F2E14F6DCC0AF1 /* WeckerPlan.swift in Sources */,
 				1BD4E399FBD4A2E29A0A376D /* Wissenskarte.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

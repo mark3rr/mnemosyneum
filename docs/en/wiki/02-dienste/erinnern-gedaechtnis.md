@@ -56,6 +56,19 @@ speaker at home should say so as well, also choose **Spoken** for **Timers** und
 [Notifications](mitteilungen.md). On the voice device of Home Assistant you set timers directly, it
 then rings by itself.
 
+### Alarms and timers on the iPhone
+
+Not yet tested on an iPhone. The app "Mnemo" shows the card **Timers and alarms** on its dashboard. From iOS 26 on
+it rings like Apple's alarm clock, also when the iPhone is silent or a focus is on.
+
+1. Tap **5**, **10** or **15 min**, or write "Weck mich um 7" (wake me at 7, in German).
+2. Allow alarms the first time.
+3. Check the bell of the entry: if it is filled, iOS has accepted the alarm.
+
+A timer set **elsewhere** (Mnemo-Terminal, chat) rings on the iPhone only if the app fetched it before. In the
+background iOS decides when that happens; for short timers it is often too late. If in doubt, open the app briefly
+and look at the bell. In the Shortcuts app the action is called **Mnemo-Timer stellen**.
+
 ### Ask about earlier conversations
 
 On the Mnemo-Terminal, typed or spoken:
@@ -94,7 +107,8 @@ everything that contains the word. On the dashboard you can switch the memory of
 
 ## Common problems
 
-- **The phone is no alarm clock:** it only gets a message, and a silent phone stays silent.
+- **The phone does not ring:** without the card **Timers and alarms** in the app, before iOS 26 or without the
+  permission, only a message arrives, and a silent phone stays silent.
 - **The Mnemo-Terminal does not ring:** timers and "Weck mich um 7" (wake me at 7) ring there from firmware
   1.0.57 on (tested in the simulator), also dark and locked, but not switched off. It knows a timer from the chat
   only once it was awake and unlocked afterwards. Other reminders are only among its notices (Fn + M).

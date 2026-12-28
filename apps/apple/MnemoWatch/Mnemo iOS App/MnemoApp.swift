@@ -28,6 +28,7 @@ struct MnemoApp: App {
             case .active:
                 Task { _ = try? await ErinnerungHochladen.shared.hochladen() }
                 Task { await NachrichtenHinweis.shared.pruefen() }
+                Task { await WeckerModell.shared.laden() }              // timers and alarms (Wecker.swift)
             case .background: ErinnerungHochladen.planen()
             default: break
             }
@@ -36,6 +37,7 @@ struct MnemoApp: App {
         // fragen, naechste planen. Wie oft, entscheidet iOS (meist mehrmals am Tag).
         .backgroundTask(.appRefresh(ErinnerungHochladen.aufgabe)) {
             await ErinnerungHochladen.planen()
+            await WeckerModell.shared.laden()               // first: an alarm must not wait for the rest
             _ = try? await ErinnerungHochladen.shared.hochladen()
             await NachrichtenHinweis.shared.pruefen()
         }

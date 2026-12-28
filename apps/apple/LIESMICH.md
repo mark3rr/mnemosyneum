@@ -26,6 +26,7 @@ bleiben am Xcode-Standardort (DerivedData), nicht auf der Freigabe.
 | Pfad | Inhalt |
 |---|---|
 | `Mnemo iOS App/` | iPhone: Dashboard (Telemetrie, Tokens, Laufzeit, Dienste in Gruppen), Fragen, Aktionen, Sensoren, Einstellungen; Wissenskarte |
+| `Mnemo iOS App/Wecker.swift` | Timer und Wecker mit AlarmKit (ab iOS 26), Karte auf dem Dashboard, Kurzbefehl; Regeln in `WeckerPlan.swift` |
 | `MnemoWatch Watch App/` | Uhr: Status (mit Tokens), Dienste (in Gruppen), Fragen, Aktionen, Einstellungen |
 | `Mnemo/` | Widget-Erweiterung |
 | `Shared/MnemoKern.swift` | Farben, Einstellungen, Zertifikatsprüfung (`MnemoTrust`), HA-Client, Telemetrie |

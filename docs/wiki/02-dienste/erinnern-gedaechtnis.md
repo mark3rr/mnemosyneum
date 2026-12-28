@@ -53,6 +53,19 @@ Das geht am Mnemo-Terminal und im Chat. Ist die Zeit um, kommt sofort eine Mitte
 ein Lautsprecher zu Hause Bescheid sagen, wähle unter [Mitteilungen](mitteilungen.md) bei **Timer** auch
 **Ansage**. Am Sprachgerät von Home Assistant stellst du Timer direkt, es klingelt dann selbst.
 
+### Wecker und Timer auf dem iPhone
+
+Noch nicht am iPhone geprüft. Die App „Mnemo“ zeigt auf dem Dashboard die Karte **Timer und Wecker**. Ab iOS 26
+klingelt sie wie der Wecker von Apple, auch bei stummem iPhone oder eingeschaltetem Fokus.
+
+1. Tippe auf **5**, **10** oder **15 min**, oder schreibe „Weck mich um 7“.
+2. Erlaube beim ersten Mal die Wecker.
+3. Prüfe die Glocke am Eintrag: Ist sie gefüllt, hat iOS den Wecker angenommen.
+
+Ein **woanders** gestellter Timer (Mnemo-Terminal, Chat) klingelt am iPhone nur, wenn die App ihn vorher
+abgeholt hat. Im Hintergrund entscheidet iOS, wann das geschieht; bei kurzen Timern reicht es oft nicht. Öffne
+im Zweifel kurz die App und achte auf die Glocke. In der App Kurzbefehle heißt die Aktion **Mnemo-Timer stellen**.
+
 ### Nach früheren Gesprächen fragen
 
 Am Mnemo-Terminal, getippt oder gesprochen:
@@ -91,7 +104,8 @@ das Wort vorkommt. Im Dashboard kannst du das Gedächtnis ausschalten oder ganz 
 
 ## Typische Fehler
 
-- **Das Handy ist kein Wecker:** Dort kommt nur eine Mitteilung, und ein stummes Handy bleibt stumm.
+- **Das Handy klingelt nicht:** Ohne die Karte **Timer und Wecker** in der App, vor iOS 26 oder ohne Erlaubnis
+  kommt nur eine Mitteilung, und ein stummes Handy bleibt stumm.
 - **Das Mnemo-Terminal klingelt nicht:** Timer und „Weck mich um 7“ klingeln dort ab Firmware 1.0.57 (im
   Simulator geprüft), auch dunkel und gesperrt, aber nicht ausgeschaltet. Einen Timer aus dem Chat kennt es
   erst, wenn es danach wach und entsperrt war. Andere Erinnerungen stehen dort nur bei den Meldungen (Fn + M).

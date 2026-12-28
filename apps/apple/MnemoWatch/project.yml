@@ -62,6 +62,8 @@ targets:
         NSUserActivityTypes: ["de.mnemosyneum.Mnemo.dienst"]
         # Background upload of the chosen reminder lists (Erinnerungen.swift)
         UIBackgroundModes: ["fetch"]
+        # Real alarms for timers (Wecker.swift, AlarmKit from iOS 26 on)
+        NSAlarmKitUsageDescription: "Mnemo klingelt für deine Timer und Wecker, auch wenn das iPhone stumm ist."
         BGTaskSchedulerPermittedIdentifiers: ["de.mnemosyneum.Mnemo.erinnerungen"]
     settings:
       base:

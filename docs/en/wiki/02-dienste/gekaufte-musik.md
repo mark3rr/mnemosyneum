@@ -25,7 +25,7 @@ downloaded songs 3 came without and 17 with copy protection.
 
 ## Step by step
 
-1. Open the tile **Mac agent** on the dashboard.
+1. Open the tile **Project workshop** on the dashboard.
 2. Under **Purchased music** tap **Switched on**.
 3. The first time, the Mac asks whether Mnemosyneum may control the **Music** app. Choose **Allow**.
 
@@ -49,7 +49,7 @@ Songs from an **Apple Music subscription** do not belong to you and cannot be ta
 
 ## How to check
 
-On the page **Mac agent** a bar shows how many songs were fetched, were already there and are left.
+In the **Project workshop** a bar shows how many songs were fetched, were already there and are left.
 
 ---
 

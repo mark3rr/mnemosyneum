@@ -15,7 +15,7 @@ Copy protection is respected: a protected file is refused, never converted. Musi
 subscription is not a purchase and stays out (the app reports purchases only).
 
 State: config/mnemo/mac-agent/musik.json (not in Git, not in the package). Titles are the
-owner's data: they appear on the page /mac for administrators and in no log.
+owner's data: they appear in the project workshop for administrators and in no log.
 """
 from __future__ import annotations
 
@@ -157,6 +157,8 @@ def liste(lieder: list) -> dict:
             elif len(paket) < PAKET:
                 paket.append(kennung)
         daten.update(gelistet=time.time(), aktivitaet=time.time())
+        if paket:                                    # a new round deserves a new message at its end
+            daten["fertig_gemeldet"] = False
         _speichern(daten)
     return {"laden": paket}
 
@@ -329,7 +331,7 @@ def fertig_text() -> tuple[str, str] | None:
         return None
 
 
-# --- For the page /mac ------------------------------------------------------------------------
+# --- For the project workshop ------------------------------------------------------------------------
 def _zaehlen(daten: dict) -> dict:
     zahlen = dict.fromkeys((OFFEN, IMPORTIERT, VORHANDEN, GESCHUETZT, NICHT_ERHAELTLICH, FEHLER), 0)
     for lied in daten["lieder"].values():

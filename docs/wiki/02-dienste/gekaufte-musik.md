@@ -23,7 +23,7 @@ Kopierschutz heraus (Endung `.m4p`), die kann der Server nicht abspielen.
 
 ## Schritt-für-Schritt-Anleitung
 
-1. Im Dashboard die Kachel **Mac-Agent** öffnen.
+1. Im Dashboard die Kachel **Projektwerkstatt** öffnen.
 2. Bei **Gekaufte Musik** auf **Eingeschaltet** tippen.
 3. Beim ersten Mal fragt der Mac, ob Mnemosyneum die App **Musik** steuern darf. **Erlauben** wählen.
 
@@ -47,7 +47,7 @@ siehe [Music Assistant](music-assistant.md).
 
 ## Erfolgskontrolle
 
-Auf der Seite **Mac-Agent** zeigt ein Balken, wie viele Lieder geladen, schon vorhanden und noch offen sind.
+In der **Projektwerkstatt** zeigt ein Balken, wie viele Lieder geladen, schon vorhanden und noch offen sind.
 
 ---
 

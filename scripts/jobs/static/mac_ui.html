@@ -95,20 +95,6 @@
     <p class="sub" id="fotoPlatz"></p>
   </div>
 
-  <!-- ADR-0224: songs bought in the iTunes Store, fetched by the Mac in small packages -->
-  <div class="card">
-    <h2 data-en="Purchased music">Gekaufte Musik</h2>
-    <p class="sub" data-en="The Mac downloads the songs you once bought from Apple again, a few at a time. The server skips what you already have, checks every file and adds it to your collection. Nothing is deleted. Songs from an Apple Music subscription are only borrowed and stay out.">Der Mac lädt Lieder, die du bei Apple gekauft hast, stückweise neu. Der Server überspringt, was schon da ist, prüft jede Datei und legt sie in deine Sammlung. Gelöscht wird nichts. Lieder aus dem Apple-Music-Abo sind nur geliehen und bleiben außen vor.</p>
-    <label class="haken" style="display:flex;gap:8px;align-items:center;color:var(--fg)"><input type="checkbox" id="musikAktiv" style="width:auto"> <span data-en="Switched on">Eingeschaltet</span></label>
-    <progress id="musikBalken" max="1" value="0" style="width:100%;margin-top:10px" hidden></progress>
-    <p class="sub" id="musikStand"></p>
-    <details id="musikProbleme" hidden>
-      <summary></summary>
-      <div id="musikListe" class="sub"></div>
-      <div class="knoepfe"><button type="button" id="musikNochmal" class="secondary" data-en="Try these again">Diese noch einmal versuchen</button></div>
-    </details>
-  </div>
-
   <!-- ADR-0178: reminder sync via the Mac (EventKit). Per-list routing: these lists
        are handled by the Mac (autonomous), every other list stays with the iPhone bridge. -->
   <div class="card">
@@ -214,7 +200,7 @@
         b.onclick = function () { api("POST", "mac/auftrag", { werkzeug: w }).then(laden).catch(function (e) { alert(e.message); }); };
         box.appendChild(b);
       });
-      zielZeigen(d); fotosZeigen(d); musikZeigen(d); erinnZeigen(d); grenzeZeigen(d); zeitplanZeigen(d);
+      zielZeigen(d); fotosZeigen(d); erinnZeigen(d); grenzeZeigen(d); zeitplanZeigen(d);
       var liste = $("auftraege"); liste.innerHTML = "";
       if (!d.auftraege.length) { liste.appendChild(el("span", "sub", T("Noch keine.", "None yet."))); }
       else {
@@ -291,30 +277,6 @@
     $("fotoPlatz").textContent = teile.join(" · ");
   }
   var fotosGeladen = false;
-
-  // ADR-0224: progress of the purchased songs.
-  function musikZeigen(d) {
-    var m = d.musik || { zahlen: {}, probleme: [] }, z = m.zahlen;
-    var kann = ((d.mac || {}).werkzeuge || []).indexOf("musik_kaeufe") >= 0;
-    $("musikAktiv").checked = !!m.aktiv;
-    $("musikBalken").hidden = !m.gesamt;
-    $("musikBalken").max = m.gesamt || 1; $("musikBalken").value = (m.gesamt || 0) - (z.offen || 0);
-    $("musikStand").textContent = m.gesamt
-      ? z.importiert + T(" geladen · ", " fetched · ") + z.vorhanden + T(" waren schon da · ", " were already there · ") + z.offen + T(" offen", " left")
-      : !m.aktiv ? "" : kann ? T("Startet, sobald der Mac wach ist.", "Starts as soon as the Mac is awake.")
-      : T("Wartet auf eine neue Version der Mac-App.", "Waiting for a new version of the Mac app.");
-    var GRUND = { geschuetzt: T("gibt Apple nur mit Kopierschutz heraus", "Apple only hands it out copy-protected"), nicht_erhaeltlich: T("bei Apple nicht mehr erhältlich", "no longer available from Apple"),
-                  fehler: T("ließ sich nicht laden", "could not be fetched") };
-    $("musikProbleme").hidden = !m.probleme.length;
-    $("musikProbleme").querySelector("summary").textContent = m.probleme.length + T(" gingen nicht", " did not work");
-    $("musikListe").textContent = "";
-    m.probleme.forEach(function (l) { $("musikListe").appendChild(el("div", "", l.kuenstler + " – " + l.titel + " (" + GRUND[l.status] + ")")); });
-  }
-  function musikSpeichern(nochmal) {
-    api("POST", "mac/musik", { aktiv: $("musikAktiv").checked, nochmal: !!nochmal }).then(laden).catch(function (e) { alert(e.message); laden(); });
-  }
-  $("musikAktiv").onchange = function () { musikSpeichern(false); };
-  $("musikNochmal").onclick = function () { musikSpeichern(true); };
 
   // ADR-0178: reminder sync settings (filled once, so the poll does not overwrite typing).
   function erinnZeigen(d) {

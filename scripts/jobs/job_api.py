@@ -3982,7 +3982,8 @@ class Handler(BaseHTTPRequestHandler):
     def _handle_gemerktes(self, route: str):
         """Timed reminders and the terminal's memory for the page /erinnerungen.html
         (ADR-0218/0219). Administrators only.
-          GET  /v1/zeit-erinnerungen            open reminders
+          GET  /v1/zeit-erinnerungen            open reminders, each with "zeit" (epoch) and
+                                                "klingelt"; "jetzt" is the server's clock
           POST /v1/zeit-erinnerungen {satz}     one sentence, as spoken to the terminal
           POST /v1/zeit-erinnerungen/loeschen {id}
           GET  /v1/gedaechtnis                  switch, number of turns, noted facts
@@ -4009,7 +4010,7 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, TypeError, AttributeError):
             return self._error(400, "invalid_request", t("Ungültige Anfrage", "invalid request"))
         if route.startswith("/zeit-erinnerungen"):
-            return self._json_response(200, {"offen": zeit_erinnerungen.uebersicht(), "antwort": antwort}, cache=False)
+            return self._json_response(200, {"offen": zeit_erinnerungen.uebersicht(), "antwort": antwort, "jetzt": time.time()}, cache=False)
         return self._json_response(200, gedaechtnis.uebersicht(), cache=False)
 
     def _handle_mitteilungen(self, route: str):

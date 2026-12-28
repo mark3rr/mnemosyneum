@@ -154,6 +154,13 @@ class TimerTest(Basis):
         self.sag("Erinnere mich um 12 Uhr an Tee")                  # a reminder does not ring
         self.assertEqual([(t["in_s"], t["text"]) for t in z.laufende_timer(JETZT.timestamp() + 60)], [(540, "Timer"), (5160, "Aufstehen")])
 
+    def test_uebersicht_fuer_die_app(self):
+        with mock.patch.object(z, "_jetzt", return_value=JETZT):
+            self.sag("Timer 10 Minuten")
+            self.sag("Erinnere mich um 12 Uhr an Tee")
+            self.assertEqual([(e["zeit"] - int(JETZT.timestamp()), e["timer"], e["klingelt"], e["wann"]) for e in z.uebersicht()],
+                             [(600, True, True, "Timer, noch 10 Minuten"), (8820, False, False, "heute um 12 Uhr")])
+
     def test_licht_und_co_bleiben_beim_haus(self):
         for satz in ("Schalte das Licht aus", "Stopp", "Wie lange dauert ein Flug nach Rom?", "Wie funktioniert ein Timer?", "Mach die Heizung an"):
             self.assertIsNone(self.sag(satz), satz)

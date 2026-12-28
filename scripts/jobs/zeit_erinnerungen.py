@@ -553,9 +553,11 @@ def fuer_terminal(jetzt: float | None = None) -> list[dict]:
 
 
 def uebersicht() -> list[dict]:
-    """For the page: open reminders with their spoken time."""
+    """For the page and the iPhone app: open reminders with their spoken time and, for the app's
+    own alarms, the exact one. "klingelt" marks timers and "Weck mich um 7"."""
     jetzt = _jetzt()
-    return [{"id": e["id"], "text": e["text"], "wann": f"Timer, noch {_dauer(e['wann'] - jetzt.timestamp())}" if e.get("timer")
+    return [{"id": e["id"], "text": e["text"], "zeit": e["wann"], "timer": bool(e.get("timer")), "klingelt": bool(e.get("klingelt")),
+             "wdh": e.get("wdh", ""), "wann": f"Timer, noch {_dauer(e['wann'] - jetzt.timestamp())}" if e.get("timer")
              else _zeile(e, jetzt).rsplit(": " + e["text"], 1)[0]} for e in offene()]
 
 

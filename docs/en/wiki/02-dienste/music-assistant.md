@@ -98,7 +98,7 @@ commands are German:
 |---|---|
 | "Spiel ABBA", "Spiel Musik von ABBA" | music by the artist |
 | "Spiel Dancing Queen von ABBA", "Spiel das Album …", "Spiel die Playlist …" | exactly that |
-| "Spiel Musik" | liked songs or a mix of your library |
+| "Spiel Musik" | liked songs from Spotify or a mix of your library |
 | "… im Wohnzimmer", "… auf dem Fernseher" | on the speaker there |
 | "Pause", "Weiter", "Nächstes Lied", "Musik aus" | controls what is playing |
 | "Lauter", "Leiser", "Musik auf 30 Prozent" | volume of the speaker |
@@ -106,6 +106,8 @@ commands are German:
 
 Without a place, the device you ask plays. If it has no speaker of its own in Music Assistant, such as the phone, another
 speaker plays, preferably a voice device. The answer then names it.
+
+The own collection is searched first, which is instant. Only then does Mnemosyneum ask Spotify.
 
 ## Voice device as a speaker
 
@@ -128,15 +130,16 @@ Spotify Premium is required. In Music Assistant under **Settings → Music sourc
 3. start a song in the Spotify app, tap the speaker icon and choose **Music Assistant Pairing**,
 4. press **Finish** at the end. Only then is Spotify saved.
 
-**Tested on 2026-12-28:** signing in and pairing work, but with librespot Spotify refused every song here. The search
-through Music Assistant's shared key was overloaded most of the time. What helps during the setup:
+**Tested on 2026-12-28:** with librespot Spotify refused every song here. With **Spotify Soloist** it plays, from Music
+Assistant 2.11 on: 6 of 6 song changes worked. Up to 2.10.12 everything often stopped after a change.
 
-- **Spotify Soloist** instead of librespot, with a key from `developer.spotify.com/dashboard/soloist`. Music Assistant
-  points out that this use may violate Spotify's terms.
-- **A developer key of your own** for the search: create an app with the address `https://music-assistant.io/callback` on
-  `developer.spotify.com/dashboard` and enter its client ID.
-
-Playing with Soloist has not been tested yet.
+- **Soloist** needs a key from `developer.spotify.com/dashboard/soloist`. Music Assistant points out that this use may
+  violate Spotify's terms.
+- **A developer key of your own, recommended:** without it all users of Music Assistant share one key, which Spotify slows
+  down a lot. A search then takes about 8 seconds or fails. Create an app with the address
+  `https://music-assistant.io/callback` on `developer.spotify.com/dashboard` and enter its client ID during the setup.
+- **Changing it later:** choose **Reconfigure** on the existing Spotify, do not add it again.
+- **One account plays only one song at a time**, also on several speakers.
 
 ## Backup and restore
 
@@ -198,6 +201,7 @@ Once a year: renew Home Assistant's token (see API keys).
 | Navidrome music missing | music source not set up or wrong password | run `musik-einrichten.py` with `--navidrome-…` again |
 | Spotify is missing from the list | setup ended before the last step | add Spotify again, up to **Finish** |
 | Spotify finds songs but does not play them ("audio key" in the log) | Spotify rejects librespot for the account | switch to Spotify Soloist |
+| "Die Musiksuche ist gerade zu langsam" | Spotify slows the shared key down | enter a developer key of your own |
 | "Smart Fades" error in the log | extra feature downloads an AI model from the internet | leave it switched off (`musik-einrichten.py` does that) |
 
 ## Known limitations

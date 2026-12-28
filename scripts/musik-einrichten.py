@@ -60,7 +60,8 @@ ZUGANG = REPO / "config" / "mnemo" / "zugaenge" / "music-assistant.json"
 
 # Add-on services that query metadata from third parties (goal: away from cloud services).
 # smart_fades also downloads an AI model from the net and failed on the first start.
-CLOUD_DIENSTE = ("itunes_artwork", "theaudiodb", "fanarttv", "lastfm_recommendations", "wikipedia", "smart_fades")
+# mcp_server: an interface for foreign AI programs that version 2.11 switched on by itself.
+CLOUD_DIENSTE = ("mcp_server", "itunes_artwork", "theaudiodb", "fanarttv", "lastfm_recommendations", "wikipedia", "smart_fades")
 
 
 # Ten years: an expired token would silence the speakers without any visible reason.
@@ -177,7 +178,7 @@ async def schritte(a, token: str) -> None:
             await lautsprecher_anbinden(ma, a)
 
 
-# --- Step 2: switch off cloud add-on services ------------------------------------------------
+# --- Step 2: switch off add-on services for third parties ------------------------------------------------
 async def cloud_dienste_aus(ma: MusicAssistant, probelauf: bool) -> None:
     for anbieter in await ma("config/providers"):
         if anbieter["domain"] in CLOUD_DIENSTE and anbieter["enabled"]:
@@ -186,7 +187,7 @@ async def cloud_dienste_aus(ma: MusicAssistant, probelauf: bool) -> None:
                 continue
             await ma("config/providers/save", provider_domain=anbieter["domain"],
                      instance_id=anbieter["instance_id"], values={"enabled": False})
-            print(f"  ✓ abgeschaltet (fragt Dritte): {anbieter['domain']}")
+            print(f"  ✓ abgeschaltet: {anbieter['domain']}")
 
 
 # --- Step 3: Navidrome as music source -------------------------------------------------------

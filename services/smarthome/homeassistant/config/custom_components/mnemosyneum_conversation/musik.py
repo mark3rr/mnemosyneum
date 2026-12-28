@@ -11,8 +11,10 @@ asking device, what is playing now, any voice device.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
+from collections import Counter
 from difflib import SequenceMatcher
 
 from homeassistant.core import HomeAssistant
@@ -34,10 +36,27 @@ _OHNE_LAUTSPRECHER = ("Handy", "iPhone", "iPad", "Echo", "Alexa")
 _STUFE = 0.1                    # "lauter" and "leiser": ten percent
 # Below this similarity the search found something else, not a differently spelled name.
 _MIN_AEHNLICH = 0.4
+# From here on a hit in the own library is certainly what was meant.
+_SICHER = 0.95
 _TREFFERLISTEN = {"artist": "artists", "track": "tracks", "album": "albums", "playlist": "playlists",
                   "radio": "radio", "podcast": "podcasts", "audiobook": "audiobooks"}
-# "Spiel Musik": the liked songs of a streaming service, else a mix of the own library.
-_LIEBLINGE = ("liked songs", "lieblingssongs", "infinite mix (favorites)", "infinite mix (library)")
+# Fewer songs than this by an artist in the own library: add some from the streaming service.
+_MIN_LIEDER = 5
+# Seconds. Spotify's shared search key is often overloaded and Music Assistant then retries for
+# minutes (65 s of silence, 2026-12-28): better say so than let somebody wait in the room.
+_SUCHE_MAX = 12
+# Music Assistant waits 8 s for a slow source and then answers without it, unmarked.
+_SUCHE_LAHM = 7
+# "Musik aus" waits in Music Assistant while a playlist is loading; the answer need not.
+_STEUERN_MAX = 3
+_START_MAX = 8
+# "Spiel Musik": this many liked songs of the streaming service, else a mix of the own library.
+_LIEBLINGSLIEDER = 50
+_LIEBLINGE = ("infinite mix (favorites)", "infinite mix (library)")
+
+
+# How often music was called off per speaker, so a slow start notices that nobody wants it any more.
+_abgesagt: Counter[str] = Counter()
 
 
 # --- Speakers -------------------------------------------------------------------------
@@ -105,12 +124,16 @@ def _aehnlich(a: str, b: str) -> float:
     return 1.0 if a == b or a.rstrip("ns") == b.rstrip("ns") else SequenceMatcher(None, a, b).ratio()
 
 
-def _bester(antwort: dict, wunsch: dict) -> tuple[str, dict] | None:
+def _ist_stil(wunsch: dict) -> bool:
+    """"Weihnachtsmusik", "Partyhits": a style, so a playlist and not a song of that name."""
+    return wunsch["typ"] == "frei" and bool(re.search(r"(?:musik|lieder|songs|hits)$", wunsch["name"], re.I))
+
+
+def _bester(antwort: dict, wunsch: dict, mindestens: float = _MIN_AEHNLICH) -> tuple[str, dict] | None:
     """(kind, item) that fits the wish best; the order of the kinds decides between equals."""
     arten = {"frei": ("artist", "track", "playlist", "album", "radio"), "album": ("album", "audiobook", "playlist"),
              "radio": ("radio", "playlist")}.get(wunsch["typ"], (wunsch["typ"],))
-    # "Weihnachtsmusik", "Partyhits": a style, so a playlist and not a song of that name.
-    if wunsch["typ"] == "frei" and re.search(r"(?:musik|lieder|songs|hits)$", wunsch["name"], re.I):
+    if _ist_stil(wunsch):
         arten = ("playlist", "album", "artist", "track")
         for art in arten:
             if antwort.get(_TREFFERLISTEN[art]):
@@ -121,21 +144,49 @@ def _bester(antwort: dict, wunsch: dict) -> tuple[str, dict] | None:
             wert = _aehnlich(wunsch["name"], stueck["name"])
             if wunsch["von"]:
                 wert = (wert + max((_aehnlich(wunsch["von"], k["name"]) for k in stueck.get("artists") or []), default=0)) / 2
-            if wert >= _MIN_AEHNLICH and wert - 0.02 * rang - 0.01 * platz > punkte:
+            if wert >= mindestens and wert - 0.02 * rang - 0.01 * platz > punkte:
                 beste, punkte = (art, stueck), wert - 0.02 * rang - 0.01 * platz
     return beste
+
+
+async def _lieblingslieder(hass: HomeAssistant) -> list[str]:
+    """Some liked songs of the streaming service, as Music Assistant keeps them in its library.
+    Playing the service's own playlist fetches it page by page and took over a minute."""
+    eintrag = next(iter(hass.config_entries.async_loaded_entries(MA)), None)
+    if not eintrag:
+        return []
+    sende = eintrag.runtime_data.mass.send_command
+    for quelle in await sende("providers"):
+        if quelle.get("type") == "music" and quelle.get("is_streaming_provider"):
+            lieder = await sende("music/tracks/library_items", provider=quelle["instance_id"],
+                                 limit=_LIEBLINGSLIEDER, order_by="random")
+            if lieder:
+                return [lied["uri"] for lied in lieder]
+    return []
 
 
 async def _suchen(hass: HomeAssistant, wunsch: dict) -> tuple[str, dict] | None:
     quelle = next((e.entry_id for e in hass.config_entries.async_entries(MA)), None)
     if wunsch["typ"] == "beliebig":
+        if lieder := await _lieblingslieder(hass):
+            return "track", {"name": "", "uri": lieder}
         antwort = await hass.services.async_call(MA, "get_library", {
             "config_entry_id": quelle, "media_type": "playlist", "limit": 200}, blocking=True, return_response=True)
         listen = antwort.get("items") or []
         treffer = next((p for name in _LIEBLINGE for p in listen if p["name"].lower().startswith(name)), None)
         return ("playlist", treffer) if treffer else None
     suche = {"config_entry_id": quelle, "limit": 10, "name": f"{wunsch['von']} {wunsch['name']}".strip()}
+    # The own library first: it answers at once, Spotify can take eight seconds. A song without
+    # its artist is not certain enough, there "99 Luftballons" was a cover version.
+    if not _ist_stil(wunsch):
+        eigene = _bester(await hass.services.async_call(
+            MA, "search", {**suche, "library_only": True}, blocking=True, return_response=True), wunsch, _SICHER)
+        if eigene and (eigene[0] != "track" or wunsch["von"]):
+            return eigene
+    beginn = hass.loop.time()
     treffer = _bester(await hass.services.async_call(MA, "search", suche, blocking=True, return_response=True), wunsch)
+    if not treffer and hass.loop.time() - beginn > _SUCHE_LAHM:
+        raise TimeoutError               # a source is missing in the answer: "not found" would be wrong
     if treffer or wunsch["typ"] == "frei":
         return treffer
     # "Lieder von der Eiskönigin" names no artist: once more without the restriction.
@@ -150,15 +201,63 @@ def _ansage(art: str, stueck: dict) -> str:
             "radio": f"Ich spiele {name}."}.get(art, f"Ich spiele {name}" + (f" von {kuenstler}." if kuenstler else "."))
 
 
+async def _auffuellen(hass: HomeAssistant, kuenstler: str, ziel: dict) -> None:
+    """Music Assistant prefers the own library and played a single song when there was only
+    one ("Spiel Musik von Queen", 2026-12-28). Own songs stay first, others follow."""
+    schlange = await hass.services.async_call(MA, "get_queue", {"entity_id": ziel["id"]}, blocking=True, return_response=True)
+    schlange = schlange.get(ziel["id"]) or {}
+    if schlange.get("items", _MIN_LIEDER) >= _MIN_LIEDER:
+        return
+    laeuft = ((schlange.get("current_item") or {}).get("media_item") or {}).get("name", "")
+    quelle = next((e.entry_id for e in hass.config_entries.async_entries(MA)), None)
+    antwort = await hass.services.async_call(MA, "search", {
+        "config_entry_id": quelle, "name": kuenstler, "media_type": ["track"], "limit": 25}, blocking=True, return_response=True)
+    lieder = {_glatt(s["name"]): s["uri"] for s in antwort.get("tracks") or []
+              if _glatt(s["name"]) != _glatt(laeuft)
+              and any(_glatt(k["name"]) == _glatt(kuenstler) for k in s.get("artists") or [])}
+    if lieder:
+        await hass.services.async_call(MA, "play_media", {
+            "entity_id": ziel["id"], "media_id": list(lieder.values()), "media_type": "track", "enqueue": "add"}, blocking=True)
+
+
 # --- Doing it ------------------------------------------------------------------------------
+async def _spaeter_start(hass: HomeAssistant, start: asyncio.Task, ziel: dict) -> None:
+    """Wait for a slow start and stop it again if it was called off meanwhile: a song
+    began at full volume a minute after "Mach die Musik aus" (2026-12-28)."""
+    vorher = _abgesagt[ziel["id"]]
+    await start
+    if _abgesagt[ziel["id"]] != vorher:
+        await hass.services.async_call("media_player", "media_stop", {"entity_id": ziel["id"]}, blocking=True)
+
+
+async def _still(aufgabe) -> None:
+    """Run an extra whose failure must not disturb the music that is already playing."""
+    try:
+        await aufgabe
+    except HomeAssistantError as fehler:
+        _LOGGER.warning("Music Assistant: %s", fehler)
+
+
 async def _spielen(hass: HomeAssistant, bitte: dict, ziel: dict, device_id: str | None) -> str:
-    treffer = await _suchen(hass, bitte)
+    try:
+        async with asyncio.timeout(_SUCHE_MAX):
+            treffer = await _suchen(hass, bitte)
+    except TimeoutError:
+        return "Die Musiksuche ist gerade zu langsam. Versuch es gleich noch einmal."
     if not treffer:
         return (f"Zu {bitte['name']} habe ich keine Musik gefunden." if bitte["name"]
                 else "Ich habe noch keine Musik gefunden. Sag mir, was ich spielen soll.")
     art, stueck = treffer
-    await hass.services.async_call(MA, "play_media", {
-        "entity_id": ziel["id"], "media_id": stueck["uri"], "media_type": art, "enqueue": "replace"}, blocking=True)
+    start = hass.async_create_task(hass.services.async_call(MA, "play_media", {
+        "entity_id": ziel["id"], "media_id": stueck["uri"], "media_type": art, "enqueue": "replace"}, blocking=True))
+    fertig, _ = await asyncio.wait({start}, timeout=_START_MAX)
+    if not fertig:                         # a long playlist keeps loading; it starts when it is ready
+        hass.async_create_task(_still(_spaeter_start(hass, start, ziel)))
+        return (_ansage(art, stueck)[:-1] if stueck["name"] else "Ich spiele Musik") + ", das dauert noch einen Moment."
+    start.result()                         # raises when Music Assistant could not play it
+    if art == "artist":
+        # In the background: the answer must not wait for a second search.
+        hass.async_create_task(_still(_auffuellen(hass, stueck["name"], ziel)))
     satz = "Ich spiele Musik." if bitte["typ"] == "beliebig" else _ansage(art, stueck)
     # Not on the asking device and nobody said where: name the speaker, or people look for the sound.
     if bitte["ort"] or device_id in ziel["geraete"]:
@@ -183,7 +282,13 @@ async def _steuern(hass: HomeAssistant, bitte: dict, ziel: dict, _device_id: str
         neu = bitte["wert"] / 100 if bitte["art"] == "lautstaerke" else jetzt + (_STUFE if bitte["art"] == "lauter" else -_STUFE)
         neu = min(max(round(neu, 2), 0.0), 1.0)
         daten, antwort = {"volume_level": neu}, f"Lautstärke {round(neu * 100)} Prozent."
-    await hass.services.async_call("media_player", dienst, {"entity_id": ziel["id"], **daten}, blocking=True)
+    auftrag = hass.async_create_task(hass.services.async_call(
+        "media_player", dienst, {"entity_id": ziel["id"], **daten}, blocking=True))
+    fertig, _ = await asyncio.wait({auftrag}, timeout=_STEUERN_MAX)
+    if fertig:
+        auftrag.result()                   # raises when it failed
+    else:
+        hass.async_create_task(_still(auftrag))
     return antwort
 
 
@@ -205,6 +310,9 @@ async def musik_antwort(hass: HomeAssistant, text: str, device_id: str | None) -
         # Something paused still has its title; "weiter" needs exactly that one.
         spielt = [s for s in lautsprecher if _laeuft(s) or (bitte["art"] == "weiter" and s["zustand"].attributes.get("media_title"))]
         ziel = _waehlen(spielt, bitte.get("ort", ""), device_id)
+        if bitte["art"] in ("stopp", "pause"):
+            # Also while nothing plays yet: then it is meant for a start that is still on its way.
+            _abgesagt.update(s["id"] for s in ([ziel] if ziel else lautsprecher))
         if not ziel:
             # "Lauter" and "weiter" may mean something else, the rest only makes sense for music:
             # the language model answered "Was läuft gerade?" with a list of server programs.

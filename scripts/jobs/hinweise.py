@@ -19,7 +19,9 @@ import threading
 import time
 from datetime import datetime
 
-HOECHSTENS = 8
+# The terminal can remove entries from its list (firmware 1.0.56). With only a few sent, older
+# ones stayed counted but invisible. 20 full entries are about 4 KB, the relay takes 16 KB.
+HOECHSTENS = 20
 TEXT_MAX = 120
 PLATTE_VOLL_PROZENT = 90
 # A container that is only restarting is no warning (OmniVoice does so on purpose).

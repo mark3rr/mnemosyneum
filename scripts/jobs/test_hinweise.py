@@ -47,9 +47,9 @@ class HinweiseTest(unittest.TestCase):
         self.assertEqual(ids[0], ids[1])
 
     def test_backup_und_obergrenze(self):
-        laeufe = {str(n): {"status": "failed", "finished": f"2026-12-2{n % 10}T03:00:00+01:00"} for n in range(12)}
+        laeufe = {str(n): {"status": "failed", "finished": f"2026-12-{n + 1:02d}T03:00:00+01:00"} for n in range(25)}
         r = hinweise.sammeln([], [], GESUND, {**laeufe, "ok": {"status": "ok"}})
-        self.assertEqual((r["anzahl"], len(r["eintraege"])), (12, 8))
+        self.assertEqual((r["anzahl"], len(r["eintraege"])), (25, hinweise.HOECHSTENS))
 
 
 if __name__ == "__main__":

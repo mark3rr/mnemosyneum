@@ -106,6 +106,21 @@ def erinnerungsbitte(text: str) -> bool:
     return bool(_ERINNERN.search(text) or _ERINNERUNGEN.match(text.strip()))
 
 
+# --- What the voice device itself does best -------------------------------------
+# A timer set here rings on the device that was asked; "Abbrechen" ends the conversation.
+_GERAETESACHE = re.compile(r"\btimer\b|\b(?:auf|zur|in) (?:die |der |meine |meiner )?einkaufsliste\b"
+                           r"|^\W*(?:abbrechen|abbruch|vergiss es|schon gut|egal|nichts)\W*$", re.I)
+
+
+def geraetesache(text: str) -> str | None:
+    """The sentence for the built-in agent if it should try first, without the commas that
+    speech recognition adds ("Timer, zwei Minuten."); None otherwise. Questions about how
+    something works stay knowledge questions."""
+    if not _GERAETESACHE.search(text) or re.match(r"^\W*(?:was|warum|wieso|wozu|welche\w*|wer|wie (?!lange|viel))", text, re.I):
+        return None
+    return re.sub(r"\s+", " ", re.sub(r"[,.:;!?]+(?!\d)", " ", text)).strip()
+
+
 def ist_wetterfrage(text: str) -> bool:
     """Is it about the weather? Then the integration answers itself (wetter.py),
     not the built-in agent (it can't forecast) and not the

@@ -42,7 +42,8 @@ without a key.
 **Who may see private knowledge?** Private is knowledge marked "privat" (see
 [Knowledge objects](../03-wissenssystem/wissensobjekte.md)). One switch per access. Alexa, Telegram and the tools
 for other AI programs cannot be allowed, because their answers pass through foreign servers. Home Assistant answers
-anybody in the room, so the page asks first. In the chat only the owner's account sees private knowledge.
+anybody in the room, so the page asks first. With the switch off, voice devices still answer weather, general knowledge and house commands,
+just nothing private. In the chat only the owner's account sees private knowledge.
 
 **What may leave the house?**
 

@@ -42,7 +42,8 @@ weil Terminal und Apps sie ohne Schlüssel lesen.
 **Wer darf Privates sehen?** Privat ist Wissen mit der Kennzeichnung „privat“ (siehe
 [Wissensobjekte](../03-wissenssystem/wissensobjekte.md)). Je Zugang ein Schalter. Alexa, Telegram und die
 Werkzeuge für andere KI-Programme lassen sich nicht freigeben, weil ihre Antworten über fremde Server laufen.
-Home Assistant antwortet jedem im Raum, deshalb fragt die Seite vorher nach. Im Chat sieht Privates nur das
+Home Assistant antwortet jedem im Raum, deshalb fragt die Seite vorher nach. Ist der Schalter aus, beantworten
+Sprachgeräte weiter Wetter, allgemeines Wissen und Hausbefehle, nur nichts Privates. Im Chat sieht Privates nur das
 Konto des Besitzers.
 
 **Was darf das Haus verlassen?**

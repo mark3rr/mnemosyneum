@@ -31,11 +31,12 @@ from homeassistant.components.conversation import ConversationEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import intent
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import API_KEY_FILE, ASK_API_STREAM_URL, DOMAIN
-from .weiche import erinnerungsbitte, fuer_assist, ist_hausfrage, ist_wetterfrage, vorlesebitte
+from .weiche import erinnerungsbitte, fuer_assist, geraetesache, ist_hausfrage, ist_wetterfrage, vorlesebitte
 from .wetter import wetter_antwort
 
 # Home Assistant's built-in agent (devices, rooms, states)
@@ -134,6 +135,19 @@ class MnemosyneumConversationAgent(ConversationEntity):
             chat_log.async_add_assistant_content_without_tools(
                 conversation.AssistantContent(agent_id=user_input.agent_id, content=antwort))
             return conversation.async_get_result_from_chat_log(user_input, chat_log)
+
+        # Timers, the shopping list, "Abbrechen": the built-in agent first, so a timer rings on
+        # the voice device itself. A phone has no timers there -- then the answer is an error
+        # and the Ask API takes over with a timer on the server (ADR-0218).
+        satz = None if ohne_haus else geraetesache(user_input.text)
+        if satz:
+            ergebnis = await conversation.async_converse(
+                self.hass, satz, None, user_input.context,
+                language=user_input.language, agent_id=EINGEBAUTER_AGENT, device_id=user_input.device_id)
+            if ergebnis.response.response_type != intent.IntentResponseType.ERROR:
+                chat_log.async_add_assistant_content_without_tools(conversation.AssistantContent(
+                    agent_id=user_input.agent_id, content=ergebnis.response.speech.get("plain", {}).get("speech", "")))
+                return conversation.async_get_result_from_chat_log(user_input, chat_log)
 
         # House question? Then the built-in agent answers -- even with "not
         # found", instead of the knowledge base reading out old values from

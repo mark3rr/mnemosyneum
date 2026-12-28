@@ -53,8 +53,11 @@ SAETZE = {
     "Erinnere mich jeden Donnerstag um 19 Uhr an die Tonne": ("31.12. 19:00", "Tonne", "donnerstag"),
     "Weck mich um 7 Uhr": ("28.12. 19:00", "Aufstehen", ""),
     "Weck mich morgen um 7": ("29.12. 07:00", "Aufstehen", ""),
-    "Stell einen Timer auf 10 Minuten": ("28.12. 09:43", "Timer abgelaufen", ""),
-    "Timer 5 Minuten": ("28.12. 09:38", "Timer abgelaufen", ""),
+    "Stell einen Timer auf 10 Minuten": ("28.12. 09:43", "Timer", ""),
+    "Timer 5 Minuten": ("28.12. 09:38", "Timer", ""),
+    "Timer 8 Minuten für die Nudeln": ("28.12. 09:41", "Nudeln", ""),
+    "Stell mir bitte einen 8 Minuten Timer für Nudeln": ("28.12. 09:41", "Nudeln", ""),
+    "Timer auf eine halbe Stunde": ("28.12. 10:03", "Timer", ""),
     "Erinnere mich um 12 an 2 Kisten Wasser": ("28.12. 12:00", "2 Kisten Wasser", ""),
     "Erinnere mich in 5 Minuten an: Tee, grün": ("28.12. 09:38", "Tee, grün", ""),
     "Erinnere mich um Mitternacht ans Feuerwerk": ("29.12. 00:00", "Feuerwerk", ""),
@@ -132,6 +135,30 @@ class VerwaltenTest(Basis):
         self.assertIn("ausgeschaltet", self.sag("Erinnere mich um 18 Uhr an den Ofen"))
 
 
+class TimerTest(Basis):
+    def test_stellen_rest_stoppen(self):
+        self.assertIn("kein Timer", self.sag("Wie lange läuft der Timer noch?"))
+        self.assertEqual(self.sag("Timer 8 Minuten für die Nudeln"), "Timer für Nudeln läuft: 8 Minuten.")
+        self.assertEqual(self.sag("Wie lange läuft der Timer noch?", JETZT + z.timedelta(seconds=260)), "Nudeln: noch 3 Minuten und 40 Sekunden.")
+        self.sag("Timer 90 Sekunden")
+        self.assertIn("mehrere", self.sag("Stopp den Timer"))
+        self.assertEqual(self.sag("Stopp den Timer für die Nudeln"), "Timer gestoppt.")
+        self.assertEqual(self.sag("Timer 90 Sekunden stoppen"), "Timer gestoppt.")
+        self.sag("Timer 90 Sekunden")
+        self.assertEqual(self.sag("Timer aus"), "Timer gestoppt.")
+        self.assertEqual(z.offene(), [])
+
+    def test_terminal_bekommt_restsekunden(self):
+        self.sag("Timer 10 Minuten")
+        self.sag("Weck mich um 11 Uhr")
+        self.sag("Erinnere mich um 12 Uhr an Tee")                  # a reminder does not ring
+        self.assertEqual([(t["in_s"], t["text"]) for t in z.laufende_timer(JETZT.timestamp() + 60)], [(540, "Timer"), (5160, "Aufstehen")])
+
+    def test_licht_und_co_bleiben_beim_haus(self):
+        for satz in ("Schalte das Licht aus", "Stopp", "Wie lange dauert ein Flug nach Rom?", "Wie funktioniert ein Timer?", "Mach die Heizung an"):
+            self.assertIsNone(self.sag(satz), satz)
+
+
 class MeldenTest(Basis):
     def _faellig(self, wdh="", vor=5):
         with z._aendern() as d:
@@ -153,6 +180,9 @@ class MeldenTest(Basis):
         self._faellig()
         self._melden(sent=0)
         self.assertEqual(len(z.offene()), 1)
+        self.assertEqual(self._melden(sent=1)[0], 0)               # not every second, but again after a pause
+        with z._aendern() as d:
+            d["offen"][0]["versuch"] -= z.WIEDERHOLEN_S
         self._melden(sent=1)
         self.assertEqual(z.offene(), [])
 

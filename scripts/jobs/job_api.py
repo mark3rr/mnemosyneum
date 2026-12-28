@@ -1159,7 +1159,8 @@ class Handler(BaseHTTPRequestHandler):
         POST /v1/terminal/einkaufen {titel} -> SUGGEST an item (erinnerungen.
              vorschlagen; the owner confirms it as usual in the iPhone app --
              nothing is written to the list here).
-        GET  /v1/terminal/hinweise -> open proposals (kind only) and server warnings.
+        GET  /v1/terminal/hinweise -> open proposals (kind only), server warnings and
+             "timer": [{id, in_s, text}], the running timers to ring on the device.
         POST /v1/terminal/frage {text} -> a short plain-text answer from Mnemo,
              proxied to the Ask service (RAG).
         """
@@ -1167,13 +1168,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._json_response(200, self._einkaufsliste(), cache=False)
         if route == "/terminal/hinweise" and self.command == "GET":
             hier = {d: mitteilungen.weg_offen(d, "terminal") for d in ("vorschlaege", "erinnerungen", "system", "backup")}
-            return self._json_response(200, hinweise.sammeln(
+            liste = hinweise.sammeln(
                 vorschlaege.offen() if hier["vorschlaege"] else [],
                 erinnerungen.offene_aenderungen("iphone") if hier["erinnerungen"] else [],
                 system_stats.snapshot() if hier["system"] else {},
                 push_notify._read_json(push_notify.BACKUP_STATE_FILE, {}) if hier["backup"] else {},
                 mitteilungen=mitteilungen.terminal_eintraege()
-                + (zeit_erinnerungen.fuer_terminal() if mitteilungen.weg_offen(zeit_erinnerungen.DIENST, "terminal") else [])), cache=False)
+                + (zeit_erinnerungen.fuer_terminal() if mitteilungen.weg_offen(zeit_erinnerungen.DIENST, "terminal") else []))
+            # Running timers, so the device can ring on time by itself, also without a network.
+            timer = zeit_erinnerungen.laufende_timer() if mitteilungen.weg_offen(zeit_erinnerungen.TIMER_DIENST, "terminal") else []
+            return self._json_response(200, {**liste, "timer": timer}, cache=False)
         if route == "/terminal/sprache" and self.command == "POST":   # push-to-talk (WAV)
             return self._handle_terminal_sprache()
         if route in ("/terminal/einkaufen", "/terminal/frage") and self.command == "POST":
@@ -4218,6 +4222,7 @@ def main() -> int:
     wissenskarte_manager.configure(_trigger_pipeline_and_index, SERVICE_USER)  # ADR-0122
     system_stats.start()
     threading.Thread(target=push_notify.watch_loop, name="push-watch", daemon=True).start()  # ADR-0105
+    threading.Thread(target=zeit_erinnerungen.schleife, name="erinnerungen", daemon=True).start()  # ADR-0218
     threading.Thread(target=mac_agent.waechter_schleife, name="mac-waechter", daemon=True).start()  # ADR-0172
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     sys.stderr.write(f"[job-api] listening on {HOST}:{PORT}, {len(_CLIENTS)} client(s) configured\n")

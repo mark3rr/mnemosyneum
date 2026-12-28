@@ -14,7 +14,10 @@
 # Storage: config/mnemo/erinnerungen/zeiten.json (0600, gitignored).
 # Used by: job_api.py (terminal, page /erinnerungen.html), scripts/rag/api_server.py
 #          (Home Assistant, Mac app), the Open WebUI tool (imports it inside its
-#          container, hence the stored time zone), push_notify.watch_loop (due ones).
+#          container, hence the stored time zone). job_api.main starts schleife().
+#
+# A timer is a reminder that also rings: the Mnemo-Terminal gets every running one with
+# its remaining seconds (laufende_timer) and sounds the alarm itself, even without a network.
 # =============================================================================
 from __future__ import annotations
 
@@ -35,12 +38,16 @@ REPO = Path(__file__).resolve().parents[2]
 DATEI = REPO / "config" / "mnemo" / "erinnerungen" / "zeiten.json"
 _WEICHE = REPO / "services/smarthome/homeassistant/config/custom_components/mnemosyneum_conversation/weiche.py"
 DIENST = "zeiterinnerung"
+TIMER_DIENST = "timer"
 
 MAX_OFFEN = 200
 MAX_TEXT = 200
 RUECKFRAGE_S = 180             # how long "Wann?" waits for its answer
 ANZEIGE_S = 12 * 3600          # the terminal shows a reported reminder this long
-VERSUCHE = 90                  # every 20 s: half an hour of trying to deliver
+TAKT_S = 1                     # how exact a timer is
+AUFGEBEN_S = 1800              # so long an undeliverable one is tried again,
+WIEDERHOLEN_S = 20             # this often
+TIMER_VORSCHAU_S = 24 * 3600   # the terminal learns of timers and alarms this far ahead
 SPAET_S = 600                  # later than this, the message says when it was due
 
 
@@ -172,9 +179,9 @@ def zeit_lesen(text: str, jetzt: datetime) -> tuple[datetime | None, str, str]:
         wdh = "werktags" if wort == "werktag" else wort if wort in _TAGE else "samstag" if wort == "sonnabend" else "täglich"
         teil = {"morgen": "früh", "abend": "abend", "mittag": "mittag"}.get(wort, "")
     # --- "in 20 Minuten", exact from now
-    m = l.nimm(r"\bin\s+(?:einer\s+)?(halben|dreiviertel|viertel)\s*stunde\b")
+    m = l.nimm(r"\bin\s+(?:einer?\s+)?(halben?|dreiviertel|viertel)\s*stunde\b")
     if m:
-        return jetzt + timedelta(minutes={"halben": 30, "dreiviertel": 45, "viertel": 15}[m.group(1).lower()]), l.rest, wdh
+        return jetzt + timedelta(minutes={"dreiviertel": 45, "viertel": 15}.get(m.group(1).lower(), 30)), l.rest, wdh
     m = l.nimm(r"\bin\s+(eineinhalb|anderthalb|zweieinhalb|dreieinhalb)\s+stunden\b")
     if m:
         return jetzt + timedelta(minutes={"zweieinhalb": 150, "dreieinhalb": 210}.get(m.group(1).lower(), 90)), l.rest, wdh
@@ -300,6 +307,12 @@ def _zeile(e: dict, jetzt: datetime) -> str:
 
 # --- The conversation ------------------------------------------------------------
 _rueckfragen: dict[str, tuple[float, str]] = {}     # channel -> (time, what to be reminded of)
+# "Wie lange läuft der Timer noch?", "Stopp den Timer", "Timer aus"
+_TIMER_REST = re.compile(r"\b(?:wie\s+(?:lange|viel)|wann)\b.*\b(?:timer|wecker)\b|\b(?:timer|wecker)\b.*\bnoch\b", re.I)
+_TIMER_STOPP = re.compile(r"^(?:\W|bitte)*(?:(?:stopp?e?|beende|lösche?|brich|storniere?|schalte?)\b.*\b(?:timer|wecker)\b"
+                          r"|(?:(?:den|alle)\s+)?(?:timer|wecker)\s+(?:\w+\s+){0,4}(?:stopp(?:en)?|aus|ausmachen|ausschalten|abbrechen|beenden|löschen)\W*$)", re.I)
+# "8 Minuten Timer für die Nudeln" -> "Timer 8 Minuten für die Nudeln"
+_DAUER_ZUERST = re.compile(rf"^((?:\W|bitte|einen?\b|stelle?\b|starte?\b|setze?\b|mir\b)*)({_Z}\s*-?\s*(?:sekunden?|minuten?|stunden?))\s*-?\s*timer\b", re.I)
 _TIMER = re.compile(r"^\W*(?:(?:bitte|kannst du|stelle?|setze?|mache?|starte?)\s+)*(?:mir\s+)?(?:bitte\s+)?(?:einen?\s+|den\s+)?(timer|wecker)\b", re.I)
 
 
@@ -318,6 +331,11 @@ def antwort(text: str, kanal: str = "", jetzt: datetime | None = None) -> str | 
             return f"{exc} Wann soll ich dich erinnern?"
         if wann and len(_inhalt(rest).split()) <= 1:       # only a time, nothing else
             return _stellen(gefragt[1], wann, wdh, jetzt)
+    if _TIMER_STOPP.match(satz):
+        return _timer_stoppen(satz, jetzt)
+    if _TIMER_REST.search(satz) and not erinnerungsbitte(satz):
+        return _timer_rest(jetzt)
+    satz = _DAUER_ZUERST.sub(r"Timer \2 ", satz)
     timer = _TIMER.match(satz)
     if not timer and not erinnerungsbitte(satz):
         return None
@@ -327,7 +345,7 @@ def antwort(text: str, kanal: str = "", jetzt: datetime | None = None) -> str | 
         return _auflisten(jetzt)
     if timer:
         satz = satz[timer.end():]
-        satz = re.sub(rf"^\s*(?:(?:auf|für|von|über|mit)\s+)?(?={_Z}\s*(?:sek|min|stund|std))", " in ", satz, flags=re.I)
+        satz = re.sub(rf"^\s*(?:(?:auf|für|von|über|mit)\s+)?(?=(?:einer?\s+)?(?:{_Z}|halbe|viertel|dreiviertel|eineinhalb|anderthalb|zweieinhalb)\s*(?:sek|min|stund|std))", " in ", satz, flags=re.I)
     try:
         wann, rest, wdh = zeit_lesen(satz, jetzt)
     except ValueError as exc:
@@ -335,30 +353,92 @@ def antwort(text: str, kanal: str = "", jetzt: datetime | None = None) -> str | 
     was = _inhalt(rest)
     wecken = bool(timer and timer.group(1).lower() == "wecker" or re.search(r"\bweck(?:e|en|st)?\b", klein))
     if timer:
-        was = was or ("Timer abgelaufen" if not wecken else "Aufstehen")
+        was = re.sub(r"^(?:für|wegen|namens)\s+(?:den|die|das|dem|der)?\s*", "", was, flags=re.I)
+        was = was[:1].upper() + was[1:] or ("Timer" if not wecken else "Aufstehen")
     if wann is None:
         _rueckfragen[kanal] = (time.time(), was or "Erinnerung")
         return "Wann soll ich dich erinnern?"
-    fertig = _stellen(was or ("Aufstehen" if wecken else "Erinnerung"), wann, wdh, jetzt)
+    if timer and not wecken and wann - jetzt <= timedelta(hours=24) and not wdh:
+        return _timer_stellen(was, wann, jetzt)
+    fertig = _stellen(was or ("Aufstehen" if wecken else "Erinnerung"), wann, wdh, jetzt, klingelt=wecken)
     # A notification obeys the phone's silent mode: nobody should rely on it to get up.
     return fertig + (" Es kommt als Mitteilung, nicht als Wecker." if wecken else "")
 
 
-def _stellen(was: str, wann: datetime, wdh: str, jetzt: datetime) -> str:
-    eintrag = {"id": secrets.token_hex(6), "text": was, "wann": int(wann.timestamp()), "wdh": wdh, "erstellt": int(time.time())}
+def _eintragen(was: str, wann: datetime, wdh: str = "", **mehr) -> dict | None:
+    """None if there are too many already."""
+    eintrag = {"id": secrets.token_hex(6), "text": was, "wann": int(round(wann.timestamp())), "wdh": wdh, "erstellt": int(time.time()), **mehr}
     with _aendern() as d:
         if len(d["offen"]) >= MAX_OFFEN:
-            return "Es sind schon zu viele Erinnerungen offen. Lösche zuerst eine."
+            return None
         d["offen"].append(eintrag)
+    return eintrag
+
+
+ZU_VIELE = "Es sind schon zu viele Erinnerungen offen. Lösche zuerst eine."
+
+
+# --- Timers -------------------------------------------------------------------------
+def _dauer(sekunden: float) -> str:
+    """ "8 Minuten", "1 Stunde und 5 Minuten", "3 Minuten und 20 Sekunden"."""
+    s = max(0, round(sekunden))
+    teile = [(s // 3600, "Stunde"), (s % 3600 // 60, "Minute"), (s % 60 if s < 600 else 0, "Sekunde")]
+    return " und ".join(f"{n} {wort}{'n' if n != 1 else ''}" for n, wort in teile if n) or "0 Sekunden"
+
+
+def _timer_offen() -> list[dict]:
+    return [e for e in offene() if e.get("timer")]
+
+
+def _timer_stellen(was: str, wann: datetime, jetzt: datetime) -> str:
+    if _eintragen(was, wann, timer=True, klingelt=True) is None:
+        return ZU_VIELE
+    name = "" if was == "Timer" else f" für {was}"
+    return f"Timer{name} läuft: {_dauer((wann - jetzt).total_seconds())}." + _warnung(TIMER_DIENST)
+
+
+def _timer_rest(jetzt: datetime) -> str:
+    alle = _timer_offen()
+    if not alle:
+        return "Es läuft kein Timer."
+    return " ".join(("Noch " if e["text"] == "Timer" else f"{e['text']}: noch ") + _dauer(e["wann"] - jetzt.timestamp()) + "." for e in alle[:5])
+
+
+def _timer_stoppen(satz: str, jetzt: datetime) -> str:
+    """The one that is running, the named one, or all. A sentence that names none of several asks back."""
+    alle = [e for e in offene() if e.get("klingelt")]
+    if not alle:
+        return "Es läuft kein Timer."
+    genannt = [e for e in alle if e["text"] not in ("Timer", "Aufstehen") and any(w[:5] in satz.lower() for w in re.findall(r"\w{4,}", e["text"].lower()))]
+    weg = alle if len(alle) == 1 or re.search(r"\balle\b", satz, re.I) else genannt
+    if not weg:
+        return "Es laufen mehrere: " + ", ".join(e["text"] for e in alle[:5]) + ". Welchen soll ich stoppen? Oder sag „Stopp alle Timer“."
+    for e in weg:
+        loeschen(e["id"])
+    return "Timer gestoppt." if len(weg) == 1 else f"{len(weg)} Timer gestoppt."
+
+
+def laufende_timer(jetzt: float | None = None) -> list[dict]:
+    """For the terminal, which rings by itself: seconds from now instead of a time of day, so
+    its own clock does not matter."""
+    jetzt = jetzt or time.time()
+    return [{"id": e["id"], "in_s": max(0, int(round(e["wann"] - jetzt))), "text": e["text"][:40]}
+            for e in offene() if e.get("klingelt") and e["wann"] - jetzt < TIMER_VORSCHAU_S][:5]
+
+
+def _stellen(was: str, wann: datetime, wdh: str, jetzt: datetime, klingelt: bool = False) -> str:
+    eintrag = _eintragen(was, wann, wdh, **({"klingelt": True} if klingelt else {}))
+    if eintrag is None:
+        return ZU_VIELE
     return f"Gut, ich erinnere dich {_zeile(eintrag, jetzt)}." + _warnung()
 
 
-def _warnung() -> str:
+def _warnung(dienst: str = DIENST) -> str:
     """Say it now if the reminder could not arrive later."""
     try:
         import mitteilungen
-        if not mitteilungen.einstellung(DIENST)["aktiv"]:
-            return " Achtung: Mitteilungen für Erinnerungen sind gerade ausgeschaltet."
+        if not mitteilungen.einstellung(dienst)["aktiv"]:
+            return f" Achtung: Mitteilungen für {'Timer' if dienst == TIMER_DIENST else 'Erinnerungen'} sind gerade ausgeschaltet."
     except Exception:  # noqa: BLE001 -- not available inside the chat container
         pass
     return ""
@@ -415,34 +495,51 @@ def _loeschen_satz(satz: str, jetzt: datetime) -> str:
 
 # --- Reporting -------------------------------------------------------------------
 def faellige_melden() -> int:
-    """Called every 20 s by push_notify.watch_loop. An entry leaves the list only after it
-    was delivered: a crash repeats a reminder rather than losing it."""
+    """Called every second by schleife(). An entry leaves the list only after it was
+    delivered: a crash repeats a reminder rather than losing it."""
     import mitteilungen
     stempel = time.time()
-    faellig = [e for e in offene() if e["wann"] <= stempel]
+    faellig = [e for e in offene() if e["wann"] <= stempel and e.get("versuch", 0) <= stempel - WIEDERHOLEN_S]
     for e in faellig:
         jetzt = _jetzt()
         wann = datetime.fromtimestamp(e["wann"], jetzt.tzinfo)
         spaet = f" (war fällig {sagen(wann, jetzt)})" if stempel - e["wann"] > SPAET_S and wann.date() == jetzt.date() else \
             f" (war fällig am {wann.day}.{wann.month}. um {wann:%H:%M} Uhr)" if stempel - e["wann"] > SPAET_S else ""
-        r = mitteilungen.senden(DIENST, "Erinnerung", e["text"] + spaet, url="/erinnerungen.html",
+        dienst, titel, text = (TIMER_DIENST, "Timer abgelaufen", "Die Zeit ist um." if e["text"] == "Timer" else e["text"]) if e.get("timer") else (DIENST, "Erinnerung", e["text"])
+        r = mitteilungen.senden(dienst, titel, text + spaet, url="/erinnerungen.html",
                                 tag=f"zeiterinnerung:{e['id']}", urgency="high")
         angekommen = r.get("sent") or r.get("wartet") or r.get("aus")
         with _aendern() as d:
             for o in d["offen"]:
                 if o["id"] != e["id"]:
                     continue
-                o["versuche"] = o.get("versuche", 0) + 1
-                if not angekommen and o["versuche"] < VERSUCHE:
+                if not angekommen and stempel - o["wann"] < AUFGEBEN_S:
+                    o["versuch"] = stempel
                     break
-                d["gemeldet"].append({"id": secrets.token_hex(6), "text": o["text"], "wann": o["wann"]})
+                d["gemeldet"].append({"id": secrets.token_hex(6), "text": "Timer: " + o["text"] if o.get("timer") and o["text"] != "Timer" else o["text"], "wann": o["wann"]})
                 if o.get("wdh"):
-                    o.update(wann=int(_naechste(wann, o["wdh"], jetzt).timestamp()), versuche=0)
+                    o.update(wann=int(_naechste(wann, o["wdh"], jetzt).timestamp()), versuch=0)
                 else:
                     d["offen"].remove(o)
                 break
             d["gemeldet"] = [g for g in d["gemeldet"] if stempel - g["wann"] < ANZEIGE_S or g["text"] == e["text"]][-20:]
     return len(faellig)
+
+
+def schleife() -> None:
+    """Background thread of the Job API. A thread of its own, so a slow push service or any other
+    fault cannot delay a timer. The file is only read when it changed or something is due."""
+    stand, naechste = None, 0.0
+    while True:
+        try:
+            neu = DATEI.stat().st_mtime_ns if DATEI.exists() else 0
+            if neu != stand or time.time() >= naechste:
+                faellige_melden()
+                stand = DATEI.stat().st_mtime_ns if DATEI.exists() else 0
+                naechste = min([max(e["wann"], e.get("versuch", 0) + WIEDERHOLEN_S) for e in offene()], default=9e12)
+        except Exception as exc:  # noqa: BLE001 -- the next second tries again
+            sys.stderr.write(f"[erinnerungen] {type(exc).__name__}\n")
+        time.sleep(TAKT_S)
 
 
 def fuer_terminal(jetzt: float | None = None) -> list[dict]:
@@ -458,7 +555,8 @@ def fuer_terminal(jetzt: float | None = None) -> list[dict]:
 def uebersicht() -> list[dict]:
     """For the page: open reminders with their spoken time."""
     jetzt = _jetzt()
-    return [{"id": e["id"], "text": e["text"], "wann": _zeile(e, jetzt).rsplit(": " + e["text"], 1)[0]} for e in offene()]
+    return [{"id": e["id"], "text": e["text"], "wann": f"Timer, noch {_dauer(e['wann'] - jetzt.timestamp())}" if e.get("timer")
+             else _zeile(e, jetzt).rsplit(": " + e["text"], 1)[0]} for e in offene()]
 
 
 if __name__ == "__main__":       # try a sentence without saving: zeit_erinnerungen.py "morgen um 9"

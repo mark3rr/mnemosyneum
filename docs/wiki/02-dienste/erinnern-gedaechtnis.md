@@ -41,7 +41,17 @@ Fehlt die Zeit, fragt Mnemosyneum nach: „Wann?“ Ohne Uhrzeit gilt 9 Uhr, „
 Oder im Dashboard auf der Kachel **Erinnerungen**.
 
 **Wo das geht:** am Mnemo-Terminal, im Chat, mit Home Assistant und seinen Sprachgeräten, in der
-Mac-App und auf der Dashboard-Seite. Am Terminal gehen auch „Timer 10 Minuten“ und „Weck mich um 7“.
+Mac-App und auf der Dashboard-Seite.
+
+### Timer
+
+- **Stellen:** „Timer 10 Minuten“ oder „Timer 8 Minuten für die Nudeln“. Mehrere gleichzeitig gehen.
+- **Nachfragen:** „Wie lange läuft der Timer noch?“
+- **Stoppen:** „Stopp den Timer“ oder „Stopp alle Timer“.
+
+Das geht am Mnemo-Terminal und im Chat. Ist die Zeit um, kommt sofort eine Mitteilung. Soll zusätzlich
+ein Lautsprecher zu Hause Bescheid sagen, wähle unter [Mitteilungen](mitteilungen.md) bei **Timer** auch
+**Ansage**. Am Sprachgerät von Home Assistant stellst du Timer direkt, es klingelt dann selbst.
 
 ### Nach früheren Gesprächen fragen
 

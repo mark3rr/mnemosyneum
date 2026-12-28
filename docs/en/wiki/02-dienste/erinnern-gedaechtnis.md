@@ -43,8 +43,18 @@ früh" means 8 am and "heute Abend" 7 pm.
 the dashboard tile **Reminders**.
 
 **Where it works:** on the Mnemo-Terminal, in the chat, with Home Assistant and its voice devices,
-in the Mac app and on the dashboard page. The terminal also takes "Timer 10 Minuten" and "Weck mich
-um 7" (wake me at 7).
+in the Mac app and on the dashboard page.
+
+### Timers
+
+- **Set:** "Timer 10 Minuten" or "Timer 8 Minuten für die Nudeln" (for the pasta). Several at a time work.
+- **Ask:** "Wie lange läuft der Timer noch?" (how long is left)
+- **Stop:** "Stopp den Timer" or "Stopp alle Timer" (all of them).
+
+This works on the Mnemo-Terminal and in the chat. When the time is up, a message arrives at once. If a
+speaker at home should say so as well, also choose **Spoken** for **Timers** under
+[Notifications](mitteilungen.md). On the voice device of Home Assistant you set timers directly, it
+then rings by itself.
 
 ### Ask about earlier conversations
 

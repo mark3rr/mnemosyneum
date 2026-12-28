@@ -107,6 +107,8 @@ DIENSTE = (
     # Comes through in quiet hours: the owner chose the time.
     Dienst("zeiterinnerung", "ich", ("Erinnerungen mit Uhrzeit", "Timed reminders"), ("„Erinnere mich um 18 Uhr …“", "\"Remind me at 6 pm …\""),
            vorgabe=("push", "terminal"), nachts=True, terminal_live=True),
+    Dienst("timer", "ich", ("Timer", "Timers"), ("„Timer 10 Minuten“ ist abgelaufen", "\"Timer 10 Minuten\" has run out"),
+           vorgabe=("push", "terminal"), nachts=True, terminal_live=True),
     Dienst("nachrichten", "ich", ("Nachrichten", "Messages"), ("Neue Nachricht im Postfach, nur der Absender", "New message in the mailbox, sender only"),
            vorgabe=("push", "app"), wege=(*UEBERALL, "app"), privat=True),
     Dienst("erinnerungen", "ich", ("Vorschläge für Listen", "List proposals"), ("Einkauf oder Erinnerung wartet auf dein Ja", "A shopping item or reminder waits for your yes"),

@@ -92,6 +92,7 @@ import hoerkorrektur  # ADR-0220: repair what speech recognition misheard
 import gedaechtnis  # ADR-0219: the terminal remembers earlier conversations
 import zeit_erinnerungen  # ADR-0218: "Erinnere mich um 18 Uhr an …"
 import vorlesefluss  # ADR-0207: the voice starts with the first sentence
+import datenschutz  # ADR-0221: every privacy setting in one place
 import terminal_zustand  # ADR-0217: lock and last contact of the Mnemo-Terminal
 import mitteilungen  # ADR-0216: per service, whether and where notifications arrive
 import vorschlaege  # ADR-0213: "propose, then confirm in the app" queue for changing tools
@@ -686,6 +687,17 @@ _rate_windows: dict[tuple[str, str], deque] = defaultdict(deque)
 _BUCKET_MINDESTENS = {"notification": 30, "owner_action": 30, "voice": 40, "speech": 40, "settings": 60}
 
 
+def _extllm_anwenden() -> bool:
+    """Open WebUI reads the external model from its environment: apply it in the background."""
+    if not EXTLLM_ANWENDEN.exists():
+        return False
+    try:
+        subprocess.Popen(["bash", str(EXTLLM_ANWENDEN)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return True
+    except OSError:
+        return False
+
+
 def _rate_bucket(method: str, route: str) -> str:
     """Which requests share one allowance (ADR-0178/0213). Separate buckets keep
     background polling from using up what the owner taps: on 2026-12-26 a "Ja" was
@@ -708,7 +720,7 @@ def _rate_bucket(method: str, route: str) -> str:
     if route == "/stimmen" or route.startswith("/stimme"):
         return "voice"
     # Every tap on the notifications page saves at once (ADR-0216).
-    if route.startswith(("/mitteilungen", "/zeit-erinnerungen", "/gedaechtnis")):
+    if route.startswith(("/datenschutz", "/mitteilungen", "/zeit-erinnerungen", "/gedaechtnis")):
         return "settings"
     return "general"
 
@@ -1744,6 +1756,8 @@ class Handler(BaseHTTPRequestHandler):
             if not ipaddress.ip_address(self.client_address[0]).is_loopback:
                 terminal_zustand.kontakt("direkt")
             return self._handle_terminal(route)
+        if route == "/datenschutz":
+            return self._handle_datenschutz()
         if route == "/geraete/terminal":
             return self._handle_terminal_sperre()
         if route in ("/zeit-erinnerungen", "/zeit-erinnerungen/loeschen", "/gedaechtnis", "/gedaechtnis/loeschen"):
@@ -3984,6 +3998,30 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(400, "invalid_request", str(exc))
         return self._error(404, "not_found", t(f"unbekannter Push-Endpunkt {route}", f"unknown push endpoint {route}"))
 
+    def _handle_datenschutz(self):
+        """ADR-0221: GET every privacy setting, POST {feld, wert, id?} to change one.
+        Administrators only; devices with a key (not administrators) are listed with their
+        switch, see _set_user_enabled."""
+        if not _is_admin(self.client_id):
+            return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
+        try:
+            if self.command == "POST":
+                b = self._read_json()
+                feld, wert, kennung = str(b.get("feld") or ""), b.get("wert"), str(b.get("id") or "")
+                if feld == "geraet":
+                    if not isinstance(wert, bool):
+                        raise ValueError(t("Ungültiger Wert.", "Invalid value."))
+                    _set_user_enabled(kennung, wert)
+                else:
+                    datenschutz.setzen(feld, wert, kennung)
+                    if feld == "extern":
+                        _extllm_anwenden()
+        except (ValueError, TypeError, AttributeError) as exc:
+            return self._error(400, "invalid_request", str(exc))
+        geraete = [{"id": cid, "titel": c.get("name") or cid, "aktiv": c.get("enabled", True)} for cid, c in sorted(_CLIENTS.items()) if c.get("scopes")]
+        return self._json_response(200, {**datenschutz.uebersicht(), "geraete": geraete,
+                                         "verwalter": sum(1 for c in _CLIENTS.values() if not c.get("scopes"))}, cache=False)
+
     def _handle_terminal_sperre(self):
         """ADR-0217: GET the state, POST {gesperrt: bool} to lock or unlock. Administrators
         only, and outside /terminal/ on purpose: the terminal must not unlock itself."""
@@ -4137,15 +4175,7 @@ class Handler(BaseHTTPRequestHandler):
             os.chmod(EXTLLM_KONFIG, 0o600)
             # Open WebUI needs a restart with new env -> apply script
             # in the background (best effort; the Ask API takes effect immediately anyway).
-            webui_angestossen = False
-            if EXTLLM_ANWENDEN.exists():
-                try:
-                    subprocess.Popen(["bash", str(EXTLLM_ANWENDEN)],
-                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                    webui_angestossen = True
-                except Exception:
-                    webui_angestossen = False
-            return self._json_response(200, {"ok": True, "webui_angestossen": webui_angestossen}, cache=False)
+            return self._json_response(200, {"ok": True, "webui_angestossen": _extllm_anwenden()}, cache=False)
 
         if self.command == "POST" and route == "/externes-llm/test":
             body = self._read_json()

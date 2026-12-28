@@ -1326,12 +1326,18 @@ _WEB_TABU = (
 # a runtime file, so concrete condition/finance words can be blocked without
 # spelling them out in the public code.
 _WEB_TABU_DATEI = REPO_ROOT / "config" / "mnemo" / "zugaenge" / "web-tabu.txt"
-_web_tabu_cache: Optional[tuple] = None
+_web_tabu_cache: Optional[tuple] = None          # (state of the file, words)
+_DATENSCHUTZ_DATEI = REPO_ROOT / "config" / "mnemo" / "datenschutz.json"
 
 
 def _web_tabu_begriffe() -> tuple:
+    """Built-in words plus the owner's (page "Datenschutz"); read again when the file changed."""
     global _web_tabu_cache
-    if _web_tabu_cache is None:
+    try:
+        stand = _WEB_TABU_DATEI.stat().st_mtime_ns
+    except OSError:
+        stand = 0
+    if _web_tabu_cache is None or _web_tabu_cache[0] != stand:
         begriffe = set(_WEB_TABU)
         try:
             for zeile in _WEB_TABU_DATEI.read_text(encoding="utf-8").splitlines():
@@ -1340,8 +1346,16 @@ def _web_tabu_begriffe() -> tuple:
                     begriffe.add(zeile)
         except OSError:
             pass
-        _web_tabu_cache = tuple(begriffe)
-    return _web_tabu_cache
+        _web_tabu_cache = (stand, tuple(begriffe))
+    return _web_tabu_cache[1]
+
+
+def websuche_erlaubt() -> bool:
+    """The owner's switch on the page "Datenschutz" (ADR-0221); on unless switched off."""
+    try:
+        return json.loads(_DATENSCHUTZ_DATEI.read_text(encoding="utf-8")).get("websuche", True) is not False
+    except (OSError, ValueError, AttributeError):
+        return True
 
 
 def _frage_web_tabu(question: str) -> bool:
@@ -1404,7 +1418,7 @@ def _web_fallback(question: str, spoken: bool = False, kurz: bool = False,
                   sprache: Optional[str] = None) -> Optional[str]:
     """A short, web-grounded answer when the knowledge base had none, or None
     (then the caller keeps the honest no-match answer). See the guard rails above."""
-    if _frage_web_tabu(question) or _frage_ist_privat_llm(question):
+    if not websuche_erlaubt() or _frage_web_tabu(question) or _frage_ist_privat_llm(question):
         return None
     treffer = _web_suche(question)
     if not treffer:

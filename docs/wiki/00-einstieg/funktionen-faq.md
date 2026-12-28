@@ -41,6 +41,10 @@ Siehe [Erinnern und Gedächtnis](../02-dienste/erinnern-gedaechtnis.md).
 Ja. Frag „Was habe ich dich gestern gefragt?“ oder sag „Merk dir, dass …“. Siehe
 [Erinnern und Gedächtnis](../02-dienste/erinnern-gedaechtnis.md).
 
+**Wo stelle ich den Datenschutz ein? Wer sieht meine privaten Daten?**
+Im Dashboard auf der Seite **Datenschutz**: wer Privates sehen darf, was das Haus verlässt und was
+gespeichert wird. Siehe [Datenschutz](../04-betrieb/datenschutz.md).
+
 **Ich habe das Mnemo-Terminal verloren. Was tun?**
 Im Dashboard die Kachel **Mnemo-Terminal** öffnen und **Terminal sperren** antippen. Es
 bekommt dann sofort keine Antworten mehr.

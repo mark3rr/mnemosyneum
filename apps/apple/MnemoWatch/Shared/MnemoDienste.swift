@@ -253,7 +253,7 @@ enum DienstIcon {
         ("nachtschicht", "moon"),
         ("coding|coder", "code"),
         ("webprojekt|website", "globe"),
-        ("pi-hole|pihole|dns|sicherheit", "shield"),
+        ("pi-hole|pihole|dns|sicherheit|datenschutz|privacy", "shield"),
         ("octoprint|octopi|3d-druck|drucker", "printer"),
         ("home assistant|homeassistant", "home"),
         ("kamera|camera|webcam", "camera"),

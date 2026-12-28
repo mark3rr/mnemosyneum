@@ -85,7 +85,8 @@ static int scroll = 0;               // first visible line of long content
 static int setupCursor = 0;          // selected network in the SETUP list
 static int setupTop = 0;             // first visible row of the list
 static int setupMode = 0;            // 0 = list, 1 = network name, 2 = its password,
-                                     // 3 = current device password, 4 = new device password
+                                     // 3 = current device password, 4 = new device password,
+                                     // 5 = delete the kept answers?
 static int editIndex = -1;           // network being edited, -1 = a new one
 static String editName;              // name typed in stage 1
 static uint32_t lastKeyMs = 0;
@@ -532,7 +533,7 @@ public:
 };
 
 // --- HTTP over a raw connection ----------------------------------------------------
-struct RawAnswer { int code = 0; long length = -1; bool chunked = false, close = false; String frage, antwort; };
+struct RawAnswer { int code = 0; long length = -1; bool chunked = false, close = false, keep = false; String frage, antwort; };   // keep: not private, see STORED
 
 static bool readLine(WiFiClientSecure &c, String &line, uint32_t maxMs = 12000)
 {
@@ -567,6 +568,7 @@ static bool readHead(WiFiClientSecure &c, RawAnswer &a)   // status and the head
         else if (name == "connection") { v.toLowerCase(); a.close = v == "close"; }
         else if (name == "x-frage") a.frage = v;
         else if (name == "x-antwort") a.antwort = v;
+        else if (name == "x-privat") a.keep = v == "0";
     }
     return false;
 }
@@ -817,6 +819,7 @@ class VoiceSink : public PlainSink, public FlatJson {
         n = 0;
         wav = SD.open(path, FILE_WRITE);
     }
+    void otherValue(const char *key, uint8_t first) override { if (!strcmp(key, "privat")) keep = first == 'f'; }
     void valueByte(uint8_t c) override
     {
         if (text) { if (text->length() < 6000) *text += (char)c; return; }
@@ -834,12 +837,14 @@ class VoiceSink : public PlainSink, public FlatJson {
 
 public:
     String path, frage, antwort, fehler;
+    bool keep = false;                       // the server says it is not private
 
     void begin() override
     {
         if (wav) wav.close();
         if (SD.exists(path)) SD.remove(path);
         frage = antwort = fehler = "";
+        keep = false;
         text = nullptr;
         FlatJson::reset();
     }
@@ -954,7 +959,7 @@ static int relayUpload(RelayLink &link, File &audio, const uint8_t *iv, String &
 
 // Voice over the relay: uploads the recording (once more if the connection breaks) and fetches
 // the answer; its sound is written to `wavPath`.
-static bool relayVoice(File &audio, const String &wavPath, String &frage, String &antwort, String &err)
+static bool relayVoice(File &audio, const String &wavPath, String &frage, String &antwort, String &err, bool &keep)
 {
     RelayLink link;
     String id;
@@ -975,6 +980,7 @@ static bool relayVoice(File &audio, const String &wavPath, String &frage, String
     voiceTime("Laden");
     frage = sink.frage;
     antwort = sink.antwort;
+    keep = sink.keep;
     if (!antwort.length() && sink.fehler.length()) { err = "Serverfehler: " + sink.fehler; return false; }
     return true;
 }
@@ -1239,7 +1245,7 @@ static void busy(const char *what)
 // Hold Fn on the FRAGEN page to talk, release to send. The recording is written
 // straight to the microSD card (16 kHz mono, up to 60 s), so long questions need
 // no RAM. The server returns the answer as audio; the WAV and a text file with
-// question and answer are saved on the card in /antworten.
+// question and answer are saved on the card in /antworten, unless private (see STORED).
 // microSD pins on the Cardputer ADV: SCK 40, MISO 39, MOSI 14, CS 12.
 
 static const uint32_t VOICE_RATE = 16000;
@@ -1248,7 +1254,7 @@ static const int SD_CS = 12;
 static SPIClass sdSpi(FSPI);
 static bool sdOk = false;
 static File voiceFile;
-static String voicePath;
+static String voiceStamp;            // name for the files that are kept
 static uint32_t voiceSamples = 0;
 static int32_t voicePeak = 0;        // loudest sample of the recording (0..32767), shown on the display
 static bool talking = false;
@@ -1283,6 +1289,47 @@ static void wavHeader(uint8_t *h, uint32_t samples, uint32_t dataBytes)
 // play compressed answers; it travels inside the encrypted recording on both routes.
 static const uint8_t WAV_MARK[16] = {'m', 'n', 'm', 'o', 8, 0, 0, 0, 't', 'o', 'n', '=', 'i', 'm', 'a', 0};
 
+// STORED: recording and spoken answer pass through the card under these names. Whoever takes the card
+// out can read it, the device password does not protect it. So they get their lasting names, and the
+// text is written, only once the server has said that the answer is not private. Everything else is
+// deleted, also what is left after a crash or when the battery was empty.
+static const char OPEN_REC[] = "/aufnahmen/offen.wav", OPEN_TEXT[] = "/aufnahmen/offen.txt", OPEN_ANSWER[] = "/antworten/offen.wav";
+
+static bool dropOpen()                       // false if something could not be deleted
+{
+    bool ok = true;
+    for (const char *p : {OPEN_REC, OPEN_TEXT, OPEN_ANSWER}) if (SD.exists(p) && !SD.remove(p)) ok = false;
+    return ok;
+}
+
+static void keepAs(const char *from, const String &to)
+{
+    if (!SD.exists(from)) return;
+    if (SD.exists(to)) SD.remove(to);        // names count from the start of the device and can repeat
+    SD.rename(from, to);
+}
+
+// Deletes all kept recordings and answers. The list is read again after each round, because deleting
+// while reading it could skip entries.
+static int deleteKept()
+{
+    int count = 0;
+    for (const char *folder : {"/aufnahmen", "/antworten"}) {
+        for (bool more = true; more;) {
+            std::vector<String> names;
+            File dir = SD.open(folder);
+            if (!dir) break;
+            for (File f = dir.openNextFile(); f && names.size() < 40; f = dir.openNextFile())
+                if (!f.isDirectory()) names.push_back(String(folder) + "/" + f.name());
+            dir.close();
+            more = false;
+            for (auto &n : names) if (SD.remove(n)) { count++; more = true; }
+            busy(("lösche ... " + String(count)).c_str());
+        }
+    }
+    return count;
+}
+
 static void sdSetup()
 {
     sdSpi.begin(40, 39, 14, SD_CS);
@@ -1290,6 +1337,7 @@ static void sdSetup()
     if (sdOk) {
         SD.mkdir("/aufnahmen");
         SD.mkdir("/antworten");
+        dropOpen();
     }
 }
 
@@ -1493,8 +1541,8 @@ static void voiceStart()
     if (!micSince) micStart();
     recQueued = recWritten = 0;
     if (micLive) recQueue();         // record from now on, while the file is being created
-    voicePath = "/aufnahmen/" + String(millis()) + ".wav";
-    voiceFile = SD.open(voicePath, FILE_WRITE);
+    voiceStamp = String(millis());
+    voiceFile = SD.open(OPEN_REC, FILE_WRITE);
     if (!voiceFile) { answer = "Datei auf SD nicht anlegbar"; return; }
     uint8_t h[WAV_HEAD];
     wavHeader(h, 0, 0);              // placeholder, real sizes written when released
@@ -1838,7 +1886,7 @@ static void saveText(const String &stamp, const String &frage, const String &ant
 // Sends the recording straight to the server and stores the spoken answer on the card.
 // Returns the HTTP status or a negative code (see notDelivered). `spoken` is set if the answer was
 // already read aloud while it was arriving.
-static int voiceDirect(File &audio, const String &wavPath, String &frage, String &antwort, String &err, bool &spoken)
+static int voiceDirect(File &audio, const String &wavPath, String &frage, String &antwort, String &err, bool &spoken, bool &keep)
 {
     WiFiClientSecure c;
     RawAnswer a;
@@ -1846,6 +1894,7 @@ static int voiceDirect(File &audio, const String &wavPath, String &frage, String
     if (code <= 0) return code;
     frage = urlDecode(a.frage);
     antwort = urlDecode(a.antwort);
+    keep = a.keep;
     if (code == 200 && antwort.length() && a.length < 0) {   // no length: the sound is still being made
         spoken = true;
         lastQuestion = frage;
@@ -1865,6 +1914,7 @@ static int voiceDirect(File &audio, const String &wavPath, String &frage, String
             frage = d["frage"] | "";
             antwort = d["antwort"] | "";
             err = d["error"]["message"] | "";
+            keep = d["privat"].is<bool>() && !d["privat"].as<bool>();
         }
     }
     c.stop();
@@ -1873,41 +1923,51 @@ static int voiceDirect(File &audio, const String &wavPath, String &frage, String
 }
 
 // Sends a file (a recording or a typed request, see spokenRequest) and reads the answer aloud.
-static void voiceAsk(const String &path)
+// Returns whether the server allows to keep question and answer on the card.
+static bool voiceExchange(const char *path, const String &stamp)
 {
     busy("sende Frage ...");
-    String stamp = path.substring(path.lastIndexOf('/') + 1);
-    stamp = stamp.substring(0, stamp.lastIndexOf('.'));
-    const String wavPath = "/antworten/" + stamp + ".wav";
     File audio = SD.open(path, FILE_READ);
-    if (!audio) { answer = "Aufnahme nicht lesbar"; return; }
+    if (!audio) { answer = "Aufnahme nicht lesbar"; return false; }
 
     String frage, antwort, err;
     voiceTime("");
-    bool spoken = false;
+    bool spoken = false, keep = false;
     int code = CODE_RELAY_FIRST;
     if (!relayPreferred()) {
-        code = voiceDirect(audio, wavPath, frage, antwort, err, spoken);
+        code = voiceDirect(audio, OPEN_ANSWER, frage, antwort, err, spoken, keep);
         if (notDelivered(code)) voiceTime("Direkt vergeblich");
     }
     bool ok = code == 200;
-    if (relayNeeded(code)) ok = relayVoice(audio, wavPath, frage, antwort, err);
+    if (relayNeeded(code)) ok = relayVoice(audio, OPEN_ANSWER, frage, antwort, err, keep);
     else if (!ok && !err.length()) err = httpError(code);
     audio.close();
     if (ok && !antwort.length()) { ok = false; err = "Leere Antwort vom Server"; }
     if (!ok) {
         answer = err;
         Serial.println("Fehler: " + err + " | " + voiceTimes);
-        return;
+        return false;
     }
 
     lastQuestion = frage;
     answer = antwort;
-    saveText(stamp, frage, antwort);
-    if (spoken) return;
-    draw();                                           // show the answer while it is spoken
-    busy(READING);
-    playWavFile(wavPath);
+    if (keep) saveText(stamp, frage, antwort);
+    if (!spoken) {
+        draw();                                       // show the answer while it is spoken
+        busy(READING);
+        playWavFile(OPEN_ANSWER);
+    }
+    if (!keep && speakerNote == "Ton gespielt") speakerNote = "privat, nicht gespeichert";
+    return keep;
+}
+
+static void voiceAsk(const char *path, const String &stamp)
+{
+    if (voiceExchange(path, stamp)) {
+        keepAs(OPEN_REC, "/aufnahmen/" + stamp + ".wav");
+        keepAs(OPEN_ANSWER, "/antworten/" + stamp + ".wav");
+    }
+    if (!dropOpen()) speakerNote = "Karte: Löschen ging nicht";
 }
 
 static void voiceSend()
@@ -1924,8 +1984,8 @@ static void voiceSend()
     lastQuestion = "(Sprachfrage)";                   // replaced by the transcript, stays on an error
     speakerNote = "";
     scroll = 0;
-    if (voiceSamples < VOICE_RATE / 2) { answer = "Zu kurz - länger halten"; return; }
-    voiceAsk(voicePath);
+    if (voiceSamples < VOICE_RATE / 2) { answer = "Zu kurz - länger halten"; dropOpen(); return; }
+    voiceAsk(OPEN_REC, voiceStamp);
 }
 
 // "Lies mir ... vor", "Sag ...", "Sprich ...": a typed request that is to be heard, not only read.
@@ -1952,8 +2012,7 @@ static bool wantsSpeech(const String &text)
 static bool spokenRequest(const String &text)
 {
     if (!sdOk) return false;
-    const String path = "/aufnahmen/" + String(millis()) + ".txt";
-    File f = SD.open(path, FILE_WRITE);
+    File f = SD.open(OPEN_TEXT, FILE_WRITE);
     if (!f) return false;
     size_t n = f.write((const uint8_t *)"mnmoTEXT", 8);
     n += f.write((const uint8_t *)text.c_str(), text.length());
@@ -1964,9 +2023,9 @@ static bool spokenRequest(const String &text)
         lastQuestion = text;
         speakerNote = "";
         scroll = 0;
-        voiceAsk(path);
+        voiceAsk(OPEN_TEXT, String(millis()));
     }
-    SD.remove(path);                                  // the question is in /antworten
+    dropOpen();
     return ok;
 }
 
@@ -2220,17 +2279,21 @@ static void drawSetup()
     snprintf(b, sizeof b, "Version %s", MNEMO_VERSION);
     canvas.drawRightString(b, 234, 36);
     canvas.drawString("Passwort", 6, 50);
-    canvas.setTextColor(col(lockOn ? C_CYAN : C_FG));
-    canvas.drawString(lockOn ? "an, Taste s zum Ändern" : "aus, Taste s zum Setzen", 68, 50);
+    canvas.setTextColor(col(lockOn ? C_CYAN : C_WARN));
+    canvas.drawString(lockOn ? "an, Taste s zum Ändern" : "aus, offen für alle! Taste s", 68, 50);
+    canvas.setTextColor(col(C_MUTED));
+    canvas.drawString("SD-Karte", 6, 64);
+    canvas.setTextColor(col(sdOk ? C_FG : C_WARN));
+    canvas.drawString(sdOk ? "Taste x leert Antworten" : "fehlt", 68, 64);
 
-    // Saved networks, four rows at a time; '*' marks the preferred one.
-    const int rows = 4;
+    // Saved networks, three rows at a time; '*' marks the preferred one.
+    const int rows = 3;
     if (setupCursor >= (int)nets.size()) setupCursor = nets.size() ? nets.size() - 1 : 0;
     if (setupTop > setupCursor) setupTop = setupCursor;
     for (int r = 0; r < rows; r++) {
         int i = setupTop + r;
         if (i >= (int)nets.size()) break;
-        int y = 66 + r * 12;
+        int y = 79 + r * 12;
         bool sel = i == setupCursor;
         canvas.setTextColor(col(sel ? C_CYAN : C_FG));
         String line = String(sel ? "> " : "  ") + (i == prefNet ? "* " : "  ") + nets[i].ssid;
@@ -2238,7 +2301,7 @@ static void drawSetup()
     }
     if (!nets.size()) {
         canvas.setTextColor(col(C_MUTED));
-        canvas.drawString("Noch kein WLAN. n = neues anlegen", 6, 70);
+        canvas.drawString("Noch kein WLAN. n = neues anlegen", 6, 82);
     }
 
     if (setupMode == 0) {
@@ -2248,7 +2311,7 @@ static void drawSetup()
         if (setupNote.length()) canvas.setTextColor(col(C_CYAN));
         canvas.drawString(setupNote.length() ? setupNote : String("WLAN: Enter ändern  n neu  d weg  p Vorzug"), 4, 120);
     } else {
-        static const char *prompts[5] = {"", "Netzname", "WLAN-Passwort", "bisheriges Passwort", "neues Passwort, leer = aus"};
+        static const char *prompts[] = {"", "Netzname", "WLAN-Passwort", "bisheriges Passwort", "neues Passwort, leer = aus", "alle Antworten löschen? ja"};
         drawInput(prompts[setupMode], setupMode == 2 || setupMode == 3);
     }
 }
@@ -2404,6 +2467,10 @@ static void submit()
             if (!lockSet(text)) { setupNote = "Mindestens " + String((int)LOCK_MIN_LEN) + " Zeichen"; setupMode = 0; return; }
             setupMode = 0;
             setupNote = lockOn ? "Passwort gespeichert, sperren mit Fn+L" : "Passwort ausgeschaltet";
+        } else if (setupMode == 5) {                // recordings and answers on the card
+            setupMode = 0;
+            text.toLowerCase();
+            setupNote = text == "ja" ? String(deleteKept()) + " Dateien gelöscht" : String("Nichts gelöscht");
         } else {                                    // password stage: store and connect
             String pw = text.length() ? text : (editIndex >= 0 ? nets[editIndex].pass : String(""));
             if (editIndex < 0) {
@@ -2465,7 +2532,7 @@ static void handleKeys()
                 if (c == ';' && setupCursor > 0) setupCursor--;
                 if (c == '.' && setupCursor + 1 < (int)nets.size()) setupCursor++;
                 if (setupCursor < setupTop) setupTop = setupCursor;
-                if (setupCursor >= setupTop + 4) setupTop = setupCursor - 3;
+                if (setupCursor >= setupTop + 3) setupTop = setupCursor - 2;
             }
             if (c == ';') scroll--;
             if (c == '.') scroll++;
@@ -2497,6 +2564,7 @@ static void handleKeys()
             prefNet = setupCursor;
             saveNetworks();
         } else if (c == 's') setupMode = lockOn ? 3 : 4;
+        else if (c == 'x' && sdOk) setupMode = 5;
         return;
     }
     if (k.enter) { submit(); return; }

@@ -359,6 +359,14 @@ window.DASHBOARD_CONFIG = {
       description_en: "Per service: what is reported, how and where",
     },
     {
+      // ADR-0221: who sees private knowledge, what leaves the house, what is kept.
+      name: "Datenschutz",
+      name_en: "Privacy",
+      app: "/datenschutz.html",
+      description: "Wer sieht was, was geht raus, was bleibt",
+      description_en: "Who sees what, what leaves, what is kept",
+    },
+    {
       // ADR-0218/0219: timed reminders, and what the terminal remembers.
       name: "Erinnerungen",
       name_en: "Reminders",

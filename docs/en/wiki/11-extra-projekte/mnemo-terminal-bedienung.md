@@ -19,7 +19,7 @@ up Wi-Fi and a password, and lock the device.
 
 ## Requirements
 
-- A [Mnemo-Terminal](mnemo-terminal.md) that is set up (keys as of firmware 1.0.57).
+- A [Mnemo-Terminal](mnemo-terminal.md) that is set up (keys as of firmware 1.0.58).
   The page SETUP shows the version running on the Cardputer ADV. What differs in 1.0.45 is
   listed under "Common problems".
 - For spoken questions on the Cardputer ADV: a microSD card in the slot.
@@ -119,6 +119,10 @@ not while locked and not with a dark display. Missed ones follow after waking or
 password, Enter. Fn + ; and Fn + . select a saved network, Enter edits it, d deletes it, p makes it
 the preferred one. Del with empty input cancels.
 
+**Delete stored answers on the Mnemo-Terminal (Cardputer ADV):** from firmware 1.0.58 on, press x on SETUP, type "ja"
+(yes), Enter. This deletes all recordings and answers on the SD card. From this version on, private answers are not
+kept at all, the device then shows "privat, nicht gespeichert" (private, not stored).
+
 **Set a password on the Cardputer ADV:** press Tab until SETUP, press s (shown in the line
 "Passwort"), type a new password of at least 4 characters, Enter. The terminal then locks at
 start, after three minutes without input and with Fn + L.
@@ -168,7 +172,7 @@ comes with firmware 1.0.51. Before that, SETUP is the last page and Fn + Tab mov
 
 **What has been tested on the Mnemo-Terminal (Cardputer ADV):** 1.0.54 is confirmed (2026-12-28): the firmware
 runs on the device, including typed read-aloud requests. The other changes since 1.0.48 (notices, more status
-values, Fn + Tab, no click on leaving the page) have individually been tested in the simulator only, and so have 1.0.55 to 1.0.57.
+values, Fn + Tab, no click on leaving the page) have individually been tested in the simulator only, and so have 1.0.55 to 1.0.58.
 
 ---
 

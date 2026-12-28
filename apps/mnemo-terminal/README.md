@@ -59,7 +59,10 @@ screen) and with **Fn + L**. While locked it shows nothing, records nothing and 
 - **Forgotten:** send `terminal-zuruecksetzen ja` over USB. This deletes password, keys and Wi-Fi networks.
 
 Only a hash is stored. The lock keeps curious people out. It does not protect against someone who reads the
-flash chip or takes the SD card (recordings and answers are stored there unencrypted). If the device is lost,
+flash chip or takes the SD card (recordings and answers are stored there unencrypted, if the
+server marks them as not private: `X-Privat: 0` or `"privat": false`). Everything else is deleted after it was read
+aloud, leftovers at the next start. Deleted does not mean overwritten: special tools can partly recover it. On SETUP
+the key **x** deletes everything stored, after a question. If the device is lost,
 revoke its keys on the server.
 
 ## Keys

@@ -61,7 +61,10 @@ den Server nichts.
 - **Vergessen:** per USB `terminal-zuruecksetzen ja`. Das löscht Passwort, Schlüssel und WLANs.
 
 Gespeichert wird nur ein Hash. Die Sperre hält Neugierige ab. Sie schützt nicht vor jemandem, der den
-Speicherchip ausliest oder die SD-Karte entnimmt (dort liegen Aufnahmen und Antworten unverschlüsselt).
+Speicherchip ausliest oder die SD-Karte entnimmt (dort liegen Aufnahmen und Antworten unverschlüsselt,
+sofern der Server sie als nicht privat kennzeichnet: `X-Privat: 0` oder `"privat": false`). Alles andere wird nach
+dem Vorlesen gelöscht, Reste beim nächsten Start. Gelöscht heißt nicht überschrieben: Mit Spezialprogrammen lässt
+sich Gelöschtes teils wiederherstellen. Auf SETUP löscht die Taste **x** nach Rückfrage alles Gespeicherte.
 Bei Verlust deshalb die Schlüssel des Geräts auf dem Server sperren.
 
 ## Tasten

@@ -94,7 +94,9 @@ The terminal answers from knowledge marked as private only if you allow it. To d
 
 - **Set a password on the device** (page SETUP, key s). Without one, anybody who holds it can ask.
 - **SD card:** up to firmware 1.0.57 the terminal stores spoken questions with answer and sound readable in the
-  folder `antworten`. The password does not protect the card. Delete the folder if needed.
+  folder `antworten`. The password does not protect the card. From 1.0.58 on (tested in the simulator) only
+  what the server marks as not private stays there. Delete older files on SETUP with the key **x** and **ja** (yes).
+  Special tools can partly recover deleted files, so do not give the card away.
 
 ---
 
@@ -198,7 +200,7 @@ Two ways, both documented and usable:
 
 The terminal firmware's source is in the project under
 [`apps/mnemo-terminal`](https://github.com/Mark3rr/mnemosyneum/tree/main/apps/mnemo-terminal)
-(source **1.0.57**, tested in the simulator; 1.0.54 is confirmed on the device). It is built
+(source **1.0.58**, tested in the simulator; 1.0.54 is confirmed on the device). It is built
 with PlatformIO; your own values (server address, root certificate) go into
 `src/site.h` (template `src/site.example.h`) and are **not** in Git.
 

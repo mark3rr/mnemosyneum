@@ -10,7 +10,7 @@
 #   - only on this server: local embedding, local model, never the optional external one
 #   - own database, 0600, gitignored; not in the knowledge base, not in any log
 #   - "Vergiss das", "Vergiss alles über …", a switch and "delete all" on the page
-#   - older than TAGE is deleted automatically
+#   - older than a year (or less, see tage) is deleted automatically
 # Only a client with scope "terminal" gets here: a locked terminal remembers nothing.
 #
 # Storage: config/mnemo/gespraeche/ (gespraeche.db, einstellung.json)
@@ -34,7 +34,7 @@ ORDNER = REPO / "config" / "mnemo" / "gespraeche"
 DB = ORDNER / "gespraeche.db"
 EINSTELLUNG = ORDNER / "einstellung.json"
 
-TAGE = 365                     # kept this long
+TAGE = 365                     # kept this long, unless changed on the page "Datenschutz"
 MAX_ANTWORT = 1500             # of an answer; a read-out recipe needs no copy here
 TREFFER = 8                    # turns the model sees for a question by meaning
 TREFFER_ZEITRAUM = 25          # ... and for "worüber haben wir gestern gesprochen"
@@ -56,23 +56,47 @@ def _db() -> sqlite3.Connection:
     return c
 
 
-def aktiv() -> bool:
+def _einstellung() -> dict:
     try:
-        return bool(json.loads(EINSTELLUNG.read_text()).get("aktiv", True))
+        return json.loads(EINSTELLUNG.read_text())
     except (OSError, ValueError):
-        return True
+        return {}
+
+
+def _einstellen(**neu) -> None:
+    ORDNER.mkdir(mode=0o700, parents=True, exist_ok=True)
+    EINSTELLUNG.write_text(json.dumps({**_einstellung(), **neu}))
+
+
+def aktiv() -> bool:
+    return bool(_einstellung().get("aktiv", True))
 
 
 def aktiv_setzen(an: bool) -> None:
-    ORDNER.mkdir(mode=0o700, parents=True, exist_ok=True)
-    EINSTELLUNG.write_text(json.dumps({"aktiv": bool(an)}))
+    _einstellen(aktiv=bool(an))
+
+
+def tage() -> int:
+    return int(_einstellung().get("tage") or TAGE)
+
+
+def _alte_loeschen(c: sqlite3.Connection) -> None:
+    """What was noted with "Merk dir" stays until it is deleted."""
+    c.execute("DELETE FROM zug WHERE zeit < ? AND art != 'gemerkt'", (time.time() - tage() * 86400,))
+
+
+def tage_setzen(n: int) -> None:
+    """Applies at once, not only with the next question."""
+    _einstellen(tage=int(n))
+    with _lock, closing(_db()) as c, c:
+        _alte_loeschen(c)
 
 
 def uebersicht() -> dict:
     with _lock, closing(_db()) as c:
         anzahl, seit = c.execute("SELECT count(*), min(zeit) FROM zug").fetchone()
         notizen = c.execute("SELECT id, frage FROM zug WHERE art = 'gemerkt' ORDER BY zeit DESC").fetchall()
-    return {"aktiv": aktiv(), "anzahl": anzahl, "seit": seit, "tage": TAGE, "gemerkt": [{"id": i, "text": f} for i, f in notizen]}
+    return {"aktiv": aktiv(), "anzahl": anzahl, "seit": seit, "tage": tage(), "gemerkt": [{"id": i, "text": f} for i, f in notizen]}
 
 
 def loeschen(zug_id: int | None = None) -> int:
@@ -109,7 +133,7 @@ def merken(frage: str, antwort: str, art: str = "frage", warten: bool = False) -
             vektor = None
         with _lock, closing(_db()) as c, c:
             c.execute("INSERT INTO zug (zeit, art, frage, antwort, vektor) VALUES (?, ?, ?, ?, ?)", (zeit, art, frage[:1000], antwort[:MAX_ANTWORT], vektor))
-            c.execute("DELETE FROM zug WHERE zeit < ? AND art != 'gemerkt'", (zeit - TAGE * 86400,))
+            _alte_loeschen(c)
     if warten:
         speichern()
     else:

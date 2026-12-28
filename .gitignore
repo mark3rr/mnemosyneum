@@ -249,6 +249,15 @@ config/mnemo/push/
 # Mitteilungen je Dienst (ADR-0216): Chat-Kennung und iMessage-Ziel sind privat.
 config/mnemo/mitteilungen.json
 config/mnemo/mitteilungen.lock
+# Persönliche Listen und Erinnerungen (ADR-0173/0218), Einstellungen dieser Installation.
+config/mnemo/erinnerungen/
+config/mnemo/verlauf.json
+config/mnemo/stimme.json
+config/mnemo/backup/known_hosts
+config/mnemo/backup/sites.json
+# Seite Datenschutz (ADR-0221): Schalter der Installation und Sperrdateien.
+config/mnemo/datenschutz.json
+config/mnemo/*.lock
 
 # Installationspaket zum Download (scripts/install/build-release.sh --publish)
 services/system/mnemo-tools/dashboard/download/

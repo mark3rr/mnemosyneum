@@ -86,7 +86,7 @@
       /immich|foto/.test(n) ? "photo" : /navidrome|musik|music assistant|tidalcycles|strudel/.test(n) ? "music" : /jellyfin|video/.test(n) ? "video" :
       /vault|passw/.test(n) ? "vault" : /n8n|automat|workflow/.test(n) ? "flow" : /rezept|kochen|recipe|gericht/.test(n) ? "recipe" : /stimme|voice|mikrofon/.test(n) ? "stimme" : /sprint|task|job/.test(n) ? "rocket" :  // ADR-0198: Workflow-Register; ADR-0206: Rezepte; ADR-0212: eigene Stimme
       /wissenskarte|karte|wissen visual/.test(n) ? "map" : /wissen|knowledge/.test(n) ? "brain" : /backup/.test(n) ? "backup" : /icloud/.test(n) ? "cloud" : /gesundheit|health/.test(n) ? "health" : /nachtschicht/.test(n) ? "moon" :
-      /coding|coder/.test(n) ? "code" : /webprojekt|website/.test(n) ? "globe" : /pi-hole|pihole|dns|sicherheit/.test(n) ? "shield" : /octoprint|octopi|3d-druck|drucker/.test(n) ? "printer" :
+      /coding|coder/.test(n) ? "code" : /webprojekt|website/.test(n) ? "globe" : /pi-hole|pihole|dns|sicherheit|datenschutz|privacy/.test(n) ? "shield" : /octoprint|octopi|3d-druck|drucker/.test(n) ? "printer" :
       /home assistant|homeassistant/.test(n) ? "home" : /kamera|camera|webcam/.test(n) ? "camera" : /openmediavault|\bomv\b|nas/.test(n) ? "nas" :
       /alarm|wecker|benachrichtig|mitteilung|notification|morgenbrief|briefing/.test(n) ? "bell" : null;  // ADR-0123: alarms/price alerts; ADR-0197: Morgenbriefing
     return key ? '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[key] + "</svg>" : null;

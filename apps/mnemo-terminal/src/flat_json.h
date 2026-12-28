@@ -1,6 +1,6 @@
 // Reads a flat JSON object with text values, {"key": "value", ...}, byte by byte, so a long
 // value (a sound of some hundred KB) never has to fit in RAM. Escapes are resolved, \uXXXX
-// becomes UTF-8. Values of other types are skipped, also nested ones.
+// becomes UTF-8. Of other values only the first character is reported.
 #pragma once
 #include <stdint.h>
 #include <string.h>
@@ -27,6 +27,7 @@ public:
         case S_VALUE_WAIT:
             if (c == ' ' || c == '\n' || c == '\r' || c == '\t') break;
             if (c == '"') { beginValue(key); state = S_TEXT; break; }
+            otherValue(key, c);
             state = S_OTHER;
             depth = 0;
             inText = escaped = false;
@@ -55,6 +56,7 @@ protected:
     virtual void beginValue(const char *key) = 0;
     virtual void valueByte(uint8_t c) = 0;
     virtual void endValue() {}
+    virtual void otherValue(const char *, uint8_t) {}      // no text; its first character ('t' = true)
 
 private:
     enum State { S_START, S_KEY_WAIT, S_KEY, S_COLON, S_VALUE_WAIT, S_TEXT, S_ESCAPE, S_HEX, S_OTHER, S_DONE } state = S_START;

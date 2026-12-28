@@ -73,6 +73,7 @@
     { label: "Logo & SVG", icon: "pen", href: "/logo", match: /^\/logo/, note: tr("Skizze → SVG", "Sketch → SVG") },
     { label: "Wiki", icon: "wiki", href: WIKI, external: true },
     { label: tr("Mitteilungen", "Notifications"), icon: "bell", href: "/mitteilungen.html", match: /^\/(mitteilungen|app)\.html/, note: tr("Was, wie und wo", "What, how and where") },
+    { label: tr("Datenschutz", "Privacy"), icon: "shield", href: "/datenschutz.html", match: /^\/datenschutz\.html/ },   // ADR-0221
   ];
   var path = location.pathname.replace(/\/+$/, "") || "/";
   var moreActive = MORE.some(function (m) { return m.match && m.match.test(path); });

@@ -76,6 +76,21 @@ def _load_clients() -> dict:
 
 _CLIENTS = _load_clients()
 _KEY_TO_CLIENT_ID = {c["key"]: client_id for client_id, c in _CLIENTS.items() if c.get("enabled", True)}
+_CLIENTS_STAND = CLIENTS_FILE.stat().st_mtime_ns if CLIENTS_FILE.exists() else 0
+
+
+def _clients_auffrischen() -> None:
+    """A permission withdrawn on the page "Datenschutz" (ADR-0221) must count from the next
+    question on, without a restart. An unreadable file keeps the last good state."""
+    global _CLIENTS, _KEY_TO_CLIENT_ID, _CLIENTS_STAND
+    try:
+        stand = CLIENTS_FILE.stat().st_mtime_ns
+        if stand != _CLIENTS_STAND:
+            neu = _load_clients()
+            _KEY_TO_CLIENT_ID = {c["key"]: cid for cid, c in neu.items() if c.get("enabled", True)}
+            _CLIENTS, _CLIENTS_STAND = neu, stand
+    except (OSError, ValueError, KeyError) as exc:
+        sys.stderr.write(f"[ask-api] api-clients.json: {type(exc).__name__}\n")
 
 
 
@@ -184,6 +199,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _authenticate(self) -> bool:
         key = self.headers.get("X-Mnemo-Api-Key")
+        _clients_auffrischen()
         client_id = _KEY_TO_CLIENT_ID.get(key) if key else None
         if client_id is None:
             return False
@@ -290,7 +306,8 @@ class Handler(BaseHTTPRequestHandler):
             "answer": result["answer"],
             "sources": [_hit_dict(h) for h in result["hits"]],
             # So a device can decide not to keep the answer (the Mnemo-Terminal's SD card).
-            "privat": any(h.private for h in result["hits"]),
+            # A personal question (health, money, the owner's own words) counts as well.
+            "privat": any(h.private for h in result["hits"]) or core._frage_web_tabu(question),
             "request_id": self.request_id,
         })
 

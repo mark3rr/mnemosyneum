@@ -41,6 +41,10 @@ A message arrives at that time. See [Reminders and memory](../02-dienste/erinner
 Yes. Ask "Was habe ich dich gestern gefragt?" or say "Merk dir, dass …". See
 [Reminders and memory](../02-dienste/erinnern-gedaechtnis.md).
 
+**Where do I set privacy? Who sees my private data?**
+On the dashboard page **Privacy**: who may see private knowledge, what leaves the house and what is
+kept. See [Privacy](../04-betrieb/datenschutz.md).
+
 **I lost the Mnemo-Terminal. What now?**
 Open the tile **Mnemo-Terminal** on the dashboard and tap **Lock terminal**. It gets no more
 answers from that moment on.

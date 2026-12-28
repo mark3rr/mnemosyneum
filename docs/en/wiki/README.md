@@ -86,6 +86,7 @@ If you open this wiki for the first time, read
 
 ### 04 – Operation
 
+- [Privacy](04-betrieb/datenschutz.md) – in one place: who sees private knowledge, what leaves the house, what is kept
 - [Backups](04-betrieb/backups.md) – what is backed up and what (not yet)
 - [Fetching iCloud photos and iCloud Drive](04-betrieb/icloud-sync.md) – automatically, without a Mac
 - [Restore](04-betrieb/wiederherstellung.md) – what to do when something breaks

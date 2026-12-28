@@ -98,6 +98,7 @@ Wenn du dieses Wiki zum ersten Mal aufschlägst: lies zuerst
 
 ### 04 – Betrieb
 
+- [Datenschutz](04-betrieb/datenschutz.md) — an einem Ort: wer Privates sieht, was das Haus verlässt, was gespeichert wird
 - [Backups](04-betrieb/backups.md) — was gesichert ist, und was (noch)
   nicht
 - [iCloud-Fotos und iCloud Drive holen](04-betrieb/icloud-sync.md) — automatisch, ohne Mac

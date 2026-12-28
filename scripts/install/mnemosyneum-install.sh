@@ -934,6 +934,7 @@ PY
     run python3 "$REPO_ROOT/scripts/musik-einrichten.py" && ok "Music Assistant: Grundeinrichtung erledigt (Zugang in config/mnemo/zugaenge/)"
     info "Musik: in Navidrome einen Benutzer (kein Admin) anlegen, dann"
     info "  python3 scripts/musik-einrichten.py --navidrome-benutzer <name> --navidrome-passwort-datei <datei> --ha-token-datei <datei>"
+    info "  Sprachgerät als Lautsprecher (ADR-0223): zusätzlich --ha-lautsprecher media_player.<name>"
   fi
   # Matter (ADR-0120): the Matter server is running now (port 5580). The HA
   # integration connects to it -- set up once, since it expects a URL and

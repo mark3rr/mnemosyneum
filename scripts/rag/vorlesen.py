@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-_WEICHE = REPO / "services/smarthome/homeassistant/config/custom_components/mnemosyneum_conversation/weiche.py"
+_KOMPONENTE = REPO / "services/smarthome/homeassistant/config/custom_components/mnemosyneum_conversation"
 
 # An article is read up to here: about three minutes of speech, a minute of preparation
 # (the terminal waits 150 s) and still small enough for the relay on the road.
@@ -31,23 +31,36 @@ _FUELL = {"artikel", "text", "seite", "beitrag", "dokument", "wiki", "anleitung"
           "zur", "der", "die", "das", "den", "dem", "des", "ein", "eine", "einen", "mein", "meine", "meinen", "aus", "mit", "und"}
 
 
-def _weiche():
-    spec = importlib.util.spec_from_file_location("mnemo_weiche", _WEICHE)
+def _baustein(name: str):
+    """A module of the Home Assistant component that is pure text matching."""
+    spec = importlib.util.spec_from_file_location(f"mnemo_{name}", _KOMPONENTE / f"{name}.py")
     modul = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(modul)
     return modul
 
 
+def _weiche():
+    return _baustein("weiche")
+
+
 try:
     vorlesebitte = _weiche().vorlesebitte
+    musikbitte = _baustein("musikbitte").musikbitte
 except (OSError, AttributeError):          # installation without the Home Assistant component
     def vorlesebitte(text):
+        return None
+
+    def musikbitte(text, orte=()):
         return None
 
 
 def ist_fuers_haus(text: str, bereiche: list[str]) -> bool:
     """Does the house (or its weather) answer this? The same decision as in Home Assistant's
-    agent; without that component everything goes there, as before."""
+    agent; without that component everything goes there, as before. A bare "Weiter" stays
+    here: at the terminal it means the conversation, not the music (ADR-0223)."""
+    musik = musikbitte(text, bereiche)
+    if musik and musik["ausdruecklich"]:
+        return True
     try:
         weiche = _weiche()
         return weiche.ist_wetterfrage(text) or weiche.ist_hausfrage(text, [b.lower() for b in bereiche])

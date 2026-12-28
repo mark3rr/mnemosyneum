@@ -95,6 +95,46 @@ Danach einmalig:
   Einstellungen → Lautsprecher-Anbieter prüfen (DLNA, AirPlay,
   Chromecast sind an).
 
+## Musik per Sprache
+
+Geht am Sprachgerät, in der Home-Assistant-App und am Mnemo-Terminal mit dem Assistenten „Mnemosyneum“:
+
+| Du sagst | Es passiert |
+|---|---|
+| „Spiel ABBA“, „Spiel Musik von ABBA“ | Musik des Künstlers |
+| „Spiel Dancing Queen von ABBA“, „Spiel das Album …“, „Spiel die Playlist …“ | genau das |
+| „Spiel Musik“ | Lieblingssongs oder eine Mischung aus deiner Bibliothek |
+| „… im Wohnzimmer“, „… auf dem Fernseher“ | auf dem Lautsprecher dort |
+| „Pause“, „Weiter“, „Nächstes Lied“, „Musik aus“ | steuert, was gerade läuft |
+| „Lauter“, „Leiser“, „Musik auf 30 Prozent“ | Lautstärke des Lautsprechers |
+| „Was läuft gerade?“ | Titel und Künstler |
+
+Ohne Ort spielt das Gerät, das du fragst. Hat es keinen eigenen Lautsprecher in Music Assistant, etwa das Handy, spielt
+ein anderer Lautsprecher, bevorzugt ein Sprachgerät. Die Antwort nennt ihn dann.
+
+## Sprachgerät als Lautsprecher
+
+Die Voice PE erscheint von selbst. Ein anderes ESPHome-Sprachgerät kommt über Home Assistant dazu:
+
+```
+sudo python3 scripts/musik-einrichten.py --ha-token-datei <token-datei> \
+  --ha-lautsprecher media_player.mnemo_voice
+```
+
+Nach einem Neustart von Home Assistant fehlt so ein Lautsprecher rund zwei Minuten, dann verbindet er sich von selbst.
+
+## Spotify hinzufügen
+
+Nötig ist Spotify Premium. In Music Assistant unter **Einstellungen → Musikquellen** **Spotify** wählen und:
+
+1. mit dem Spotify-Konto anmelden,
+2. **librespot** wählen. Laut Music Assistant klappt das vor allem mit Konten von vor Dezember 2024; sonst
+   **Spotify Soloist** nehmen (braucht einen eigenen Schlüssel von Spotify),
+3. in der Spotify-App ein Lied starten, auf das Lautsprecher-Symbol tippen und **Music Assistant Pairing** wählen,
+4. am Ende auf **Fertig** drücken. Erst dann ist Spotify gespeichert.
+
+Das Abspielen von Spotify ist hier noch nicht geprüft.
+
 ## Backup und Wiederherstellung
 
 Die Bibliothek selbst liegt in Navidrome (siehe dort). In
@@ -162,6 +202,7 @@ Release-Notes lesen und das neue Image mit Trivy prüfen, dann
 | Musik startet nicht auf einem Lautsprecher | Lautsprecher erreicht Port 8097 des Servers nicht | Firewall/Gastnetz prüfen; Server und Lautsprecher müssen im selben Netz sein |
 | Home Assistant meldet „Neu authentifizieren“ | Token nach einem Jahr abgelaufen | siehe API-Keys |
 | Navidrome-Musik fehlt | Musikquelle nicht angelegt oder falsches Passwort | `musik-einrichten.py` mit `--navidrome-…` erneut ausführen |
+| Spotify fehlt in der Liste | Einrichtung vor dem letzten Schritt beendet | Spotify noch einmal hinzufügen, bis **Fertig** |
 | Fehler „Smart Fades“ im Protokoll | Zusatzfunktion lädt ein KI-Modell aus dem Netz | abgeschaltet lassen (macht `musik-einrichten.py`) |
 
 ## Bekannte Einschränkungen
@@ -172,8 +213,6 @@ Release-Notes lesen und das neue Image mit Trivy prüfen, dann
   erreichbaren Hilfsdienst und einen Alexa-Skill – der Audiostrom ginge
   über Amazon. Bewusst nicht eingerichtet (Ziel: weg von der Cloud). Ersatz
   sind die geplanten Sprach-Satelliten.
-- Sprachbefehle zum Abspielen („Spiele … im Wohnzimmer“) sind noch nicht
-  eingerichtet.
 - Ohne Spotify Premium keine Spotify-Anbindung.
 
 
@@ -182,4 +221,4 @@ Release-Notes lesen und das neue Image mit Trivy prüfen, dann
 - [Navidrome](navidrome.md) – die Musikbibliothek
 - [Home Assistant](home-assistant.md)
 - [Sprache über Home Assistant](../07-sprache-ueberall/sprache-home-assistant.md)
-- Architekturentscheidung: ADR-0116 in `docs/DECISIONS.md`
+- Architekturentscheidung: ADR-0116 und ADR-0223 in `docs/DECISIONS.md`

@@ -14,6 +14,8 @@ Sets up the service from compose/smarthome/musik.yml -- locally, without cloud:
      non-administrative Navidrome user.
   4. Integration "Music Assistant" in Home Assistant (speakers become
      media players there).
+  5. Speakers that only Home Assistant knows (e.g. an ESPHome voice device
+     without its own Music Assistant protocol) as players in Music Assistant.
 
 Idempotent: existing things stay, only missing ones are created.
 
@@ -22,6 +24,8 @@ Usage:
   python3 scripts/musik-einrichten.py --navidrome-benutzer music-assistant \\
           --navidrome-passwort-datei <datei>                   # + step 3
   python3 scripts/musik-einrichten.py --ha-token-datei <datei> # + step 4
+  python3 scripts/musik-einrichten.py --ha-token-datei <datei> \\
+          --ha-lautsprecher media_player.mnemo_voice           # + step 5 (several: comma)
   More options: --ma-url, --navidrome-url, --ha-url, --probelauf
 
 Requirements: Music Assistant is running
@@ -57,6 +61,10 @@ ZUGANG = REPO / "config" / "mnemo" / "zugaenge" / "music-assistant.json"
 # Add-on services that query metadata from third parties (goal: away from cloud services).
 # smart_fades also downloads an AI model from the net and failed on the first start.
 CLOUD_DIENSTE = ("itunes_artwork", "theaudiodb", "fanarttv", "lastfm_recommendations", "wikipedia", "smart_fades")
+
+
+# Ten years: an expired token would silence the speakers without any visible reason.
+HA_TOKEN_TAGE = 3650
 
 
 # --- HTTP helpers ----------------------------------------------------------------------------
@@ -165,6 +173,8 @@ async def schritte(a, token: str) -> None:
         await cloud_dienste_aus(ma, a.probelauf)
         if a.navidrome_benutzer:
             await navidrome_anbinden(ma, a)
+        if a.ha_lautsprecher:
+            await lautsprecher_anbinden(ma, a)
 
 
 # --- Step 2: switch off cloud add-on services ------------------------------------------------
@@ -230,6 +240,47 @@ def home_assistant_verbinden(a, ma_token: str) -> None:
     print("  ✓ Integration Music Assistant in Home Assistant angelegt")
 
 
+# --- Step 5: Home Assistant speakers as players -------------------------------------------------
+async def ha_token_erzeugen(a) -> str:
+    """A separate long-lived Home Assistant token, so it can be revoked for Music Assistant alone
+    (Profil -> Sicherheit) without breaking the other services."""
+    async with websockets.connect(a.ha_url.replace("http", "ws", 1) + "/api/websocket", max_size=2 ** 24) as ws:
+        await ws.recv()                                              # auth_required
+        await ws.send(json.dumps({"type": "auth", "access_token": Path(a.ha_token_datei).read_text().strip()}))
+        if json.loads(await ws.recv())["type"] != "auth_ok":
+            raise SystemExit("  FEHLER Home Assistant: Token wurde nicht angenommen")
+        # The name must be unique per user, hence the date and time.
+        await ws.send(json.dumps({"id": 1, "type": "auth/long_lived_access_token", "lifespan": HA_TOKEN_TAGE,
+                                  "client_name": time.strftime("Music Assistant %Y-%m-%d %H:%M:%S")}))
+        antwort = json.loads(await ws.recv())
+        if not antwort.get("success"):
+            raise SystemExit(f"  FEHLER Home Assistant: {antwort.get('error')}")
+        return antwort["result"]
+
+
+async def lautsprecher_anbinden(ma: MusicAssistant, a) -> None:
+    gewuenscht = [name.strip() for name in a.ha_lautsprecher.split(",") if name.strip()]
+    vorhanden = {p["domain"]: p for p in await ma("config/providers")}
+    if a.probelauf:
+        print(f"  [probelauf] würde als Lautsprecher anbinden: {', '.join(gewuenscht)}")
+        return
+    if "hass" not in vorhanden:
+        schritt = await ma("config/providers/setup", provider_domain="hass")
+        schritt = await ma("config/flows/submit", flow_id=schritt["flow_id"], values={
+            "url": a.ha_url, "verify_ssl": True, "token": await ha_token_erzeugen(a)})
+        if schritt.get("errors"):
+            raise SystemExit(f"  FEHLER Home Assistant in Music Assistant: {schritt['errors']}")
+        print("  ✓ Music Assistant mit Home Assistant verbunden")
+    if "hass_players" not in vorhanden:
+        await ma("config/providers/setup", provider_domain="hass_players")
+    quelle = next(p for p in await ma("config/providers") if p["domain"] == "hass_players")
+    bisher = await ma("config/providers/get_value", instance_id=quelle["instance_id"], key="players") or []
+    alle = sorted({*bisher, *gewuenscht})
+    await ma("config/providers/save", provider_domain="hass_players", instance_id=quelle["instance_id"],
+             values={"players": alle})
+    print(f"  ✓ Lautsprecher aus Home Assistant: {', '.join(alle)}")
+
+
 # --- Flow -------------------------------------------------------------------------------------
 def main() -> int:
     ap = argparse.ArgumentParser(description="Music Assistant mit Navidrome und Home Assistant verbinden (ADR-0116)")
@@ -239,12 +290,16 @@ def main() -> int:
     ap.add_argument("--navidrome-passwort-datei", help="Datei mit dessen Passwort (nur root lesbar)")
     ap.add_argument("--ha-url", default="http://127.0.0.1:8123")
     ap.add_argument("--ha-token-datei", help="Datei mit langlebigem Home-Assistant-Token")
+    ap.add_argument("--ha-lautsprecher", help="Lautsprecher aus Home Assistant für Music Assistant, z. B. "
+                    "media_player.mnemo_voice (mehrere mit Komma); braucht --ha-token-datei")
     ap.add_argument("--zugang-datei", type=Path, default=ZUGANG,
                     help="wo der Administrator-Zugang liegt (Standard config/mnemo/zugaenge/; für Tests)")
     ap.add_argument("--probelauf", action="store_true", help="nur anzeigen, nichts ändern")
     a = ap.parse_args()
     if a.navidrome_benutzer and not a.navidrome_passwort_datei:
         ap.error("--navidrome-benutzer braucht --navidrome-passwort-datei")
+    if a.ha_lautsprecher and not a.ha_token_datei:
+        ap.error("--ha-lautsprecher braucht --ha-token-datei")
     print("Music Assistant (ADR-0116):")
     token = anmelden(a.ma_url, a.zugang_datei.resolve(), a.probelauf)
     if token is None:                       # trial run without initial setup: this is where it ends

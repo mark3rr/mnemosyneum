@@ -7,6 +7,7 @@ es im Badezimmer?", "Schalte das Licht ein") first go to Home Assistant's
 built-in Assist agent, everything else to the
 Mnemosyneum knowledge base -- decided in weiche.py. So ONE
 Assist pipeline "Mnemosyneum" suffices for home and knowledge.
+Music goes to Music Assistant (musik.py, ADR-0223).
 
 Sprint 013 (ADR-0045, Prioritaet 2): streams the answer into Home
 Assistant's own chat log via async_add_delta_content_stream(), the
@@ -36,6 +37,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import API_KEY_FILE, ASK_API_STREAM_URL, DOMAIN
+from .musik import musik_antwort
 from .weiche import erinnerungsbitte, fuer_assist, geraetesache, ist_hausfrage, ist_wetterfrage, vorlesebitte
 from .wetter import wetter_antwort
 
@@ -130,6 +132,13 @@ class MnemosyneumConversationAgent(ConversationEntity):
         # Ask API speaks the text as it is or reads out the document (ADR-0215).
         # The same for "Erinnere mich um acht an die Lampe" (ADR-0218).
         ohne_haus = vorlesebitte(user_input.text) is not None or erinnerungsbitte(user_input.text)
+
+        # Music before the house: "Mach die Musik aus" starts like a house command (ADR-0223).
+        antwort = None if ohne_haus else await musik_antwort(self.hass, user_input.text, user_input.device_id)
+        if antwort is not None:
+            chat_log.async_add_assistant_content_without_tools(
+                conversation.AssistantContent(agent_id=user_input.agent_id, content=antwort))
+            return conversation.async_get_result_from_chat_log(user_input, chat_log)
 
         if not ohne_haus and ist_wetterfrage(user_input.text):
             antwort = await wetter_antwort(self.hass)

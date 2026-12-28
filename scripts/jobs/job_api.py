@@ -80,7 +80,7 @@ import studio_manager  # ADR-0183: private video drafts
 import slicer_manager  # ADR-0201: isolated STL conversion
 import rezept_manager  # ADR-0206: save a recipe link as a note
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from rag.vorlesen import ist_fuers_haus, vorlesebitte  # noqa: E402  -- ADR-0215: "Sprich: …", "Lies mir … vor"
+from rag.vorlesen import ist_fuers_haus, musikbitte, vorlesebitte  # noqa: E402  -- ADR-0215: "Sprich: …", "Lies mir … vor"; ADR-0223: "Spiel …"
 import pegel  # ADR-0212: one loudness for every voice
 import stimmen_manager  # ADR-0212: own voices cloned from a recording (OmniVoice)
 import mac_agent  # ADR-0172: Mac agent ("Nemo für den Mac"), tools run by the macOS app
@@ -194,6 +194,9 @@ def _ist_hausbefehl(frage: str) -> bool:
     if not woerter:
         return False
     if woerter[0] in _BEFEHLSWOERTER:
+        return True
+    musik = musikbitte(frage)
+    if musik and musik["ausdruecklich"]:     # "Spiel Queen" (ADR-0223): no follow-up, no conversation to keep
         return True
     if woerter[0] in _FRAGEWOERTER:          # how-to question -> knowledge base
         return False

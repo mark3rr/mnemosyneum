@@ -89,6 +89,47 @@ Then once:
   network. If one doesn't: web interface → settings → check the player providers
   (DLNA, AirPlay, Chromecast are on).
 
+## Music by voice
+
+Works on the voice device, in the Home Assistant app and on the Mnemo-Terminal with the assistant "Mnemosyneum". The
+commands are German:
+
+| You say | What happens |
+|---|---|
+| "Spiel ABBA", "Spiel Musik von ABBA" | music by the artist |
+| "Spiel Dancing Queen von ABBA", "Spiel das Album …", "Spiel die Playlist …" | exactly that |
+| "Spiel Musik" | liked songs or a mix of your library |
+| "… im Wohnzimmer", "… auf dem Fernseher" | on the speaker there |
+| "Pause", "Weiter", "Nächstes Lied", "Musik aus" | controls what is playing |
+| "Lauter", "Leiser", "Musik auf 30 Prozent" | volume of the speaker |
+| "Was läuft gerade?" | title and artist |
+
+Without a place, the device you ask plays. If it has no speaker of its own in Music Assistant, such as the phone, another
+speaker plays, preferably a voice device. The answer then names it.
+
+## Voice device as a speaker
+
+The Voice PE appears by itself. Another ESPHome voice device is added through Home Assistant:
+
+```
+sudo python3 scripts/musik-einrichten.py --ha-token-datei <token-file> \
+  --ha-lautsprecher media_player.mnemo_voice
+```
+
+After a restart of Home Assistant such a speaker is missing for about two minutes, then it reconnects by itself.
+
+## Adding Spotify
+
+Spotify Premium is required. In Music Assistant under **Settings → Music sources** choose **Spotify** and:
+
+1. sign in with the Spotify account,
+2. choose **librespot**. According to Music Assistant this works mainly with accounts from before December 2024;
+   otherwise take **Spotify Soloist** (needs a key of your own from Spotify),
+3. start a song in the Spotify app, tap the speaker icon and choose **Music Assistant Pairing**,
+4. press **Finish** at the end. Only then is Spotify saved.
+
+Playing from Spotify has not been tested here yet.
+
 ## Backup and restore
 
 The library itself lives in Navidrome. `services/smarthome/music-assistant/`
@@ -147,6 +188,7 @@ Once a year: renew Home Assistant's token (see API keys).
 | Music doesn't start on a speaker | speaker can't reach port 8097 on the server | check firewall/guest network; server and speaker must be on the same network |
 | Home Assistant reports "Reauthenticate" | token expired after a year | see API keys |
 | Navidrome music missing | music source not set up or wrong password | run `musik-einrichten.py` with `--navidrome-…` again |
+| Spotify is missing from the list | setup ended before the last step | add Spotify again, up to **Finish** |
 | "Smart Fades" error in the log | extra feature downloads an AI model from the internet | leave it switched off (`musik-einrichten.py` does that) |
 
 ## Known limitations
@@ -156,7 +198,6 @@ Once a year: renew Home Assistant's token (see API keys).
   service reachable from the internet and an Alexa skill – the audio stream would
   go through Amazon. Deliberately not set up (goal: away from the cloud); the
   planned voice satellites are the replacement.
-- Voice commands for playback ("play … in the living room") are not set up yet.
 - No Spotify without Spotify Premium.
 
 ## Further reading

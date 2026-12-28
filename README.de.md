@@ -35,7 +35,7 @@ kommt, und teste die Änderungen im Alltag auf meinem Heimserver.
 |---|---|
 | KI & Wissen | Lokale Sprachmodelle (Ollama, Open WebUI), eigene Suche (RAG) mit mehrsprachigem Embedding (Qdrant), n8n-Wissenspipeline, lokaler Coding-Assistent, optional externes Modell per API-Key |
 | Bilder & SVG | Lokale Bilderzeugung (ComfyUI · Qwen-Image): Fotos per Text bearbeiten, Logos aus Beschreibung oder Skizze, saubere Vektorgrafik mit Farb- und Detailregler |
-| Medien | Immich (Fotos/Videos), Navidrome (Musik), Jellyfin (Filme), Music Assistant, 3D-Modelle aus Fotos, Karte von Orten & Routen (OSM/Satellit, GPX- & Foto-Import) |
+| Medien | Immich (Fotos/Videos), Navidrome (Musik), Jellyfin (Filme), Music Assistant, 3D-Modelle aus Fotos, Karte von Orten & Routen (OSM/Satellit, GPX- & Foto-Import), [Tonbibliothek](docs/wiki/02-dienste/tonbibliothek.md): Töne und Wörter aus Podcasts & Videos schneiden, per Sprache abspielen |
 | Werkstatt | Im Browser: [Forma CAD + Slicer](docs/wiki/02-dienste/forma-cad.md) (Konstruktion → PrusaSlicer → G-Code, kein Druckstart), [Fritzing](docs/wiki/02-dienste/fritzing.md) (Schaltungen, Steckbretter, Platinen), [TidalCycles/Strudel](docs/wiki/02-dienste/tidalcycles.md) (Musik als Code) |
 | [Kreativstudio](docs/wiki/04-betrieb/kreativstudio.md) | Aus eigenem Video (bis 6 GiB): drei Titelbilder, eine Liste der Tonpausen und ein 9:16-Clip bis 30 s — auf Knopfdruck oder in der Nachtschicht, nichts geht automatisch an Dritte |
 | Smart Home | Home Assistant, Zigbee2MQTT, Mosquitto, Matter, lokale Sprachsteuerung mit eigenem Weckwort; ESP-Geräte erst nach Freigabe geflasht |

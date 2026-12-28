@@ -85,6 +85,14 @@ window.DASHBOARD_CONFIG = {
       description_en: "Video editing · Thumbnails · Shorts",
     },
     {
+      // ADR-0225: cut sounds and words out of videos, podcasts and streams, collect and play them.
+      name: "Tonbibliothek",
+      name_en: "Sound library",
+      app: "/tonbibliothek.html",
+      description: "Töne & Wörter schneiden, sammeln, abspielen",
+      description_en: "Cut, collect and play sounds & words",
+    },
+    {
       // ADR-0197: Morgenbriefing je Person konfigurieren (Zeit, Kanäle, Inhalte).
       name: "Morgenbriefing",
       name_en: "Morning briefing",

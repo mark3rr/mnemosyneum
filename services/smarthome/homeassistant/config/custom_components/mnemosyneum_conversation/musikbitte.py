@@ -7,6 +7,8 @@ What to do with the result is in musik.py. Tests: scripts/rag/test_musikbitte.py
 Result of musikbitte(): None, or a dict with "art":
   spielen     + typ (track, artist, album, playlist, radio, podcast, frei, beliebig), name, von, ort
   stopp, pause, weiter, naechstes, voriges, lauter, leiser, lautstaerke (+ wert), titel
+"ton" (with spielen) is the wish as a whole if it could also mean a sound of the library, such as
+"den Ruf eines Raben"; empty for a song, an album and the like (ton.py, ADR-0225).
 "ausdruecklich" is False for words such as "Stopp" that only mean music while some is playing.
 """
 from __future__ import annotations
@@ -66,18 +68,29 @@ def _ort_abtrennen(was: str, orte) -> tuple[str, str]:
 def _wunsch(was: str) -> dict:
     """What to play: kind, name and, where given, the artist."""
     if _BELIEBIG.match(was):
-        return {"typ": "beliebig", "name": "", "von": ""}
-    typ, name, von = "frei", was, ""
+        return {"typ": "beliebig", "name": "", "von": "", "ton": ""}
+    typ, name, von, ton = "frei", was, "", was
     for kandidat, muster in _TYPEN:
         m = muster.match(was)
         if m:
-            typ, name = kandidat, m.group("name")
+            typ, name, ton = kandidat, m.group("name"), ""
             break
     m = re.match(r"^(?P<name>.+) (?:von|vom) (?P<von>.+)$", name, re.I) if typ in ("frei", "track", "album") else None
     if m:
         name, von = m.group("name"), m.group("von")
         typ = "track" if typ == "frei" else typ
-    return {"typ": typ, "name": name.strip(' "„“'), "von": von.strip(' "„“')}
+    return {"typ": typ, "name": name.strip(' "„“'), "von": von.strip(' "„“'), "ton": ton}
+
+
+# --- Cutting a sound out of a podcast (ADR-0225) ---------------------------------------
+_SCHNEIDEN = re.compile(r"^(?:schneide?|clippe?|clip|sammle|sammel|sammele)\b.*\b(?:podcasts?|folgen?|gesprochen|tonbibliothek|wort|wörter|satz|"
+                        r"aus (?:der|dem|den|mehreren|verschiedenen|vielen))\b|^(?:schneide?|clippe?|clip)\b.*\b(?:aus|von)\b", re.I)
+
+
+def schnittbitte(text: str) -> bool:
+    """"Schneide Kaffee, gesprochen von Felix, aus der aktuellen Folge ..."? The server takes the
+    sentence apart; here only the order has to be recognised."""
+    return bool(_SCHNEIDEN.match(re.sub(r"\s+", " ", _ANREDE.sub("", text.strip()))))
 
 
 def musikbitte(text: str, orte=()) -> dict | None:

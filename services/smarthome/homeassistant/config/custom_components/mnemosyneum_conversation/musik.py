@@ -25,6 +25,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 from .musikbitte import musikbitte
+from .ton import ton_finden
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -287,6 +288,11 @@ async def _still(aufgabe) -> None:
 
 
 async def _spielen(hass: HomeAssistant, bitte: dict, ziel: dict, device_id: str | None) -> str:
+    # A sound of the own library first: "den Ruf eines Raben" is no song (ADR-0225).
+    if bitte.get("ton") and (klang := await ton_finden(hass, bitte["ton"])):
+        await hass.services.async_call(MA, "play_announcement", {
+            "entity_id": ziel["id"], "url": klang["adresse"], "use_pre_announce": False}, blocking=False)
+        return ""                          # the sound is the answer
     lieder: list[str] = []
     try:
         async with asyncio.timeout(_SUCHE_MAX):

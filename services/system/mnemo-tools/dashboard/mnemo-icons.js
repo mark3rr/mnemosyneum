@@ -60,6 +60,7 @@
     pen: '<path d="M4 20l1.2-4.4L16 4.8a2 2 0 0 1 2.8 0l.4.4a2 2 0 0 1 0 2.8L8.4 18.8z"/><path d="M14 7l3 3"/><circle cx="6.5" cy="17.5" r=".6"/>',  // ADR-0153: logo & SVG (vector pen)
     laptop: '<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M3 19h18l-2-4H5z"/><path d="M11 17h2"/>',  // ADR-0172: Mac agent
     terminal: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M6 7h8v5H6zM6 15h.01M10 15h.01M14 15h.01M18 15h.01M7 17.5h10"/>',  // ADR-0217: Mnemo-Terminal
+    wave: '<path d="M3 10v4M6.5 7v10M10 4v16M13.5 8v8M17 5.5v13M20.5 10v4"/>',  // ADR-0225: sound library
     clock: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M5 3 2 6M19 3l3 3"/>'  // ADR-0218: timed reminders
   };
 
@@ -76,6 +77,7 @@
       /werkstatt|workshop/.test(n) ? "tools" :  // ADR-0175
       /netzwerk-scan|netzscan|network scan/.test(n) ? "radar" :  // ADR-0176
       /^karte$|^map$|landkarte/.test(n) ? "karte" :  // ADR-0177  // CSR editor (ADR-0141 addendum)
+      /^tonbibliothek$|^sound library$/.test(n) ? "wave" :  // ADR-0225
       /^erinnerungen$|^reminders$/.test(n) ? "clock" :  // ADR-0218
       /mnemo-terminal/.test(n) ? "terminal" :  // ADR-0217
       /mac-agent|^mac$/.test(n) ? "laptop" :  // ADR-0172

@@ -1,0 +1,519 @@
+<!doctype html>
+<!--
+  Mnemosyneum sound library (ADR-0225), served as /tonbibliothek.html by the dashboard.
+  One field for everything: a link opens a video, podcast, stream or file for cutting; a word is
+  collected from many podcasts. Below that the library itself: search, listen, describe.
+  The waveform is drawn on a canvas from peaks the server sends; the sound comes with a ticket,
+  because <audio> cannot send the key. Rules and storage: scripts/jobs/ton_manager.py and
+  ton_sammeln.py via /v1/ton*. Admin key, dashboard i18n, shared bottom navigation, no external
+  libraries.
+-->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060912">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="base-uri 'none'; connect-src 'self'; media-src 'self'">
+<title data-en="Sound library · Mnemosyneum">Tonbibliothek · Mnemosyneum</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script src="/mnemo-i18n.js"></script>
+<script src="/admin-key.js" defer></script>
+<style>
+  :root { color-scheme:dark; --bg:#060912; --field:#0a1221; --line:#283853; --ink:#f2f5ff;
+    --muted:#a5b3cf; --cyan:#67e4ff; --hot:#ffae82; --on:#153449;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace; }
+  * { box-sizing:border-box }
+  [hidden] { display:none !important }
+  body { margin:0; color:var(--ink); min-height:100vh;
+    background:radial-gradient(ellipse at 68% 0%,#171c3a,transparent 58%) var(--bg);
+    font:15px/1.5 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif;
+    padding:env(safe-area-inset-top) max(16px,env(safe-area-inset-right)) calc(30px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left)) }
+  header,main { max-width:760px; margin:auto }
+  header { padding:12px 0; border-bottom:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; gap:10px }
+  .brand { font-weight:700; letter-spacing:-.02em; font-size:17px; display:flex; align-items:center; gap:10px }
+  .brand img { width:30px }
+  a { text-decoration:none; color:inherit } a:hover { color:var(--cyan) }
+  main a:not(.weg) { color:var(--cyan) }
+  h1,h2,h3,p { margin:0 } h1 { font-size:clamp(1.7rem,4vw,2.4rem); letter-spacing:-.03em }
+  h2 { font-size:.82rem; font-weight:600; color:var(--muted); margin:26px 0 10px }
+  h3 { font-size:1rem; letter-spacing:-.01em; overflow-wrap:anywhere }
+  .intro { padding:18px 0 0 }
+  p { color:var(--muted) } .note { font-size:.84rem; color:var(--muted) }
+  input,select,button,.weg { font:inherit; color:inherit; background:var(--field); border:1px solid var(--line); border-radius:10px; min-height:44px }
+  input,select { padding:9px 12px; font-size:16px; width:100%; accent-color:var(--cyan) }
+  button { padding:9px 15px; cursor:pointer; font-size:.9rem; font-weight:600 }
+  button:hover { border-color:#4d708e; color:var(--cyan) } button:disabled { opacity:.5; cursor:default }
+  .primary { color:#052034; background:var(--cyan); border-color:transparent }
+  .primary:not(:disabled):hover { color:#031421; background:#a1efff }
+  .ghost { background:transparent; border-color:transparent; color:var(--muted) }
+  .icon { width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round }
+  header button { min-width:44px; height:44px; padding:0 10px; white-space:nowrap }
+  .panel,.card { border:1px solid var(--line); border-radius:16px; padding:18px; background:linear-gradient(133deg,#131e33,#0d1526) }
+  .card { padding:10px 16px; border-radius:14px; margin-bottom:10px }
+  .kopf { display:flex; align-items:center; justify-content:space-between; gap:14px } .kopf > div { min-width:0 }
+  .titel { flex:1; min-width:0; text-align:left; background:none; border:0; border-radius:8px; padding:0; min-height:44px; font-weight:400 }
+  .titel:disabled { opacity:1 } .titel h3 { color:var(--ink) } .titel .note { display:block }
+  .unter { border-top:1px solid var(--line); padding-top:8px; margin-top:10px }
+  .card.aus h3 { color:var(--muted) }
+  /* Switch: a real checkbox, drawn as a slider with a 44 px touch area. */
+  .schalter { flex:none; width:52px; height:44px; min-height:0; padding:0; margin:0; appearance:none; -webkit-appearance:none;
+    border:0; cursor:pointer; background:none; position:relative }
+  .schalter::before { content:""; position:absolute; inset:7px 0; border-radius:99px; background:#22304a; transition:background .15s }
+  .schalter::after { content:""; position:absolute; top:10px; left:3px; width:24px; height:24px; border-radius:50%; background:#dfe7f7; transition:transform .15s }
+  .schalter:checked::before { background:#1f9fbd } .schalter:checked::after { transform:translateX(22px) }
+  :focus-visible { outline:2px solid var(--cyan); outline-offset:2px }
+  .wege { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px }
+  .weg { min-height:40px; padding:7px 13px; border-radius:99px; font-size:.86rem; font-weight:600; color:var(--muted); display:inline-flex; align-items:center; gap:7px }
+  .weg[aria-pressed=true] { color:var(--cyan); background:var(--on); border-color:#2f6a86 }
+  textarea { font:inherit; font-size:16px; color:inherit; background:var(--field); border:1px solid var(--line); border-radius:10px; padding:9px 12px; width:100%; min-height:74px; resize:vertical }
+  details > summary { cursor:pointer; min-height:44px; display:flex; align-items:center; color:var(--cyan); font-size:.9rem; font-weight:600 }
+  .feld { margin-top:14px } .feld label { display:block; font-size:.86rem; margin-bottom:5px }
+  .err { color:var(--hot) }
+  #meldung { position:sticky; top:8px; z-index:5; margin-top:10px; padding:10px 14px; border-radius:12px; background:#3a1c14; color:#ffd9c2; font-size:.9rem }
+  #meldung.gut { background:#0f3323; color:#bff3d4 }
+  .login { display:flex; gap:10px; flex-wrap:wrap }
+  /* New sound: one field, then what it needs */
+  .neu { display:flex; gap:10px; margin-top:18px } .neu input { flex:1; min-width:0 }
+  .liste { margin-top:12px; max-height:46vh; overflow:auto; border-top:1px solid var(--line) }
+  .folge { display:flex; gap:12px; align-items:center; padding:9px 2px; border-bottom:1px solid var(--line); min-height:52px; cursor:pointer; width:100%; text-align:left; border-width:0 0 1px; border-radius:0; background:none; font-weight:400 }
+  .folge input { width:22px; height:22px; min-height:0; flex:none; padding:0 } .folge span { min-width:0; overflow-wrap:anywhere } .folge small { display:block; color:var(--muted) }
+  /* Editor */
+  canvas { display:block; width:100%; border-radius:10px; background:#08101f; touch-action:none }
+  #ganz { height:34px; margin-top:8px } #kurve { height:132px; cursor:grab }
+  .zeiten { display:grid; grid-template-columns:auto auto; justify-content:space-between; gap:6px 8px; margin-top:12px } .zeiten > small { grid-column:1/-1; justify-self:center }
+  .zeit { display:flex; align-items:center; gap:4px } .zeit button { width:42px; padding:0 } .zeit output { font:.86rem var(--mono); min-width:58px; text-align:center }
+  .zeit small { color:var(--muted) }
+  .text { max-height:34vh; overflow:auto; margin-top:10px }
+  .satz { display:block; width:100%; text-align:left; font-weight:400; min-height:42px; border-color:transparent; background:none; padding:7px 10px }
+  .satz[aria-pressed=true] { background:var(--on); border-color:#2f6a86 } .satz time { font:.74rem var(--mono); color:var(--muted); margin-right:9px }
+  .worte { display:flex; flex-wrap:wrap; gap:5px; padding:4px 10px 10px } .worte button { min-height:36px; padding:3px 10px; font-weight:400 } .worte button[aria-pressed=true] { background:var(--on); color:var(--cyan) }
+  mark { background:#5a4a12; color:inherit; border-radius:3px }
+  /* Library */
+  .ton { display:flex; gap:12px; align-items:center } .ton .spiel { width:46px; height:46px; min-height:0; padding:0; border-radius:50%; flex:none; display:grid; place-items:center }
+  .spiel[aria-pressed=true] { background:var(--on); color:var(--cyan); border-color:#2f6a86 }
+  .ton .titel { min-height:46px } .ton small { color:var(--muted); display:block; overflow-wrap:anywhere }
+  .balken { height:6px; border-radius:9px; background:#22304a; overflow:hidden; margin-top:10px } .balken i { display:block; height:100%; background:var(--cyan) }
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="/"><img src="/favicon.svg" alt="">Mnemosyneum</a>
+  <div style="display:flex;gap:8px">
+    <button id="change" class="ghost" hidden aria-label="Schlüssel wechseln" title="Schlüssel wechseln" data-en-aria-label="Change key" data-en-title="Change key">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3M14 9l2 2"/></svg></button>
+    <button id="lang" data-en="DE" lang="en">EN</button>
+  </div>
+</header>
+<main>
+  <!-- Login -->
+  <section id="welcome" class="panel" style="margin-top:6vh">
+    <h1 data-en="Sound library">Tonbibliothek</h1>
+    <p style="margin:10px 0 16px" data-en="Cut sounds and words out of videos, podcasts and streams and collect them.">Schneide Töne und Wörter aus Videos, Podcasts und Streams und sammle sie.</p>
+    <form id="login" class="login">
+      <input type="password" id="apiKey" required autocomplete="off" spellcheck="false" autocapitalize="off" style="flex:1;min-width:200px"
+        placeholder="API-Schlüssel für Verwalter" data-en-placeholder="Administrator API key" aria-label="API-Schlüssel für Verwalter" data-en-aria-label="Administrator API key">
+      <button class="primary" id="enter" data-en="Open">Öffnen</button>
+    </form>
+    <p id="loginError" class="note err" hidden></p>
+  </section>
+
+  <!-- Workspace -->
+  <section id="workspace" hidden>
+    <div class="intro"><h1 data-en="Sound library">Tonbibliothek</h1></div>
+    <p id="meldung" role="status" hidden></p>
+
+    <form id="neu" class="neu">
+      <input id="eingabe" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Link oder Wort" data-en-placeholder="Link or word" aria-label="Link oder Wort" data-en-aria-label="Link or word">
+      <button class="primary" id="los" data-en="Go">Los</button>
+    </form>
+    <p class="note" style="margin-top:8px"><span data-en="A link opens a video, podcast or stream for cutting. A word is collected from podcasts.">Ein Link öffnet Video, Podcast oder Stream zum Schneiden. Ein Wort wird aus Podcasts gesammelt.</span>
+      <a href="#" id="dateiWahl" data-en="Choose a file">Datei wählen</a></p>
+    <input type="file" id="datei" accept="audio/*,video/*" hidden>
+
+    <!-- What the field found: episodes, or a stream to record -->
+    <div id="fund" class="card" style="margin-top:14px" hidden></div>
+    <div id="laufend"></div>
+
+    <!-- Cutting -->
+    <section id="editor" class="card" style="margin-top:14px" hidden>
+      <div class="kopf"><div><h3 id="edTitel"></h3><p class="note" id="edStand" role="status"></p></div>
+        <button id="edZu" class="ghost" data-en="Close">Schließen</button></div>
+      <div id="schnitt" hidden>
+        <canvas id="ganz" aria-hidden="true"></canvas>
+        <canvas id="kurve" style="margin-top:6px" role="img" aria-label="Tonkurve mit Anfang und Ende" data-en-aria-label="Waveform with start and end"></canvas>
+        <div class="wege">
+          <button type="button" class="weg" id="spielen"></button>
+          <button type="button" class="weg" id="hierAnfang" data-en="Start here">Anfang hier</button>
+          <button type="button" class="weg" id="hierEnde" data-en="End here">Ende hier</button>
+          <button type="button" class="weg" id="naeher" aria-label="Näher" data-en-aria-label="Zoom in">+</button>
+          <button type="button" class="weg" id="weiter" aria-label="Weiter weg" data-en-aria-label="Zoom out">−</button>
+        </div>
+        <div class="zeiten">
+          <div class="zeit"><button type="button" data-um="von,-0.05" aria-label="Anfang früher" data-en-aria-label="Start earlier">◂</button><output id="zeitVon"></output><button type="button" data-um="von,0.05" aria-label="Anfang später" data-en-aria-label="Start later">▸</button></div>
+          <div class="zeit"><button type="button" data-um="bis,-0.05" aria-label="Ende früher" data-en-aria-label="End earlier">◂</button><output id="zeitBis"></output><button type="button" data-um="bis,0.05" aria-label="Ende später" data-en-aria-label="End later">▸</button></div>
+          <small class="note" id="zeitLang"></small>
+        </div>
+        <div id="gesagt" hidden>
+          <input id="textSuche" type="search" style="margin-top:14px" placeholder="Im Text suchen" data-en-placeholder="Search the text" aria-label="Im Text suchen" data-en-aria-label="Search the text">
+          <div class="text" id="text"></div>
+        </div>
+        <form id="speichern">
+          <div class="feld"><label for="name" data-en="Name">Name</label><input id="name" maxlength="120" required></div>
+          <div class="feld"><label for="merkmale" data-en="Properties, separated by commas">Merkmale, mit Komma getrennt</label><input id="merkmale" autocomplete="off"></div>
+          <div class="wege" id="arten"></div>
+          <details><summary data-en="Description, speaker and source">Beschreibung, Sprecher und Quelle</summary>
+            <div class="feld" style="margin-top:4px"><label for="beschreibung" data-en="Description">Beschreibung</label><textarea id="beschreibung" maxlength="2000"></textarea></div>
+            <div class="feld"><label for="sprecher" data-en="Speaker">Sprecher</label><input id="sprecher" maxlength="120"></div>
+            <div class="feld"><label for="quelleTitel" data-en="Source: title">Quelle: Titel</label><input id="quelleTitel" maxlength="300"></div>
+            <div class="feld"><label for="quelleVon" data-en="Source: from">Quelle: von</label><input id="quelleVon" maxlength="200"></div>
+          </details>
+          <div class="wege"><button class="primary" id="sichern" data-en="Save">Speichern</button>
+            <button type="button" id="vorschlag" data-en="Suggest">Vorschlagen</button></div>
+        </form>
+      </div>
+    </section>
+
+    <!-- Library -->
+    <h2 id="anzahl"></h2>
+    <input id="suche" type="search" placeholder="Suchen" data-en-placeholder="Search" aria-label="Suchen" data-en-aria-label="Search">
+    <div class="wege" id="filter" style="margin-bottom:12px"></div>
+    <div id="toene"></div>
+    <p class="note" style="margin-top:18px" data-en="Say “Spiel den Ruf eines Raben” or “Schneide Kaffee aus der aktuellen Folge Gemischtes Hack”. For private use; other people's recordings are protected by copyright.">Sag „Spiel den Ruf eines Raben“ oder „Schneide Kaffee aus der aktuellen Folge Gemischtes Hack“. Für den privaten Gebrauch; fremde Aufnahmen sind urheberrechtlich geschützt.</p>
+  </section>
+  <audio id="ton" preload="auto"></audio>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const T = window.mnemoT || (de => de);
+  const ton = $("ton");
+  let key = "", daten = null, art = "", offen = "";    // art: filter; offen: id of the opened sound
+
+  // --- talking to the server ---
+  async function api(path, body, roh) {
+    let r;
+    try {
+      r = await fetch("/v1/ton" + path, {method:body !== undefined ? "POST" : "GET", mode:"same-origin", cache:"no-store", redirect:"error",
+        headers:{"X-Mnemo-Api-Key":key, ...(roh || (body !== undefined ? {"Content-Type":"application/json"} : {}))}, body:roh ? body : body && JSON.stringify(body)});
+    } catch { throw new Error(T("Dienst nicht erreichbar.", "Service unreachable.")); }
+    if (r.status === 401 || r.status === 403) { sperren(T("Bitte prüfe deinen Verwalterschlüssel.", "Check your administrator key.")); throw new Error(); }
+    const d = await r.json().catch(() => null);
+    if (!r.ok) throw new Error(d?.error?.message || T("Anfrage fehlgeschlagen", "Request failed") + " (HTTP " + r.status + ")");
+    return d;
+  }
+  function melden(text = "", gut = false) { $("meldung").textContent = text; $("meldung").hidden = !text; $("meldung").classList.toggle("gut", gut); }
+  const versuchen = async (tun, knopf) => {
+    melden(); if (knopf) knopf.disabled = true;
+    try { return await tun(); } catch (e) { if (e.message) melden(e.message); } finally { if (knopf) knopf.disabled = false; }
+  };
+
+  // --- small builders ---
+  function el(tag, klasse, ...kinder) { const e = document.createElement(tag); if (klasse) e.className = klasse; e.append(...kinder); return e; }
+  function knopf(text, tun, klasse = "weg") { const b = el("button", klasse, text); b.type = "button"; b.onclick = () => tun(b); return b; }
+  function chip(text, an, tun) { const b = knopf(text, tun); b.setAttribute("aria-pressed", an); return b; }
+  const ZEICHEN = {spiel:"M8 5v14l11-7z", halt:"M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"};
+  function zeichen(name) {
+    const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS(s.namespaceURI, "path");
+    s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("class", "icon"); s.setAttribute("aria-hidden", "true"); p.setAttribute("d", ZEICHEN[name]); s.append(p); return s;
+  }
+  const uhr = (s, genau) => { const m = Math.floor(s / 60), r = s - m * 60; return m + ":" + (genau ? r.toFixed(2).replace(".", window.mnemoLang === "en" ? "." : ",").padStart(5, "0") : String(Math.floor(r)).padStart(2, "0")); };
+  const lang = s => s < 10 ? s.toFixed(1).replace(".", window.mnemoLang === "en" ? "." : ",") + " s" : s < 60 ? Math.round(s) + " s" : uhr(s) + " min";
+
+  // --- one player for everything; "spielt" says what it is playing ---
+  let spielt = "", ende = null;
+  function abspielen(was, adresse, von = 0, bis = null) {
+    if (spielt === was && !ton.paused) { ton.pause(); return; }
+    const url = adresse + "?ticket=" + encodeURIComponent(daten.ticket);
+    if (ton.dataset.url !== adresse) { ton.src = url; ton.dataset.url = adresse; }
+    spielt = was; ende = bis;
+    const los = () => { ton.currentTime = von; ton.play().catch(() => melden(T("Der Ton lässt sich nicht abspielen.", "The sound cannot be played."))); };
+    ton.readyState ? los() : ton.addEventListener("loadedmetadata", los, {once:true});
+  }
+  ton.onplay = ton.onpause = () => { knoepfeZeigen(); if (!ton.paused) requestAnimationFrame(schritt); };
+  function schritt() {
+    if (ende !== null && ton.currentTime >= ende) { ton.pause(); if (spielt === "schnitt") ton.currentTime = ed.von; }
+    if (ed && !$("schnitt").hidden) zeichnen();
+    if (!ton.paused) requestAnimationFrame(schritt);
+  }
+  function knoepfeZeigen() {
+    document.querySelectorAll("[data-spielt]").forEach(b => {
+      const an = b.dataset.spielt === spielt && !ton.paused;
+      b.setAttribute("aria-pressed", an); b.replaceChildren(zeichen(an ? "halt" : "spiel"), ...(b.dataset.text ? [an ? T("Anhalten", "Stop") : b.dataset.text] : []));
+    });
+  }
+  function spielKnopf(was, adresse, name) {
+    const b = el("button", "spiel"); b.type = "button"; b.dataset.spielt = was; b.setAttribute("aria-label", T("Abspielen: ", "Play: ") + name);
+    b.onclick = () => abspielen(was, adresse); return b;
+  }
+
+  // --- the one field: link or word ---
+  $("neu").onsubmit = e => {
+    e.preventDefault(); const text = $("eingabe").value.trim(); if (!text) return;
+    $("fund").hidden = false; $("fund").replaceChildren(el("p", "note", T("Suche …", "Searching …")));
+    versuchen(async () => {
+      if (/^https?:\/\//i.test(text)) {
+        const p = await api("/pruefen", {url:text});
+        if (p.art === "medium") { await oeffnen({url:text, titel:p.titel, von:p.von}); $("eingabe").value = ""; }
+        else if (p.art === "strom") strom(text, p);
+        else if (p.art === "folgen") folgen(p.titel, p.folgen.map(f => ({...f, podcast:p.titel})), "");
+        else drm(p);
+      } else { const s = await api("/suchen?wort=" + encodeURIComponent(text)); folgen(T("„", "“") + s.wort + T("“ aus Podcasts", "” from podcasts"), s.folgen, s.wort); }
+    }, $("los")).then(() => { if ($("fund").textContent === T("Suche …", "Searching …")) $("fund").hidden = true; });
+  };
+  async function oeffnen(was) { const {id} = await api("/laden", was); $("fund").hidden = true; $("fund").replaceChildren(); await bearbeiten(id); }
+  function strom(url, p) {
+    $("fund").replaceChildren(el("h3", "", p.titel || T("Stream", "Stream")), el("p", "note", T("Wie lange mitschneiden? Du kannst früher anhalten.", "How long to record? You can stop earlier.")),
+      el("div", "wege", ...[[30, "30 s"], [60, "1 min"], [300, "5 min"], [900, "15 min"], [3600, "1 h"]].map(([s, t]) => knopf(t, b => versuchen(() => oeffnen({url, titel:p.titel, sekunden:s}), b)))));
+  }
+  function drm(p) {
+    $("fund").replaceChildren(el("p", "note", T("Dieser Link ist kopiergeschützt.", "This link is copy-protected.")));
+    if (p.vorschlag) $("fund").append(el("div", "wege", knopf(T("Frei zugänglichen Podcast öffnen: ", "Open the free podcast: ") + p.vorschlag.titel, () => { $("eingabe").value = p.vorschlag.feed_url; $("neu").requestSubmit(); })));
+  }
+  /** Episodes: with a word they are ticked and searched, without one a tap opens the episode. */
+  function folgen(titel, liste, wort) {
+    const wahl = {umfang:"wort", direkt:true};
+    const zeile = f => {
+      const text = el("span", "", f.titel, el("small", "", [f.podcast !== titel && f.podcast, f.datum, f.dauer && Math.round(f.dauer / 60) + " min"].filter(Boolean).join(" · ")));
+      if (!wort) return knopf(text, b => versuchen(() => oeffnen({url:f.adresse, titel:f.titel, von:f.podcast}), b), "folge");
+      const h = el("input"); h.type = "checkbox"; h.checked = liste.indexOf(f) < 10; h.value = liste.indexOf(f);
+      return el("label", "folge", h, text);
+    };
+    const kasten = el("div", "liste", ...liste.map(zeile));
+    const teile = [el("h3", "", titel)];
+    if (wort) {
+      const chips = el("div", "wege");
+      const neu = () => chips.replaceChildren(chip(T("Nur das Wort", "Only the word"), wahl.umfang === "wort", () => { wahl.umfang = "wort"; neu(); }),
+        chip(T("Ganzer Satz", "Whole sentence"), wahl.umfang === "satz", () => { wahl.umfang = "satz"; neu(); }),
+        chip(T("Direkt speichern", "Save at once"), wahl.direkt, () => { wahl.direkt = !wahl.direkt; neu(); }));
+      neu();
+      const start = knopf(T("Sammeln", "Collect"), b => versuchen(async () => {
+        await api("/sammlungen", {wort, ...wahl, folgen:[...kasten.querySelectorAll("input:checked")].map(h => liste[h.value])});
+        $("fund").hidden = true; $("eingabe").value = ""; melden(T("Ich höre die Folgen durch und melde mich.", "I am listening to the episodes and will tell you."), true); await laden();
+      }, b), "primary");
+      teile.push(chips, kasten, el("div", "wege", start, el("span", "note", T("Je Folge etwa eine Minute.", "About a minute per episode."))));
+    } else teile.push(kasten);
+    $("fund").replaceChildren(...teile);
+  }
+  $("dateiWahl").onclick = e => { e.preventDefault(); $("datei").click(); };
+  $("datei").onchange = () => { const f = $("datei").files[0]; $("datei").value = ""; if (!f) return;
+    melden(T("Wird übertragen …", "Uploading …"), true);
+    api("/hochladen", f, {"X-Ton-Dateiname":encodeURIComponent(f.name), "Content-Type":"application/octet-stream"}).then(d => { melden(); return bearbeiten(d.id); }).catch(e => melden(e.message)); };
+
+  // --- editor -----------------------------------------------------------------------------------
+  let ed = null, edZeit = 0;
+  async function bearbeiten(id) {
+    clearTimeout(edZeit);
+    ed = {id, von:0, bis:0, sicht:[0, 1], zeilen:[], art:"geraeusch", satz:-1, worte:null};
+    $("editor").hidden = false; $("schnitt").hidden = true; $("gesagt").hidden = true; $("text").replaceChildren(); $("textSuche").value = "";
+    for (const f of ["name", "merkmale", "beschreibung", "sprecher", "quelleTitel", "quelleVon"]) $(f).value = "";
+    $("editor").scrollIntoView({behavior:"smooth", block:"start"}); artenZeigen(); await nachsehen(); laden();
+  }
+  async function nachsehen() {
+    const id = ed?.id; if (!id) return;
+    let z; try { z = await api("/arbeit/" + id + (ed.kurve ? "" : "?kurve=1")); } catch (e) { if (ed?.id === id) { $("edStand").textContent = e.message; } return; }
+    if (ed?.id !== id) return;
+    $("edTitel").textContent = z.quelle.titel || T("Aufnahme", "Recording");
+    const text = z.text?.stand;
+    $("edStand").replaceChildren(z.phase === "laden" ? T("Wird geladen …", "Loading …") : z.phase === "aufnahme" ? T("Nimmt auf: ", "Recording: ") + uhr(z.sekunden) + " / " + uhr(z.ziel) + " " : z.phase === "fehler" ? z.fehler :
+      text === "laeuft" ? T("Text wird erkannt …", "Recognising the text …") : text === "keiner" ? T("Keine Sprache erkannt.", "No speech recognised.") : [z.quelle.von, lang(z.dauer)].filter(Boolean).join(" · "));
+    if (z.phase === "aufnahme") $("edStand").append(knopf(T("Anhalten", "Stop"), () => api("/arbeit/" + id + "/stopp", {})));
+    if (z.phase === "bereit" && !ed.kurve && z.kurve) {
+      Object.assign(ed, {kurve:z.kurve, dauer:z.dauer, bis:Math.min(z.dauer, 5), sicht:[0, Math.min(z.dauer, 30)]});
+      $("quelleTitel").value = z.quelle.titel; $("quelleVon").value = z.quelle.von;
+      $("schnitt").hidden = false; zeichnen(); laden();
+    }
+    if (z.zeilen.length !== ed.zeilen.length) { ed.zeilen = z.zeilen; textZeigen(); }
+    if (z.phase === "laden" || z.phase === "aufnahme" || (z.phase === "bereit" && text === "laeuft")) edZeit = setTimeout(nachsehen, 1200);
+  }
+  $("edZu").onclick = () => versuchen(async () => { const id = ed.id; clearTimeout(edZeit); ed = null; ton.pause(); $("editor").hidden = true; await api("/arbeit/" + id + "/schliessen", {}); await laden(); });
+
+  function auswaehlen(von, bis, zeigen = true) {
+    ed.von = Math.max(0, Math.min(von, ed.dauer - 0.1)); ed.bis = Math.min(ed.dauer, Math.max(bis, ed.von + 0.1));
+    if (zeigen) { const rand = Math.max((ed.bis - ed.von) * 0.6, 0.6); ed.sicht = [Math.max(0, ed.von - rand), Math.min(ed.dauer, ed.bis + rand)]; }
+    zeichnen();
+  }
+  function zeichnen() {
+    if (!ed?.kurve) return;
+    const {spitzen, je_sekunde:js} = ed.kurve, [a, b] = ed.sicht;
+    const malen = (c, von, bis, hoch) => {
+      const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = hoch;
+      if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+      const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+      const x = t => (t - von) / (bis - von) * w;
+      g.fillStyle = "#123247"; g.fillRect(x(ed.von), 0, Math.max(2, x(ed.bis) - x(ed.von)), h);
+      for (let px = 0; px < w; px += 2) {
+        const i = Math.floor((von + px / w * (bis - von)) * js), j = Math.max(i + 1, Math.floor((von + (px + 2) / w * (bis - von)) * js));
+        let m = 0; for (let k = i; k < j && k < spitzen.length; k++) if (spitzen[k] > m) m = spitzen[k];
+        const t = von + px / w * (bis - von), y = Math.max(1.5, m / 100 * (h - 8));
+        g.fillStyle = t >= ed.von && t <= ed.bis ? "#67e4ff" : "#4a5f85"; g.fillRect(px, (h - y) / 2, 1.4, y);
+      }
+      if (ton.dataset.url?.includes(ed.id)) { g.fillStyle = "#ffae82"; g.fillRect(x(ton.currentTime) - 0.75, 0, 1.5, h); }
+      return {g, x, w, h};
+    };
+    const {g, x, h} = malen($("kurve"), a, b, 132);
+    for (const t of [ed.von, ed.bis]) { g.fillStyle = "#67e4ff"; g.fillRect(x(t) - 1, 0, 2, h); g.beginPath(); g.arc(x(t), h / 2, 9, 0, 7); g.fill(); }
+    const o = malen($("ganz"), 0, ed.dauer, 34); o.g.strokeStyle = "#a5b3cf"; o.g.strokeRect(o.x(a) + 0.5, 0.5, Math.max(3, o.x(b) - o.x(a)) - 1, 33);
+    $("zeitVon").textContent = uhr(ed.von, true); $("zeitBis").textContent = uhr(ed.bis, true); $("zeitLang").textContent = lang(ed.bis - ed.von);
+  }
+  // Drag a handle, pan everywhere else, a short tap sets the play position.
+  (() => {
+    const c = $("kurve"); let zug = null;
+    const zeit = e => ed.sicht[0] + (e.offsetX / c.clientWidth) * (ed.sicht[1] - ed.sicht[0]);
+    c.onpointerdown = e => {
+      const nah = t => Math.abs((t - ed.sicht[0]) / (ed.sicht[1] - ed.sicht[0]) * c.clientWidth - e.offsetX), dv = nah(ed.von), db = nah(ed.bis);
+      zug = {was:Math.min(dv, db) < 24 ? (dv < db ? "von" : "bis") : "sicht", x:e.offsetX, sicht:[...ed.sicht], weit:0}; c.setPointerCapture(e.pointerId);
+    };
+    c.onpointermove = e => {
+      if (!zug) return; zug.weit = Math.max(zug.weit, Math.abs(e.offsetX - zug.x));
+      if (zug.was !== "sicht") { const t = zeit(e); zug.was === "von" ? auswaehlen(Math.min(t, ed.bis - 0.1), ed.bis, false) : auswaehlen(ed.von, Math.max(t, ed.von + 0.1), false); return; }
+      const breite = zug.sicht[1] - zug.sicht[0], um = (zug.x - e.offsetX) / c.clientWidth * breite, a = Math.max(0, Math.min(ed.dauer - breite, zug.sicht[0] + um));
+      ed.sicht = [a, a + breite]; zeichnen();
+    };
+    c.onpointerup = e => { if (zug?.weit < 6 && zug.was === "sicht") hin(zeit(e)); zug = null; };
+    c.onpointercancel = () => { zug = null; };
+    c.addEventListener("wheel", e => { if (!e.ctrlKey && Math.abs(e.deltaX) < Math.abs(e.deltaY)) return; e.preventDefault(); zoomen(e.deltaY > 0 ? 1.15 : 0.87); }, {passive:false});
+    $("ganz").onpointerdown = e => { const b = ed.sicht[1] - ed.sicht[0], a = Math.max(0, Math.min(ed.dauer - b, e.offsetX / $("ganz").clientWidth * ed.dauer - b / 2)); ed.sicht = [a, a + b]; hin(a + b / 2); };
+  })();
+  const edTon = () => "/v1/ton/arbeit/" + ed.id + "/ton.m4a";
+  /** Put the play position somewhere and go on playing from there. */
+  function hin(t) { const lief = !ton.paused; ton.pause(); abspielen("frei", edTon(), t); if (!lief) ton.addEventListener("playing", () => {}, {once:true}); }
+  function zoomen(f) {
+    const mitte = ton.dataset.url === edTon() && ton.currentTime > ed.sicht[0] && ton.currentTime < ed.sicht[1] ? ton.currentTime : (ed.sicht[0] + ed.sicht[1]) / 2;
+    const breite = Math.max(0.4, Math.min(ed.dauer, (ed.sicht[1] - ed.sicht[0]) * f)), a = Math.max(0, Math.min(ed.dauer - breite, mitte - breite / 2));
+    ed.sicht = [a, a + breite]; zeichnen();
+  }
+  $("naeher").onclick = () => zoomen(0.5); $("weiter").onclick = () => zoomen(2);
+  $("spielen").dataset.spielt = "schnitt"; $("spielen").onclick = () => abspielen("schnitt", edTon(), ed.von, ed.bis);
+  $("hierAnfang").onclick = () => auswaehlen(ton.currentTime, Math.max(ed.bis, ton.currentTime + 0.5), false);
+  $("hierEnde").onclick = () => auswaehlen(Math.min(ed.von, ton.currentTime - 0.1), ton.currentTime, false);
+  document.querySelectorAll("[data-um]").forEach(b => { b.onclick = () => { const [was, um] = b.dataset.um.split(","); was === "von" ? auswaehlen(ed.von + +um, ed.bis, false) : auswaehlen(ed.von, ed.bis + +um, false); abspielen("schnitt", edTon(), ed.von, ed.bis); }; });
+  addEventListener("resize", () => ed && zeichnen());
+
+  // --- what is said: a tap on a sentence selects it, then single words ---
+  function textZeigen() {
+    if (!ed) return;
+    $("gesagt").hidden = !ed.zeilen.length;
+    const s = $("textSuche").value.trim().toLowerCase(), treffer = ed.zeilen.map((z, i) => [z, i]).filter(([z]) => !s || z.text.toLowerCase().includes(s)).slice(0, 400);
+    $("text").replaceChildren(...treffer.flatMap(([z, i]) => {
+      const text = el("span", ""), wo = s ? z.text.toLowerCase().indexOf(s) : -1;
+      wo < 0 ? text.append(z.text) : text.append(z.text.slice(0, wo), el("mark", "", z.text.slice(wo, wo + s.length)), z.text.slice(wo + s.length));
+      const b = el("button", "satz", el("time", "", uhr(z.von)), text); b.type = "button"; b.setAttribute("aria-pressed", ed.satz === i);
+      b.onclick = () => { ed.satz = i; ed.worte = null; ed.art = "sprache"; artenZeigen(); auswaehlen(z.von - 0.05, z.bis + 0.08); textZeigen(); abspielen("schnitt", edTon(), ed.von, ed.bis); };
+      if (ed.satz !== i || !z.w) return [b];
+      return [b, el("div", "worte", ...z.w.map((w, n) => { const k = knopf(w[2], () => wort(z, n), ""); k.setAttribute("aria-pressed", !!ed.worte && n >= ed.worte[0] && n <= ed.worte[1]); return k; }))];
+    }));
+  }
+  /** First tap: this word. Another one: everything from the first to this one. */
+  function wort(z, n) {
+    ed.worte = ed.worte && ed.worte[0] === ed.worte[1] && ed.worte[0] !== n ? [Math.min(ed.worte[0], n), Math.max(ed.worte[0], n)] : [n, n];
+    const [a, b] = ed.worte, vor = z.w[a - 1], nach = z.w[b + 1];
+    auswaehlen(z.w[a][0] - Math.min(0.08, vor ? (z.w[a][0] - vor[1]) / 2 : 0.08), z.w[b][1] + Math.min(0.08, nach ? (nach[0] - z.w[b][1]) / 2 : 0.08));
+    textZeigen(); abspielen("schnitt", edTon(), ed.von, ed.bis);
+  }
+  $("textSuche").oninput = textZeigen;
+  const gesagt = () => ed.zeilen.flatMap(z => z.w || [[z.von, z.bis, z.text]]).filter(w => w[1] > ed.von + 0.02 && w[0] < ed.bis - 0.02).map(w => w[2]).join(" ");
+
+  // --- describe and save ---
+  function artenZeigen() { $("arten").replaceChildren(...Object.entries(daten.arten).map(([k, v]) => chip(v, ed.art === k, () => { ed.art = k; artenZeigen(); }))); }
+  $("vorschlag").onclick = e => versuchen(async () => { const v = await api("/arbeit/" + ed.id + "/vorschlag", {text:gesagt()}); $("name").value = v.titel; $("merkmale").value = v.merkmale.join(", "); ed.art = v.art; artenZeigen(); }, e.target);
+  $("speichern").onsubmit = e => { e.preventDefault(); versuchen(async () => {
+    const t = await api("/arbeit/" + ed.id + "/schneiden", {von:ed.von, bis:ed.bis, titel:$("name").value, art:ed.art, merkmale:$("merkmale").value, beschreibung:$("beschreibung").value, text:gesagt(),
+      quelle:{titel:$("quelleTitel").value, von:$("quelleVon").value, sprecher:$("sprecher").value}});
+    $("name").value = $("beschreibung").value = ""; melden(T("Gespeichert: ", "Saved: ") + t.titel, true); await laden();
+  }, $("sichern")); };
+
+  // --- library ----------------------------------------------------------------------------------
+  let zeitgeber = 0;
+  async function laden() {
+    clearTimeout(zeitgeber); daten = await api(""); zeigen();
+    if (daten.sammlungen.some(s => s.stand === "laeuft")) zeitgeber = setTimeout(() => laden().catch(() => {}), 5000);
+  }
+  function zeigen() {
+    $("laufend").replaceChildren(...daten.sammlungen.map(sammlung), ...daten.arbeiten.filter(a => a.id !== ed?.id).map(a => el("div", "card", el("div", "kopf",
+      el("div", "", el("h3", "", a.titel || T("Aufnahme", "Recording")), el("p", "note", T("Geöffnet, wird nach einem Tag gelöscht", "Open, deleted after a day"))),
+      knopf(T("Schneiden", "Cut"), () => versuchen(() => bearbeiten(a.id)))))));
+    const s = $("suche").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const passt = t => (!art || t.art === art) && s.every(w => [t.titel, t.beschreibung, t.text, ...t.merkmale, t.quelle.titel, t.quelle.von, t.quelle.sprecher].join(" ").toLowerCase().includes(w));
+    const liste = daten.toene.filter(passt), n = daten.toene.length;
+    $("anzahl").textContent = n ? (liste.length < n ? liste.length + T(" von ", " of ") : "") + n + (n === 1 ? T(" Ton", " sound") : T(" Töne", " sounds")) : T("Noch keine Töne", "No sounds yet");
+    $("suche").hidden = n < 2;
+    const arten = Object.entries(daten.arten).filter(([k]) => daten.toene.some(t => t.art === k));
+    $("filter").hidden = arten.length < 2; $("filter").replaceChildren(...arten.map(([k, v]) => chip(v, art === k, () => { art = art === k ? "" : k; zeigen(); })));
+    $("toene").replaceChildren(...liste.slice(0, 200).map(karte)); knoepfeZeigen();
+  }
+  $("suche").oninput = zeigen;
+  function karte(t) {
+    const auf = offen === t.id, titel = el("button", "titel", el("h3", "", t.titel), el("small", "", [daten.arten[t.art], lang(t.dauer), t.merkmale.join(", ")].filter(Boolean).join(" · ")));
+    titel.type = "button"; titel.setAttribute("aria-expanded", auf); titel.onclick = () => { offen = auf ? "" : t.id; zeigen(); };
+    const k = el("div", "card", el("div", "ton", spielKnopf(t.id, "/v1/ton/" + t.id + "/ton.mp3", t.titel), titel));
+    if (auf) k.append(...einzeln(t));
+    return k;
+  }
+  function einzeln(t) {
+    const q = t.quelle, wo = q.stelle ? uhr(q.stelle[0]) : "", adresse = /^https?:\/\//.test(q.adresse || "") ? q.adresse : "";
+    const quelle = el("p", "note", T("Quelle: ", "Source: "), [q.titel, q.von, q.datum, wo && T("bei ", "at ") + wo, q.sprecher && T("Sprecher: ", "Speaker: ") + q.sprecher, q.lizenz].filter(Boolean).join(" · "));
+    if (adresse) { const a = el("a", "", T("öffnen", "open")); a.href = adresse; a.target = "_blank"; a.rel = "noopener noreferrer"; quelle.append(" · ", a); }
+    const wahl = el("select"); wahl.append(new Option(T("Abspielen auf …", "Play on …"), ""), ...daten.lautsprecher.map(l => new Option(l.name, l.id)));
+    wahl.onchange = () => { const ziel = wahl.value; wahl.value = ""; if (ziel) versuchen(() => api("/" + t.id + "/abspielen", {ziel})); };
+    const holen = el("a", "weg", T("Herunterladen", "Download")); holen.href = "/v1/ton/" + t.id + "/ton.mp3?ticket=" + encodeURIComponent(daten.ticket); holen.download = t.titel + ".mp3";
+    const teile = [...(t.beschreibung ? [el("p", "", t.beschreibung)] : t.text ? [el("p", "", "„" + t.text + "“")] : []), quelle];
+    const unten = el("div", "unter", ...teile, ...(daten.lautsprecher.length ? [el("div", "feld", wahl)] : []), el("div", "wege", knopf(T("Bearbeiten", "Edit"), () => unten.replaceWith(formular(t))), holen,
+      knopf(T("Löschen", "Delete"), b => { if (b.dataset.sicher) versuchen(async () => { await api("/" + t.id + "/loeschen", {}); offen = ""; await laden(); }); else { b.dataset.sicher = 1; b.textContent = T("Wirklich löschen?", "Really delete?"); } })));
+    return [unten];
+  }
+  function formular(t) {
+    const f = {}, feld = (id, name, wert, art = "input") => { f[id] = el(art); f[id].value = wert || ""; const l = el("label", "", name); const d = el("div", "feld", l, f[id]); l.htmlFor = f[id].id = "f-" + id; return d; };
+    let artNeu = t.art; const arten = el("div", "wege"), neu = () => arten.replaceChildren(...Object.entries(daten.arten).map(([k, v]) => chip(v, artNeu === k, () => { artNeu = k; neu(); }))); neu();
+    return el("div", "unter", feld("titel", T("Name", "Name"), t.titel), feld("merkmale", T("Merkmale, mit Komma getrennt", "Properties, separated by commas"), t.merkmale.join(", ")), arten,
+      feld("beschreibung", T("Beschreibung", "Description"), t.beschreibung, "textarea"), feld("sprecher", T("Sprecher", "Speaker"), t.quelle.sprecher),
+      el("div", "wege", knopf(T("Speichern", "Save"), b => versuchen(async () => { await api("/" + t.id, {titel:f.titel.value, merkmale:f.merkmale.value, art:artNeu, beschreibung:f.beschreibung.value, quelle:{sprecher:f.sprecher.value}}); await laden(); }, b), "primary"),
+        knopf(T("Abbrechen", "Cancel"), zeigen)));
+  }
+
+  // --- collections of a word ---
+  const gezeigt = new Map();                                    // id -> full collection, opened by the owner
+  function sammlung(s) {
+    const laeuft = s.stand === "laeuft", k = el("div", "card", el("div", "kopf", el("div", "", el("h3", "", T("„", "“") + s.wort + T("“ sammeln", "” collection")),
+      el("p", "note", laeuft ? s.fertig + T(" von ", " of ") + s.folgen + T(" gehört · ", " heard · ") + s.treffer + T(" gefunden", " found") : s.treffer + T(" gefunden", " found") + (s.gespeichert ? " · " + s.gespeichert + T(" gespeichert", " saved") : ""))),
+      laeuft ? knopf(T("Anhalten", "Stop"), () => versuchen(async () => { await api("/sammlungen/" + s.id + "/anhalten", {}); await laden(); }))
+        : knopf(T("Fertig", "Done"), () => versuchen(async () => { gezeigt.delete(s.id); await api("/sammlungen/" + s.id + "/verwerfen", {}); await laden(); }))));
+    if (laeuft) { const b = el("i"); b.style.width = Math.max(3, s.fertig / s.folgen * 100) + "%"; k.append(el("div", "balken", b)); }
+    if (s.treffer > (s.gespeichert || 0)) {
+      const d = el("details", "", el("summary", "", T("Fundstellen anhören", "Listen to the places"))), innen = el("div"); d.append(innen); d.open = gezeigt.has(s.id);
+      const fuellen = async () => { const v = await api("/sammlungen/" + s.id); gezeigt.set(s.id, v); innen.replaceChildren(...v.treffer.filter(t => !t.uebernommen).map(t => fundstelle(s, v, t))); knoepfeZeigen(); };
+      d.ontoggle = () => { if (d.open) versuchen(fuellen); else gezeigt.delete(s.id); };
+      if (d.open) versuchen(fuellen);
+      k.append(d);
+    }
+    return k;
+  }
+  function fundstelle(s, v, t) {
+    const f = v.folgen[t.folge];
+    return el("div", "ton", spielKnopf(s.id + "/" + t.nr, "/v1/ton/sammlungen/" + s.id + "/" + t.nr + ".mp3", t.gesagt), el("div", "titel", el("span", "", t.sprecher ? t.sprecher + T(" (vermutlich)", " (probably)") : t.rolle || T("Stimme ", "Voice ") + (t.stimme || "?")),
+      el("small", "", f.podcast + " · „" + t.satz + "“")), knopf(T("Behalten", "Keep"), b => versuchen(async () => { await api("/sammlungen/" + s.id + "/uebernehmen", {nummern:[t.nr]}); await laden(); }, b)));
+  }
+
+  // --- key handling, like the other admin pages ---
+  function sperren(text = "") {
+    key = ""; daten = null; ed = null; clearTimeout(zeitgeber); ton.pause(); $("workspace").hidden = $("change").hidden = true; $("editor").hidden = true; $("welcome").hidden = false;
+    $("enter").disabled = false; $("apiKey").value = ""; $("loginError").textContent = text; $("loginError").hidden = !text;
+  }
+  async function verbinden() {
+    $("enter").disabled = true; $("loginError").hidden = true;
+    try { await laden(); $("welcome").hidden = true; $("workspace").hidden = $("change").hidden = false; }
+    catch (e) { $("enter").disabled = false; if (e.message) { $("loginError").textContent = e.message; $("loginError").hidden = false; } }
+  }
+  $("spielen").dataset.text = T("Anhören", "Listen");
+  $("login").onsubmit = e => { e.preventDefault(); key = $("apiKey").value.trim(); $("apiKey").value = ""; if (key) verbinden(); };
+  $("change").onclick = () => { sperren(); $("apiKey").focus(); };
+  $("lang").onclick = () => window.mnemoSetLang(window.mnemoLang === "de" ? "en" : "de");
+  try { key = localStorage.getItem("mnemoJobApiKey") || ""; } catch { /* storage off */ }
+  if (key) verbinden();
+})();
+</script>
+<script src="/app-nav.js"></script>
+</body>
+</html>

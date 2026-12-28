@@ -35,7 +35,7 @@ my home server.
 |---|---|
 | AI & knowledge | Local language models (Ollama, Open WebUI), your own search (RAG) with multilingual embeddings (Qdrant), n8n knowledge pipeline, local coding assistant, optional external model by API key |
 | Images & SVG | Local image generation (ComfyUI · Qwen-Image): edit photos by text, logos from a description or a sketch, clean vector graphics with colour and detail sliders |
-| Media | Immich (photos/videos), Navidrome (music), Jellyfin (films), Music Assistant, 3D models from photos, map of places & routes (OSM/satellite, GPX & photo import) |
+| Media | Immich (photos/videos), Navidrome (music), Jellyfin (films), Music Assistant, 3D models from photos, map of places & routes (OSM/satellite, GPX & photo import), [sound library](docs/en/wiki/02-dienste/tonbibliothek.md): cut sounds and words out of podcasts & videos, play them by voice |
 | Make & build | In the browser: [Forma CAD + slicer](docs/en/wiki/02-dienste/forma-cad.md) (design → PrusaSlicer → G-code, no print started), [Fritzing](docs/en/wiki/02-dienste/fritzing.md) (circuits, breadboards, PCBs), [TidalCycles/Strudel](docs/en/wiki/02-dienste/tidalcycles.md) (music as code) |
 | [Creative studio](docs/en/wiki/04-betrieb/kreativstudio.md) | From your own video (up to 6 GiB): three thumbnails, a list of audio pauses and a 9:16 clip up to 30 s — on demand or during Night shift, nothing sent to third parties |
 | Smart home | Home Assistant, Zigbee2MQTT, Mosquitto, Matter, local voice control with its own wake word; ESP devices flashed only after approval |

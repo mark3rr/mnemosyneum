@@ -16,7 +16,7 @@ ORTE = ("Wohnzimmer", "Küche", "Bad", "Fernseher", "Mnemo Voice")
 
 def _musik():
     """musik.py without Home Assistant: its imports are replaced, only the choice is tested."""
-    for name in ("homeassistant", "homeassistant.core", "homeassistant.exceptions", "homeassistant.helpers"):
+    for name in ("aiohttp", "homeassistant", "homeassistant.core", "homeassistant.exceptions", "homeassistant.helpers", "homeassistant.helpers.aiohttp_client"):
         sys.modules.setdefault(name, MagicMock())
     paket = types.ModuleType("mnemo_komponente")
     paket.__path__ = [str(vorlesen._KOMPONENTE)]
@@ -87,6 +87,19 @@ class MusikTest(unittest.TestCase):
             self.assertIsNotNone(b, satz)
             self.assertEqual((b["art"], b["ausdruecklich"]), erwartet, satz)
         self.assertEqual(bitte("Stell die Lautstärke auf 30 Prozent")["wert"], 30)
+
+    def test_ton_oder_lied(self):                                                # ADR-0225
+        self.assertEqual(bitte("Spiel den Ruf eines Raben")["ton"], "den Ruf eines Raben")
+        self.assertEqual(bitte("Spiel Kaffee von Olli Muster")["ton"], "Kaffee von Olli Muster")
+        for satz in ("Spiel das Lied Rabe", "Spiel Musik von Queen", "Spiel Musik", "Spiel die Playlist Vögel"):
+            self.assertEqual(bitte(satz)["ton"], "", satz)
+
+    def test_schneiden(self):                                                    # ADR-0225
+        for satz in ("Schneide Kaffee von Olli Muster gesprochen aus der aktuellen Folge Gemischtes Hack", "Nemo, sammle das Wort Spion aus mehreren Podcasts",
+                     "Clippe moin moin aus Gemischtes Hack", "Bitte schneid mir den Satz mit Weihnachten aus dem Podcast Lage der Nation"):
+            self.assertTrue(vorlesen.schnittbitte(satz), satz)
+        for satz in ("Wie schneide ich Zwiebeln?", "Schneide die Zwiebeln", "Sammle Ideen für Weihnachten", "Schalte das Licht aus", "Spiel Queen"):
+            self.assertFalse(vorlesen.schnittbitte(satz), satz)
 
     def test_anderes_bleibt_anderes(self):
         for satz in ("Spiel mit mir ein Quiz", "Spiele für Kinder ab vier Jahren", "Spiel ein Spiel", "Wer hat Bohemian Rhapsody geschrieben?",

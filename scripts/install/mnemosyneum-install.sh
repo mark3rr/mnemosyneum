@@ -147,7 +147,7 @@ run_long() {
 # (info instead of warning) -- requested in the tester feedback. The core
 # (Ollama, proxy, dashboard) can't be deselected. Choose via --ohne a,b or
 # interactively; remembered in install.conf (OHNE=...).
-COMPONENTS=(zigbee smarthome sprache musik matter wiki medien vaultwarden suche code 3d mcpo fritzing strudel slicer)
+COMPONENTS=(zigbee smarthome sprache musik matter wiki medien vaultwarden suche code 3d mcpo fritzing strudel slicer tonbibliothek)
 declare -A COMPONENT_TEXT=(
   [zigbee]="Zigbee2MQTT (braucht einen Zigbee-USB-Stick)"
   [smarthome]="Home Assistant + MQTT"
@@ -164,6 +164,7 @@ declare -A COMPONENT_TEXT=(
   [fritzing]="Fritzing (Elektronik-Entwurf als Desktop im Browser, eigener Container)"
   [strudel]="TidalCycles/Strudel (Musik als Code im Browser)"
   [slicer]="Slicer (PrusaSlicer: STL -> G-Code für den 3D-Druck)"
+  [tonbibliothek]="Tonbibliothek: schnelle Texterkennung und Stimmen (Modelle, bis 1,6 GB)"
 )
 wanted() { [[ ",$OHNE," != *",$1,"* ]]; }
 # Part of the current run? With --hinzufuegen (NUR set) only the named
@@ -1006,6 +1007,12 @@ phase_services() {
   if [ -f "$REPO_ROOT/services/ki/transkript/einrichten.sh" ]; then
     run bash "$REPO_ROOT/services/ki/transkript/einrichten.sh" >/dev/null \
       && ok "Transkript-Dienst: Benutzer + Whisper-Modell bereit (YouTube-Curator)"
+  fi
+  # Sound library (ADR-0225): works without these models too, only slower and without voices
+  if ! wanted tonbibliothek; then info "Modelle der Tonbibliothek abgewählt -- sie läuft auf dem Prozessor"
+  elif in_scope tonbibliothek || in_scope ""; then
+    run bash "$REPO_ROOT/scripts/ton-einrichten.sh" >/dev/null && ok "Tonbibliothek: Modelle bereit (Kachel „Tonbibliothek“)" \
+      || info "Tonbibliothek später nachholen: sudo scripts/ton-einrichten.sh"
   fi
   # Wake word automation (Nemo): the scripts are a package template under
   # services/ki/wakeword/. Runtime data (venv, models, RECORDINGS)

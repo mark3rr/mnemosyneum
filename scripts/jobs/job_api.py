@@ -77,6 +77,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sprachen"))
 import sprachpakete  # ADR-0157: language packs (voices, HA pipelines) for page /sprachen
 import logo_manager  # ADR-0153: logo & SVG page (picture -> vector with sliders, sandboxed vectorizer)
 import studio_manager  # ADR-0183: private video drafts
+import ton_manager  # ADR-0225: sound library
+import ton_sammeln  # ADR-0225: collect words from podcasts
 import slicer_manager  # ADR-0201: isolated STL conversion
 import rezept_manager  # ADR-0206: save a recipe link as a note
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -695,7 +697,7 @@ _rate_windows: dict[tuple[str, str], deque] = defaultdict(deque)
 # --- Rate limit and request log ----------------------------------------------
 # Minimum per minute for the cheap buckets. The client's own limit (usually 10) is
 # meant for expensive jobs; the phone alone polls four notices every 30 s.
-_BUCKET_MINDESTENS = {"notification": 30, "owner_action": 30, "voice": 40, "speech": 40, "settings": 60, "music_upload": 120}
+_BUCKET_MINDESTENS = {"notification": 30, "owner_action": 30, "voice": 40, "speech": 40, "settings": 60, "music_upload": 120, "sound": 180}
 
 
 def _extllm_anwenden() -> bool:
@@ -720,6 +722,9 @@ def _rate_bucket(method: str, route: str) -> str:
         return "notification"
     if method == "POST" and route in ("/erinnerungen/listen", "/mac/erinnerungen"):
         return "reminder_upload"
+    # The page asks for the state of a recording every second (ADR-0225).
+    if route.startswith("/ton"):
+        return "sound"
     # One request per purchased song (ADR-0224).
     if route.startswith("/mac/musik/"):
         return "music_upload"
@@ -1247,6 +1252,7 @@ class Handler(BaseHTTPRequestHandler):
         time, home AND knowledge; ADR-0115/0207), then the direct RAG."""
         cid = self.client_id or "terminal"
         self._privat = False                              # set if private knowledge or the memory answered
+        self._ton = None                                  # a sound file that is the answer (ADR-0225)
         recent = _verlauf_recent(cid)
         # "Nein, ich meinte …" asks again the right way; the misheard question is dropped (ADR-0220).
         richtig = hoerkorrektur.gemeint(frage, recent[-1][0] if recent else None)
@@ -1262,6 +1268,12 @@ class Handler(BaseHTTPRequestHandler):
         if art == "letzte":
             return recent[-1][1] if recent else t("Es gibt noch keine Antwort, die ich wiederholen kann.",
                                                   "There is no answer yet that I could repeat.")
+        # ADR-0225: a sound of the library plays on the terminal itself, not in the living room.
+        if art is None and (wunsch := musikbitte(frage, hoerkorrektur.raeume())) and wunsch.get("ton") and not wunsch["ort"] \
+                and (klang := ton_manager.finden(wunsch["ton"])):
+            self._ton = ton_manager.datei(klang["id"])
+            _verlauf_merken(cid, frage, klang["titel"])
+            return klang["titel"]
         # ADR-0223: music before everything that looks at single words of the title.
         if art is None and _ist_musik(frage) and (antwort := _ha_antwort(frage)):
             _verlauf_merken(cid, frage, antwort)
@@ -1555,6 +1567,17 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:  # noqa: BLE001 -- no last chunk: the terminal says "Ton unvollständig"
             sys.stderr.write(f"[job-api] Vorlesen abgebrochen: {type(exc).__name__}\n")
 
+    def _terminal_ton(self, frage: str, antwort: str, wav: bytes):
+        """The sound itself instead of a spoken answer, with question and name in the headers."""
+        self.send_response(200)
+        self.send_header("Content-Type", "audio/wav")
+        self.send_header("Content-Length", str(len(wav)))
+        self.send_header("X-Frage", urllib.parse.quote(frage[:300]))
+        self.send_header("X-Antwort", urllib.parse.quote(antwort))
+        self.send_header("X-Privat", "0")
+        self.end_headers()
+        self.wfile.write(wav)
+
     def _handle_terminal_sprache(self):
         """ADR-0207: push-to-talk. WAV in (16 kHz mono 16-bit, <=~15 s) -> Whisper
         -> same RAG answer as /terminal/frage -> {frage, antwort}. A typed question
@@ -1589,6 +1612,8 @@ class Handler(BaseHTTPRequestHandler):
                                                "Nothing recognised. Please speak more clearly."))
         antwort = self._ask_kurz(frage)
         if "1" in (parse_qs(urlparse(self.path).query).get("stimme") or []):
+            if self._ton and (wav := self._zu_wav(self._ton.read_bytes(), ima=will_ima)):
+                return self._terminal_ton(frage, antwort, wav)
             if will_ima and "1" in (parse_qs(urlparse(self.path).query).get("fluss") or []) and self._stimme_da():
                 return self._vorlesen_im_fluss(frage, antwort)
             audio, ctype = self._sprechen(antwort)
@@ -1733,6 +1758,11 @@ class Handler(BaseHTTPRequestHandler):
         # ADR-0163: tiles already sorted into the groups -- for the native iPhone app
         if route == "/dashboard/kacheln" and self.command == "GET":
             return self._json_response(200, dashboard_gruppen.kacheln(), cache=False)
+
+        # ADR-0225: Home Assistant and Music Assistant on this server ask for a sound, fetch it and
+        # pass on spoken orders; <audio src> on the page brings a ticket instead of a key.
+        if route.startswith("/ton/") and self._ton_ohne_schluessel(route):
+            return
 
         # ADR-0117: camera image/stream via a short-lived ticket in the URL -- an
         # <img src=…> cannot send a key header. The page fetches the ticket
@@ -1895,6 +1925,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._handle_stimme(route)
         if route == "/studio" or route.startswith("/studio/"):
             return self._handle_studio(route)
+        if route == "/ton" or route.startswith("/ton/"):                              # ADR-0225
+            return self._handle_ton(route)
         if m_site_up and self.command == "POST":
             return self._handle_site_upload(m_site_up.group(1))
         if route.startswith("/backup/"):
@@ -2270,6 +2302,135 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:  # noqa: BLE001 -- e.g. BackupError from the path check
             return self._error(400, "mac", str(exc))
         return self._error(404, "not_found", t(f"unbekannter Mac-Endpunkt {self.command} {route}", f"unknown Mac endpoint {self.command} {route}"))
+
+    # --- Sound library (ADR-0225) ---------------------------------------------------------------------
+    def _ton_ohne_schluessel(self, route: str) -> bool:
+        """True if the request was answered here. Only sounds and spoken orders, only from this
+        machine; a listener with a ticket gets the audio, nothing else."""
+        frage = parse_qs(urlparse(self.path).query)
+        intern = self._ist_intern()
+        try:
+            if self.command in ("GET", "HEAD") and (intern or ton_manager.ticket_gueltig((frage.get("ticket") or [""])[0])):
+                if m := re.fullmatch(r"/ton/([0-9a-f]{16})/ton\.mp3", route):
+                    self._ton_senden(ton_manager.datei(m.group(1)), "audio/mpeg")
+                    return True
+                if m := re.fullmatch(r"/ton/arbeit/([0-9a-f]{16})/ton\.m4a", route):
+                    self._ton_senden(ton_manager.arbeitsdatei(m.group(1)), "audio/mp4")
+                    return True
+                if m := re.fullmatch(r"/ton/sammlungen/([0-9a-f]{16})/([0-9]{1,4})\.mp3", route):
+                    self._ton_senden(ton_sammeln.treffer_datei(m.group(1), int(m.group(2))), "audio/mpeg")
+                    return True
+            if intern and self.command == "GET" and route == "/ton/finden":
+                self._json_response(200, {"treffer": ton_manager.finden((frage.get("q") or [""])[0][:200])}, cache=False)
+                return True
+            if intern and self.command == "POST" and route == "/ton/befehl":
+                self._json_response(200, ton_sammeln.befehl(str(self._read_json().get("text", ""))[:500]), cache=False)
+                return True
+        except ton_manager.TonFehler as exc:
+            self._error(exc.code, "ton", str(exc))
+            return True
+        return False
+
+    def _ton_senden(self, pfad: Path, art: str):
+        """A sound file; browsers and speakers jump in it, so parts have to work (Range)."""
+        groesse = pfad.stat().st_size
+        von, bis, code = 0, groesse - 1, 200
+        if m := re.fullmatch(r"bytes=([0-9]*)-([0-9]*)", (self.headers.get("Range") or "").strip()):
+            if m.group(1):
+                von, bis, code = int(m.group(1)), min(int(m.group(2) or bis), bis), 206
+            elif m.group(2):
+                von, code = max(0, groesse - int(m.group(2))), 206
+            if von > bis:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{groesse}")
+                self.send_header("Content-Length", "0")
+                return self.end_headers()
+        self.send_response(code)
+        self.send_header("Content-Type", art)
+        self.send_header("Content-Length", str(bis - von + 1))
+        self.send_header("Accept-Ranges", "bytes")
+        if code == 206:
+            self.send_header("Content-Range", f"bytes {von}-{bis}/{groesse}")
+        self.send_header("Cache-Control", "private, max-age=3600")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        if self.command == "HEAD":
+            return
+        try:
+            with pfad.open("rb") as datei:
+                datei.seek(von)
+                rest = bis - von + 1
+                while rest and (stueck := datei.read(min(rest, 256 * 1024))):
+                    self.wfile.write(stueck)
+                    rest -= len(stueck)
+        except (BrokenPipeError, ConnectionResetError):
+            pass                                                  # the listener jumped elsewhere
+
+    def _handle_ton(self, route: str):
+        """ADR-0225, administrators only:
+        GET  /ton                       library, opened recordings, collections, speakers, ticket
+        POST /ton/pruefen {url}         what is behind this address?
+        POST /ton/laden {url, titel, von, sekunden}   open it; sekunden records a stream
+        POST /ton/hochladen             a file as body, its name in X-Ton-Dateiname
+        GET  /ton/arbeit/<id>?kurve=1   state, text, waveform
+        POST /ton/arbeit/<id>/(schneiden|vorschlag|stopp|schliessen)
+        POST /ton/<id>                  change name, properties, description, source
+        POST /ton/<id>/(loeschen|abspielen)
+        GET  /ton/suchen?wort=          episodes that probably say the word
+        POST /ton/sammlungen {wort, folgen, beugung, direkt, umfang}
+        GET  /ton/sammlungen/<id>       POST .../(anhalten|weiter|verwerfen|uebernehmen)"""
+        if not _is_admin(self.client_id):
+            return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
+        get, post = self.command == "GET", self.command == "POST"
+        frage = parse_qs(urlparse(self.path).query)
+
+        def gut(daten, code=200):
+            return self._json_response(code, daten, cache=False)
+        try:
+            if get and route == "/ton":
+                return gut({**ton_manager.uebersicht(), "sammlungen": ton_sammeln.sammlungen(), "ticket": ton_manager.ticket()})
+            if get and route == "/ton/suchen":
+                return gut(ton_sammeln.suchen((frage.get("wort") or [""])[0]))
+            if post and route == "/ton/hochladen":
+                lengths = self.headers.get_all("Content-Length", [])
+                if "Transfer-Encoding" in self.headers or len(lengths) != 1 or not re.fullmatch(r"[1-9][0-9]{0,11}", lengths[0]):
+                    return self._error(400, "invalid_length", t("Ungültige Länge.", "Invalid length."))
+                self.close_connection = True                      # a refusal leaves the body unread
+                self.connection.settimeout(90)
+                return gut(ton_manager.hochladen(urllib.parse.unquote(self.headers.get("X-Ton-Dateiname", "")), self.rfile.read, int(lengths[0])), 201)
+            if m := re.fullmatch(r"/ton/arbeit/([0-9a-f]{16})", route):
+                if get:
+                    return gut(ton_manager.arbeit(m.group(1), "kurve" in frage))
+            b = self._read_json() if post else {}
+            if post and route == "/ton/pruefen":
+                return gut(ton_manager.pruefen(b.get("url")))
+            if post and route == "/ton/laden":
+                return gut(ton_manager.laden(b.get("url"), b.get("titel"), b.get("von"), b.get("sekunden") or 0), 201)
+            if post and route == "/ton/befehl":
+                return gut(ton_sammeln.befehl(str(b.get("text", ""))))
+            if post and (m := re.fullmatch(r"/ton/arbeit/([0-9a-f]{16})/(schneiden|vorschlag|stopp|schliessen)", route)):
+                return gut({"schneiden": lambda: ton_manager.schneiden(m.group(1), b), "vorschlag": lambda: ton_manager.vorschlag(m.group(1), b.get("text", "")),
+                            "stopp": lambda: ton_manager.stopp(m.group(1)), "schliessen": lambda: ton_manager.schliessen(m.group(1))}[m.group(2)]())
+            if post and route == "/ton/sammlungen":
+                return gut(ton_sammeln.starten(b.get("wort"), b.get("folgen"), bool(b.get("beugung", True)), bool(b.get("direkt", True)),
+                                               str(b.get("umfang") or "wort")), 201)
+            if m := re.fullmatch(r"/ton/sammlungen/([0-9a-f]{16})(?:/(anhalten|weiter|verwerfen|uebernehmen))?", route):
+                if get and not m.group(2):
+                    return gut(ton_sammeln.sammlung(m.group(1)))
+                if post and m.group(2):
+                    return gut({"anhalten": ton_sammeln.anhalten, "weiter": ton_sammeln.weiter, "verwerfen": ton_sammeln.verwerfen,
+                                "uebernehmen": lambda k: ton_sammeln.uebernehmen(k, b.get("nummern") or [], b.get("sprecher"))}[m.group(2)](m.group(1)))
+            if post and (m := re.fullmatch(r"/ton/([0-9a-f]{16})(?:/(loeschen|abspielen))?", route)):
+                if m.group(2) == "loeschen":
+                    return gut(ton_manager.loeschen(m.group(1)))
+                if m.group(2) == "abspielen":
+                    return gut(ton_manager.abspielen(m.group(1), str(b.get("ziel", ""))))
+                return gut(ton_manager.aendern(m.group(1), b))
+        except ton_manager.TonFehler as exc:
+            return self._error(exc.code, "ton", str(exc))
+        except (json.JSONDecodeError, ValueError, TypeError, AttributeError):
+            return self._error(400, "bad_request", t("ungültige Anfrage", "invalid request"))
+        return self._error(404, "not_found", t("unbekannte Adresse", "unknown address"))
 
     def _musik_datei(self):
         """ADR-0224: one purchased song from the Mac, streamed to the disk and checked there."""
@@ -4448,6 +4609,8 @@ def main() -> int:
     threading.Thread(target=push_notify.watch_loop, name="push-watch", daemon=True).start()  # ADR-0105
     threading.Thread(target=zeit_erinnerungen.schleife, name="erinnerungen", daemon=True).start()  # ADR-0218
     threading.Thread(target=mac_agent.waechter_schleife, name="mac-waechter", daemon=True).start()  # ADR-0172
+    threading.Thread(target=ton_manager.schleife, name="ton-aufraeumen", daemon=True).start()  # ADR-0225
+    threading.Thread(target=ton_sammeln.fortsetzen, name="ton-fortsetzen", daemon=True).start()  # ADR-0225
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     sys.stderr.write(f"[job-api] listening on {HOST}:{PORT}, {len(_CLIENTS)} client(s) configured\n")
     try:

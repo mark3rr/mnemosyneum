@@ -126,6 +126,9 @@ Write a new `mnemo-setup.txt` with only the lines that change. Or use USB: open 
 example `pio device monitor`, and send the same lines. `terminal-info` shows all settings there, without keys and
 passwords. `-` as value removes an entry, for example `terminal-ki -`.
 
+From firmware 1.0.64 on, a new address deletes the key of the old one, so it is never sent to another server. Enter it
+again afterwards.
+
 ---
 
 ## Verification

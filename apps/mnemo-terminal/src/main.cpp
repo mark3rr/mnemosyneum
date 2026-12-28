@@ -2999,6 +2999,10 @@ static bool setService(const String &cmd, String v, const char *name, Service &s
     if (url) {
         while (v.endsWith("/")) v.remove(v.length() - 1);
         if (v.length() && !v.startsWith("https://") && !v.startsWith("http://")) { serviceBad = "https://... oder http://... erwartet"; return true; }
+        if (v != s.url && s.key.length()) {              // a key belongs to one service
+            s.key = "";
+            prefs.remove((id + "key").c_str());
+        }
     }
     (url ? s.url : key ? s.key : s.model) = v;
     prefs.putString((id + (url ? "url" : key ? "key" : "model")).c_str(), v);
@@ -3063,8 +3067,14 @@ static String handleCommand(const String &line)
     }
     else if (cmd == "terminal-server") {
         if (v.length() && !v.startsWith("https://")) return cmd + ": https://Name:Port erwartet";
+        const String before = apiHome;
         prefs.putString("srv", v);
         loadServer();
+        if (apiHome != before && key.length()) {         // a key belongs to one server
+            key = "";
+            prefs.remove("key");
+            return cmd + " gespeichert, der alte Schlüssel ist gelöscht: terminal-schluessel neu eintragen";
+        }
     }
     else if (cmd == "terminal-zertifikat") {         // a file on the card; the content is kept, not the file
         String pem;
@@ -3098,12 +3108,16 @@ static void importSetupFile()
     File f = SD.open(PATH, FILE_READ);
     if (!f) return;
     size_t size = f.size();
+    std::vector<String> keys;
     while (f.available()) {
         String line = f.readStringUntil('\n');
         line.trim();
-        if (line.startsWith("#")) continue;              // a note
-        if (line.length()) Serial.println(handleCommand(line));
+        if (line.startsWith("#") || !line.length()) continue;    // a note
+        // Keys come last: a new address deletes the old key, whatever the order in the file.
+        if (line.substring(0, line.indexOf(' ')).endsWith("-schluessel")) keys.push_back(line);
+        else Serial.println(handleCommand(line));
     }
+    for (auto &k : keys) Serial.println(handleCommand(k));
     f.close();
     f = SD.open(PATH, "r+");
     for (size_t i = 0; f && i < size; i++) f.write(' ');

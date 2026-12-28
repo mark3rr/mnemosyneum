@@ -22,6 +22,7 @@ Erklärungen ist [sd-card/mnemo-setup.example.txt](sd-card/mnemo-setup.example.t
 | `terminal-name <Text>` | Name auf dem Display, höchstens 24 Zeichen |
 | `terminal-info` | zeigt, was eingestellt ist, ohne Schlüssel (nur USB) |
 
+- Eine neue Adresse löscht den Schlüssel der alten, damit er nie woanders hingeht. Trage den Schlüssel danach ein.
 - `-` als Wert entfernt einen Eintrag. Zeilen mit `#` am Anfang sind Notizen.
 - Sobald eine KI eingestellt ist, gehen Fragen dorthin und nicht an einen Mnemosyneum-Server. Erkennung und Stimme
   sind freiwillig.
@@ -37,6 +38,10 @@ Erklärungen ist [sd-card/mnemo-setup.example.txt](sd-card/mnemo-setup.example.t
 Während das Logo zu sehen ist, spielt das Gerät `/startton.wav` von der SD-Karte (WAV, 16 Bit, 8 bis 48 kHz, oder
 IMA ADPCM, höchstens 10 Sekunden). Für einen anderen Ton die Datei ersetzen, für keinen löschen. Er ist so laut wie
 eingestellt (Fn + - und =), bei Lautstärke 0 bleibt er stumm, und jede Taste beendet ihn.
+
+Ein fertiger liegt bereit: [sd-card/startton.wav](sd-card/startton.wav) mit Diskettenlaufwerk, Heimcomputer-Chip und
+Modem, alles berechnet von `sd-card/startton.py` (Python, ohne Zusatzpakete), keine Aufnahme. Kopiere ihn in den
+obersten Ordner der Karte.
 
 ## Wege zum Server
 

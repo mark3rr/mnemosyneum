@@ -22,6 +22,7 @@ Everything below is entered over USB or with the file `/mnemo-setup.txt` on the 
 | `terminal-name <text>` | name on the screen, at most 24 characters |
 | `terminal-info` | shows what is set, without keys (USB only) |
 
+- A new address deletes the key stored for the old one, so it is never sent somewhere else. Enter the key after it.
 - `-` as value removes an entry. Lines that start with `#` are notes.
 - As soon as an AI is set, questions go there and not to a Mnemosyneum server. Recognition and voice are optional.
 - **Logo:** `/logo.png` on the card, at most 40 KB. It is scaled to 120 x 100 pixels and 256 colours; black and
@@ -36,6 +37,9 @@ Everything below is entered over USB or with the file `/mnemo-setup.txt` on the 
 While the logo is shown the device plays `/startton.wav` from the SD card (WAV, 16 bit, 8 to 48 kHz, or IMA ADPCM,
 at most 10 seconds). Replace the file for another sound, delete it for none. It is as loud as the volume setting
 (Fn + - and =), at volume 0 it is silent, and any key ends it.
+
+A ready one is [sd-card/startton.wav](sd-card/startton.wav): disk drive, home computer chip and modem, all calculated by
+`sd-card/startton.py` (Python, no extra packages), no recording. Copy it to the top folder of the card.
 
 ## Ways to reach the server
 

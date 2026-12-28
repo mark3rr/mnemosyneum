@@ -45,7 +45,27 @@ class GetipptTest(unittest.TestCase):
         self.assertIsNone(self.lesen(b"RIFF\x00\x00"))
 
 
+class RaumgeraetTest(unittest.TestCase):
+    """The voice satellite uses the terminal's access, but not its rights (ADR-0221, addendum)."""
+
+    def test_marke_steht_vor_der_tonmarke(self):
+        raum = laden("_IMA_MARKE", "_RAUM_MARKE")
+        self.assertEqual((len(raum["_RAUM_MARKE"]), raum["_RAUM_MARKE"][8:]), (16, b"ort=raum"))
+
+    def test_rechte_des_terminals_gelten_nicht(self):
+        baum = ast.parse((HERE.parent / "rag" / "api_server.py").read_text())
+        raum = {"_CLIENTS": {"terminal": {"include_private": True}}}
+        exec(compile(ast.Module([n for n in baum.body if getattr(n, "name", "") == "_client_may_see_private"
+                                 or any(getattr(z, "id", "") == "RAUM_GERAETE" for z in getattr(n, "targets", []))], []), "api_server.py", "exec"), raum)
+        darf = raum["_client_may_see_private"]
+        self.assertEqual((darf("terminal"), darf("terminal", "mnemo-voice")), (True, False))
+        raum["_CLIENTS"]["terminal"]["geraete"] = {"mnemo-voice": True}
+        self.assertTrue(darf("terminal", "mnemo-voice"))
+
+
 class AntwortTest(unittest.TestCase):
+    raumgeraet = ""
+
     def _frage(self, frage, verlauf=()):
         raum = laden("_ask_kurz", "_ist_musik")
         raum["musikbitte"] = musikbitte
@@ -58,7 +78,7 @@ class AntwortTest(unittest.TestCase):
                     _ha_antwort=lambda f: "[Haus]", _kuerzen=lambda t: t)
         raum["gedaechtnis"] = types.SimpleNamespace(antwort=lambda f: "[Rückblick]" if "gestern" in f else None, aus_merksaetzen=lambda f: None,
                                                     merken=lambda f, a: self.gemerkt.append(f), letzten_verwerfen=lambda: self.verworfen.append(1))
-        self.geraet = geraet = types.SimpleNamespace(client_id="terminal", _ask_rag=lambda f, **k: f"[Wissen] {f}")
+        self.geraet = geraet = types.SimpleNamespace(client_id="terminal", _raumgeraet=self.raumgeraet, _ask_rag=lambda f, **k: f"[Wissen] {f}")
         return raum["_ask_kurz"](geraet, frage)
 
     def test_text_kommt_genau_so_zurueck(self):
@@ -87,6 +107,13 @@ class AntwortTest(unittest.TestCase):
             self.assertTrue(self._frage(frage).startswith(ziel), frage)
         self._frage("Was habe ich gestern gefragt?")
         self.assertTrue(self.geraet._privat)                          # from the memory: not for the SD card
+
+    def test_geraet_im_raum_liest_und_fuellt_das_gedaechtnis_nicht(self):   # ADR-0221, addendum
+        self.raumgeraet = "mnemo-voice"
+        self.assertTrue(self._frage("Was habe ich gestern gefragt?").startswith("[Wissen]"))
+        self.assertTrue(self._frage("Wer war Goethe?").startswith("[Wissen]"))
+        self._frage("Nein, ich meinte: Wer war Schiller?", [("Wer war Schüler?", "?")])
+        self.assertEqual((self.gemerkt, self.verworfen), ([], []))
 
     def test_letzte_antwort(self):
         self.assertEqual(self._frage("Lies das noch mal vor", [("a", "erste"), ("b", "zweite")]), "zweite")

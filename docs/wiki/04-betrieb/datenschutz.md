@@ -47,6 +47,9 @@ und den Werkzeugen für andere KI-Programme warnt die Seite, weil die Antworten 
 Ein Sprachgerät antwortet jedem im Raum, deshalb fragt die Seite vorher nach. Ist der Schalter aus, beantworten
 Sprachgeräte weiter Wetter, allgemeines Wissen und Hausbefehle, nur nichts Privates. Im Chat sieht Privates nur das
 Konto des Besitzers.
+**Mnemo-Voice unterwegs** ist das selbst gebaute [Sprachgerät](../07-sprache-ueberall/voice-waveshare.md), wenn es ohne Home
+Assistant über das Relais fragt. Es nutzt dann den Zugang des Mnemo-Terminals, hat aber einen eigenen Schalter und liest
+dessen Gedächtnis nie. Die Zeile erscheint, sobald das Relais eingerichtet ist.
 
 **Was darf das Haus verlassen?**
 

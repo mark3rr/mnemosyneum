@@ -219,6 +219,11 @@ TEXT_MAX = 4000            # characters of one terminal answer; the device reads
 # voice route: this mark instead of a WAV, the text as UTF-8, then the usual ADPCM marker.
 _TEXT_MARKE = b"mnmoTEXT"
 _IMA_MARKE = b"mnmo\x08\x00\x00\x00ton=ima\x00"
+# Away from home the voice satellite Mnemo-Voice comes in with the terminal's access, but it speaks
+# into a room. Its recordings carry this mark right before the ADPCM one, so that private knowledge
+# is decided for it separately and the terminal's memory stays closed (ADR-0221, addendum).
+_RAUM_MARKE = b"mnmo\x08\x00\x00\x00ort=raum"
+_RAUM_GERAET = "mnemo-voice"            # the same name in rag/api_server.py and datenschutz.py
 
 
 def _getippte_frage(koerper: bytes) -> str | None:
@@ -1244,6 +1249,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json_response(200, {"antwort": self._ask_kurz(frage)}, cache=False)
         return self._error(404, "not_found", t("Unbekannte Terminal-Adresse.", "Unknown terminal address."))
 
+    _raumgeraet = ""                                      # set if the question comes from a device in a room
+
     def _ask_kurz(self, frage: str) -> str:
         """Answer one terminal question, with short-term follow-up memory
         (ADR-0210). A follow-up with a back-reference ("ein Rezept dafür") is
@@ -1251,7 +1258,7 @@ class Handler(BaseHTTPRequestHandler):
         assistant agent's weiche would misroute a question that carries prior
         context. Everything else goes to the assistant agent first (weather,
         time, home AND knowledge; ADR-0115/0207), then the direct RAG."""
-        cid = self.client_id or "terminal"
+        cid = self._raumgeraet or self.client_id or "terminal"
         self._privat = False                              # set if private knowledge or the memory answered
         self._ton = None                                  # a sound file that is the answer (ADR-0225)
         recent = _verlauf_recent(cid)
@@ -1259,7 +1266,8 @@ class Handler(BaseHTTPRequestHandler):
         richtig = hoerkorrektur.gemeint(frage, recent[-1][0] if recent else None)
         if richtig:
             frage, recent = richtig, recent[:-1]
-            gedaechtnis.letzten_verwerfen()
+            if not self._raumgeraet:
+                gedaechtnis.letzten_verwerfen()
         # "Sprich: …" and "Lies mir … vor" (ADR-0215) come first, before a word in the text
         # looks like a recipe, house or weather question.
         art, inhalt = vorlesebitte(frage) or (None, "")
@@ -1281,8 +1289,9 @@ class Handler(BaseHTTPRequestHandler):
             return antwort
         # ADR-0218/0219: reminders and questions about earlier conversations, before a word
         # in them ("Lampe", "Rezept", "vorlesen") looks like something else. Not kept in the
-        # long-term memory: answers about answers would only blur it.
-        eigene = zeit_erinnerungen.antwort(frage, cid) or gedaechtnis.antwort(frage)
+        # long-term memory: answers about answers would only blur it. A device in a room neither
+        # reads nor fills that memory: anybody may be asking there.
+        eigene = zeit_erinnerungen.antwort(frage, cid) or (None if self._raumgeraet else gedaechtnis.antwort(frage))
         if eigene:
             self._privat = True
             _verlauf_merken(cid, frage, eigene)
@@ -1297,13 +1306,14 @@ class Handler(BaseHTTPRequestHandler):
             rez = self._rezept_antwort(frage)
             if rez is not None:
                 _verlauf_merken(cid, frage, rez)
-                gedaechtnis.merken(frage, rez)
+                if not self._raumgeraet:
+                    gedaechtnis.merken(frage, rez)
                 return rez
         if recent and _ist_folgefrage(frage) and not _ist_hausbefehl(frage):
             antwort = self._ask_rag(frage, vorlauf=recent)
         else:
             # A fact the owner asked to keep in mind ("Wo steht mein Auto?") beats every other source.
-            antwort = None if _ist_hausbefehl(frage) else gedaechtnis.aus_merksaetzen(frage)
+            antwort = None if self._raumgeraet or _ist_hausbefehl(frage) else gedaechtnis.aus_merksaetzen(frage)
             self._privat = bool(antwort)
             if not antwort:
                 # Knowledge goes straight to the Ask API: only the terminal's own key may see
@@ -1311,7 +1321,7 @@ class Handler(BaseHTTPRequestHandler):
                 ha = _ha_antwort(frage) if ist_fuers_haus(frage, hoerkorrektur.raeume()) else None
                 antwort = _kuerzen(ha) if ha else self._ask_rag(frage)
         _verlauf_merken(cid, frage, antwort)
-        if not _ist_hausbefehl(frage):                    # "Licht an" is no conversation
+        if not self._raumgeraet and not _ist_hausbefehl(frage):    # "Licht an" is no conversation
             gedaechtnis.merken(frage, antwort)
         return antwort
 
@@ -1357,6 +1367,8 @@ class Handler(BaseHTTPRequestHandler):
         if not key:
             return t("Der Wissensdienst ist nicht verfügbar.", "The knowledge service is unavailable.")
         body = {"question": frage, "kurz": True}
+        if self._raumgeraet:
+            body["geraet"] = self._raumgeraet
         if vorlauf:
             body["vorlauf"] = [[f, a] for f, a in vorlauf]
         try:
@@ -1499,7 +1511,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:  # noqa: BLE001 -- the device should never see a 500
             self._error(503, "stt", t("Spracherkennung nicht verfügbar.", "Speech recognition unavailable."))
             return None
-        vorher = _verlauf_recent(self.client_id or "terminal")
+        vorher = _verlauf_recent(self._raumgeraet or self.client_id or "terminal")
         return hoerkorrektur.korrigieren(gehoert, vorher[-1][0] if vorher else None)      # ADR-0220
 
     @staticmethod
@@ -1603,6 +1615,7 @@ class Handler(BaseHTTPRequestHandler):
         # spoken answer is sent as ADPCM (~1/4 the size); older firmware (no marker)
         # keeps PCM. ffmpeg ignores the unknown chunk when decoding the input.
         will_ima = wav.endswith(_IMA_MARKE)
+        self._raumgeraet = _RAUM_GERAET if wav.removesuffix(_IMA_MARKE).endswith(_RAUM_MARKE) else ""
         frage = _getippte_frage(wav)
         if frage is None:
             frage = self._gesprochene_frage(wav)

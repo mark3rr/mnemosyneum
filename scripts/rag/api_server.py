@@ -101,6 +101,11 @@ def _nur_fragen(client_id: str | None) -> bool:
     return _CLIENTS.get(client_id or "", {}).get("nur_fragen") is True
 
 
+# Speaks into a room, but comes in through another device's access (the voice satellite over the
+# relay, see _RAUM_MARKE in jobs/job_api.py). What that access may see does not count for it.
+RAUM_GERAETE = {"mnemo-voice"}
+
+
 def _client_may_see_private(client_id: str | None, geraet: object = None) -> bool:
     """ADR-0106: private knowledge objects only for clients that explicitly carry
     "include_private": true in config/mnemo/api-clients.json
@@ -110,6 +115,8 @@ def _client_may_see_private(client_id: str | None, geraet: object = None) -> boo
     decide differently for single ones (page "Datenschutz", ADR-0221)."""
     c = _CLIENTS.get(client_id or "", {})
     einzeln = (c.get("geraete") or {}).get(geraet) if isinstance(geraet, str) else None
+    if isinstance(geraet, str) and geraet in RAUM_GERAETE:
+        return einzeln is True
     return (c.get("include_private") if einzeln is None else einzeln) is True
 
 

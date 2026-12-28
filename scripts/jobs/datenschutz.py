@@ -7,7 +7,8 @@
 # from and written to the place where it takes effect.
 #
 #   include_private per client   config/mnemo/api-clients.json          (Ask API, ADR-0106);
-#                                "geraete" there: single devices of Home Assistant
+#                                "geraete" there: single devices of Home Assistant, and the voice
+#                                satellite that uses the terminal's access away from home
 #   Alexa                        config/mnemo/alexa.json                (its bridge asks by itself)
 #   web search                   config/mnemo/datenschutz.json          (rag/core.py)
 #   words never searched for     config/mnemo/zugaenge/web-tabu.txt     (rag/core.py)
@@ -37,6 +38,7 @@ EIGENE = REPO / "config" / "mnemo" / "datenschutz.json"
 EXTERN = REPO / "config" / "mnemo" / "zugaenge" / "externes-llm.json"
 TABU = REPO / "config" / "mnemo" / "zugaenge" / "web-tabu.txt"
 ALEXA = REPO / "config" / "mnemo" / "alexa.json"
+RELAIS = REPO / "config" / "mnemo" / "service-webspace.json"
 HA_SPEICHER = REPO / "services" / "smarthome" / "homeassistant" / "config" / ".storage"
 PRIVACY = REPO / "config" / "mnemo" / "privacy.json"
 TAGE_WAHL = (30, 90, 365)
@@ -63,6 +65,7 @@ ZUGAENGE = {
 }
 VERALTET = {"alexa-bridge"}                      # key of the first Alexa way; the bridge asks by itself today
 HA = "home-assistant"
+TERMINAL, VOICE = "terminal", "mnemo-voice"      # VOICE: the same name in job_api.py and rag/api_server.py
 IM_RAUM = ("Antwortet jedem, der im Raum fragt.", "Answers anybody who asks in the room.")
 
 
@@ -144,6 +147,9 @@ def uebersicht() -> dict:
                 zugaenge += [zeile(f"ha:{gid}", titel, einzeln.get(gid, c.get("include_private")), "raum" if raum else "", IM_RAUM if raum else None)
                              for gid, titel, raum in _ha_geraete()]
             zugaenge.append(zeile(cid, t(*name), c.get("include_private"), art, hinweis))
+            if cid == TERMINAL and _lesen(RELAIS).get("terminal_enc_key"):
+                zugaenge.append(zeile(VOICE, t("Mnemo-Voice unterwegs", "Mnemo-Voice away from home"),
+                                      (c.get("geraete") or {}).get(VOICE), "raum", IM_RAUM))
     zugaenge += [zeile(cid, cid, c.get("include_private"), "fremd", ("Eigener Zugang.", "Custom access."))
                  for cid, c in clients.items() if cid not in ZUGAENGE and cid not in VERALTET and c.get("enabled", True)]
     return {
@@ -173,6 +179,8 @@ def _privat_setzen(kennung: str, wert: bool) -> None:
         subprocess.run(["systemctl", "try-restart", "mnemo-alexa-bruecke.service"], capture_output=True, timeout=30)
     elif kennung.startswith("ha:") and kennung[3:] in {g[0] for g in _ha_geraete()} and HA in clients:
         _aendern(ASK_CLIENTS, lambda d: d[HA].setdefault("geraete", {}).update({kennung[3:]: wert}))
+    elif kennung == VOICE and TERMINAL in clients:
+        _aendern(ASK_CLIENTS, lambda d: d[TERMINAL].setdefault("geraete", {}).update({VOICE: wert}))
     elif kennung in clients:
         _aendern(ASK_CLIENTS, lambda d: d[kennung].update(include_private=wert))
     else:

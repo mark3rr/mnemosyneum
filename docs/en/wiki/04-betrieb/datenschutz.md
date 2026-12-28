@@ -46,6 +46,9 @@ devices and phones from Home Assistant appear by themselves; new ones first coun
 Assistant**. For Alexa, Telegram and the tools for other AI programs the page warns, because the answers pass through
 foreign servers. A voice device answers anybody in the room, so the page asks first. With the switch off, voice devices still answer weather, general knowledge and house commands,
 just nothing private. In the chat only the owner's account sees private knowledge.
+**Mnemo-Voice away from home** is the self-built [voice device](../07-sprache-ueberall/voice-waveshare.md) when it asks over
+the relay, without Home Assistant. It then uses the access of the Mnemo-Terminal, but has a switch of its own and never
+reads the terminal's memory. The line appears as soon as the relay is set up.
 
 **What may leave the house?**
 

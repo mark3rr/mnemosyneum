@@ -32,7 +32,7 @@ class DatenschutzTest(unittest.TestCase):
                                                       {"entity_id": "light.c", "device_id": "x"}]}), ("area", {"areas": [{"id": "k", "name": "Küche"}]})):
             (o / f"core.{name}_registry").write_text(json.dumps({"data": inhalt}))
         (o / "alexa.json").write_text(json.dumps({"privat": False}))
-        for ziel, name, wert in ((d, "HA_SPEICHER", o), (d, "ALEXA", o / "alexa.json"), (d, "ASK_CLIENTS", o / "c.json"), (d, "EIGENE", o / "d.json"), (d, "EXTERN", o / "x.json"), (d, "TABU", o / "t.txt"), (d, "PRIVACY", o / "p.json"),
+        for ziel, name, wert in ((d, "HA_SPEICHER", o), (d, "ALEXA", o / "alexa.json"), (d, "ASK_CLIENTS", o / "c.json"), (d, "EIGENE", o / "d.json"), (d, "EXTERN", o / "x.json"), (d, "TABU", o / "t.txt"), (d, "PRIVACY", o / "p.json"), (d, "RELAIS", o / "r.json"),
                                  (d.verlauf, "DATEI", o / "v.json"), (d.hoerkorrektur, "DATEI", o / "k.json"), (g, "ORDNER", o), (g, "DB", o / "g.db"), (g, "EINSTELLUNG", o / "e.json"),
                                  (g, "_vektor", mock.Mock(side_effect=OSError)), (core, "_DATENSCHUTZ_DATEI", o / "d.json"), (core, "_WEB_TABU_DATEI", o / "t.txt"), (core, "_web_tabu_cache", None)):
             p = mock.patch.object(ziel, name, wert)
@@ -72,6 +72,17 @@ class DatenschutzTest(unittest.TestCase):
         self.assertIn("mnemo-alexa-bruecke.service", lauf.call_args.args[0])
         d.setzen("telegram_befehle", False)
         self.assertTrue(json.loads((self.o / "c.json").read_text())["telegram-bridge"]["nur_fragen"])
+
+    def test_sprachgeraet_mit_dem_zugang_des_terminals(self):
+        d.setzen("privat", True, "terminal")
+        self.assertNotIn("mnemo-voice", [e["id"] for e in d.uebersicht()["zugaenge"]])      # no relay, no such way
+        (self.o / "r.json").write_text(json.dumps({"terminal_enc_key": "GEHEIM"}))
+        z = {e["id"]: e for e in d.uebersicht()["zugaenge"]}
+        self.assertEqual((z["terminal"]["privat"], z["mnemo-voice"]["privat"], z["mnemo-voice"]["art"]), (True, False, "raum"))
+        d.setzen("privat", True, "mnemo-voice")
+        d.setzen("privat", False, "terminal")
+        z = {e["id"]: e["privat"] for e in d.uebersicht()["zugaenge"]}
+        self.assertEqual((z["terminal"], z["mnemo-voice"]), (False, True))
 
     def test_websuche_wirkt_in_der_suche(self):
         self.assertTrue(core.websuche_erlaubt())

@@ -101,26 +101,28 @@ def _nur_fragen(client_id: str | None) -> bool:
     return _CLIENTS.get(client_id or "", {}).get("nur_fragen") is True
 
 
-def _client_may_see_private(client_id: str | None) -> bool:
+def _client_may_see_private(client_id: str | None, geraet: object = None) -> bool:
     """ADR-0106: private knowledge objects only for clients that explicitly carry
     "include_private": true in config/mnemo/api-clients.json
     (the device belongs to the owner alone). Default: no --
-    Home Assistant/Alexa answer questions for everyone in the household."""
-    return bool(client_id) and _CLIENTS.get(client_id, {}).get("include_private") is True
+    Home Assistant/Alexa answer questions for everyone in the household.
+    ``geraet``: Home Assistant names the device that was asked; "geraete" in its entry may
+    decide differently for single ones (page "Datenschutz", ADR-0221)."""
+    c = _CLIENTS.get(client_id or "", {})
+    einzeln = (c.get("geraete") or {}).get(geraet) if isinstance(geraet, str) else None
+    return (c.get("include_private") if einzeln is None else einzeln) is True
 
 
 _rate_lock = threading.Lock()
 _rate_windows: dict[str, deque] = defaultdict(deque)
 
 
-# Reminders reach the owner's phone, so only these clients may set, hear or delete them
-# (ADR-0218): Home Assistant with its voice devices, the Mac app and the watch. Not Alexa
-# and nobody who merely may ask questions. The terminal goes through job_api.py.
-_ERINNERN_ERLAUBT = {"home-assistant", "mac-app-chat", "apple-watch"}
+# Every device may do everything, only private knowledge is allowed one by one (owner's rule,
+# ADR-0221). So reminders (ADR-0218) are open to all but clients that merely may ask.
 
 
 def _zeiterinnerung(frage: str, client_id: str | None) -> str | None:
-    if client_id not in _ERINNERN_ERLAUBT:
+    if _nur_fragen(client_id):
         return None
     jobs = str(Path(__file__).resolve().parents[1] / "jobs")
     if jobs not in sys.path:
@@ -294,13 +296,13 @@ class Handler(BaseHTTPRequestHandler):
         if eigene_antwort is None:   # "Erinnere mich um 18 Uhr an …" (ADR-0218)
             eigene_antwort = _zeiterinnerung(question, self.client_id)
         if eigene_antwort is None and not nur_fragen:   # "Sprich: …", "Lies mir … vor" (ADR-0215)
-            eigene_antwort = vorlesen.antwort_fuer(question, _client_may_see_private(self.client_id))
+            eigene_antwort = vorlesen.antwort_fuer(question, _client_may_see_private(self.client_id, payload.get("geraet")))
         if eigene_antwort is not None:
             self._json_response(200, {"answer": eigene_antwort, "sources": [], "request_id": self.request_id})
             return
         _markiere_aktivitaet()   # terminal/voice/Assist is in use -> pause night shift
         result = core.answer(question, top_k=top_k, spoken=spoken, kurz=kurz,
-                             include_private=_client_may_see_private(self.client_id),
+                             include_private=_client_may_see_private(self.client_id, payload.get("geraet")),
                              verlauf=verlauf)
         self._json_response(200, {
             "answer": result["answer"],
@@ -349,13 +351,13 @@ class Handler(BaseHTTPRequestHandler):
         if eigene_antwort is None:   # "Erinnere mich um 18 Uhr an …" (ADR-0218)
             eigene_antwort = _zeiterinnerung(question, self.client_id)
         if eigene_antwort is None and not nur_fragen:   # "Sprich: …", "Lies mir … vor" (ADR-0215)
-            eigene_antwort = vorlesen.antwort_fuer(question, _client_may_see_private(self.client_id))
+            eigene_antwort = vorlesen.antwort_fuer(question, _client_may_see_private(self.client_id, payload.get("geraet")))
         if eigene_antwort is not None:
             ereignisse = iter([{"type": "chunk", "text": eigene_antwort},
                                {"type": "done", "answer": eigene_antwort, "hits": []}])
         else:
             ereignisse = core.answer_stream(question, top_k=top_k, spoken=spoken, kurz=kurz,
-                                            include_private=_client_may_see_private(self.client_id),
+                                            include_private=_client_may_see_private(self.client_id, payload.get("geraet")),
                                             sprache=sprache)
         try:
             for event in ereignisse:

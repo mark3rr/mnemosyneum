@@ -68,7 +68,7 @@ class MnemosyneumConversationAgent(ConversationEntity):
     def supported_languages(self) -> list[str] | Literal["*"]:
         return self._attr_supported_languages
 
-    async def _stream_deltas(self, question: str, language: str | None = None):
+    async def _stream_deltas(self, question: str, language: str | None = None, device_id: str | None = None):
         """Async generator of delta dicts for
         chat_log.async_add_delta_content_stream() -- consumes the Ask
         API's Server-Sent Events (core.answer_stream()'s event shape,
@@ -93,7 +93,8 @@ class MnemosyneumConversationAgent(ConversationEntity):
                 ASK_API_STREAM_URL,
                 # kurz: gemeinsame Kurzantwort-Einstellung aller Sprachwege (ADR-0115)
                 # language: the pipeline's language (ADR-0157 language packs) -> answer in it
-                json={"question": question, "spoken": True, "kurz": True, "language": language},
+                # geraet: whether THIS device may hear private knowledge (page "Datenschutz", ADR-0221)
+                json={"question": question, "spoken": True, "kurz": True, "language": language, "geraet": device_id},
                 headers={"X-Mnemo-Api-Key": api_key},
                 timeout=aiohttp.ClientTimeout(total=60),
             ) as resp:
@@ -163,7 +164,7 @@ class MnemosyneumConversationAgent(ConversationEntity):
             return conversation.async_get_result_from_chat_log(user_input, chat_log)
 
         async for _content in chat_log.async_add_delta_content_stream(
-            user_input.agent_id, self._stream_deltas(user_input.text, user_input.language)
+            user_input.agent_id, self._stream_deltas(user_input.text, user_input.language, user_input.device_id)
         ):
             pass  # each delta is already applied to chat_log as it arrives
 

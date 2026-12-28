@@ -126,6 +126,7 @@
     </div>
 
     <h2 data-en="Who may see private knowledge?">Wer darf Privates sehen?</h2>
+    <p class="note" style="margin:-4px 0 10px" data-en="Every device can do everything: house, weather, timers and general knowledge. Here you only choose who may also answer from your private knowledge.">Alle Geräte können alles: Haus, Wetter, Timer und allgemeines Wissen. Hier wählst du nur, wer auch aus deinem privaten Wissen antworten darf.</p>
     <div class="card"><div id="zugaenge"></div><p class="note" id="chat" style="margin-top:10px"></p></div>
 
     <h2 data-en="What may leave the house?">Was darf das Haus verlassen?</h2>
@@ -198,20 +199,23 @@
     if (!d) return;
     zeigenPasswort();
     // --- in words. Only about questions and knowledge; what else leaves is named below the list.
-    const hinaus = [], teilt = d.zugaenge.filter(z => z.privat && z.hinweis);
-    const fremd = d.zugaenge.filter(z => ["alexa-bridge", "telegram-bridge"].includes(z.id)).map(z => z.titel);
+    const hinaus = [], raum = d.zugaenge.filter(z => z.privat && z.art === "raum"), hin = d.zugaenge.filter(z => z.privat && z.art === "fremd"), teilt = [...raum, ...hin];
+    const fremd = d.zugaenge.filter(z => ["alexa", "telegram-bridge"].includes(z.id)).map(z => z.titel);
     if (d.websuche) hinaus.push(T("Fragen ohne Treffer im eigenen Wissen gehen an die Websuche.", "Questions your own knowledge cannot answer go to the web search."));
     if (fremd.length) hinaus.push(T("Wer hier fragt, dessen Frage und Antwort laufen über den Anbieter: ", "Questions asked here and their answers pass through the provider: ") + fremd.join(", ") + ".");
     if (d.extern.aktiv) hinaus.push(T("Ein externes KI-Modell schreibt Antworten und bekommt dafür Wissensstücke, nie private.", "An external AI model writes answers and gets pieces of knowledge for it, never private ones."));
     if (!d.anmeldung.gesetzt) hinaus.push(T("Das Dashboard hat noch kein Passwort.", "The dashboard has no password yet."));
-    if (teilt.length) hinaus.push(T("Privates hört jeder, der hier fragt: ", "Private knowledge is told to anybody who asks here: ") + teilt.map(z => z.titel).join(", ") + ".");
+    if (raum.length) hinaus.push(T("Privates hört jeder, der hier fragt: ", "Private knowledge is told to anybody who asks here: ") + raum.map(z => z.titel).join(", ") + ".");
+    if (hin.length) hinaus.push(T("Privates geht über fremde Server: ", "Private knowledge passes through foreign servers: ") + hin.map(z => z.titel).join(", ") + ".");
     $("stand").classList.toggle("offen", hinaus.length > 0);
     $("standTitel").textContent = teilt.length ? T("Privates wird geteilt.", "Private knowledge is shared.") : T("Privates Wissen verlässt den Server nur zu dir.", "Private knowledge leaves the server only to you.");
     $("standListe").replaceChildren(...hinaus.map(t => Object.assign(document.createElement("li"), {textContent:t})));
     // --- who
     $("zugaenge").replaceChildren(...d.zugaenge.map(z => zeile(z.titel, z.hinweis, z.privat, an => setzen("privat", an, z.id),
-      {fest:!z.moeglich, frage:z.hinweis ? z.titel + ": " + z.hinweis + " " + T("Trotzdem erlauben?", "Allow anyway?") : ""})));
+      {frage:z.hinweis ? z.titel + ": " + z.hinweis + " " + T("Trotzdem erlauben?", "Allow anyway?") : ""})));
     $("chat").textContent = d.chat_konten ? T("Im Chat sieht Privates nur das Konto des Besitzers.", "In the chat only the owner's account sees private knowledge.") : T("Im Chat sieht niemand Privates.", "In the chat nobody sees private knowledge.");
+    if (d.telegram_befehle !== null) $("zugaenge").append(zeile(T("Telegram: auch Befehle und Listen", "Telegram: commands and lists too"), T("Eigene Sprachbefehle, Einkaufsliste und Erinnerungen.", "Your custom commands, shopping list and reminders."),
+      d.telegram_befehle, an => setzen("telegram_befehle", an), {frage:T("Das dürfen dann alle freigegebenen Telegram-Chats, nicht nur du. Erlauben?", "Every approved Telegram chat may then do this, not only you. Allow?")}));
     // --- out
     $("hinaus").replaceChildren(
       zeile(T("Websuche bei unbekannten Fragen", "Web search for unknown questions"), T("Nur die Frage geht hinaus, nie dein Wissen.", "Only the question leaves, never your knowledge."), d.websuche, an => setzen("websuche", an)),

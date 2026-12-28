@@ -40,9 +40,11 @@ their own login. The load figures and the names of the tiles stay open, because 
 without a key.
 
 **Who may see private knowledge?** Private is knowledge marked "privat" (see
-[Knowledge objects](../03-wissenssystem/wissensobjekte.md)). One switch per access. Alexa, Telegram and the tools
-for other AI programs cannot be allowed, because their answers pass through foreign servers. Home Assistant answers
-anybody in the room, so the page asks first. With the switch off, voice devices still answer weather, general knowledge and house commands,
+[Knowledge objects](../03-wissenssystem/wissensobjekte.md)). **Every device can do everything**: house, weather,
+timers and general knowledge. Here you only choose who may also answer from private knowledge, device by device. Voice
+devices and phones from Home Assistant appear by themselves; new ones first count as **Other devices in Home
+Assistant**. For Alexa, Telegram and the tools for other AI programs the page warns, because the answers pass through
+foreign servers. A voice device answers anybody in the room, so the page asks first. With the switch off, voice devices still answer weather, general knowledge and house commands,
 just nothing private. In the chat only the owner's account sees private knowledge.
 
 **What may leave the house?**
@@ -72,7 +74,9 @@ days, 90 days or a year, or emptied at once. Also how many messages and job hist
   It is on the server in `config/mnemo/job-api-clients.json`.
 - **The dashboard cannot be reached at all:** if the Job API does not answer, it stays locked. Check
   `systemctl status mnemo-job-api`.
-- **A switch is grey:** the access runs through foreign servers, or the service is not set up.
+- **A switch is grey:** the service is not set up.
+- **The Telegram bot carries out no commands:** by default it only answers questions, because several people may be
+  approved. **Telegram: commands and lists too** allows more.
 - **Something is missing here:** [notifications](../02-dienste/mitteilungen.md), [iCloud](icloud-sync.md) and
   [backups](backups.md) have pages of their own. The weather forecast comes from Open-Meteo, which only gets the place.
 

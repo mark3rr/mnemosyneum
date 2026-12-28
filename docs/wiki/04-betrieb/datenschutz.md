@@ -40,9 +40,11 @@ Immich oder Home Assistant haben ihre eigene Anmeldung. Offen bleiben die Auslas
 weil Terminal und Apps sie ohne Schlüssel lesen.
 
 **Wer darf Privates sehen?** Privat ist Wissen mit der Kennzeichnung „privat“ (siehe
-[Wissensobjekte](../03-wissenssystem/wissensobjekte.md)). Je Zugang ein Schalter. Alexa, Telegram und die
-Werkzeuge für andere KI-Programme lassen sich nicht freigeben, weil ihre Antworten über fremde Server laufen.
-Home Assistant antwortet jedem im Raum, deshalb fragt die Seite vorher nach. Ist der Schalter aus, beantworten
+[Wissensobjekte](../03-wissenssystem/wissensobjekte.md)). **Alle Geräte können alles**: Haus, Wetter, Timer und allgemeines Wissen.
+Hier wählst du nur, wer auch aus privatem Wissen antworten darf, für jedes Gerät einzeln. Sprachgeräte und Handys aus
+Home Assistant erscheinen von selbst; neue gelten zuerst wie **Andere Geräte in Home Assistant**. Bei Alexa, Telegram
+und den Werkzeugen für andere KI-Programme warnt die Seite, weil die Antworten über fremde Server laufen.
+Ein Sprachgerät antwortet jedem im Raum, deshalb fragt die Seite vorher nach. Ist der Schalter aus, beantworten
 Sprachgeräte weiter Wetter, allgemeines Wissen und Hausbefehle, nur nichts Privates. Im Chat sieht Privates nur das
 Konto des Besitzers.
 
@@ -75,7 +77,9 @@ Auftragsverläufe bleiben.
   setzen. Er steht auf dem Server in `config/mnemo/job-api-clients.json`.
 - **Das Dashboard ist gar nicht erreichbar:** Antwortet die Job API nicht, bleibt es zu. Prüfen:
   `systemctl status mnemo-job-api`.
-- **Ein Schalter ist grau:** Der Zugang läuft über fremde Server, oder der Dienst ist nicht eingerichtet.
+- **Ein Schalter ist grau:** Der Dienst ist nicht eingerichtet.
+- **Der Telegram-Bot führt keine Befehle aus:** Voreingestellt beantwortet er nur Fragen, weil mehrere Personen
+  freigegeben sein können. **Telegram: auch Befehle und Listen** schaltet mehr frei.
 - **Etwas fehlt hier:** [Mitteilungen](../02-dienste/mitteilungen.md), [iCloud](icloud-sync.md) und
   [Backups](backups.md) haben eigene Seiten. Die Wettervorhersage kommt von Open-Meteo und bekommt nur den Ort.
 

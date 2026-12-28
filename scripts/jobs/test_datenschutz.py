@@ -27,7 +27,12 @@ class DatenschutzTest(unittest.TestCase):
                                               "telegram-bridge": {"key": "c", "include_private": True}, "alt": {"key": "e", "enabled": False}}))
         (o / "c.json").chmod(0o640)
         (o / "x.json").write_text(json.dumps({"base_url": "https://x", "api_key": "SEHRGEHEIM", "modell": "m", "aktiv": False}))
-        for ziel, name, wert in ((d, "ASK_CLIENTS", o / "c.json"), (d, "EIGENE", o / "d.json"), (d, "EXTERN", o / "x.json"), (d, "TABU", o / "t.txt"), (d, "PRIVACY", o / "p.json"),
+        for name, inhalt in (("device", {"devices": [{"id": "sat", "name": "Voice PE", "area_id": "k"}, {"id": "tel", "name": "Handy"}, {"id": "x", "name": "Lampe"}]}),
+                             ("entity", {"entities": [{"entity_id": "assist_satellite.a", "device_id": "sat"}, {"entity_id": "sensor.b", "device_id": "tel", "platform": "mobile_app"},
+                                                      {"entity_id": "light.c", "device_id": "x"}]}), ("area", {"areas": [{"id": "k", "name": "Küche"}]})):
+            (o / f"core.{name}_registry").write_text(json.dumps({"data": inhalt}))
+        (o / "alexa.json").write_text(json.dumps({"privat": False}))
+        for ziel, name, wert in ((d, "HA_SPEICHER", o), (d, "ALEXA", o / "alexa.json"), (d, "ASK_CLIENTS", o / "c.json"), (d, "EIGENE", o / "d.json"), (d, "EXTERN", o / "x.json"), (d, "TABU", o / "t.txt"), (d, "PRIVACY", o / "p.json"),
                                  (d.verlauf, "DATEI", o / "v.json"), (d.hoerkorrektur, "DATEI", o / "k.json"), (g, "ORDNER", o), (g, "DB", o / "g.db"), (g, "EINSTELLUNG", o / "e.json"),
                                  (g, "_vektor", mock.Mock(side_effect=OSError)), (core, "_DATENSCHUTZ_DATEI", o / "d.json"), (core, "_WEB_TABU_DATEI", o / "t.txt"), (core, "_web_tabu_cache", None)):
             p = mock.patch.object(ziel, name, wert)
@@ -37,9 +42,10 @@ class DatenschutzTest(unittest.TestCase):
     def test_uebersicht_ohne_geheimnisse(self):
         u = d.uebersicht()
         self.assertNotIn("GEHEIM", json.dumps(u))
-        z = {e["id"]: (e["privat"], e["moeglich"]) for e in u["zugaenge"]}
-        # Telegram never counts as allowed, even if a file says so; a disabled key is not listed.
-        self.assertEqual(z, {"terminal": (False, True), "home-assistant": (False, True), "telegram-bridge": (False, False)})
+        # A disabled key is not listed; the single devices stand before "other devices".
+        self.assertEqual([(e["id"], e["privat"], e["art"]) for e in u["zugaenge"]],
+                         [("terminal", False, ""), ("ha:tel", False, ""), ("ha:sat", False, "raum"), ("home-assistant", False, "raum"), ("alexa", False, "fremd"), ("telegram-bridge", True, "fremd")])
+        self.assertEqual([e["titel"] for e in u["zugaenge"]][1:3], ["Handy (Home-Assistant-App)", "Sprachgerät Küche"])
 
     def test_privates_freigeben_und_entziehen(self):
         d.setzen("privat", True, "terminal")
@@ -48,10 +54,24 @@ class DatenschutzTest(unittest.TestCase):
         self.assertEqual((self.o / "c.json").stat().st_mode & 0o777, 0o640)
         d.setzen("privat", False, "terminal")
         self.assertFalse(json.loads((self.o / "c.json").read_text())["terminal"]["include_private"])
-        for kennung in ("telegram-bridge", "gibtsnicht"):
+        for kennung in ("gibtsnicht", "ha:gibtsnicht", ""):
             with self.assertRaises(d.DatenschutzFehler):
                 d.setzen("privat", True, kennung)
-        d.setzen("privat", False, "telegram-bridge")                # taking away always works
+
+    def test_jedes_geraet_einzeln(self):
+        d.setzen("privat", True, "ha:tel")
+        z = {e["id"]: e["privat"] for e in d.uebersicht()["zugaenge"]}
+        self.assertEqual((z["ha:tel"], z["ha:sat"], z["home-assistant"]), (True, False, False))
+        d.setzen("privat", True, "home-assistant")                   # the others -- a device set by hand keeps its own
+        d.setzen("privat", False, "ha:sat")
+        z = {e["id"]: e["privat"] for e in d.uebersicht()["zugaenge"]}
+        self.assertEqual((z["ha:tel"], z["ha:sat"], z["home-assistant"]), (True, False, True))
+        with mock.patch.object(d.subprocess, "run") as lauf:
+            d.setzen("privat", True, "alexa")
+        self.assertTrue(json.loads((self.o / "alexa.json").read_text())["privat"])
+        self.assertIn("mnemo-alexa-bruecke.service", lauf.call_args.args[0])
+        d.setzen("telegram_befehle", False)
+        self.assertTrue(json.loads((self.o / "c.json").read_text())["telegram-bridge"]["nur_fragen"])
 
     def test_websuche_wirkt_in_der_suche(self):
         self.assertTrue(core.websuche_erlaubt())

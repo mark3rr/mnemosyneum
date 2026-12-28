@@ -6,7 +6,9 @@
 # what may leave the house, what is kept. It stores nothing twice: every value is read
 # from and written to the place where it takes effect.
 #
-#   include_private per client   config/mnemo/api-clients.json          (Ask API, ADR-0106)
+#   include_private per client   config/mnemo/api-clients.json          (Ask API, ADR-0106);
+#                                "geraete" there: single devices of Home Assistant
+#   Alexa                        config/mnemo/alexa.json                (its bridge asks by itself)
 #   web search                   config/mnemo/datenschutz.json          (rag/core.py)
 #   words never searched for     config/mnemo/zugaenge/web-tabu.txt     (rag/core.py)
 #   external model               config/mnemo/zugaenge/externes-llm.json
@@ -21,6 +23,7 @@ import fcntl
 import json
 import os
 import re
+import subprocess
 from pathlib import Path
 
 import gedaechtnis
@@ -33,6 +36,8 @@ ASK_CLIENTS = REPO / "config" / "mnemo" / "api-clients.json"
 EIGENE = REPO / "config" / "mnemo" / "datenschutz.json"
 EXTERN = REPO / "config" / "mnemo" / "zugaenge" / "externes-llm.json"
 TABU = REPO / "config" / "mnemo" / "zugaenge" / "web-tabu.txt"
+ALEXA = REPO / "config" / "mnemo" / "alexa.json"
+HA_SPEICHER = REPO / "services" / "smarthome" / "homeassistant" / "config" / ".storage"
 PRIVACY = REPO / "config" / "mnemo" / "privacy.json"
 TAGE_WAHL = (30, 90, 365)
 MAX_TABU = 200
@@ -42,19 +47,23 @@ class DatenschutzFehler(ValueError):
     """Invalid input; the Job API answers 400."""
 
 
-# Who asks the knowledge base: name, and why private knowledge may not be allowed at all
-# (its answers pass through foreign servers) or needs a second thought.
+# Who asks the knowledge base. Every access may be allowed (owner's rule: all can do everything,
+# private knowledge is decided one by one). The kind says what the page has to warn about:
+# "raum" answers anybody who asks there, "fremd" passes through foreign servers.
 ZUGAENGE = {
-    "terminal": (("Mnemo-Terminal", "Mnemo-Terminal"), "", ""),
-    "mac-app-chat": (("Mac-App", "Mac app"), "", ""),
-    "apple-watch": (("Apple Watch", "Apple Watch"), "", ""),
-    "home-assistant": (("Home Assistant und Sprachgeräte", "Home Assistant and voice devices"), "",
-                       ("Antwortet jedem, der im Raum fragt.", "Answers anybody who asks in the room.")),
-    "alexa-bridge": (("Alexa", "Alexa"), ("Antworten laufen über Amazon.", "Answers pass through Amazon."), ""),
-    "telegram-bridge": (("Telegram-Bot", "Telegram bot"), ("Antworten laufen über Telegram.", "Answers pass through Telegram."), ""),
-    "mcpo": (("Werkzeuge für andere KI-Programme", "Tools for other AI programs"),
-             ("Kann an KI-Dienste im Internet gehen.", "May reach AI services on the internet."), ""),
+    "terminal": (("Mnemo-Terminal", "Mnemo-Terminal"), "", None),
+    "mac-app-chat": (("Mac-App", "Mac app"), "", None),
+    "apple-watch": (("Apple Watch", "Apple Watch"), "", None),
+    "home-assistant": (("Andere Geräte in Home Assistant", "Other devices in Home Assistant"), "raum",
+                       ("Antwortet jedem, der dort fragt.", "Answers anybody who asks there.")),
+    "alexa": (("Alexa", "Alexa"), "fremd", ("Antworten laufen über Amazon, und jeder im Raum kann fragen.", "Answers pass through Amazon, and anybody in the room can ask.")),
+    "telegram-bridge": (("Telegram-Bot", "Telegram bot"), "fremd", ("Antworten laufen über Telegram, an alle freigegebenen Chats.", "Answers pass through Telegram, to every approved chat.")),
+    "mcpo": (("Werkzeuge für andere KI-Programme", "Tools for other AI programs"), "fremd",
+             ("Kann an KI-Dienste im Internet gehen.", "May reach AI services on the internet.")),
 }
+VERALTET = {"alexa-bridge"}                      # key of the first Alexa way; the bridge asks by itself today
+HA = "home-assistant"
+IM_RAUM = ("Antwortet jedem, der im Raum fragt.", "Answers anybody who asks in the room.")
 
 
 # --- Files -------------------------------------------------------------------
@@ -96,18 +105,50 @@ def _extern() -> dict:
     return {"eingerichtet": all(k.get(f) for f in ("base_url", "api_key", "modell")), "aktiv": bool(k.get("aktiv"))}
 
 
+def _ha_geraete() -> list[tuple[str, str, bool]]:
+    """(id, name, answers a whole room) of the voice devices and phones Home Assistant knows."""
+    try:
+        geraete = json.loads((HA_SPEICHER / "core.device_registry").read_text(encoding="utf-8"))["data"]["devices"]
+        dinge = json.loads((HA_SPEICHER / "core.entity_registry").read_text(encoding="utf-8"))["data"]["entities"]
+        raeume = {a["id"]: a["name"] for a in json.loads((HA_SPEICHER / "core.area_registry").read_text(encoding="utf-8"))["data"]["areas"]}
+    except (OSError, ValueError, KeyError):
+        return []
+    satelliten = {e.get("device_id") for e in dinge if e["entity_id"].startswith("assist_satellite.")}
+    handys = {e.get("device_id") for e in dinge if e.get("platform") == "mobile_app"}
+    aus = []
+    for g in geraete:
+        name = g.get("name_by_user") or g.get("name") or ""
+        if g["id"] in satelliten:
+            # A name given by the owner, else the room, else the model: "Voice 0b0564" says nothing.
+            wo = raeume.get(g.get("area_id")) or f"({g.get('model') or name})"
+            aus.append((g["id"], g.get("name_by_user") or t(f"Sprachgerät {wo}", f"Voice device {wo}"), True))
+        elif g["id"] in handys:
+            aus.append((g["id"], t(f"{name} (Home-Assistant-App)", f"{name} (Home Assistant app)"), False))
+    return sorted(aus, key=lambda a: a[1].lower())
+
+
 def uebersicht() -> dict:
     clients, eigene, g = _lesen(ASK_CLIENTS), _lesen(EIGENE), gedaechtnis.uebersicht()
+
+    def zeile(kennung: str, titel: str, privat: bool, art: str = "", hinweis: tuple | None = None) -> dict:
+        return {"id": kennung, "titel": titel, "privat": bool(privat), "art": art, "hinweis": t(*hinweis) if hinweis else ""}
     zugaenge = []
-    for cid, c in clients.items():
-        name, gesperrt, warnung = ZUGAENGE.get(cid, ((cid, cid), "", ("Eigener Zugang.", "Custom access.")))
-        if c.get("enabled", True):
-            zugaenge.append({"id": cid, "titel": t(*name), "privat": bool(c.get("include_private")) and not gesperrt,
-                             "moeglich": not gesperrt, "hinweis": t(*(gesperrt or warnung)) if gesperrt or warnung else ""})
-    reihe = list(ZUGAENGE)
-    zugaenge.sort(key=lambda z: reihe.index(z["id"]) if z["id"] in reihe else 99)
+    for cid, (name, art, hinweis) in ZUGAENGE.items():
+        c = clients.get(cid) or {}
+        if cid == "alexa":
+            if ALEXA.exists():
+                zugaenge.append(zeile(cid, t(*name), _lesen(ALEXA).get("privat") is True, art, hinweis))
+        elif c.get("enabled", True) and c:
+            if cid == HA:
+                einzeln = c.get("geraete") or {}
+                zugaenge += [zeile(f"ha:{gid}", titel, einzeln.get(gid, c.get("include_private")), "raum" if raum else "", IM_RAUM if raum else None)
+                             for gid, titel, raum in _ha_geraete()]
+            zugaenge.append(zeile(cid, t(*name), c.get("include_private"), art, hinweis))
+    zugaenge += [zeile(cid, cid, c.get("include_private"), "fremd", ("Eigener Zugang.", "Custom access."))
+                 for cid, c in clients.items() if cid not in ZUGAENGE and cid not in VERALTET and c.get("enabled", True)]
     return {
         "zugaenge": zugaenge,
+        "telegram_befehle": None if "telegram-bridge" not in clients else not clients["telegram-bridge"].get("nur_fragen"),
         "chat_konten": len(_lesen(PRIVACY).get("openwebui_owner_emails") or []),
         "websuche": bool(eigene.get("websuche", True)),
         "tabu": _tabu(),
@@ -124,13 +165,28 @@ def _ja_nein(wert) -> bool:
     return wert
 
 
+def _privat_setzen(kennung: str, wert: bool) -> None:
+    clients = _lesen(ASK_CLIENTS)
+    if kennung == "alexa" and ALEXA.exists():
+        _aendern(ALEXA, lambda d: d.update(privat=wert))
+        # The bridge has no right to read our files: systemd hands it the settings at its start.
+        subprocess.run(["systemctl", "try-restart", "mnemo-alexa-bruecke.service"], capture_output=True, timeout=30)
+    elif kennung.startswith("ha:") and kennung[3:] in {g[0] for g in _ha_geraete()} and HA in clients:
+        _aendern(ASK_CLIENTS, lambda d: d[HA].setdefault("geraete", {}).update({kennung[3:]: wert}))
+    elif kennung in clients:
+        _aendern(ASK_CLIENTS, lambda d: d[kennung].update(include_private=wert))
+    else:
+        raise DatenschutzFehler(t("Diesen Zugang gibt es nicht.", "There is no such access."))
+
+
 def setzen(feld: str, wert, kennung: str = "") -> None:
     if feld == "privat":
-        if kennung not in _lesen(ASK_CLIENTS):
-            raise DatenschutzFehler(t("Diesen Zugang gibt es nicht.", "There is no such access."))
-        if _ja_nein(wert) and ZUGAENGE.get(kennung, ("", "", ""))[1]:
-            raise DatenschutzFehler(t("Hier geht das nicht: Die Antworten verlassen das Haus.", "Not possible here: the answers leave the house."))
-        _aendern(ASK_CLIENTS, lambda d: d[kennung].update(include_private=wert))
+        _privat_setzen(kennung, _ja_nein(wert))
+    elif feld == "telegram_befehle":
+        if "telegram-bridge" not in _lesen(ASK_CLIENTS):
+            raise DatenschutzFehler(t("Der Telegram-Bot ist nicht eingerichtet.", "The Telegram bot is not set up."))
+        _ja_nein(wert)
+        _aendern(ASK_CLIENTS, lambda d: d["telegram-bridge"].update(nur_fragen=not wert))
     elif feld == "websuche":
         _ja_nein(wert)
         _aendern(EIGENE, lambda d: d.update(websuche=wert))

@@ -69,7 +69,8 @@ The page TASTEN lists all key combinations. **Tab** opens the next page, **Fn + 
 ## Notices
 
 About every 2 minutes the device asks for open proposals and server warnings. New ones come with a soft tone
-and a line at the bottom, the number at the top right counts all. **Fn + M** opens the list. Confirming
+and a line at the bottom, the number at the top right counts all. **Fn + M** opens the list. There,
+a **digit** removes that entry and **Del** removes all, on this device only: a proposal stays open. Confirming
 is only possible in the iPhone app. Locked or dark it does not ask, missed ones follow afterwards.
 
 ## Status

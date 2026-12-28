@@ -4,7 +4,7 @@
 
 The Mnemo-Terminal on the M5 Cardputer ADV has these keys and key combinations: Tab = next
 page, Fn + Tab = previous page, Enter = send, Del = delete a character, hold Esc = speak, Fn + ; = scroll up,
-Fn + . = scroll down, Fn + L = lock, Fn + M = notices, Fn + R = restart, Fn + T = sound test. There are no
+Fn + . = scroll down, Fn + L = lock, Fn + M = notices (there: digit = remove one, Del = remove all), Fn + R = restart, Fn + T = sound test. There are no
 combinations with Ctrl. The Cardputer ADV is used with its keyboard only, the display is not
 a touchscreen. The device shows German labels.
 
@@ -19,7 +19,7 @@ up Wi-Fi and a password, and lock the device.
 
 ## Requirements
 
-- A [Mnemo-Terminal](mnemo-terminal.md) that is set up (keys as of firmware 1.0.55).
+- A [Mnemo-Terminal](mnemo-terminal.md) that is set up (keys as of firmware 1.0.56).
   The page SETUP shows the version running on the Cardputer ADV. What differs in 1.0.45 is
   listed under "Common problems".
 - For spoken questions on the Cardputer ADV: a microSD card in the slot.
@@ -93,9 +93,14 @@ such as graphics cards, AI models, disks and network, Fn + ; goes back up.
 
 **Notices on the Cardputer ADV (notifications):** from firmware 1.0.53 on, the device announces open
 proposals and server warnings with a soft tone and a line at the bottom. The number at the top right
-counts all of them. Fn + M opens the list, any key closes it. Confirming is only possible in the
+counts all of them. Fn + M opens the list, any other key closes it. Confirming is only possible in the
 iPhone app. What appears here is chosen on the dashboard under
 [Notifications](../02-dienste/mitteilungen.md).
+
+**Removing or deleting notices on the Mnemo-Terminal (Cardputer ADV):** from firmware 1.0.56 on, open the
+list with Fn + M; the digit in front of an entry removes that one, Del removes all listed ones. This only
+changes what the device shows: a proposal still waits in the iPhone app, and a fault is not fixed by it. If the
+fault comes back after it was fixed, it is announced again. Settled entries disappear by themselves.
 
 **When the Cardputer ADV asks for notices:** about every 2 minutes, but not while you type or speak,
 not while locked and not with a dark display. Missed ones follow after waking or unlocking.
@@ -153,7 +158,7 @@ comes with firmware 1.0.51. Before that, SETUP is the last page and Fn + Tab mov
 
 **What has been tested on the Mnemo-Terminal (Cardputer ADV):** 1.0.54 is confirmed (2026-12-28): the firmware
 runs on the device, including typed read-aloud requests. The other changes since 1.0.48 (notices, more status
-values, Fn + Tab, no click on leaving the page) have individually been tested in the simulator only, and so has 1.0.55.
+values, Fn + Tab, no click on leaving the page) have individually been tested in the simulator only, and so have 1.0.55 and 1.0.56.
 
 ---
 

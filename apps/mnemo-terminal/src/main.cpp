@@ -59,7 +59,7 @@ static const uint32_t OFF_AFTER_MS = 180000;
 #define LOGO_BEHIND_TEXT 48            // per cent; text over it has to stay easy to read
 #endif
 static const uint32_t C_BG = 0x000000, C_FG = 0xFFFFFF, C_MUTED = 0xC9D3F2, C_LINE = 0x3A3A50,
-                      C_VIOLET = 0xC8B4FF, C_CYAN = 0x7FEEFF, C_WARN = 0xFFCD75, C_CRIT = 0xFF879B;
+                      C_VIOLET = 0xAC82FF, C_CYAN = 0x3CDCFF, C_WARN = 0xFFB938, C_CRIT = 0xFF5F7A;
 
 // --- state -------------------------------------------------------------------
 
@@ -1053,8 +1053,8 @@ static void parseStats(const String &body)
 
 // Notices from the server: proposals waiting for a yes in the iPhone app, and warnings. Read only.
 // New ones are recognised by their ids, which are kept over a restart.
-static std::vector<String> hints;            // texts, newest first
-static int hintCount = 0;                    // all, also those not listed
+static std::vector<String> hints, hintIds;   // texts, newest first, and their ids
+static int hintCount = 0;                    // all, also those not listed, but without the removed ones
 static uint32_t hintsMs = 0;                 // last question, 0 = ask as soon as possible
 static uint32_t hintNewsUntil = 0;           // the newest one is shown at the bottom until then
 static bool hintsOpen = false;               // the list covers the page (Fn + M)
@@ -1069,17 +1069,44 @@ static bool fetchHints()                     // true if something new is among t
     JsonDocument d;
     if (code != 200 || deserializeJson(d, body) || !d["eintraege"].is<JsonArray>()) return false;   // tried again later
     String known = "," + prefs.getString("hints", "") + ",", ids;
+    String removed = "," + prefs.getString("hintsoff", "") + ",", stillRemoved;
     bool news = false;
+    int skipped = 0;
     hints.clear();
+    hintIds.clear();
     for (JsonVariant v : d["eintraege"].as<JsonArray>()) {
         String id = v["id"] | "";
+        ids += (ids.length() ? "," : "") + id;
+        if (removed.indexOf("," + id + ",") >= 0) {
+            stillRemoved += (stillRemoved.length() ? "," : "") + id;
+            skipped++;
+            continue;
+        }
+        hintIds.push_back(id);
         hints.push_back(String(v["art"] == "warnung" ? "! " : "- ") + (v["text"] | ""));
         if (known.indexOf("," + id + ",") < 0) news = true;
-        ids += (ids.length() ? "," : "") + id;
     }
-    hintCount = d["anzahl"] | (int)hints.size();
+    hintCount = max((d["anzahl"] | 0) - skipped, (int)hints.size());
     if ("," + ids + "," != known) prefs.putString("hints", ids);
+    // An entry the server no longer sends is settled. If the same fault comes back, it is shown again.
+    if ("," + stillRemoved + "," != removed) prefs.putString("hintsoff", stillRemoved);
     return news;
+}
+
+// Removes entry `i` from this device's list, -1 = all listed ones. Nothing is sent: a proposal still
+// waits for its answer in the iPhone app.
+static void removeHint(int i)
+{
+    if (i >= (int)hints.size() || !hints.size()) return;
+    String off = prefs.getString("hintsoff", "");
+    for (int k = hints.size() - 1; k >= 0; k--) {
+        if (i >= 0 && k != i) continue;
+        off += (off.length() ? "," : "") + hintIds[k];
+        hintIds.erase(hintIds.begin() + k);
+        hints.erase(hints.begin() + k);
+        hintCount--;
+    }
+    prefs.putString("hintsoff", off);
 }
 
 static bool printable(const String &s)
@@ -1904,7 +1931,7 @@ static void drawHeader()
     canvas.setTextColor(col(bat >= 0 && bat < 15 ? C_CRIT : C_FG));
     canvas.drawRightString(b, 236, 3);
     if (hintCount) {
-        canvas.fillRoundRect(180, 2, 9, 12, 3, col(C_WARN));
+        canvas.fillRoundRect(180, 2, 9, 12, 3, col(C_CYAN));
         canvas.setTextColor(col(C_BG));
         canvas.drawString(hintCount > 9 ? String("+") : String(hintCount), 182, 3);
     }
@@ -2162,8 +2189,9 @@ static void drawLock()
 // The Mnemosyneum logo as small colour blocks, one per character: denser character = brighter.
 // Colours as in the app icon: the frame and the M each run from cyan (top left) to violet (bottom
 // right), the three nodes (drawn with @) have one colour each. `percent` dims it for the background.
-static void drawLogo(int centreY, int rowHeight, int percent)
+static void drawLogo(int percent)
 {
+    const int centreY = 67, rowHeight = 4;
     // Centred by its real bounding box, not by its padded text width.
     static int minx = 999, maxx = -1, miny = 999, maxy = -1;
     if (maxx < 0)
@@ -2181,7 +2209,7 @@ static void drawLogo(int centreY, int rowHeight, int percent)
             int px = (x - minx) * cw, py = (y - miny) * rowHeight, k = (px + py) * 255 / (w + h);
             if (c == '@') k = y < 8 ? 0 : x < 20 ? 140 : 255;
             else if (x >= 13 && x <= 34 && y >= 7 && y <= 15) k = constrain(((x - 13) * 12 + (y - 7) * 20) * 255 / 420, 0, 255);   // the M
-            uint32_t r = (110 + 36 * k / 255) * dim / 255, g = (212 - 101 * k / 255) * dim / 255, bl = (239 - 3 * k / 255) * dim / 255;
+            uint32_t r = (30 + 120 * k / 255) * dim / 255, g = (205 - 130 * k / 255) * dim / 255, bl = 255 * dim / 255;
             canvas.fillRect(120 - w / 2 + px, centreY - h / 2 + py, cw - 1, rowHeight - 1, col(r << 16 | g << 8 | bl));
         }
 }
@@ -2190,20 +2218,20 @@ static void drawHints()
 {
     canvas.setFont(&fonts::efontJA_12);
     std::vector<String> lines;
-    for (auto &h : hints) for (auto &l : wrap(h, 226)) lines.push_back(l);
+    for (size_t i = 0; i < hints.size(); i++) for (auto &l : wrap(String((int)i + 1) + " " + hints[i], 226)) lines.push_back(l);
     if (hintCount > (int)hints.size()) lines.push_back("und " + String(hintCount - (int)hints.size()) + " weitere");
     if (lines.empty()) lines.push_back("Keine Meldungen.");
     drawLines(lines, 22, 114, C_FG);
     canvas.drawFastHLine(0, 116, 240, col(C_LINE));
     canvas.setFont(&fonts::efontJA_10);
     canvas.setTextColor(col(C_MUTED));
-    canvas.drawString("Bestätigen in der iPhone-App. Taste = zurück", 4, 120);
+    canvas.drawString(hints.size() ? "Zahl = entfernen   Del = alle   Tab = zurück" : "Taste = zurück", 4, 120);
 }
 
 static void draw()
 {
     canvas.fillSprite(col(C_BG));
-    drawLogo(67, 4, LOGO_BEHIND_TEXT);
+    drawLogo(LOGO_BEHIND_TEXT);
     drawHeader();
     if (locked) drawLock();
     else if (hintsOpen) drawHints();
@@ -2217,7 +2245,7 @@ static void draw()
     if (hintNewsUntil && (int32_t)(hintNewsUntil - millis()) > 0 && hints.size() && !locked && !hintsOpen && !talking && !input.length()) {
         canvas.fillRect(0, 117, 240, 18, col(C_BG));
         canvas.setFont(&fonts::efontJA_10);
-        canvas.setTextColor(col(C_WARN));
+        canvas.setTextColor(col(C_CYAN));
         canvas.drawString(wrap("Neu, Fn+M öffnet: " + hints[0].substring(2), 232)[0], 4, 120);
     }
     canvas.pushSprite(&M5.Display, 0, 0);
@@ -2300,8 +2328,14 @@ static void handleKeys()
     if (locked && (k.tab || k.fn || lockWaitS())) return;   // only typing, Del and Enter
     bool toggle = k.fn && k.word.size() == 1 && (k.word[0] == 'm' || k.word[0] == 'M');
     bool turn = k.fn && k.word.size() == 1 && (k.word[0] == ';' || k.word[0] == '.');
-    if (toggle || (hintsOpen && !turn)) {            // any key closes the list
+    if (toggle || (hintsOpen && !turn)) {            // any other key closes the list
         if (!toggle && k.fn && !k.word.size() && !k.tab) return;     // Fn alone, more follows
+        bool digit = !k.fn && k.word.size() == 1 && k.word[0] >= '1' && k.word[0] <= '9';
+        if (hintsOpen && hints.size() && (digit || k.del)) {
+            removeHint(k.del ? -1 : k.word[0] - '1');
+            scroll = 0;
+            return;
+        }
         hintsOpen = !hintsOpen;
         hintNewsUntil = 0;
         scroll = 0;
@@ -2438,7 +2472,7 @@ static void handleSerial()
 static void drawSplash(uint32_t ms)
 {
     canvas.fillSprite(col(C_BG));
-    drawLogo(60, 5, 100);
+    drawLogo(100);                               // same size and place as behind the pages
     canvas.setFont(&fonts::efontJA_10);
     canvas.setTextColor(col(C_VIOLET));
     canvas.drawCenterString("Mnemosyneum", 120, 124);
@@ -2561,7 +2595,7 @@ void loop()
         if (page == P_LISTE && (listFetchedMs <= pageSinceMs || millis() - listFetchedMs > LIST_EVERY_MS)) fetchList();
         // Not while something is typed or said: a question to the server blocks the keyboard.
         if (key.length() && !talking && !input.length() && setupMode == 0 && millis() - lastKeyMs > 3000 &&
-            (!hintsMs || millis() - hintsMs > HINTS_EVERY_MS) && fetchHints()) {
+            (!hintsMs || (!hintsOpen && millis() - hintsMs > HINTS_EVERY_MS)) && fetchHints()) {   // open: the numbers stay
             hintNewsUntil = millis() + 10000;
             draw();
             hintTone();

@@ -72,6 +72,7 @@ Die Seite TASTEN zeigt alle Tastenkombinationen. **Tab** blättert zur nächsten
 
 Etwa alle 2 Minuten fragt das Gerät nach offenen Vorschlägen und Warnungen des Servers. Neues meldet es mit
 einem leisen Ton und einer Zeile unten, die Zahl oben rechts zeigt alle. **Fn + M** öffnet die Liste.
+Darin entfernt eine **Zahl** den Eintrag, **Del** alle. Das gilt nur für dieses Gerät, ein Vorschlag bleibt offen.
 Bestätigt wird nur in der iPhone-App. Gesperrt oder dunkel fragt es nicht, Verpasstes kommt danach.
 
 ## Status

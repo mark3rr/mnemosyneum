@@ -91,4 +91,10 @@
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { apply(); });
   else apply();
+
+  // --- The freely chosen name of the installation (ADR-0226) --------------------
+  // After apply() above: it also has to reach the English texts.
+  var name = document.createElement("script");
+  name.src = "/mnemo-name.js";
+  document.head.appendChild(name);
 })();

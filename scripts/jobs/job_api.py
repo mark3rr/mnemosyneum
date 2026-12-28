@@ -85,6 +85,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from rag.vorlesen import ist_fuers_haus, musikbitte, vorlesebitte  # noqa: E402  -- ADR-0215: "Sprich: …", "Lies mir … vor"; ADR-0223: "Spiel …"
 import pegel  # ADR-0212: one loudness for every voice
 import stimmen_manager  # ADR-0212: own voices cloned from a recording (OmniVoice)
+import mnemo_name  # noqa: E402  -- ADR-0226: freely chosen name of this installation
 import mac_agent  # ADR-0172: Mac agent ("Nemo für den Mac"), tools run by the macOS app
 import musik_import  # ADR-0224: purchased music from the Mac
 import nachrichten  # ADR-0173: message module (mailboxes, 30-minute sessions)
@@ -1715,6 +1716,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._serve_static(THEME_CSS_FILE.with_name("studio-horizon.svg"), "image/svg+xml")
             if bare == "/theme.css":  # ADR-0185: shared studio theme
                 return self._serve_static(THEME_CSS_FILE, "text/css; charset=utf-8")
+            if bare == "/mnemo-name.js":  # ADR-0226: chosen name of this installation
+                return self._serve_static(I18N_JS_FILE.with_name("mnemo-name.js"), "text/javascript; charset=utf-8")
             if bare == "/mnemo-i18n.js":  # ADR-0136: language switch (see I18N_JS_FILE)
                 return self._serve_static(I18N_JS_FILE, "text/javascript; charset=utf-8")
             self._error(404, "not_found", f"unknown or unversioned path (expected /{API_VERSION}/...)")
@@ -1727,6 +1730,11 @@ class Handler(BaseHTTPRequestHandler):
         # served from a cached snapshot, so also exempt from the rate limit.
         if route == "/stats" and self.command == "GET":
             return self._json_response(200, system_stats.snapshot(), cache=False)
+        # ADR-0226: the name of this installation; the sign-in page needs it before anybody signed in.
+        if self.command == "GET" and route == "/name":
+            return self._json_response(200, mnemo_name.angaben(), cache=False)
+        if self.command == "GET" and route == "/name/manifest.webmanifest":
+            return self._send_bytes(mnemo_name.ersetzen(I18N_JS_FILE.with_name("manifest.webmanifest").read_text()).encode(), "application/manifest+json")
         if route in ("/anmeldung", "/anmeldung/pruefen", "/anmeldung/abmelden"):   # ADR-0222
             return self._handle_anmeldung(route)
         # ADR-0193: render a PUBLIC web page with JavaScript and return its text.
@@ -1975,6 +1983,13 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/werkzeuge" or route == "/werkzeug" or route.startswith("/werkzeug/") \
                 or route == "/vorschlaege" or route.startswith("/vorschlaege/"):
             return self._handle_werkzeuge(route)
+        if route == "/name" and self.command == "POST":   # ADR-0226
+            if not _is_admin(self.client_id):
+                return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
+            try:
+                return self._json_response(200, mnemo_name.setzen(self._read_json().get("name")), cache=False)
+            except (ValueError, AttributeError):
+                return self._error(400, "name", t("Bitte 1 bis 30 Zeichen: Buchstaben, Ziffern, Leerzeichen, Punkt, Bindestrich", "please 1 to 30 characters: letters, digits, spaces, dot, hyphen"))
         if route == "/dashboard/gruppen" and self.command == "POST":   # ADR-0156
             if not _is_admin(self.client_id):
                 return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
@@ -4216,7 +4231,7 @@ class Handler(BaseHTTPRequestHandler):
 
     # --- Password for the dashboard (ADR-0222) ---------------------------------
     # Needed before or without signing in; none of them shows anything private.
-    _SEITEN_FREI = {"/anmelden", "/theme.css", "/mnemo-i18n.js", "/health", "/health/strava/callback"}
+    _SEITEN_FREI = {"/anmelden", "/theme.css", "/mnemo-i18n.js", "/mnemo-name.js", "/health", "/health/strava/callback"}
 
     def _sitzung(self) -> str | None:
         return anmeldung.aus_cookie(self.headers.get("Cookie"))

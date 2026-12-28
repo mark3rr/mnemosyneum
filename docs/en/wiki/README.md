@@ -94,6 +94,7 @@ If you open this wiki for the first time, read
 - [Restore](04-betrieb/wiederherstellung.md) – what to do when something breaks
 - [Updates](04-betrieb/updates.md) – keeping the system up to date
 - [Sharing the installation package](04-betrieb/installationspaket.md) – clean package without personal data, GitHub
+- [A name of your own](04-betrieb/eigener-name.md) – call your system something else, during the installation or later
 - [Find services and organise dashboard tiles](04-betrieb/eigene-dashboard-kacheln.md) – search, edit groups and add devices
 - [Dashboard: container overview and language](04-betrieb/dashboard-steuern-container.md) – which containers run, switch German/English
 - [TLS/certificates](04-betrieb/tls-zertifikate.md) – encryption, certificates, download link, fingerprint, common errors

@@ -284,6 +284,7 @@ config/mnemo/service-webspace.json
 # Schon beantwortete Terminal-Anfragen (ADR-0217, Schutz vor Wiederholung) -- nicht löschen.
 config/mnemo/terminal-gesehen.txt
 # Gespräche am Mnemo-Terminal (ADR-0219): sehr persönlich, nie in Git oder Paket.
+config/mnemo/name.json
 config/mnemo/gespraeche/
 # Aus der obigen Datei erzeugt bzw. Laufzeitdaten der Website (lokale Tests)
 services/website/config/config.php

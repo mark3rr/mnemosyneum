@@ -175,6 +175,23 @@
     return a;
   }
 
+  // ADR-0226: the name of this installation, a tap changes it; below it where it comes from.
+  // Added when the menu is opened first: mnemo-name.js loads later than this script.
+  function nameZeile(sheet) {
+    if (!window.mnemoName || sheet.querySelector(".name")) return;
+    var nb = document.createElement("button"), jetzt = window.mnemoName.angaben();
+    nb.type = "button"; nb.className = "lang name"; nb.innerHTML = svg("pen") + "<span>" + tr("Name ändern", "Change the name") + "</span><small data-name-fest></small>";
+    nb.querySelector("small").textContent = jetzt.name;
+    nb.addEventListener("click", function () {
+      var neu = prompt(tr("Wie soll dein System heißen?", "What shall your system be called?"), jetzt.name);
+      if (!neu || neu === jetzt.name) return;
+      var k = ""; try { k = localStorage.getItem("mnemoJobApiKey") || localStorage.getItem("mnemo-admin-key") || ""; } catch (e) { /* blocked storage */ }
+      window.mnemoName.setzen(neu, k).then(function () { location.reload(); }).catch(function (e) { alert(e.message); });
+    });
+    sheet.appendChild(nb);
+    if (jetzt.eigener) sheet.appendChild(window.mnemoName.herkunft());
+  }
+
   function build() {
     if (document.getElementById("mnemo-tabbar")) return;
     document.head.appendChild(css);
@@ -218,7 +235,7 @@
       ab.addEventListener("click", abmelden);
       sheet.appendChild(ab);
     }
-    function toggle(open) { sheet.classList.toggle("open", open); bg.classList.toggle("open", open); mb.setAttribute("aria-expanded", open ? "true" : "false"); }
+    function toggle(open) { if (open) nameZeile(sheet); sheet.classList.toggle("open", open); bg.classList.toggle("open", open); mb.setAttribute("aria-expanded", open ? "true" : "false"); }
     mb.addEventListener("click", function () { toggle(!sheet.classList.contains("open")); });
     bg.addEventListener("click", function () { toggle(false); });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape") toggle(false); });

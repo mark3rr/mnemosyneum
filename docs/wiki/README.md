@@ -34,6 +34,7 @@ Wenn du dieses Wiki zum ersten Mal aufschlägst: lies zuerst
   was du vorhast
 - [Mnemosyneum installieren](00-einstieg/installation.md) — der Installer, Schritt für Schritt
 - [Installationspaket weitergeben](04-betrieb/installationspaket.md) — sauberes Paket ohne persönliche Daten, Flyer und Download
+- [Eigener Name](04-betrieb/eigener-name.md) — dein System anders nennen, bei der Installation oder später
 - [Dienste finden und Dashboard-Kacheln ordnen](04-betrieb/eigene-dashboard-kacheln.md) — suchen, Gruppen bearbeiten und Geräte hinzufügen
 - [Dashboard: Container-Übersicht und Sprache](04-betrieb/dashboard-steuern-container.md) — welche Container laufen, Deutsch/Englisch umschalten
 - [VPN immer an (Always-on) und iOS-Automationen](04-betrieb/vpn-always-on.md) — Profil-Generator, WireGuard, Kurzbefehle

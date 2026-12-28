@@ -27,6 +27,7 @@ import hashlib
 import json
 import logging
 import re
+import sys
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
@@ -36,6 +37,9 @@ from typing import Optional
 from zoneinfo import ZoneInfo
 
 import requests
+
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+import mnemo_name  # noqa: E402  -- ADR-0226: freely chosen name of this installation
 
 # Optional external answer model (local stays the default, fallback in
 # answer()/answer_stream()). Defensive import: depending on whether this module is
@@ -1193,7 +1197,7 @@ NO_MATCH_ANSWERS = {
 
 def no_match_answer(sprache: Optional[str] = None) -> str:
     code = (sprache or "de").split("-")[0].split("_")[0].lower()
-    return NO_MATCH_ANSWERS.get(code, NO_MATCH_ANSWERS["en"])
+    return mnemo_name.ersetzen(NO_MATCH_ANSWERS.get(code, NO_MATCH_ANSWERS["en"]))
 
 
 def _sprachvorgabe(sprache: Optional[str]) -> str:
@@ -1270,11 +1274,12 @@ def _ganze_saetze(stuecke):
 
 
 def _system_prompt(context: str, spoken: bool, kurz: bool = False) -> str:
+    name = mnemo_name.anzeige()      # what the assistant calls itself (ADR-0226)
     if kurz:
         return _system_prompt(context, spoken).replace("\n\n" + context, _KURZ_REGEL + "\n\n" + context, 1)
     if spoken:
         return (
-            "Du bist der Mnemosyneum-Wissensassistent in einem Sprachdialog. "
+            f"Du bist der {name}-Wissensassistent in einem Sprachdialog. "
             "Beantworte die Frage AUSSCHLIESSLICH anhand des folgenden Kontexts "
             "aus der eigenen Wissensbasis, kurz und in gesprochener Sprache "
             "(keine Markdown-Formatierung, keine Aufzaehlungszeichen -- das wird "
@@ -1282,7 +1287,7 @@ def _system_prompt(context: str, spoken: bool, kurz: bool = False) -> str:
             "ehrlich. " + _LANGUAGE_RULE + "\n\n" + context
         )
     return (
-        "Du bist der Mnemosyneum-Wissensassistent. Beantworte die Frage "
+        f"Du bist der {name}-Wissensassistent. Beantworte die Frage "
         "AUSSCHLIESSLICH anhand des folgenden Kontexts aus der eigenen "
         "Wissensbasis. Wenn der Kontext die Frage nicht beantwortet, sage "
         "das ehrlich, statt zu raten. " + _LANGUAGE_RULE + " Antworte kurz und "
@@ -1540,7 +1545,7 @@ def answer(question: str, top_k: int = 5, spoken: bool = False, sammlung: Option
         if web:
             return {"answer": web, "hits": []}
     if not hits and not answered:
-        return {"answer": NO_MATCH_ANSWER, "hits": []}
+        return {"answer": mnemo_name.ersetzen(NO_MATCH_ANSWER), "hits": []}
 
     expanded = expand_context(hits) if hits else []
     context = live + ("\n\n" + format_context(fit_context(expanded, max_chars=max_context_chars) if max_context_chars

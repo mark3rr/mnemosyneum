@@ -47,7 +47,9 @@ import klartext  # ADR-0160: plain-language push texts (same folder)
 from pathlib import Path
 from urllib.parse import urlparse
 
-from sprache import t  # ADR-0149: messages German/English per request
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import mnemo_name  # noqa: E402  -- ADR-0226: freely chosen name of this installation
+from sprache import t  # noqa: E402  -- ADR-0149: messages German/English per request
 
 REPO_ROOT = Path("/Mnemosyneum")
 PUSH_DIR = REPO_ROOT / "config" / "mnemo" / "push"
@@ -242,7 +244,7 @@ def send_all(title: str, body: str, url: str = "/", tag: str = "", urgency: str 
     """Send to every subscription, or only to those in ``geraete`` (geraet_id). Expired ones
     (404/410) are removed. Services use mitteilungen.senden() instead (ADR-0216): only that
     respects the owner's settings."""
-    msg = {"title": title, "body": body, "url": url, "tag": tag or None}
+    msg = {"title": mnemo_name.ersetzen(title), "body": mnemo_name.ersetzen(body), "url": url, "tag": tag or None}
     result = {"sent": 0, "removed": 0, "failed": 0}
     subs = load_subscriptions()
     # A device that signed in again has a new id. If none of the chosen ones exists any more,

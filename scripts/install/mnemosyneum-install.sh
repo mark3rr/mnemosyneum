@@ -14,6 +14,7 @@
 #   sudo scripts/install/mnemosyneum-install.sh --phase stacks     # single phase
 #   ... --all --with-omv [--omv-network]                          # incl. OpenMediaVault (NAS)
 #   ... --all --ohne zigbee,medien,3d                             # deselect building blocks (ADR-0128)
+#   ... --all --name "Hugin"                                      # a name of your own (ADR-0226)
 #   ... --bausteine | --hinzufuegen medien | --entfernen medien   # change later (ADR-0129)
 #
 # Without --ohne the installer asks once on the terminal which building blocks
@@ -55,6 +56,7 @@ REF_PRIVATE_PARENT=/srv/dev-disk-by-uuid-df7d1c6a-7302-4a90-b594-e33f89206066
 DRY_RUN=0; ASSUME_YES=0; NO_GPU=0; WITH_KNOWLEDGE=0; WITH_OMV=0; OMV_NETWORK=0
 PHASES=()
 ARCHIVE=""; PRIVATE=""; PUBLIC=""; HOST_IP=""
+NAME=""                # freely chosen name of this installation (ADR-0226); empty = Mnemosyneum
 OHNE=""; OHNE_SET=""   # deselected building blocks (ADR-0128); OHNE_SET = a choice was made
 NUR=""; ADD=""; REMOVE=""; LIST_COMPONENTS=0   # add/remove later (ADR-0129)
 
@@ -221,12 +223,28 @@ choose_components() {
   [ -n "$OHNE" ] && info "Abgewählt: $OHNE (später nachholen: mnemo bausteine hinzufuegen <name>)" || info "Alle Bausteine werden installiert"
 }
 
+# The name of the installation, asked once on the terminal (ADR-0226). It is kept in
+# config/mnemo/name.json, where the dashboard menu can change it later -- so an existing
+# file is left alone unless --name was given.
+choose_name() {
+  local tool="$REPO_ROOT/scripts/mnemo_name.py"
+  if [ -z "$NAME" ]; then
+    [ -f "$REPO_ROOT/config/mnemo/name.json" ] && return 0
+    [ "$ASSUME_YES" = 1 ] || [ "$DRY_RUN" = 1 ] || ! [ -t 0 ] && return 0
+    echo; read -r -p "  Wie soll dein System heißen? (Enter = Mnemosyneum) " NAME
+    [ -z "$NAME" ] && return 0
+  fi
+  [ "$DRY_RUN" = 1 ] && { info "[probelauf] Name: $NAME"; return 0; }
+  # shellcheck disable=SC2015
+  python3 "$tool" "$NAME" >/dev/null && ok "Name: $NAME (basiert auf Mnemosyneum)" || warn "Der Name \"$NAME\" geht nicht -- es bleibt bei Mnemosyneum"
+}
+
 confirm() {
   [ "$ASSUME_YES" = 1 ] || [ "$DRY_RUN" = 1 ] && return 0
   read -r -p "  $1 [j/N] " a; [[ "$a" =~ ^[jJyY] ]]
 }
 
-usage() { sed -n '2,39p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 # ----------------------------------------------------------------- Arguments
 while [ $# -gt 0 ]; do
@@ -244,6 +262,7 @@ while [ $# -gt 0 ]; do
     --private) shift; PRIVATE="$1" ;;
     --public) shift; PUBLIC="$1" ;;
     --host-ip) shift; HOST_IP="$1" ;;
+    --name) shift; NAME="$1" ;;
     --ohne) shift; OHNE="$1"; OHNE_SET=1 ;;   # e.g. --ohne zigbee,medien,3d ("" = all)
     --bausteine) LIST_COMPONENTS=1 ;;
     --hinzufuegen|--hinzufügen) shift; ADD="$1" ;;
@@ -1275,6 +1294,7 @@ if [ -n "$REMOVE" ]; then
 fi
 # Ask for building blocks only if a phase concerns them (ADR-0128).
 if [ -z "$ADD" ] && [[ " ${PHASES[*]} " == *" stacks "* || " ${PHASES[*]} " == *" wiki "* ]]; then
+  choose_name
   choose_components; [ -n "$OHNE_SET" ] && save_conf
 fi
 for p in "${PHASES[@]}"; do

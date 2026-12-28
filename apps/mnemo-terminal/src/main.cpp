@@ -91,6 +91,12 @@ static int editIndex = -1;           // network being edited, -1 = a new one
 static String editName;              // name typed in stage 1
 static uint32_t lastKeyMs = 0;
 static int brightness = 2;           // 2 = full, 1 = dimmed, 0 = off
+// Chosen with Fn + - and = (volume) and Fn + , and / (screen), kept in NVS. The alarm of a timer
+// is always at full volume.
+static const int LEVEL_MAX = 10;
+static int volumeLevel = LEVEL_MAX, screenLevel = 7;   // 0 = silent; the screen starts at 1
+static uint32_t levelUntil = 0;      // the bar with the new level is shown until then
+static bool levelIsVolume = false;
 static uint32_t pageSinceMs = 0;     // when the current page was opened
 static String setupNote;             // result of the last action on the SETUP page
 
@@ -1230,6 +1236,46 @@ static void ask(const String &question)
     else answer = complete ? r["antwort"].as<String>() : String("Antwort kam unvollständig an");
 }
 
+static int speakerVolume() { return 255 * volumeLevel / LEVEL_MAX; }
+
+static void screenLight()
+{
+    static const uint8_t LIGHT[LEVEL_MAX + 1] = {0, 12, 25, 45, 70, 95, 125, 160, 190, 220, 255};
+    int full = LIGHT[screenLevel];
+    M5.Display.setBrightness(brightness == 2 ? full : brightness == 1 ? min(30, full / 2) : 0);
+}
+
+// Fn + key: true if it was one of the four level keys.
+static bool levelKey(char c)
+{
+    int step = c == '=' || c == '+' || c == '/' || c == '?' ? 1 : c == '-' || c == '_' || c == ',' || c == '<' ? -1 : 0;
+    if (!step) return false;
+    levelIsVolume = c == '=' || c == '+' || c == '-' || c == '_';
+    int &level = levelIsVolume ? volumeLevel : screenLevel;
+    int now = constrain(level + step, levelIsVolume ? 0 : 1, LEVEL_MAX);
+    if (now != level) {
+        level = now;
+        prefs.putInt(levelIsVolume ? "volume" : "light", level);
+        if (levelIsVolume) M5.Speaker.setVolume(speakerVolume());        // heard at once while reading aloud
+        else screenLight();
+    }
+    levelUntil = millis() + 1500;
+    if (!levelUntil) levelUntil = 1;
+    return true;
+}
+
+static void drawLevel()
+{
+    int level = levelIsVolume ? volumeLevel : screenLevel;
+    canvas.fillRoundRect(40, 42, 160, 50, 6, col(C_BG));
+    canvas.drawRoundRect(40, 42, 160, 50, 6, col(C_VIOLET));
+    canvas.setFont(&fonts::efontJA_12);
+    canvas.setTextColor(col(C_FG));
+    String text = levelIsVolume ? (level ? "Lautstärke " + String(level) : String("Ton aus")) : "Helligkeit " + String(level);
+    canvas.drawCenterString(text, 120, 50);
+    for (int i = 0; i < LEVEL_MAX; i++) canvas.fillRect(51 + i * 14, 72, 11, 10, col(i < level ? C_CYAN : C_LINE));
+}
+
 static void draw();
 static void busy(const char *what)
 {
@@ -1563,7 +1609,7 @@ static bool speakerOn()
     M5.Speaker.end();
     M5.Speaker.begin();
     micSince = 0;                                // the loop restarts the microphone afterwards
-    M5.Speaker.setVolume(255);
+    M5.Speaker.setVolume(speakerVolume());
     if (!M5.Speaker.isEnabled()) return false;
     if (chipWay == WAY_LIBRARY) { chip(0x31, 0x00); return true; }
     delay(cold ? 200 : 20);                      // the clock runs now; the reference needs time to settle
@@ -1593,6 +1639,7 @@ static void speakerTest()
         busy(("Ton-Test " + String(way) + " von 4").c_str());
         chipWay = way;
         if (!speakerOn()) { chipWay = before; speakerNote = "Test: kein Lautsprecher"; return; }
+        M5.Speaker.setVolume(255);
         for (int block = 0; block < way * 4 + 8; block++) {
             int16_t *p = play[block % 3];
             while (M5.Speaker.isPlaying(0) >= 2) delay(2);       // p was played
@@ -1630,6 +1677,7 @@ static void speakerTest()
 // Two soft notes for a new notice.
 static void hintTone()
 {
+    if (!volumeLevel) return;
     static int16_t note[2][2048];                // 128 ms each
     if (!speakerOn()) return;
     for (int n = 0; n < 2; n++) {
@@ -1661,18 +1709,25 @@ static size_t wavOpen(File &f)
 
 static const char READING[] = "spricht ...  Taste = Stopp";
 
-// While an answer is read aloud: Fn + ; and . turn the pages of the text, any other key ends the
-// reading (then false).
+// While an answer is read aloud: Fn + ; and . turn the pages of the text, the level keys work, any
+// key without Fn ends the reading (then false).
 static bool readingKeys(const char *footer)
 {
     if (timerDue()) return false;            // the alarm goes first
     M5Cardputer.update();
-    if (!M5Cardputer.Keyboard.isChange() || !M5Cardputer.Keyboard.isPressed()) return true;
+    if (!M5Cardputer.Keyboard.isChange() || !M5Cardputer.Keyboard.isPressed()) {
+        if (levelUntil && (int32_t)(levelUntil - millis()) <= 0) { levelUntil = 0; draw(); busy(footer); }
+        return true;
+    }
     Keyboard_Class::KeysState k = M5Cardputer.Keyboard.keysState();
     if (!k.fn) return false;
     int before = scroll;
-    for (char c : k.word) scroll += c == '.' ? 1 : c == ';' ? -1 : 0;
-    if (scroll != before) { draw(); busy(footer); }
+    bool level = false;
+    for (char c : k.word) {
+        level |= levelKey(c);
+        scroll += c == '.' ? 1 : c == ';' ? -1 : 0;
+    }
+    if (level || scroll != before) { draw(); busy(footer); }
     return true;
 }
 
@@ -1687,7 +1742,8 @@ static bool readingWait(int blocks)          // until fewer than `blocks` are qu
 
 static void readingStop()
 {
-    for (int v = 240; v >= 0; v -= 16) { M5.Speaker.setVolume(v); delay(6); }   // a hard stop would click
+    const int from = M5.Speaker.getVolume();
+    for (int i = 15; i >= 0; i--) { M5.Speaker.setVolume(from * i / 16); delay(6); }   // a hard stop would click
     M5.Speaker.stop(0);
 }
 
@@ -1718,7 +1774,7 @@ static void playWavFile(const String &path)
     if (!complete || !readingWait(1)) { readingStop(); complete = false; }
     speakerOff();
     f.close();
-    speakerNote = complete ? "Ton gespielt" : "Ton gestoppt";
+    speakerNote = !complete ? "Ton gestoppt" : volumeLevel ? "Ton gespielt" : "Ton aus, Fn+= lauter";
 }
 
 // The alarm of the next timer: loud, until a key is pressed, at most two minutes. The beeps swell
@@ -1730,7 +1786,7 @@ static void ringTimer()
     rung.push_back(t.id);
     if (rung.size() > 20) rung.erase(rung.begin());
     brightness = 2;
-    M5.Display.setBrightness(160);
+    screenLight();
     hintNewsUntil = 0;
 
     static const int LEN = 2048, RAMP = 160;                     // 128 ms, 10 ms
@@ -1742,6 +1798,7 @@ static void ringTimer()
     }
     static const uint8_t PATTERN[] = {0, 1, 2, 0, 1, 2, 0, 1, 2, 2, 2, 2};   // which buffer; 1.5 s
     const bool sound = speakerOn();
+    M5.Speaker.setVolume(255);                                   // an alarm has to be heard
     const uint32_t t0 = millis();
     bool pressed = false;
     for (int n = 0; !pressed && millis() - t0 < 120000; n++) {
@@ -1865,7 +1922,7 @@ static void playWhileLoading(WiFiClientSecure &c, const RawAnswer &a, const Stri
     put32(4, got - 8);
     put32(start - 4, got - start);
     f.close();
-    speakerNote = stopped ? "Ton gestoppt" : body.broken() ? "Ton unvollständig" : "Ton gespielt";
+    speakerNote = stopped ? "Ton gestoppt" : body.broken() ? "Ton unvollständig" : volumeLevel ? "Ton gespielt" : "Ton aus, Fn+= lauter";
     voiceTimes += ", Pausen " + String(pauses * 32) + " ms, frei " + String(heap / 1024) + " KB";
 }
 
@@ -2321,7 +2378,8 @@ static void drawTasten()
 {
     static const char *KEYS[][2] = {
         {"Tab", "nächste Seite"}, {"Fn+Tab", "vorige Seite"}, {"Esc halten", "auf FRAGEN: sprechen"},
-        {"Fn+; Fn+.", "blättern, STATUS: mehr"}, {"jede Taste", "stoppt das Vorlesen"}, {"Fn+L", "sperren"},
+        {"Fn+; Fn+.", "blättern, STATUS: mehr"},
+        {"Fn+- Fn+=", "leiser, lauter"}, {"Fn+, Fn+/", "dunkler, heller"}, {"jede Taste", "stoppt das Vorlesen"}, {"Fn+L", "sperren"},
         {"Fn+M", "Meldungen öffnen"}, {"Fn+T", "Ton-Test gegen Knacken"}, {"Fn+R", "Neustart"}, {"Enter", "Eingabe absenden"}, {"Del", "Zeichen löschen"}};
     canvas.setFont(&fonts::efontJA_12);
     std::vector<String> effects;
@@ -2410,6 +2468,8 @@ static void draw()
         canvas.setTextColor(col(C_CYAN));
         canvas.drawString(wrap("Neu, Fn+M öffnet: " + hints[0].substring(2), 232)[0], 4, 120);
     }
+    if (levelUntil && (int32_t)(levelUntil - millis()) > 0) drawLevel();
+    else levelUntil = 0;
     canvas.pushSprite(&M5.Display, 0, 0);
 }
 
@@ -2495,11 +2555,12 @@ static void handleKeys()
     lastKeyMs = millis();
     if (brightness < 2) {   // first key only wakes the screen
         brightness = 2;
-        M5.Display.setBrightness(160);
+        screenLight();
         return;
     }
     Keyboard_Class::KeysState k = M5Cardputer.Keyboard.keysState();
     setupNote = "";
+    if (k.fn && k.word.size() == 1 && levelKey(k.word[0])) return;     // on every page, also locked
     if (locked && (k.tab || k.fn || lockWaitS())) return;   // only typing, Del and Enter
     bool toggle = k.fn && k.word.size() == 1 && (k.word[0] == 'm' || k.word[0] == 'M');
     bool turn = k.fn && k.word.size() == 1 && (k.word[0] == ';' || k.word[0] == '.');
@@ -2694,6 +2755,9 @@ void setup()
     canvas.createSprite(240, 135);
 
     prefs.begin("mnemo", false);
+    volumeLevel = constrain(prefs.getInt("volume", volumeLevel), 0, LEVEL_MAX);
+    screenLevel = constrain(prefs.getInt("light", screenLevel), 1, LEVEL_MAX);
+    screenLight();
     chipWay = prefs.getInt("chipway", WAY_OUTPUT);
     if (chipWay < WAY_OUTPUT || chipWay > WAY_LIBRARY) chipWay = WAY_OUTPUT;
     loadNetworks();
@@ -2750,10 +2814,10 @@ void loop()
 
     uint32_t now = millis();
     // Dim, then switch the backlight off; Wi-Fi off too while dark.
-    if (brightness == 2 && now - lastKeyMs > DIM_AFTER_MS) { brightness = 1; M5.Display.setBrightness(30); }
+    if (brightness == 2 && now - lastKeyMs > DIM_AFTER_MS) { brightness = 1; screenLight(); }
     if (brightness == 1 && now - lastKeyMs > OFF_AFTER_MS) {
         brightness = 0;
-        M5.Display.setBrightness(0);
+        screenLight();
         hintsMs = 0;                             // ask at once after waking
         hintsOpen = false;
         wifiReset();

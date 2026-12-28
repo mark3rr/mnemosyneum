@@ -4,7 +4,7 @@
 
 The Mnemo-Terminal on the M5 Cardputer ADV has these keys and key combinations: Tab = next
 page, Fn + Tab = previous page, Enter = send, Del = delete a character, hold Esc = speak, Fn + ; = scroll up,
-Fn + . = scroll down, Fn + L = lock, Fn + M = notices (there: digit = remove one, Del = remove all), Fn + R = restart, Fn + T = sound test. There are no
+Fn + . = scroll down, Fn + - = quieter, Fn + = louder, Fn + , = darker, Fn + / = brighter, Fn + L = lock, Fn + M = notices (there: digit = remove one, Del = remove all), Fn + R = restart, Fn + T = sound test. There are no
 combinations with Ctrl. The Cardputer ADV is used with its keyboard only, the display is not
 a touchscreen. The device shows German labels.
 
@@ -19,7 +19,7 @@ up Wi-Fi and a password, and lock the device.
 
 ## Requirements
 
-- A [Mnemo-Terminal](mnemo-terminal.md) that is set up (keys as of firmware 1.0.58).
+- A [Mnemo-Terminal](mnemo-terminal.md) that is set up (keys as of firmware 1.0.59).
   The page SETUP shows the version running on the Cardputer ADV. What differs in 1.0.45 is
   listed under "Common problems".
 - For spoken questions on the Cardputer ADV: a microSD card in the slot.
@@ -37,6 +37,8 @@ up Wi-Fi and a password, and lock the device.
 | **hold Esc** (top left) | on FRAGEN: speak, releasing sends |
 | **Fn + ;** | scroll up |
 | **Fn + .** | scroll down; on STATUS: more values (from firmware 1.0.53 on) |
+| **Fn + -** and **Fn + =** | quieter and louder (from firmware 1.0.59 on) |
+| **Fn + ,** and **Fn + /** | display darker and brighter (from firmware 1.0.59 on) |
 | **Fn + M** | show the notices (from firmware 1.0.53 on) |
 | **Fn + L** | lock at once; without a password: set one |
 | **Fn + R** | restart |
@@ -79,6 +81,11 @@ from home a very long recipe arrives as text only.
 
 **Stop the reading on the Cardputer ADV:** press any key, the text stays. Fn + ; and Fn + . scroll the
 text while the voice keeps reading.
+
+**Change volume and brightness on the Mnemo-Terminal (Cardputer ADV):** from firmware 1.0.59 on, Fn + - is quieter and
+Fn + = louder (level 0 to 10, at 0 the sound is off). Fn + , makes the display darker, Fn + / brighter (level 1 to
+10). A bar shows the level. It works on every page, while reading aloud and while locked, and is kept after a restart.
+A timer always rings at full volume.
 
 **Stop clicks on the Cardputer ADV:** press Fn + T. Four ways of switching follow, way 1 with one beep,
 way 2 with two and so on. Then press the digit of the way that does not click. The Cardputer ADV
@@ -172,7 +179,7 @@ comes with firmware 1.0.51. Before that, SETUP is the last page and Fn + Tab mov
 
 **What has been tested on the Mnemo-Terminal (Cardputer ADV):** 1.0.54 is confirmed (2026-12-28): the firmware
 runs on the device, including typed read-aloud requests. The other changes since 1.0.48 (notices, more status
-values, Fn + Tab, no click on leaving the page) have individually been tested in the simulator only, and so have 1.0.55 to 1.0.58.
+values, Fn + Tab, no click on leaving the page) have individually been tested in the simulator only, and so have 1.0.55 to 1.0.59.
 
 ---
 

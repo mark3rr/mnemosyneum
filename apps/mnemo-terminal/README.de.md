@@ -71,6 +71,11 @@ Bei Verlust deshalb die Schlüssel des Geräts auf dem Server sperren.
 
 Die Seite TASTEN zeigt alle Tastenkombinationen. **Tab** blättert zur nächsten Seite, **Fn + Tab** zurück.
 
+- **Lautstärke:** **Fn + -** leiser, **Fn + =** lauter, Stufe 0 bis 10 (0 = Ton aus). Geht auch beim Vorlesen.
+- **Helligkeit:** **Fn + ,** dunkler, **Fn + /** heller, Stufe 1 bis 10.
+
+Beides bleibt nach einem Neustart und geht auch gesperrt. Der Alarm eines Timers ist immer voll laut.
+
 ## Meldungen
 
 Etwa alle 2 Minuten fragt das Gerät nach offenen Vorschlägen und Warnungen des Servers. Neues meldet es mit

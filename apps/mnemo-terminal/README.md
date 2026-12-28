@@ -69,6 +69,11 @@ revoke its keys on the server.
 
 The page TASTEN lists all key combinations. **Tab** opens the next page, **Fn + Tab** the previous one.
 
+- **Volume:** **Fn + -** quieter, **Fn + =** louder, level 0 to 10 (0 = sound off). Also works while reading aloud.
+- **Screen:** **Fn + ,** darker, **Fn + /** brighter, level 1 to 10.
+
+Both are kept after a restart and also work while locked. The alarm of a timer is always at full volume.
+
 ## Notices
 
 About every 2 minutes the device asks for open proposals and server warnings. New ones come with a soft tone

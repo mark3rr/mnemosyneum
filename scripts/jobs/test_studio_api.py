@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import sys
 import time
 import unittest
 from unittest.mock import Mock
@@ -19,6 +20,9 @@ import uuid
 KEY = "a" * 32
 RENDER = f"/{KEY}/render"
 OUTPUT = f"/{KEY}/{'b' * 16}/"
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import anmeldung  # noqa: E402
 
 
 def offline_api(manager):
@@ -34,7 +38,7 @@ def offline_api(manager):
                _KEY_TO_CLIENT_ID={"test": "owner", "limited": "reader", "stale": "gone", "old": "disabled"},
                _CLIENTS={"owner": {}, "reader": {"scopes": ["studio"]}, "disabled": {"enabled": False}},
                _reload_clients_if_changed=Mock(), _check_rate_limit=Mock(return_value=True), _rate_bucket=Mock(return_value="general"),
-               _log_request=Mock())
+               _log_request=Mock(), anmeldung=anmeldung)      # real: the word for a signed-in browser must not pass as a key
     exec(compile(tree, str(path), "exec"), api)
     return api
 

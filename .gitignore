@@ -255,6 +255,8 @@ config/mnemo/verlauf.json
 config/mnemo/stimme.json
 config/mnemo/backup/known_hosts
 config/mnemo/backup/sites.json
+# Dashboard-Passwort und Sitzungen (ADR-0222): nur Hashes, trotzdem nie in Git.
+config/mnemo/anmeldung/
 # Seite Datenschutz (ADR-0221): Schalter der Installation und Sperrdateien.
 config/mnemo/datenschutz.json
 config/mnemo/*.lock

@@ -1,0 +1,94 @@
+<!doctype html>
+<!--
+  Sign-in page of the dashboard (ADR-0222), served by the Job API as /anmelden on every
+  address of the dashboard. On purpose without any file from elsewhere: it has to work while
+  everything else is locked.
+  After signing in the server holds the session (a cookie this page cannot read). The word
+  "sitzung" replaces the administrator key in the browser's storage: the pages send it like
+  the key before, it only counts together with the cookie.
+  Forgotten password: the administrator key sets a new one.
+-->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060912">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Anmelden · Mnemosyneum</title>
+<style>
+  :root { color-scheme:dark; --bg:#060912; --field:#0a1221; --line:#283853; --ink:#f2f5ff; --muted:#a5b3cf; --cyan:#67e4ff; --hot:#ffae82 }
+  * { box-sizing:border-box } [hidden] { display:none !important }
+  body { margin:0; min-height:100vh; min-height:100dvh; display:grid; place-items:center; color:var(--ink);
+    background:radial-gradient(ellipse at 68% 0%,#171c3a,transparent 58%) var(--bg); font:16px/1.5 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif;
+    padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom)) }
+  main { width:100%; max-width:380px; border:1px solid var(--line); border-radius:18px; padding:26px 22px; background:linear-gradient(133deg,#131e33,#0d1526) }
+  .logo { width:44px; height:44px; fill:none; stroke:var(--cyan); stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round }
+  h1 { margin:10px 0 2px; font-size:1.6rem; letter-spacing:-.02em } p { margin:0; color:var(--muted) }
+  label.feld { display:block; font-size:.88rem; color:var(--muted); margin:18px 0 5px }
+  input[type=password] { width:100%; font:inherit; color:inherit; background:var(--field); border:1px solid var(--line); border-radius:10px; min-height:48px; padding:9px 13px }
+  .bleiben { display:flex; gap:10px; align-items:center; min-height:44px; margin-top:12px } .bleiben input { width:20px; height:20px; accent-color:var(--cyan) }
+  button { font:inherit; font-weight:600; cursor:pointer; border-radius:10px; min-height:50px; width:100%; margin-top:10px; border:0; color:#052034; background:var(--cyan) }
+  button:disabled { opacity:.5; cursor:default } button.leise { background:none; color:var(--muted); font-weight:400; min-height:44px; margin-top:6px }
+  .err { color:var(--hot); margin-top:12px } :focus-visible { outline:2px solid var(--cyan); outline-offset:2px }
+</style>
+</head>
+<body>
+<main>
+  <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v2"/></svg>
+  <h1>Mnemosyneum</h1>
+  <p id="text"></p>
+  <form id="form">
+    <div id="schluesselFeld" hidden><label class="feld" for="schluessel" id="lSchluessel"></label><input type="password" id="schluessel" autocomplete="off" spellcheck="false"></div>
+    <!-- For password managers: they store an entry only with a user name. -->
+    <input type="text" name="username" value="mnemosyneum" autocomplete="username" hidden>
+    <label class="feld" for="passwort" id="lPasswort"></label>
+    <input type="password" id="passwort" name="password" autocomplete="current-password" required autofocus>
+    <label class="bleiben"><input type="checkbox" id="bleiben"><span id="lBleiben"></span></label>
+    <button id="los"></button>
+    <p class="err" id="fehler" role="alert" hidden></p>
+  </form>
+  <button type="button" class="leise" id="vergessen"></button>
+</main>
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  let en = false; try { en = localStorage.getItem("mnemoLang") === "en"; } catch { /* storage off */ }
+  const T = (de, e) => en ? e : de;
+  let neu = false;                                        // setting a new password with the administrator key
+  document.documentElement.lang = en ? "en" : "de";
+
+  function texte() {
+    $("text").textContent = neu ? T("Mit dem Verwalterschlüssel legst du ein neues Passwort fest.", "The administrator key sets a new password.") : T("Bitte melde dich an.", "Please sign in.");
+    $("lSchluessel").textContent = T("Verwalterschlüssel", "Administrator key");
+    $("lPasswort").textContent = neu ? T("Neues Passwort, mindestens 8 Zeichen", "New password, at least 8 characters") : T("Passwort", "Password");
+    $("lBleiben").textContent = T("Auf diesem Gerät angemeldet bleiben", "Stay signed in on this device");
+    $("los").textContent = neu ? T("Passwort speichern", "Save password") : T("Anmelden", "Sign in");
+    $("vergessen").textContent = neu ? T("Zurück", "Back") : T("Passwort vergessen?", "Forgot the password?");
+    $("schluesselFeld").hidden = !neu; $("schluessel").required = neu; $("passwort").autocomplete = neu ? "new-password" : "current-password";
+  }
+  function melden(text) { $("fehler").textContent = text; $("fehler").hidden = !text; }
+
+  $("vergessen").onclick = () => { neu = !neu; $("passwort").value = $("schluessel").value = ""; melden(""); texte(); (neu ? $("schluessel") : $("passwort")).focus(); };
+  $("form").onsubmit = async e => {
+    e.preventDefault(); $("los").disabled = true; melden("");
+    const bleiben = $("bleiben").checked, kopf = {"Content-Type":"application/json", "X-Mnemo-Anmeldung":"1", "X-Mnemo-Lang":en ? "en" : "de"};
+    if (neu) kopf["X-Mnemo-Api-Key"] = $("schluessel").value.trim();
+    try {
+      const r = await fetch(neu ? "/v1/anmeldung/passwort" : "/v1/anmeldung", {method:"POST", cache:"no-store", credentials:"same-origin", headers:kopf,
+        body:JSON.stringify(neu ? {neu:$("passwort").value, bleiben} : {passwort:$("passwort").value, bleiben, weiter:new URLSearchParams(location.search).get("weiter") || "/"})});
+      const d = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(neu && r.status === 401 ? T("Der Verwalterschlüssel stimmt nicht.", "Wrong administrator key.") : d?.error?.message || "HTTP " + r.status);
+      // The key itself must not stay in this browser.
+      try { localStorage.setItem("mnemoJobApiKey", "sitzung"); localStorage.setItem("mnemo-admin-key", "sitzung"); localStorage.setItem("mnemoSitzung", bleiben ? "lang" : "kurz"); } catch { /* storage off */ }
+      location.replace(d.weiter || "/");
+    } catch (f) { melden(f instanceof TypeError ? T("Der Server antwortet nicht.", "The server does not answer.") : f.message); $("los").disabled = false; $("passwort").select(); }
+  };
+  // iPhone and iPad are locked by their own code or face already (an iPad calls itself a Mac).
+  $("bleiben").checked = /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  texte();
+})();
+</script>
+</body>
+</html>

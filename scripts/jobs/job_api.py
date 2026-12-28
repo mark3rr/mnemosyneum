@@ -92,6 +92,7 @@ import hoerkorrektur  # ADR-0220: repair what speech recognition misheard
 import gedaechtnis  # ADR-0219: the terminal remembers earlier conversations
 import zeit_erinnerungen  # ADR-0218: "Erinnere mich um 18 Uhr an …"
 import vorlesefluss  # ADR-0207: the voice starts with the first sentence
+import anmeldung  # ADR-0222: password for the dashboard in the browser
 import datenschutz  # ADR-0221: every privacy setting in one place
 import terminal_zustand  # ADR-0217: lock and last contact of the Mnemo-Terminal
 import mitteilungen  # ADR-0216: per service, whether and where notifications arrive
@@ -444,6 +445,7 @@ HEALTH_UI_FILE = Path(__file__).resolve().parent / "static" / "health_ui.html"
 WEBFLYER_UI_FILE = Path(__file__).resolve().parent / "static" / "webflyer_ui.html"  # ADR-0142
 LOGO_UI_FILE = Path(__file__).resolve().parent / "static" / "logo_ui.html"  # ADR-0153
 SPRACHEN_UI_FILE = Path(__file__).resolve().parent / "static" / "sprachen_ui.html"  # ADR-0157
+ANMELDEN_UI_FILE = Path(__file__).resolve().parent / "static" / "anmelden_ui.html"   # ADR-0222
 MAC_UI_FILE = Path(__file__).resolve().parent / "static" / "mac_ui.html"  # ADR-0172
 WERKSTATT_UI_FILE = Path(__file__).resolve().parent / "static" / "werkstatt_ui.html"  # ADR-0175
 WERKSTATT_SKRIPT = REPO_ROOT / "scripts" / "agents" / "werkstatt.py"                 # ADR-0175
@@ -720,7 +722,7 @@ def _rate_bucket(method: str, route: str) -> str:
     if route == "/stimmen" or route.startswith("/stimme"):
         return "voice"
     # Every tap on the notifications page saves at once (ADR-0216).
-    if route.startswith(("/datenschutz", "/mitteilungen", "/zeit-erinnerungen", "/gedaechtnis")):
+    if route.startswith(("/anmeldung", "/datenschutz", "/mitteilungen", "/zeit-erinnerungen", "/gedaechtnis")):
         return "settings"
     return "general"
 
@@ -1117,6 +1119,11 @@ class Handler(BaseHTTPRequestHandler):
             self.path = self.path.replace("/" + key, "", 1)
         if not key and "/health/apple/auto" in self.path:
             sys.stderr.write("[job-api] apple/auto ohne Schlüssel, Header: " + ", ".join(sorted(self.headers.keys())) + "\n")
+        if key == anmeldung.MARKE and (self.headers.get("X-Mnemo-Api-Key") or "").strip() == key:
+            # A signed-in browser (ADR-0222): the word alone is worth nothing, the cookie decides.
+            # Other sites cannot send this header, so the cookie cannot be used behind the owner's back.
+            key = next((c["key"] for cid, c in _CLIENTS.items() if _is_admin(cid) and c.get("enabled", True)), "") \
+                if anmeldung.gueltig(self._sitzung()) else ""
         client_id = _KEY_TO_CLIENT_ID.get(key) if key else None
         if client_id is None:
             return False
@@ -1598,6 +1605,10 @@ class Handler(BaseHTTPRequestHandler):
         route = self._versioned_path()
         if route is None:
             bare = self.path.split("?", 1)[0].rstrip("/")
+            if bare == "/anmelden":
+                return self._serve_static(ANMELDEN_UI_FILE, "text/html; charset=utf-8")
+            if not self._seite_erlaubt(bare):
+                return self._zur_anmeldung(self.path)
             # 2026-10-23: mnemo-knowledge.local/.fritz.box is a dedicated
             # hostname for the knowledge-adding page -- its root shows
             # that page directly (no /wissen needed), while every other
@@ -1675,6 +1686,8 @@ class Handler(BaseHTTPRequestHandler):
         # served from a cached snapshot, so also exempt from the rate limit.
         if route == "/stats" and self.command == "GET":
             return self._json_response(200, system_stats.snapshot(), cache=False)
+        if route in ("/anmeldung", "/anmeldung/pruefen", "/anmeldung/abmelden"):   # ADR-0222
+            return self._handle_anmeldung(route)
         # ADR-0193: render a PUBLIC web page with JavaScript and return its text.
         # Key-less like /stats (localhost/ai-network only, not public); the SSRF
         # defense is in the browser helper (private/loopback hosts are aborted),
@@ -1758,6 +1771,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._handle_terminal(route)
         if route == "/datenschutz":
             return self._handle_datenschutz()
+        if route in ("/anmeldung/passwort", "/anmeldung/beenden"):
+            return self._handle_anmeldung_verwalten(route)
         if route == "/geraete/terminal":
             return self._handle_terminal_sperre()
         if route in ("/zeit-erinnerungen", "/zeit-erinnerungen/loeschen", "/gedaechtnis", "/gedaechtnis/loeschen"):
@@ -3998,6 +4013,123 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(400, "invalid_request", str(exc))
         return self._error(404, "not_found", t(f"unbekannter Push-Endpunkt {route}", f"unknown push endpoint {route}"))
 
+    # --- Password for the dashboard (ADR-0222) ---------------------------------
+    # Needed before or without signing in; none of them shows anything private.
+    _SEITEN_FREI = {"/anmelden", "/theme.css", "/mnemo-i18n.js", "/health", "/health/strava/callback"}
+
+    def _sitzung(self) -> str | None:
+        return anmeldung.aus_cookie(self.headers.get("Cookie"))
+
+    def _absender(self) -> str:
+        """The browser's address. X-Forwarded-For counts only from our own proxy."""
+        ip = ipaddress.ip_address(self.client_address[0])
+        weiter = (self.headers.get("X-Forwarded-For") or "").split(",")[-1].strip()
+        return weiter if weiter and (ip.is_loopback or ip in ipaddress.ip_network("172.16.0.0/12")) else str(ip)
+
+    def _angemeldet(self) -> bool:
+        return not anmeldung.gesetzt() or anmeldung.gueltig(self._sitzung()) or \
+            ((self.headers.get("X-Mnemo-Api-Key") or "") != anmeldung.MARKE and self._authenticate() and _is_admin(self.client_id))
+
+    def _seite_erlaubt(self, bare: str) -> bool:
+        """/datei/ has its own short-lived token, /vendor/ holds public libraries."""
+        return bare in self._SEITEN_FREI or bare.startswith(("/vendor/", "/datei/")) or self._ist_intern() or self._angemeldet()
+
+    def _zur_anmeldung(self, ziel: str, basis: str = "") -> None:
+        """A page leads to the sign-in page, everything else (script, picture) just gets 401.
+        Unencrypted calls go to the encrypted address first: the cookie needs it."""
+        if self.headers.get("Sec-Fetch-Mode", "navigate") != "navigate" or "text/html" not in (self.headers.get("Accept") or ""):
+            return self._error(401, "anmeldung", t("Bitte anmelden.", "Please sign in."))
+        if not basis and self.headers.get("X-Forwarded-Proto") != "https":
+            host = urlparse("//" + (self.headers.get("Host") or "")).hostname or ""
+            ort = f"https://{host}:9443{ziel}" if re.fullmatch(r"[A-Za-z0-9.-]+", host) and not re.search(r"[\r\n]", ziel) else "/anmelden"
+        else:
+            ort = f"{basis}/anmelden?weiter={urllib.parse.quote(ziel, safe='')}"
+        self.send_response(302)
+        self.send_header("Location", ort)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def _mit_cookie(self, koerper: dict, token: str, bleiben: bool) -> None:
+        daten = json.dumps(koerper).encode()
+        self.send_response(200)
+        for name, wert in (("Content-Type", "application/json"), ("Set-Cookie", anmeldung.cookie_kopf(token, bleiben)), ("Cache-Control", "no-store"),
+                           ("Content-Length", str(len(daten)))):
+            self.send_header(name, wert)
+        self.end_headers()
+        self.wfile.write(daten)
+
+    def _handle_anmeldung(self, route: str):
+        """GET  /v1/anmeldung            {gesetzt, angemeldet}
+        GET  /v1/anmeldung/pruefen    for Caddy's forward_auth: 204, or the way to the sign-in page
+        POST /v1/anmeldung {passwort, bleiben, weiter}   sets the session cookie; an app may send its
+                                      administrator key instead of the password
+        POST /v1/anmeldung/abmelden   ends this session
+        The POSTs want the header X-Mnemo-Anmeldung, which no other website can send."""
+        if route == "/anmeldung/pruefen":
+            if self._angemeldet():
+                self.send_response(204)
+                return self.end_headers()
+            host, pfad = self.headers.get("X-Forwarded-Host") or "", self.headers.get("X-Forwarded-Uri") or "/"
+            adresse = urlparse("//" + host)
+            if adresse.port == 1443 or host.startswith("mnemo-start."):
+                return self._zur_anmeldung(pfad)
+            # A site without a sign-in page of its own: go to the dashboard's and come back.
+            if not re.fullmatch(r"[A-Za-z0-9.-]+", adresse.hostname or ""):
+                return self._error(401, "anmeldung", t("Bitte anmelden.", "Please sign in."))
+            return self._zur_anmeldung(f"https://{host}{pfad}", f"https://{adresse.hostname}:1443")
+        if self.command == "GET" and route == "/anmeldung":
+            return self._json_response(200, {"gesetzt": anmeldung.gesetzt(), "angemeldet": self._angemeldet()}, cache=False)
+        if self.command != "POST" or self.headers.get("X-Mnemo-Anmeldung") != "1":
+            return self._error(400, "invalid_request", t("Ungültige Anfrage", "invalid request"))
+        if route == "/anmeldung/abmelden":
+            if self._sitzung():
+                anmeldung.beenden(token=self._sitzung())
+            return self._mit_cookie({"ok": True}, "", False)
+        try:
+            b = self._read_json()
+            schluessel = self.headers.get("X-Mnemo-Api-Key")
+            if schluessel and schluessel != anmeldung.MARKE:
+                if not (self._authenticate() and _is_admin(self.client_id)):
+                    return self._error(401, "unauthorized", t("Der Verwalterschlüssel stimmt nicht.", "Wrong administrator key."))
+            else:
+                anmeldung.pruefen(b.get("passwort"), self._absender())
+            bleiben = b.get("bleiben") is True
+            token = anmeldung.beginnen(bleiben, anmeldung.geraetename(self.headers.get("User-Agent")))
+            return self._mit_cookie({"ok": True, "weiter": anmeldung.ziel_erlaubt(str(b.get("weiter") or "/"), self.headers.get("Host") or "")}, token, bleiben)
+        except anmeldung.AnmeldeFehler as exc:
+            return self._error(exc.code, "anmeldung", str(exc))
+        except (ValueError, TypeError, AttributeError):
+            return self._error(400, "invalid_request", t("Ungültige Anfrage", "invalid request"))
+
+    def _handle_anmeldung_verwalten(self, route: str):
+        """Administrators only: POST /v1/anmeldung/passwort {neu, alt?, bleiben} sets the password
+        (neu = "" removes it) and signs this browser in; POST /v1/anmeldung/beenden {id} or
+        {alle: true} ends other sessions. A signed-in browser must know the old password, so
+        nobody changes it on an unattended screen; the administrator key itself need not."""
+        if self.command != "POST" or not _is_admin(self.client_id):
+            return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
+        try:
+            b = self._read_json()
+            if route == "/anmeldung/beenden":
+                if b.get("alle") is True:
+                    anmeldung.beenden(ausser=self._sitzung())
+                elif b.get("id"):
+                    anmeldung.beenden(sitzung_id=str(b["id"]))
+                return self._json_response(200, {"sitzungen": anmeldung.liste(self._sitzung())}, cache=False)
+            if self.headers.get("X-Mnemo-Api-Key") == anmeldung.MARKE and anmeldung.gesetzt():
+                anmeldung.pruefen(b.get("alt"), self._absender())
+            if b.get("neu") == "":
+                anmeldung.entfernen()
+                return self._mit_cookie({"ok": True, "weiter": "/"}, "", False)
+            anmeldung.setzen(b.get("neu"))
+            bleiben = b.get("bleiben") is True
+            return self._mit_cookie({"ok": True, "weiter": "/"}, anmeldung.beginnen(bleiben, anmeldung.geraetename(self.headers.get("User-Agent"))), bleiben)
+        except anmeldung.AnmeldeFehler as exc:
+            return self._error(exc.code, "anmeldung", str(exc))
+        except (ValueError, TypeError, AttributeError):
+            return self._error(400, "invalid_request", t("Ungültige Anfrage", "invalid request"))
+
     def _handle_datenschutz(self):
         """ADR-0221: GET every privacy setting, POST {feld, wert, id?} to change one.
         Administrators only; devices with a key (not administrators) are listed with their
@@ -4020,7 +4152,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(400, "invalid_request", str(exc))
         geraete = [{"id": cid, "titel": c.get("name") or cid, "aktiv": c.get("enabled", True)} for cid, c in sorted(_CLIENTS.items()) if c.get("scopes")]
         return self._json_response(200, {**datenschutz.uebersicht(), "geraete": geraete,
-                                         "verwalter": sum(1 for c in _CLIENTS.values() if not c.get("scopes"))}, cache=False)
+                                         "verwalter": sum(1 for c in _CLIENTS.values() if not c.get("scopes")),
+                                         "anmeldung": {"gesetzt": anmeldung.gesetzt(), "sitzungen": anmeldung.liste(self._sitzung())}}, cache=False)
 
     def _handle_terminal_sperre(self):
         """ADR-0217: GET the state, POST {gesperrt: bool} to lock or unlock. Administrators

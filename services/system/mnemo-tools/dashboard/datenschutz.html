@@ -110,6 +110,21 @@
         <p class="note" style="margin-top:8px" data-en="Also with their own settings: notifications, weather forecast, iCloud and backups.">Außerdem mit eigenen Einstellungen: Mitteilungen, Wettervorhersage, iCloud und Backups.</p></div>
     </div>
 
+    <h2 data-en="Password for the dashboard">Passwort fürs Dashboard</h2>
+    <div class="card">
+      <h3 id="pwTitel"></h3><p class="note" id="pwText"></p>
+      <form id="pwForm" class="feld">
+        <input type="text" name="username" value="mnemosyneum" autocomplete="username" hidden>
+        <div id="altFeld"><label for="alt" data-en="Current password">Bisheriges Passwort</label><input type="password" id="alt" autocomplete="current-password"></div>
+        <label for="neuesPw" style="margin-top:10px" data-en="New password, at least 8 characters">Neues Passwort, mindestens 8 Zeichen</label><input type="password" id="neuesPw" autocomplete="new-password" minlength="8" required>
+        <label for="neuesPw2" style="margin-top:10px" data-en="Once more">Noch einmal</label><input type="password" id="neuesPw2" autocomplete="new-password" required>
+        <button class="primary" style="margin-top:12px" id="pwLos"></button>
+      </form>
+      <details id="sitzungen" hidden><summary data-en="Signed-in browsers">Angemeldete Browser</summary><div id="sitzungenListe"></div>
+        <button type="button" id="alleAb" style="margin-top:10px" data-en="Sign out all others">Alle anderen abmelden</button>
+        <button type="button" id="pwAus" class="ghost" style="margin-top:6px" data-en="Remove the password">Passwort entfernen</button></details>
+    </div>
+
     <h2 data-en="Who may see private knowledge?">Wer darf Privates sehen?</h2>
     <div class="card"><div id="zugaenge"></div><p class="note" id="chat" style="margin-top:10px"></p></div>
 
@@ -181,12 +196,14 @@
 
   function zeigen() {
     if (!d) return;
+    zeigenPasswort();
     // --- in words. Only about questions and knowledge; what else leaves is named below the list.
     const hinaus = [], teilt = d.zugaenge.filter(z => z.privat && z.hinweis);
     const fremd = d.zugaenge.filter(z => ["alexa-bridge", "telegram-bridge"].includes(z.id)).map(z => z.titel);
     if (d.websuche) hinaus.push(T("Fragen ohne Treffer im eigenen Wissen gehen an die Websuche.", "Questions your own knowledge cannot answer go to the web search."));
     if (fremd.length) hinaus.push(T("Wer hier fragt, dessen Frage und Antwort laufen über den Anbieter: ", "Questions asked here and their answers pass through the provider: ") + fremd.join(", ") + ".");
     if (d.extern.aktiv) hinaus.push(T("Ein externes KI-Modell schreibt Antworten und bekommt dafür Wissensstücke, nie private.", "An external AI model writes answers and gets pieces of knowledge for it, never private ones."));
+    if (!d.anmeldung.gesetzt) hinaus.push(T("Das Dashboard hat noch kein Passwort.", "The dashboard has no password yet."));
     if (teilt.length) hinaus.push(T("Privates hört jeder, der hier fragt: ", "Private knowledge is told to anybody who asks here: ") + teilt.map(z => z.titel).join(", ") + ".");
     $("stand").classList.toggle("offen", hinaus.length > 0);
     $("standTitel").textContent = teilt.length ? T("Privates wird geteilt.", "Private knowledge is shared.") : T("Privates Wissen verlässt den Server nur zu dir.", "Private knowledge leaves the server only to you.");
@@ -212,6 +229,50 @@
       {aus:z.titel + T(" sperren? Das Gerät oder der Dienst bekommt dann keine Antworten mehr.", ": lock it? The device or service then gets no more answers.")})));
     $("verwalter").textContent = d.verwalter + (d.verwalter === 1 ? T(" Verwalter-Zugang (darf alles, hier nicht abschaltbar).", " administrator access (may do everything, cannot be switched off here).") : T(" Verwalter-Zugänge (dürfen alles, hier nicht abschaltbar).", " administrator accesses (may do everything, cannot be switched off here)."));
   }
+
+  // --- password for the dashboard (ADR-0222) ---
+  const angemeldet = () => key === "sitzung";
+  function zeigenPasswort() {
+    const a = d.anmeldung;
+    $("pwTitel").textContent = a.gesetzt ? T("Eingeschaltet", "On") : T("Noch nicht gesetzt", "Not set yet");
+    $("pwText").textContent = a.gesetzt ? T("Ohne Anmeldung zeigt kein Browser das Dashboard. Apps und Geräte haben eigene Schlüssel.", "No browser shows the dashboard without signing in. Apps and devices have their own keys.")
+      : T("Im Moment kann jeder in deinem Netz das Dashboard öffnen. Mit einem Passwort fragt jeder Browser danach.", "At the moment anybody in your network can open the dashboard. With a password every browser asks for it.");
+    $("altFeld").hidden = !(a.gesetzt && angemeldet()); $("alt").required = !$("altFeld").hidden;
+    $("pwLos").textContent = a.gesetzt ? T("Passwort ändern", "Change password") : T("Passwort setzen", "Set password");
+    $("sitzungen").hidden = !a.gesetzt;
+    $("sitzungenListe").replaceChildren(...a.sitzungen.map(s => {
+      const z = document.createElement("div"), l = document.createElement("div"), h = document.createElement("h3"), p = document.createElement("p");
+      z.className = "kopf"; h.textContent = s.geraet + (s.diese ? T(" (dieser)", " (this one)") : ""); p.className = "note";
+      p.textContent = T("zuletzt ", "last used ") + new Intl.DateTimeFormat(window.mnemoLang === "en" ? "en-GB" : "de-DE", {dateStyle:"medium", timeStyle:"short"}).format(s.zuletzt * 1000);
+      l.append(h, p); z.append(l);
+      if (!s.diese) { const b = document.createElement("button"); b.type = "button"; b.textContent = T("Abmelden", "Sign out"); b.onclick = () => anmeldung("beenden", {id:s.id}); z.append(b); }
+      return z;
+    }));
+    $("alleAb").hidden = a.sitzungen.length < 2;
+  }
+  async function anmeldung(was, body) {
+    $("meldung").hidden = true;
+    try {
+      const r = await fetch("/v1/anmeldung/" + was, {method:"POST", mode:"same-origin", cache:"no-store", headers:{"X-Mnemo-Api-Key":key, "Content-Type":"application/json"}, body:JSON.stringify(body)});
+      const a = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(a?.error?.message || "HTTP " + r.status);
+      if (was === "passwort") {
+        // From now on the session counts; the key itself must not stay in this browser.
+        try {
+          if (body.neu) { for (const n of ["mnemoJobApiKey", "mnemo-admin-key"]) localStorage.setItem(n, "sitzung"); localStorage.setItem("mnemoSitzung", "lang"); key = "sitzung"; }
+          else { for (const n of ["mnemoJobApiKey", "mnemo-admin-key", "mnemoSitzung"]) localStorage.removeItem(n); if (angemeldet()) { sperren(T("Das Passwort ist entfernt. Bitte gib wieder deinen Verwalterschlüssel ein.", "The password is removed. Please enter your administrator key again.")); return true; } }
+        } catch { /* storage off */ }
+        $("pwForm").reset();
+      }
+      d = await api(); zeigen(); return true;
+    } catch (e) { if (e.message) { $("meldung").textContent = e.message; $("meldung").hidden = false; $("meldung").scrollIntoView({block:"center"}); } return false; }
+  }
+  $("pwForm").onsubmit = async e => { e.preventDefault();
+    if ($("neuesPw").value !== $("neuesPw2").value) { $("meldung").textContent = T("Die beiden Passwörter sind nicht gleich.", "The two passwords differ."); $("meldung").hidden = false; return; }
+    $("pwLos").disabled = true; await anmeldung("passwort", {neu:$("neuesPw").value, alt:$("alt").value, bleiben:true}); $("pwLos").disabled = false; };
+  $("alleAb").onclick = () => anmeldung("beenden", {alle:true});
+  $("pwAus").onclick = () => { if (!$("altFeld").hidden && !$("alt").value) { $("meldung").textContent = T("Gib oben zuerst dein bisheriges Passwort ein.", "First enter your current password above."); $("meldung").hidden = false; return; }
+    if (confirm(T("Danach kann jeder in deinem Netz das Dashboard öffnen. Passwort entfernen?", "Anybody in your network can then open the dashboard. Remove the password?"))) anmeldung("passwort", {neu:"", alt:$("alt").value}); };
 
   $("tage").onchange = () => { const n = Number($("tage").value);
     if (n < d.gedaechtnis.tage && !confirm(T("Ältere Gespräche werden sofort gelöscht. Fortfahren?", "Older conversations are deleted at once. Continue?"))) { zeigen(); return; } setzen("tage", n); };

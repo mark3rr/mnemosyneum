@@ -64,7 +64,22 @@ http://127.0.0.1:5999 {
 
 # ADR-0089: Dashboard = statische Dateien + Live-Werte unter /api/stats
 # (gleiche Herkunft, kein CORS) aus der Job API (system_stats.py).
+# ADR-0222: password for the dashboard. Before a page is served, the Job API is asked whether
+# this browser is signed in (204), otherwise its answer goes out instead: the way to /anmelden,
+# or 401 for scripts and pictures. Without a password set it always says 204. If the Job API is
+# down, nothing is served -- locked rather than open.
+(anmeldung) {
+	forward_auth {args[0]} host.docker.internal:5070 {
+		uri /v1/anmeldung/pruefen
+	}
+}
+
 (dashboard) {
+	# Free: what checks its own key (/v1, /ollama), has its own token (/datei), the live values
+	# the terminal and the apps read without a key, and what the sign-in page and an installed
+	# web app need before signing in.
+	@geschuetzt not path /anmelden /v1/* /api/stats /ollama/* /datei/* /health/strava/callback /manifest.webmanifest /sw.js /offline.html /favicon.svg /favicon.ico /icon-192.png /icon-512.png /icon-maskable-512.png /apple-touch-icon.png /theme.css
+	import anmeldung @geschuetzt
 	# Ollama-API für Editoren (z. B. Continue in VS Code), 2026-11-12.
 	# Nur mit "Authorization: Bearer <MNEMO_OLLAMA_KEY>" (config/mnemo/
 	# proxy.env); ist kein Schlüssel gesetzt, ist der Ausdruck nie wahr
@@ -124,7 +139,7 @@ http://127.0.0.1:5999 {
 	# Die Job-Seite heisst hier /jobs, weil "/" das Dashboard ist.
 	# /3d + /vendor/*: Seite "3D aus Fotos" und ihre lokal eingebundene
 	# 3D-Vorschau <model-viewer> (ADR-0119).
-	@jobapi path /v1/* /theme.css /jobs /wissen /import /gesundheit /icloud /backup /nachtschicht /kameras /3d /alarme /externes-llm /webflyer /logo /sprachen /mac /werkstatt /netzscan /karte /datei/* /vendor/* /health/strava/callback
+	@jobapi path /anmelden /v1/* /theme.css /jobs /wissen /import /gesundheit /icloud /backup /nachtschicht /kameras /3d /alarme /externes-llm /webflyer /logo /sprachen /mac /werkstatt /netzscan /karte /datei/* /vendor/* /health/strava/callback
 	handle @jobapi {
 		reverse_proxy host.docker.internal:5070
 	}
@@ -165,6 +180,9 @@ http://127.0.0.1:5999 {
 	# directory (no index.html of its own needed) -- no secrets in
 	# these archives (checked before upload), fine to be world-readable
 	# on the LAN like the rest of this site.
+	# The dashboard's static extras also lie here: same password (ADR-0222).
+	@statisch path /extra-projekte /extra-projekte/* /vpn-profil /vpn-profil/* /csr-editor /csr-editor/* /werkstatt-ergebnis /werkstatt-ergebnis/*
+	import anmeldung @statisch
 	handle_path /extra-projekte/* {
 		root * /srv/extra-projekte
 		file_server browse
@@ -278,6 +296,7 @@ http://127.0.0.1:5999 {
 	tls internal {
 		on_demand
 	}
+	import anmeldung *          # ADR-0222: this desktop has no login of its own
 	reverse_proxy mnemo-fritzing:3000
 }
 

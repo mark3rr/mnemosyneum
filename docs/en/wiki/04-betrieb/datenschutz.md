@@ -24,6 +24,19 @@ After this article you know every privacy switch and what it does.
 2. The top says in words what your switches add up to right now.
 3. Change what does not suit you. Everything applies and is saved at once.
 
+**Password for the dashboard:** without a password anybody in your network can open the pages. To protect them:
+
+1. Enter a password of at least 8 characters twice under **Password for the dashboard**.
+2. Tap **Set password**. This browser stays signed in, every other one asks for it from now on.
+3. Sign in once on your other devices. **Stay signed in on this device** lasts 90 days after the last use. Without the
+   tick the page locks itself after 15 minutes without a touch.
+
+Sign out under **More → Sign out**. End foreign or forgotten browsers under **Signed-in browsers**. After wrong
+attempts the waiting time grows. Apps, the Mnemo-Terminal and voice devices have their own keys and do not ask.
+Fritzing and the small tools of the dashboard are protected as well. Services such as Immich or Home Assistant have
+their own login. The load figures and the names of the tiles stay open, because the terminal and the apps read them
+without a key.
+
 **Who may see private knowledge?** Private is knowledge marked "privat" (see
 [Knowledge objects](../03-wissenssystem/wissensobjekte.md)). One switch per access. Alexa, Telegram and the tools
 for other AI programs cannot be allowed, because their answers pass through foreign servers. Home Assistant answers
@@ -52,6 +65,10 @@ days, 90 days or a year, or emptied at once. Also how many messages and job hist
 
 ## Common problems
 
+- **Forgot the password:** tap **Forgot the password?** on the sign-in page and set a new one with the administrator key.
+  It is on the server in `config/mnemo/job-api-clients.json`.
+- **The dashboard cannot be reached at all:** if the Job API does not answer, it stays locked. Check
+  `systemctl status mnemo-job-api`.
 - **A switch is grey:** the access runs through foreign servers, or the service is not set up.
 - **Something is missing here:** [notifications](../02-dienste/mitteilungen.md), [iCloud](icloud-sync.md) and
   [backups](backups.md) have pages of their own. The weather forecast comes from Open-Meteo, which only gets the place.

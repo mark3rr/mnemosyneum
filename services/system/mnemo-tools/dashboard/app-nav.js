@@ -41,6 +41,8 @@
     imp: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/>',
     cloud: '<path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 9.2 4.5 4.5 0 0 0 7 18z"/>',
     wiki: '<path d="M4 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4z"/><path d="M20 4h-4a2 2 0 0 0-2 2"/><path d="M20 4v14h-6"/>',
+    shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
+    lock: '<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v2"/>',
     bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
     globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/>',
     pen: '<path d="M4 20l1.2-4.4L16 4.8a2 2 0 0 1 2.8 0l.4.4a2 2 0 0 1 0 2.8L8.4 18.8z"/><path d="M14 7l3 3"/>',  // ADR-0153: logo & SVG
@@ -54,6 +56,24 @@
     return /^de\b/i.test(navigator.language || "") ? "de" : "en";
   })();
   function tr(de, en) { return LANG === "en" ? en : de; }
+
+  /* --- Signed-in browser (ADR-0222) --- */
+  // "kurz": not ticked "stay signed in" -- then the page locks itself like the Mnemo-Terminal
+  // when nobody has touched it for a while. "lang": the owner's own device.
+  var SPERRE_NACH_MS = 15 * 60000;
+  var SITZUNG = (function () { try { return localStorage.getItem("mnemoJobApiKey") === "sitzung" ? localStorage.getItem("mnemoSitzung") : null; } catch (e) { return null; } })();
+  function abmelden() {
+    fetch("/v1/anmeldung/abmelden", { method: "POST", credentials: "same-origin", headers: { "X-Mnemo-Anmeldung": "1" } }).catch(function () {}).then(function () {
+      try { localStorage.removeItem("mnemoJobApiKey"); localStorage.removeItem("mnemo-admin-key"); localStorage.removeItem("mnemoSitzung"); } catch (e) { /* blocked storage */ }
+      location.href = "/anmelden?weiter=" + encodeURIComponent(location.pathname + location.search);
+    });
+  }
+  if (SITZUNG === "kurz") {
+    var zuletzt = Date.now();
+    ["pointerdown", "keydown", "scroll", "touchstart"].forEach(function (n) { addEventListener(n, function () { zuletzt = Date.now(); }, { passive: true, capture: true }); });
+    // Compared with the clock, not one long timer: timers stand still while a laptop sleeps.
+    setInterval(function () { if (Date.now() - zuletzt > SPERRE_NACH_MS) { zuletzt = Infinity; abmelden(); } }, 5000);
+  }
 
   /* --- Tab bar and "Mehr" menu --- */
   // Main tabs (max. 6 also fit on a narrow iPhone); the rest goes into "Mehr".
@@ -99,6 +119,9 @@
       padding:6px max(5px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(5px,env(safe-area-inset-left));
       font:600 11px/1.2 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif;
     }
+    /* Browsers that lay their own round buttons over the page (iPhone, in-app Safari) end the
+       page above them: colour the strip below as well, so the bar visibly reaches the edge. */
+    #mnemo-tabbar::after { content:""; position:absolute; top:100%; left:0; right:0; height:140px; background:#10192b; pointer-events:none }
     #mnemo-tabbar a,#mnemo-tabbar button {
       flex:1 1 0; min-width:0; width:auto!important; min-height:46px!important; margin:0!important;
       display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px;
@@ -186,6 +209,14 @@
       location.reload();
     });
     sheet.appendChild(lb);
+    // ADR-0222: only a browser that signed in with the password can sign out.
+    if (SITZUNG) {
+      var ab = document.createElement("button");
+      ab.type = "button"; ab.className = "lang";
+      ab.innerHTML = svg("lock") + "<span>" + tr("Abmelden", "Sign out") + "</span><small>" + tr("Dieses Gerät", "This device") + "</small>";
+      ab.addEventListener("click", abmelden);
+      sheet.appendChild(ab);
+    }
     function toggle(open) { sheet.classList.toggle("open", open); bg.classList.toggle("open", open); mb.setAttribute("aria-expanded", open ? "true" : "false"); }
     mb.addEventListener("click", function () { toggle(!sheet.classList.contains("open")); });
     bg.addEventListener("click", function () { toggle(false); });

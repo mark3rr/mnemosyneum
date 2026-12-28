@@ -45,6 +45,10 @@ Yes. Ask "Was habe ich dich gestern gefragt?" or say "Merk dir, dass …". See
 On the dashboard page **Privacy**: who may see private knowledge, what leaves the house and what is
 kept. See [Privacy](../04-betrieb/datenschutz.md).
 
+**Can I protect the dashboard with a password?**
+Yes, on the page **Privacy** under "Password for the dashboard". Every browser then asks for it, apps
+and devices do not. See [Privacy](../04-betrieb/datenschutz.md).
+
 **I lost the Mnemo-Terminal. What now?**
 Open the tile **Mnemo-Terminal** on the dashboard and tap **Lock terminal**. It gets no more
 answers from that moment on.

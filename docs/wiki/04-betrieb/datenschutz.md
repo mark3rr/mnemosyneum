@@ -25,6 +25,19 @@ Nach diesem Artikel kennst du alle Datenschutz-Schalter und weißt, was sie bewi
 2. Ganz oben steht in Worten, was deine Schalter gerade bewirken.
 3. Stelle um, was dir nicht passt. Alles gilt sofort und ist gleich gespeichert.
 
+**Passwort fürs Dashboard:** Ohne Passwort kann jeder in deinem Netz die Seiten öffnen. So schützt du sie:
+
+1. Gib unter **Passwort fürs Dashboard** zweimal ein Passwort mit mindestens 8 Zeichen ein.
+2. Tippe auf **Passwort setzen**. Dieser Browser bleibt angemeldet, jeder andere fragt ab jetzt danach.
+3. Melde dich auf deinen anderen Geräten einmal an. **Auf diesem Gerät angemeldet bleiben** gilt 90 Tage nach der
+   letzten Nutzung. Ohne den Haken sperrt sich die Seite nach 15 Minuten Pause von selbst.
+
+Abmelden kannst du unter **Mehr → Abmelden**. Fremde oder vergessene Browser beendest du unter **Angemeldete
+Browser**. Nach falschen Versuchen wird die Wartezeit immer länger. Apps, das Mnemo-Terminal und Sprachgeräte haben
+eigene Schlüssel und fragen nicht. Geschützt sind auch Fritzing und die kleinen Werkzeuge des Dashboards. Dienste wie
+Immich oder Home Assistant haben ihre eigene Anmeldung. Offen bleiben die Auslastungswerte und die Namen der Kacheln,
+weil Terminal und Apps sie ohne Schlüssel lesen.
+
 **Wer darf Privates sehen?** Privat ist Wissen mit der Kennzeichnung „privat“ (siehe
 [Wissensobjekte](../03-wissenssystem/wissensobjekte.md)). Je Zugang ein Schalter. Alexa, Telegram und die
 Werkzeuge für andere KI-Programme lassen sich nicht freigeben, weil ihre Antworten über fremde Server laufen.
@@ -56,6 +69,10 @@ Auftragsverläufe bleiben.
 
 ## Typische Fehler
 
+- **Passwort vergessen:** Auf der Anmeldeseite **Passwort vergessen?** antippen und mit dem Verwalterschlüssel ein neues
+  setzen. Er steht auf dem Server in `config/mnemo/job-api-clients.json`.
+- **Das Dashboard ist gar nicht erreichbar:** Antwortet die Job API nicht, bleibt es zu. Prüfen:
+  `systemctl status mnemo-job-api`.
 - **Ein Schalter ist grau:** Der Zugang läuft über fremde Server, oder der Dienst ist nicht eingerichtet.
 - **Etwas fehlt hier:** [Mitteilungen](../02-dienste/mitteilungen.md), [iCloud](icloud-sync.md) und
   [Backups](backups.md) haben eigene Seiten. Die Wettervorhersage kommt von Open-Meteo und bekommt nur den Ort.

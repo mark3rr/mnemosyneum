@@ -93,6 +93,12 @@ Your own Navidrome account, created by an administrator during setup. Keep the
 password in [Vaultwarden](vaultwarden.md). Subsonic apps use username/password
 directly; no separate API key.
 
+### Usage statistics
+
+Switched off. Otherwise Navidrome reports anonymous figures to its developers once a
+day, for example the size of the collection and the settings. The switch is in the
+compose file: `ND_ENABLEINSIGHTSCOLLECTOR=false`.
+
 ### Reverse proxy and TLS
 
 The proxy terminates TLS on `:4443` and forwards to `navidrome:4533`. See

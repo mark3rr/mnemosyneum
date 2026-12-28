@@ -11,10 +11,12 @@ das Board, weil Mikrofon- und Tonbausteine andere sind.
 ## Stand (2026-12-28)
 
 **Geprüft:** Bau mit ESPHome 2026.12.2, Aufspielen per USB mit bestätigter Prüfsumme, 45 Sekunden Start ohne Fehler
-im Protokoll, „Nemo“ geladen, WLAN-Suche über USB.
+im Protokoll, „Nemo“ geladen, WLAN-Suche über USB, Betrieb im WLAN und in Home Assistant, Weckwort, Mikrofon und
+Antworten. Der Lichtring meldet sich nur während einer Interaktion.
 
-**Noch nicht geprüft:** WLAN-Anmeldung, Home Assistant, Mikrofon, Lautsprecher, Lichtring, Erkennung von „Nemo“.
-Das Modell wurde mit der Voice PE abgestimmt, auf diesem Board kann eine andere Empfindlichkeit nötig sein.
+**Noch offen:** Am ersten Tag wachte das Board 16-mal auf, ohne dass danach Worte erkannt wurden, bei 13 beantworteten
+Anfragen. Ob es fälschlich aufwacht oder Fragen überhört, ist noch nicht geklärt. Das Modell wurde mit der Voice PE
+abgestimmt, auf diesem Board kann eine andere Empfindlichkeit nötig sein.
 
 ---
 

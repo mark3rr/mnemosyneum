@@ -11,10 +11,12 @@ microphone and sound chips are different.
 ## Status (2026-12-28)
 
 **Tested:** build with ESPHome 2026.12.2, flashing over USB with a verified checksum, 45 seconds of start without
-errors in the log, "Nemo" loaded, Wi-Fi scan over USB.
+errors in the log, "Nemo" loaded, Wi-Fi scan over USB, operation in the Wi-Fi and in Home Assistant, wake word,
+microphone and answers. The LED ring reports itself only during an interaction.
 
-**Not tested yet:** joining the Wi-Fi, Home Assistant, microphone, speaker, LED ring, recognition of "Nemo". The model
-was tuned on the Voice PE, this board may need another sensitivity.
+**Still open:** on the first day the board woke up 16 times without any words being recognised afterwards, next to 13
+answered requests. Whether it wakes up by mistake or misses questions is not clear yet. The model was tuned on the
+Voice PE, this board may need another sensitivity.
 
 ---
 

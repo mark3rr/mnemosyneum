@@ -128,7 +128,15 @@ Spotify Premium is required. In Music Assistant under **Settings → Music sourc
 3. start a song in the Spotify app, tap the speaker icon and choose **Music Assistant Pairing**,
 4. press **Finish** at the end. Only then is Spotify saved.
 
-Playing from Spotify has not been tested here yet.
+**Tested on 2026-12-28:** signing in and pairing work, but with librespot Spotify refused every song here. The search
+through Music Assistant's shared key was overloaded most of the time. What helps during the setup:
+
+- **Spotify Soloist** instead of librespot, with a key from `developer.spotify.com/dashboard/soloist`. Music Assistant
+  points out that this use may violate Spotify's terms.
+- **A developer key of your own** for the search: create an app with the address `https://music-assistant.io/callback` on
+  `developer.spotify.com/dashboard` and enter its client ID.
+
+Playing with Soloist has not been tested yet.
 
 ## Backup and restore
 
@@ -189,6 +197,7 @@ Once a year: renew Home Assistant's token (see API keys).
 | Home Assistant reports "Reauthenticate" | token expired after a year | see API keys |
 | Navidrome music missing | music source not set up or wrong password | run `musik-einrichten.py` with `--navidrome-…` again |
 | Spotify is missing from the list | setup ended before the last step | add Spotify again, up to **Finish** |
+| Spotify finds songs but does not play them ("audio key" in the log) | Spotify rejects librespot for the account | switch to Spotify Soloist |
 | "Smart Fades" error in the log | extra feature downloads an AI model from the internet | leave it switched off (`musik-einrichten.py` does that) |
 
 ## Known limitations

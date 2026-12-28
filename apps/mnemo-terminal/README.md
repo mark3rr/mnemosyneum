@@ -3,6 +3,15 @@
 Firmware for the Cardputer ADV: status, questions by voice or keyboard, shopping list, setup.
 Deutsche Fassung: [README.de.md](README.de.md)
 
+## Start sound
+
+While the logo is shown the device plays `/startton.wav` from the SD card (WAV, 16 kHz, mono, 16 bit or IMA ADPCM,
+at most 10 seconds). Replace the file for another sound, delete it for none. It is as loud as the volume setting
+(Fn + - and =), at volume 0 it is silent, and any key ends it.
+
+A ready one is [sd-card/startton.wav](sd-card/startton.wav): disk drive, home computer chip and modem, all calculated by
+`sd-card/startton.py` (Python, no extra packages), no recording. Copy it to the top folder of the card.
+
 ## Ways to reach the server
 
 1. **Home** (`<server>:1443`) on the home Wi-Fi.
@@ -80,6 +89,13 @@ About every 2 minutes the device asks for open proposals and server warnings. Ne
 and a line at the bottom, the number at the top right counts all. **Fn + M** opens the list. There,
 a **digit** removes that entry and **Del** removes all, on this device only: a proposal stays open. Confirming
 is only possible in the iPhone app. Locked or dark it does not ask, missed ones follow afterwards.
+
+## Phone hotspot
+
+An iPhone hides its hotspot soon after the last device has left. So on an iPhone hotspot the device keeps Wi-Fi on
+for 30 more minutes after the screen went dark and reconnects by itself in that time. This costs battery. In other
+networks Wi-Fi goes off with the screen. After that, or if the iPhone hid the hotspot anyway, open
+"Personal Hotspot" in the iPhone settings once.
 
 ## Timers and alarms
 

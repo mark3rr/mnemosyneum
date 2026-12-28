@@ -19,7 +19,7 @@ up Wi-Fi and a password, and lock the device.
 
 ## Requirements
 
-- A [Mnemo-Terminal](mnemo-terminal.md) that is set up (keys as of firmware 1.0.59).
+- A [Mnemo-Terminal](mnemo-terminal.md) that is set up (keys as of firmware 1.0.62).
   The page SETUP shows the version running on the Cardputer ADV. What differs in 1.0.45 is
   listed under "Common problems".
 - For spoken questions on the Cardputer ADV: a microSD card in the slot.
@@ -86,6 +86,15 @@ text while the voice keeps reading.
 Fn + = louder (level 0 to 10, at 0 the sound is off). Fn + , makes the display darker, Fn + / brighter (level 1 to
 10). A bar shows the level. It works on every page, while reading aloud and while locked, and is kept after a restart.
 A timer always rings at full volume.
+
+**Change or switch off the start sound of the Mnemo-Terminal (Cardputer ADV):** from firmware 1.0.62 on, the device
+plays the file `/startton.wav` from the SD card while the logo is shown (WAV, 16 kHz, mono, at most 10 seconds), as
+loud as the volume setting. Another file with this name replaces the sound, without the file it stays silent. Any key
+ends it. A ready sound is in the project under `apps/mnemo-terminal/sd-card/`.
+
+**Keep the iPhone hotspot on the Mnemo-Terminal (Cardputer ADV):** from firmware 1.0.60 on, Wi-Fi stays on for 30 more
+minutes on an iPhone hotspot after the display went dark, and reconnects by itself in that time. This costs battery.
+After that, open "Personal Hotspot" in the iPhone settings once.
 
 **Stop clicks on the Cardputer ADV:** press Fn + T. Four ways of switching follow, way 1 with one beep,
 way 2 with two and so on. Then press the digit of the way that does not click. The Cardputer ADV
@@ -179,7 +188,8 @@ comes with firmware 1.0.51. Before that, SETUP is the last page and Fn + Tab mov
 
 **What has been tested on the Mnemo-Terminal (Cardputer ADV):** 1.0.54 is confirmed (2026-12-28): the firmware
 runs on the device, including typed read-aloud requests. The other changes since 1.0.48 (notices, more status
-values, Fn + Tab, no click on leaving the page) have individually been tested in the simulator only, and so have 1.0.55 to 1.0.59.
+values, Fn + Tab, no click on leaving the page) have individually been tested in the simulator only, and so have 1.0.55 to 1.0.60
+(keeping the hotspot, too). The start sound of 1.0.62 is confirmed on the device.
 
 ---
 

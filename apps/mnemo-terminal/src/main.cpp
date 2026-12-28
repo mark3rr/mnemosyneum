@@ -23,6 +23,7 @@
 #include <HTTPClient.h>
 #include <Preferences.h>
 #include <WiFi.h>
+#include <WiFiUdp.h>
 #include <WiFiClientSecure.h>
 #include <FS.h>
 #include <SD.h>
@@ -54,6 +55,10 @@ static const uint32_t LIST_EVERY_MS = 120000;
 static const uint32_t PAGE_SETTLE_MS = 1200;     // no request while paging through with Tab
 static const uint32_t DIM_AFTER_MS = 45000;
 static const uint32_t OFF_AFTER_MS = 180000;
+// An iPhone hides its hotspot soon after the last device has left, and the owner would have to
+// open it by hand again. So the radio stays on for a while in the dark there.
+static const uint32_t PHONE_KEEP_MS = OFF_AFTER_MS + 30 * 60 * 1000;
+static const uint32_t PHONE_ALIVE_MS = 20000;
 
 // Mnemosyneum palette (same as the dashboard / Mnemote / Mnemo-Band)
 #ifndef LOGO_BEHIND_TEXT
@@ -216,6 +221,8 @@ static uint32_t wifiStarted = 0;     // start of the running attempt, 0 = none
 static int wifiTried = 0;            // attempts since the last connection
 static int wifiGood = -1;            // network that worked last ...
 static uint32_t wifiGoodMs = 0;      // ... and when
+static bool wifiPhone = false;       // that network was an iPhone hotspot
+static bool radioKept = false;       // dark, but still connected to the hotspot
 
 // Away from home the name of the home server gets no answer from the DNS, a direct attempt
 // then hangs for up to 17 s. So as soon as Wi-Fi is connected, a small task on the other core
@@ -271,6 +278,8 @@ static bool wifiStep()               // true when connected
             wifiTried = 0;
             wifiGood = -1;
             for (int i = 0; i < n; i++) if (nets[i].ssid == WiFi.SSID()) wifiGood = i;
+            IPAddress ip = WiFi.localIP();       // iPhones always use 172.20.10.x
+            wifiPhone = ip[0] == 172 && ip[1] == 20 && ip[2] == 10;
             configTzTime(TZ_INFO, "pool.ntp.org");
             startProbe();
         }
@@ -287,6 +296,20 @@ static bool wifiStep()               // true when connected
     WiFi.disconnect(false);
     if (w.ssid.length()) WiFi.begin(w.ssid.c_str(), w.pass.c_str());
     return false;
+}
+
+// A tiny packet to the phone now and then, so the hotspot does not look unused. No content.
+static void phoneAlive()
+{
+    static uint32_t sentMs = 0;
+    if (!wifiPhone || WiFi.status() != WL_CONNECTED || millis() - sentMs < PHONE_ALIVE_MS) return;
+    sentMs = millis();
+    WiFiUDP udp;
+    if (udp.beginPacket(WiFi.gatewayIP(), 9)) {  // port 9 = discard
+        udp.write((uint8_t)0);
+        udp.endPacket();
+    }
+    udp.stop();
 }
 
 static bool wifiUp()                 // waits until connected or every network had its turn
@@ -2706,6 +2729,9 @@ static void handleSerial()
 }
 
 // --- splash ------------------------------------------------------------------
+static const char START_SOUND[] = "/startton.wav";     // 16 kHz mono, 16 bit PCM or IMA ADPCM
+static const uint32_t START_SOUND_MAX_MS = 10000;
+
 static void drawSplash(uint32_t ms)
 {
     canvas.fillSprite(col(C_BG));
@@ -2714,12 +2740,33 @@ static void drawSplash(uint32_t ms)
     canvas.setTextColor(col(C_VIOLET));
     canvas.drawCenterString("Mnemosyneum", 120, 124);
     canvas.pushSprite(&M5.Display, 0, 0);
-    uint32_t t0 = millis();
-    while (millis() - t0 < ms) {
-        M5Cardputer.update();
-        if (M5Cardputer.Keyboard.isChange() && M5Cardputer.Keyboard.isPressed()) break;
-        delay(20);
+    // The start sound from the card plays meanwhile, as loud as everything else; a key ends both.
+    // No file, no sound: it can be replaced or removed without new firmware.
+    File f = volumeLevel && sdOk && SD.exists(START_SOUND) ? SD.open(START_SOUND, FILE_READ) : File();
+    size_t block = f ? wavOpen(f) : 0;
+    bool more = f && block <= sizeof packed, sound = false, pressed = false;
+    if (more) {
+        chipReference = false;                   // switched on a moment ago, speakerOn() has to let it settle
+        more = sound = speakerOn();
     }
+    int b = 0;
+    uint32_t t0 = millis();
+    while (!pressed && (millis() - t0 < ms || (sound && (more || M5.Speaker.isPlaying(0))))) {
+        while (more && M5.Speaker.isPlaying(0) < 2) {
+            size_t n = block ? ima_decode_block(packed, f.read(packed, block), play[b], 2048)
+                             : f.read((uint8_t *)play[b], sizeof play[b]) / 2;
+            more = n && millis() - t0 < START_SOUND_MAX_MS;
+            if (n) M5.Speaker.playRaw(play[b], n, VOICE_RATE, false, 1, 0, false);
+            b = (b + 1) % 3;
+        }
+        M5Cardputer.update();
+        pressed = M5Cardputer.Keyboard.isChange() && M5Cardputer.Keyboard.isPressed();
+        delay(10);
+    }
+    if (f) f.close();
+    if (!sound) return;
+    if (pressed) readingStop();
+    speakerOff();
 }
 
 // --- main --- ----------------------------------------------------------------------
@@ -2813,17 +2860,28 @@ void loop()
     if (timerDue() && !talking) ringTimer();
 
     uint32_t now = millis();
-    // Dim, then switch the backlight off; Wi-Fi off too while dark.
+    // Dim, then switch the backlight off; Wi-Fi off too while dark, on a phone hotspot later.
     if (brightness == 2 && now - lastKeyMs > DIM_AFTER_MS) { brightness = 1; screenLight(); }
     if (brightness == 1 && now - lastKeyMs > OFF_AFTER_MS) {
         brightness = 0;
         screenLight();
         hintsMs = 0;                             // ask at once after waking
         hintsOpen = false;
-        wifiReset();
-        WiFi.mode(WIFI_OFF);
+        radioKept = wifiPhone && wifiGood >= 0;
+        if (!radioKept) { wifiReset(); WiFi.mode(WIFI_OFF); }
         lockNow();
     }
+    if (brightness > 0) radioKept = false;
+    if (radioKept && now - lastKeyMs > PHONE_KEEP_MS) {
+        radioKept = false;
+        wifiReset();
+        WiFi.mode(WIFI_OFF);
+    }
+    if (radioKept) {                             // only the connection, no request
+        wifiTried = 0;                           // lost: try the hotspot again, not the others
+        wifiStep();
+    }
+    phoneAlive();
 
     if (brightness > 0 && now - lastDraw > 80) { draw(); lastDraw = now; }
     // Refresh after drawing, so the page shows at once with the cached data. A request blocks

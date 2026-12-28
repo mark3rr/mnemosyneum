@@ -3,6 +3,16 @@
 Firmware für den Cardputer ADV: Status, Fragen per Sprache oder Tastatur, Einkaufsliste, Einrichtung.
 English version: [README.md](README.md)
 
+## Startton
+
+Während das Logo zu sehen ist, spielt das Gerät `/startton.wav` von der SD-Karte (WAV, 16 kHz, mono, 16 Bit oder
+IMA ADPCM, höchstens 10 Sekunden). Für einen anderen Ton die Datei ersetzen, für keinen löschen. Er ist so laut wie
+eingestellt (Fn + - und =), bei Lautstärke 0 bleibt er stumm, und jede Taste beendet ihn.
+
+Ein fertiger liegt bereit: [sd-card/startton.wav](sd-card/startton.wav) mit Diskettenlaufwerk, Heimcomputer-Chip und
+Modem, alles berechnet von `sd-card/startton.py` (Python, ohne Zusatzpakete), keine Aufnahme. Kopiere ihn in den
+obersten Ordner der Karte.
+
 ## Wege zum Server
 
 1. **Zuhause** (`<server>:1443`) im Heim-WLAN.
@@ -82,6 +92,13 @@ Etwa alle 2 Minuten fragt das Gerät nach offenen Vorschlägen und Warnungen des
 einem leisen Ton und einer Zeile unten, die Zahl oben rechts zeigt alle. **Fn + M** öffnet die Liste.
 Darin entfernt eine **Zahl** den Eintrag, **Del** alle. Das gilt nur für dieses Gerät, ein Vorschlag bleibt offen.
 Bestätigt wird nur in der iPhone-App. Gesperrt oder dunkel fragt es nicht, Verpasstes kommt danach.
+
+## Hotspot des iPhones
+
+Ein iPhone versteckt seinen Hotspot, kurz nachdem das letzte Gerät weg ist. Am iPhone-Hotspot lässt das Gerät das
+WLAN deshalb nach dem Dunkelwerden noch 30 Minuten an und verbindet sich in dieser Zeit selbst neu. Das kostet Akku.
+In anderen Netzen geht das WLAN mit dem Bildschirm aus. Danach, oder falls das iPhone den Hotspot trotzdem versteckt
+hat, einmal „Persönlicher Hotspot“ in den iPhone-Einstellungen öffnen.
 
 ## Timer und Wecker
 

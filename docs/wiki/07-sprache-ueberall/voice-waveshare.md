@@ -15,7 +15,7 @@ im Protokoll, „Nemo“ geladen, WLAN-Suche über USB, Betrieb im WLAN und in H
 Antworten. Der Lichtring meldet sich nur während einer Interaktion.
 
 **Noch offen:** Am ersten Tag wachte das Board 16-mal auf, ohne dass danach Worte erkannt wurden, bei 13 beantworteten
-Anfragen. Ob es fälschlich aufwacht oder Fragen überhört, ist noch nicht geklärt. Das Modell wurde mit der Voice PE
+Anfragen, also auch ungerufen. Seitdem steht die Schwelle strenger auf 0,99; ob das reicht, wird noch beobachtet. Das Modell wurde mit der Voice PE
 abgestimmt, auf diesem Board kann eine andere Empfindlichkeit nötig sein.
 
 ---
@@ -91,7 +91,7 @@ und unter „Wake word“ das Weckwort wählen.
 |---|---|
 | Kein `/dev/cu.usbmodem…` am Mac | Mac entsperren und „Zubehör erlauben“ bestätigen |
 | „Nemo“ reagiert zu selten | in Home Assistant „Wake word sensitivity“ höher stellen |
-| „Nemo“ reagiert zu oft | dort „Slightly sensitive“ wählen |
+| „Nemo“ reagiert zu oft | dort „Slightly sensitive“ wählen. Reicht das nicht: „Wake word threshold“ auf 0,98 oder 0,99 stellen, dann „Custom“ wählen. Das gilt für alle Weckwörter des Geräts |
 
 **Sicherheit:** Firmware-Updates über das WLAN sind in dieser Fassung **nicht durch ein Passwort geschützt**. Wer im
 Heimnetz ist, könnte also eine andere Firmware aufspielen.

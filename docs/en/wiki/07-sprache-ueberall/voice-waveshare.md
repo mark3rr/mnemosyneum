@@ -15,7 +15,8 @@ errors in the log, "Nemo" loaded, Wi-Fi scan over USB, operation in the Wi-Fi an
 microphone and answers. The LED ring reports itself only during an interaction.
 
 **Still open:** on the first day the board woke up 16 times without any words being recognised afterwards, next to 13
-answered requests. Whether it wakes up by mistake or misses questions is not clear yet. The model was tuned on the
+answered requests, so also without being called. The threshold is now stricter at 0.99; whether that is enough is still
+being watched. The model was tuned on the
 Voice PE, this board may need another sensitivity.
 
 ---
@@ -91,7 +92,7 @@ Say "Nemo": the LED ring lights up, and a question after it gets a spoken answer
 |---|---|
 | No `/dev/cu.usbmodem…` on the Mac | unlock the Mac and allow the accessory |
 | "Nemo" reacts too rarely | raise "Wake word sensitivity" in Home Assistant |
-| "Nemo" reacts too often | choose "Slightly sensitive" there |
+| "Nemo" reacts too often | choose "Slightly sensitive" there. If that is not enough: set "Wake word threshold" to 0.98 or 0.99, then choose "Custom". It applies to all wake words of the device |
 
 **Security:** firmware updates over Wi-Fi are **not protected by a password** in this version. Anyone in the home
 network could install other firmware.

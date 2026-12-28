@@ -84,6 +84,9 @@ Antworten auf Sprachfragen werden vorgelesen, der Text steht dabei schon auf dem
 
 - **Getippt:** Beginnt die Frage mit „Lies“, „Sag“ oder „Sprich“ oder enthält sie „vorlesen“, wird die Antwort
   ebenfalls vorgelesen. Das braucht die SD-Karte und einen Server, der getippte Vorlese-Bitten kennt.
+- **Früher Beginn (zu Hause):** Der Text erscheint, sobald er fertig ist, und die Stimme beginnt mit dem ersten
+  Satz, während der Server den Rest noch spricht. Das braucht einen Server, der `fluss=1` kennt. Sonst und über
+  das Relais kommt der Ton wie bisher in einem Stück.
 - **Stoppen:** eine beliebige Taste drücken. Der Text bleibt stehen.
 - **Mitlesen:** Fn + . blättert weiter, Fn + ; zurück. Die Stimme liest dabei weiter.
 

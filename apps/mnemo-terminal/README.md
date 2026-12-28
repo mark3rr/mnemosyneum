@@ -82,6 +82,9 @@ Answers to spoken questions are read aloud, the text is on the screen meanwhile.
 
 - **Typed:** if the question starts with "Lies" (read), "Sag" (say) or "Sprich" (speak) or contains "vorlesen"
   (read aloud), the answer is read aloud, too. This needs the SD card and a server that knows typed requests.
+- **Early start (at home):** the text appears as soon as it is ready, and the voice starts with the first sentence
+  while the server is still speaking the rest. This needs a server that knows `fluss=1`. Otherwise, and over the
+  relay, the sound arrives in one piece as before.
 - **Stop:** press any key. The text stays.
 - **Read along:** Fn + . turns the page, Fn + ; goes back. The voice keeps reading.
 

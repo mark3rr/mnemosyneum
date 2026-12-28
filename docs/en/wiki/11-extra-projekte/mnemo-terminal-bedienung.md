@@ -19,7 +19,7 @@ up Wi-Fi and a password, and lock the device.
 
 ## Requirements
 
-- A [Mnemo-Terminal](mnemo-terminal.md) that is set up (keys as of firmware 1.0.54).
+- A [Mnemo-Terminal](mnemo-terminal.md) that is set up (keys as of firmware 1.0.55).
   The page SETUP shows the version running on the Cardputer ADV. What differs in 1.0.45 is
   listed under "Common problems".
 - For spoken questions on the Cardputer ADV: a microSD card in the slot.
@@ -67,6 +67,11 @@ last answer.
 the input starts with "Lies" or "Lese" (read), "Sag" (say) or "Sprich" (speak) or contains "vorlesen" (read
 aloud), for example "sag: Das Essen ist fertig". This needs the SD card in the slot. Other typed questions
 are answered as text only.
+
+**Early start of reading aloud on the Mnemo-Terminal (Cardputer ADV):** from firmware 1.0.55 on, at home the
+text appears as soon as it is ready, and the voice starts with the first sentence while the server is still
+speaking the rest. Away from home, over the relay, the sound arrives in one piece as before. Tested in the
+simulator.
 
 **Limits of reading aloud on the Cardputer ADV:** it cannot read notes and messages. Of a long article you
 hear the beginning, about three minutes. With long texts it takes a good minute until the voice starts. Away
@@ -146,10 +151,9 @@ or off). The key s is the same. Fn + L does nothing without a password.
 **The page TASTEN is missing on the Cardputer ADV:** it lists all key combinations on the device itself and
 comes with firmware 1.0.51. Before that, SETUP is the last page and Fn + Tab moves on like Tab.
 
-**What has been tested on the Cardputer ADV:** 1.0.48 is confirmed. Everything newer (logo in colour, page
-TASTEN, Fn + Tab, no click on leaving the page, notices, more status values, typed read-aloud requests) has been tested in the simulator only. For 1.0.48: the firmware runs on the device (2026-12-27), the
-individual functions were tested in the simulator. Which way of switching does not click can only be
-heard on the device, that is still open.
+**What has been tested on the Mnemo-Terminal (Cardputer ADV):** 1.0.54 is confirmed (2026-12-28): the firmware
+runs on the device, including typed read-aloud requests. The other changes since 1.0.48 (notices, more status
+values, Fn + Tab, no click on leaving the page) have individually been tested in the simulator only, and so has 1.0.55.
 
 ---
 

@@ -90,6 +90,7 @@ import werkzeuge  # ADR-0213: shared tool list for chat/voice/terminal/mnemo
 import hinweise  # ADR-0207: short notices for the terminal, no private content
 import gedaechtnis  # ADR-0219: the terminal remembers earlier conversations
 import zeit_erinnerungen  # ADR-0218: "Erinnere mich um 18 Uhr an …"
+import vorlesefluss  # ADR-0207: the voice starts with the first sentence
 import terminal_zustand  # ADR-0217: lock and last contact of the Mnemo-Terminal
 import mitteilungen  # ADR-0216: per service, whether and where notifications arrive
 import vorschlaege  # ADR-0213: "propose, then confirm in the app" queue for changing tools
@@ -1434,11 +1435,78 @@ class Handler(BaseHTTPRequestHandler):
             self._error(503, "stt", t("Spracherkennung nicht verfügbar.", "Speech recognition unavailable."))
             return None
 
+    @staticmethod
+    def _sprechen(text: str) -> tuple:
+        """(audio, content type) in the chosen answer voice, or (None, None)."""
+        # Exactly the Voice Assist voice (HA Assist TTS, e.g. OmniVoice "lena"),
+        # so the terminal sounds like the rest of the house -- not a second voice.
+        try:
+            res = ha_tts.synthesize(text, timeout=100)       # a long answer takes a while
+            if res:
+                return res
+        except Exception:  # noqa: BLE001
+            pass
+        # Fallback: OmniVoice directly, with the SAME named voice as Assist.
+        try:
+            return _wyoming_synthesize(text, voice=(ha_tts._assist_stimme() or {}).get("voice")), "audio/wav"
+        except Exception:  # noqa: BLE001 -- voice is optional; fall back to text
+            return None, None
+
+    @staticmethod
+    def _stimme_da() -> bool:
+        """Is the speech engine up? Asked before the headers promise a sound."""
+        import socket as _socket
+        try:
+            _socket.create_connection(("127.0.0.1", 10201), timeout=1).close()
+            return True
+        except OSError:
+            return False
+
+    def _verbindung_weg(self) -> bool:
+        """Has the other side hung up (a key at the terminal stops the reading)?"""
+        import select as _select, socket as _socket
+        try:
+            return bool(_select.select([self.connection], [], [], 0)[0]) and not self.connection.recv(1, _socket.MSG_PEEK)
+        except OSError:
+            return True
+
+    def _vorlesen_im_fluss(self, frage: str, antwort: str) -> None:
+        """Text at once, then the voice sentence by sentence as one endless WAV (vorlesefluss.py,
+        firmware 1.0.55+). Chunked, because only a missing last chunk tells the terminal that
+        the sound broke off -- with a plain closed connection an error would look like the end."""
+        self.protocol_version = "HTTP/1.1"             # for this answer only: 1.0 has no chunks
+        self.close_connection = True
+
+        def senden(daten: bytes) -> None:
+            self.wfile.write(b"%x\r\n%s\r\n" % (len(daten), daten))
+        try:
+            self.send_response(200)
+            for name, wert in (("Content-Type", "audio/wav"), ("Transfer-Encoding", "chunked"), ("Connection", "close"),
+                               ("X-Frage", urllib.parse.quote(frage[:300])), ("X-Antwort", urllib.parse.quote(antwort)),
+                               ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"), ("X-Request-Id", self.request_id)):
+                self.send_header(name, wert)
+            self.end_headers()
+            senden(vorlesefluss.kopf())
+            for stueck in vorlesefluss.stuecke(antwort):
+                if self._verbindung_weg():
+                    return
+                audio, _ = self._sprechen(stueck)
+                wav = self._zu_wav(audio) if audio else None
+                if not wav:
+                    raise ValueError("keine Stimme")
+                senden(vorlesefluss.bloecke(wav))
+            self.wfile.write(b"0\r\n\r\n")
+        except (BrokenPipeError, ConnectionResetError):
+            pass                                       # stopped at the terminal
+        except Exception as exc:  # noqa: BLE001 -- no last chunk: the terminal says "Ton unvollständig"
+            sys.stderr.write(f"[job-api] Vorlesen abgebrochen: {type(exc).__name__}\n")
+
     def _handle_terminal_sprache(self):
         """ADR-0207: push-to-talk. WAV in (16 kHz mono 16-bit, <=~15 s) -> Whisper
         -> same RAG answer as /terminal/frage -> {frage, antwort}. A typed question
         (_getippte_frage) skips the recognition. With ?stimme=1
-        the answer is also returned as audio (ha_tts), frage/antwort in headers.
+        the answer is also returned as audio (ha_tts), frage/antwort in headers;
+        with &fluss=1 (and ADPCM) sentence by sentence while it is being spoken.
         Never 500: every failure maps to a short, localized error."""
         lengths = self.headers.get_all("Content-Length", [])
         if ("Transfer-Encoding" in self.headers or len(lengths) != 1
@@ -1465,22 +1533,9 @@ class Handler(BaseHTTPRequestHandler):
                                                "Nothing recognised. Please speak more clearly."))
         antwort = self._ask_kurz(frage)
         if "1" in (parse_qs(urlparse(self.path).query).get("stimme") or []):
-            audio = ctype = None
-            # Exactly the Voice Assist voice (HA Assist TTS, e.g. OmniVoice "lena"),
-            # so the terminal sounds like the rest of the house -- not a second voice.
-            try:
-                res = ha_tts.synthesize(antwort, timeout=100)   # a long answer takes a while
-                if res:
-                    audio, ctype = res
-            except Exception:  # noqa: BLE001
-                audio = None
-            if not audio:
-                # Fallback: OmniVoice directly, with the SAME named voice as Assist.
-                try:
-                    stimme = (ha_tts._assist_stimme() or {}).get("voice")
-                    audio, ctype = _wyoming_synthesize(antwort, voice=stimme), "audio/wav"
-                except Exception:  # noqa: BLE001 -- voice is optional; fall back to text
-                    audio = None
+            if will_ima and "1" in (parse_qs(urlparse(self.path).query).get("fluss") or []) and self._stimme_da():
+                return self._vorlesen_im_fluss(frage, antwort)
+            audio, ctype = self._sprechen(antwort)
             if audio:
                 # The device plays WAV/PCM, not mp3 -> transcode to 16 kHz mono WAV.
                 wav_out = self._zu_wav(audio, ima=will_ima)

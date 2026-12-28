@@ -355,7 +355,7 @@ static String httpError(int code)
 {
     if (code == CODE_NO_WIFI) return "Kein WLAN (Seite SETUP)";
     if (code < 0 && !notDelivered(code)) return "Server ist gerade ausgelastet";
-    if (code == 401) return "Schlüssel ungültig";
+    if (code == 401) return "Schlüssel ungültig oder gesperrt";
     if (code == 403) return "Schlüssel darf das nicht";
     if (code == 429) return "Zu viele Anfragen, kurz warten";
     if (code == 502 || code == 503) return "Server startet gerade neu, bitte gleich noch einmal";
@@ -616,6 +616,45 @@ static bool readBody(WiFiClientSecure &c, const RawAnswer &a, Print &out)
     return false;
 }
 
+// The body while it is still arriving, without ever waiting: for sound that is played meanwhile.
+class BodyStream {
+    WiFiClientSecure &c;
+    enum { SIZE, DATA, BREAK, ENDED, BROKEN } state;
+    const bool chunked;
+    size_t left = 0;                                     // of the current chunk
+    String line;
+public:
+    BodyStream(WiFiClientSecure &link, const RawAnswer &a) : c(link), state(a.chunked ? SIZE : DATA), chunked(a.chunked) {}
+    bool over() const { return state == ENDED || state == BROKEN; }
+    bool broken() const { return state == BROKEN; }
+    void giveUp() { state = BROKEN; }
+
+    size_t read(uint8_t *buf, size_t want)               // 0 = nothing there at the moment, or over()
+    {
+        while (!over()) {
+            if (c.available() <= 0) {
+                if (!c.connected() && c.available() <= 0) state = chunked ? BROKEN : ENDED;
+                return 0;
+            }
+            if (state == DATA) {
+                int n = c.read(buf, chunked ? min(left, want) : want);
+                if (n <= 0) return 0;
+                if (chunked && !(left -= n)) state = BREAK;
+                return n;
+            }
+            int b = c.read();
+            if (b < 0) return 0;
+            if (b != '\n') { if (b != '\r' && line.length() < 20) line += (char)b; continue; }
+            if (state == SIZE) {
+                left = strtoul(line.c_str(), nullptr, 16);
+                state = left ? DATA : ENDED;
+            } else state = SIZE;                         // the line break after a chunk
+            line = "";
+        }
+        return 0;
+    }
+};
+
 struct StringOut : Print {                               // small bodies go to a String
     String s;
     size_t write(uint8_t b) override { s += (char)b; return 1; }
@@ -864,7 +903,9 @@ static int directPost(const String &path, const char *type, File *file, const St
 
 // Uploads a recording as ONE encrypted request (no copy of the whole file in RAM): nonce, then
 // ciphertext in blocks, then the tag, base64 on the fly. Returns 0 with the job id, or a code.
-static int relayUpload(RelayLink &link, File &audio, String &id)
+// The server recognises a request by its nonce `iv` (12 bytes) and carries it out only once, so
+// sending the SAME recording again must use the same one, and nothing else may ever use it.
+static int relayUpload(RelayLink &link, File &audio, const uint8_t *iv, String &id)
 {
     int code = link.open();
     if (code) return code;
@@ -873,16 +914,14 @@ static int relayUpload(RelayLink &link, File &audio, String &id)
     size_t b64len = (n + 28 + 2) / 3 * 4;                // nonce + ciphertext + tag
     link.c.print(link.head("POST", "/sprache") + "Content-Type: application/json\r\nContent-Length: " + String(b64len + 8) + "\r\n\r\n");
 
-    uint8_t iv[12];
-    esp_fill_random(iv, sizeof iv);
     mbedtls_gcm_context ctx;
     mbedtls_gcm_init(&ctx);
     bool ok = !mbedtls_gcm_setkey(&ctx, MBEDTLS_CIPHER_ID_AES, relayKey.data(), 256) &&
-              !mbedtls_gcm_starts(&ctx, MBEDTLS_GCM_ENCRYPT, iv, sizeof iv);
+              !mbedtls_gcm_starts(&ctx, MBEDTLS_GCM_ENCRYPT, iv, 12);
 
     // Writes and checks every block: a short write means the connection broke. Only whole
     // 3-byte groups are encoded, the rest waits for the next block or the end.
-    std::vector<uint8_t> pending(iv, iv + sizeof iv);
+    std::vector<uint8_t> pending(iv, iv + 12);
     auto out = [&](const String &t) { return link.c.write((const uint8_t *)t.c_str(), t.length()) == t.length(); };
     auto flush = [&](bool last) {
         size_t take = last ? pending.size() : pending.size() / 3 * 3;
@@ -918,10 +957,12 @@ static bool relayVoice(File &audio, const String &wavPath, String &frage, String
 {
     RelayLink link;
     String id;
-    int code = relayUpload(link, audio, id);
+    uint8_t iv[12];
+    esp_fill_random(iv, sizeof iv);
+    int code = relayUpload(link, audio, iv, id);
     if (code < 0 && code != CODE_NO_WIFI) {
         busy("sende noch einmal ...");
-        code = relayUpload(link, audio, id);
+        code = relayUpload(link, audio, iv, id);
     }
     if (code) { err = relayError(code); return false; }
     static VoiceSink sink;                               // static: the loop task has a small stack
@@ -1504,34 +1545,47 @@ static size_t wavOpen(File &f)
 
 static const char READING[] = "spricht ...  Taste = Stopp";
 
-// While an answer is read aloud: waits until fewer than `blocks` are queued. Fn + ; and . turn the
-// pages of the text meanwhile, any other key ends the reading (then false).
-static bool readingWait(int blocks)
+// While an answer is read aloud: Fn + ; and . turn the pages of the text, any other key ends the
+// reading (then false).
+static bool readingKeys(const char *footer)
+{
+    M5Cardputer.update();
+    if (!M5Cardputer.Keyboard.isChange() || !M5Cardputer.Keyboard.isPressed()) return true;
+    Keyboard_Class::KeysState k = M5Cardputer.Keyboard.keysState();
+    if (!k.fn) return false;
+    int before = scroll;
+    for (char c : k.word) scroll += c == '.' ? 1 : c == ';' ? -1 : 0;
+    if (scroll != before) { draw(); busy(footer); }
+    return true;
+}
+
+static bool readingWait(int blocks)          // until fewer than `blocks` are queued
 {
     while (M5.Speaker.isPlaying(0) >= blocks) {
         delay(5);
-        M5Cardputer.update();
-        if (!M5Cardputer.Keyboard.isChange() || !M5Cardputer.Keyboard.isPressed()) continue;
-        Keyboard_Class::KeysState k = M5Cardputer.Keyboard.keysState();
-        if (!k.fn) return false;
-        int before = scroll;
-        for (char c : k.word) scroll += c == '.' ? 1 : c == ';' ? -1 : 0;
-        if (scroll != before) { draw(); busy(READING); }
+        if (!readingKeys(READING)) return false;
     }
     return true;
 }
 
+static void readingStop()
+{
+    for (int v = 240; v >= 0; v -= 16) { M5.Speaker.setVolume(v); delay(6); }   // a hard stop would click
+    M5.Speaker.stop(0);
+}
+
+// playRaw() only queues a pointer, so a block must stay untouched until it was played: one buffer
+// plays, one waits in the queue, the third is filled from the card.
+static int16_t play[3][2048];
+static uint8_t packed[1024];                 // one compressed block
+
 // Plays a 16 kHz mono WAV from the card, block by block, through the speaker.
-// playRaw() only queues a pointer, so a block must stay untouched until it was played:
-// one buffer plays, one waits in the queue, the third is filled from the card.
 static void playWavFile(const String &path)
 {
     File f = SD.open(path, FILE_READ);
     if (!f) { speakerNote = "ohne Ton"; return; }
     size_t block = wavOpen(f);
-    static uint8_t packed[1024];
     if (block > sizeof packed) { speakerNote = "Ton: Format"; return; }
-    static int16_t play[3][2048];
     int b = 0;
     speakerNote = "Ton: kein Lautsprecher";
     if (!speakerOn()) return;
@@ -1544,14 +1598,105 @@ static void playWavFile(const String &path)
         if (complete) M5.Speaker.playRaw(play[b], n, VOICE_RATE, false, 1, 0, false);
         b = (b + 1) % 3;
     }
-    if (!complete || !readingWait(1)) {
-        for (int v = 240; v >= 0; v -= 16) { M5.Speaker.setVolume(v); delay(6); }   // a hard stop would click
-        M5.Speaker.stop(0);
-        complete = false;
-    }
+    if (!complete || !readingWait(1)) { readingStop(); complete = false; }
     speakerOff();
     f.close();
     speakerNote = complete ? "Ton gespielt" : "Ton gestoppt";
+}
+
+// Position of the first sample in the head of a WAV, 0 if it is not there yet.
+static size_t wavData(const uint8_t *h, size_t n, size_t &block)
+{
+    for (size_t pos = 12; pos + 8 <= n;) {
+        if (!memcmp(h + pos, "data", 4)) return pos + 8;
+        uint32_t len = h[pos + 4] | h[pos + 5] << 8 | h[pos + 6] << 16 | (uint32_t)h[pos + 7] << 24;
+        if (!memcmp(h + pos, "fmt ", 4) && pos + 24 <= n && h[pos + 8] == 0x11) block = h[pos + 20] | h[pos + 21] << 8;
+        if (len > 1000) break;
+        pos += 8 + len + (len & 1);
+    }
+    return 0;
+}
+
+// The server sends the sound sentence by sentence while it is still speaking the next one. It goes
+// to the card as fast as it comes and is played from there, so a short stall of the network is not
+// heard. If the sound runs out, silence is played: without a signal the chip loses its clock.
+static void playWhileLoading(WiFiClientSecure &c, const RawAnswer &a, const String &path)
+{
+    static const char COMING[] = "Stimme kommt ...  Taste = Stopp";
+    static const size_t AHEAD = 8192;                    // about one second before it starts
+    static const int16_t silence[512] = {};              // 32 ms
+    static uint8_t in[1024], head[256];
+    File f = SD.open(path, "w+");
+    if (!f) { speakerNote = "ohne Ton"; return; }
+    BodyStream body(c, a);
+    size_t got = 0, start = 0, block = 0;                // bytes on the card, first sample, block size
+    uint32_t last = millis();
+    auto load = [&]() {
+        size_t n = body.read(in, sizeof in);
+        if (!n) { if (!body.over() && millis() - last > 60000) body.giveUp(); return; }
+        last = millis();
+        if (got < sizeof head) memcpy(head + got, in, min(n, sizeof head - got));
+        if (!f.seek(got) || f.write(in, n) != n) { body.giveUp(); return; }      // card full
+        got += n;
+        if (!start) start = wavData(head, min(got, sizeof head), block);
+    };
+
+    busy(COMING);
+    bool stopped = false;
+    while (!body.over() && !stopped && (!start || got < start + AHEAD)) {
+        load();
+        delay(2);
+        stopped = !readingKeys(COMING);
+    }
+    bool good = start && block >= 4 && block <= sizeof packed && got >= start + block;
+    if (!good || stopped) {
+        c.stop();
+        f.close();
+        speakerNote = stopped ? "Ton gestoppt" : "ohne Ton";
+        return;
+    }
+
+    if (!speakerOn()) {                                  // perhaps no memory beside the connection
+        while (!body.over()) { load(); delay(1); }
+        c.stop();
+        f.close();
+        playWavFile(path);
+        return;
+    }
+    busy(READING);
+    voiceTime("erster Ton");
+    int b = 0, pauses = 0;
+    uint32_t heap = ESP.getFreeHeap();
+    for (size_t pos = start; !stopped;) {
+        load();
+        if (M5.Speaker.isPlaying(0) < 2 && got >= pos + block) {
+            if (!f.seek(pos) || f.read(packed, block) != block) { body.giveUp(); break; }
+            size_t n = ima_decode_block(packed, block, play[b], 2048);
+            M5.Speaker.playRaw(play[b], n, VOICE_RATE, false, 1, 0, false);
+            pos += block;
+            b = (b + 1) % 3;
+        } else if (body.over() && got < pos + block) break;
+        else if (!M5.Speaker.isPlaying(0)) {
+            M5.Speaker.playRaw(silence, 512, VOICE_RATE, false, 1, 0, false);
+            pauses++;
+        } else delay(2);
+        stopped = !readingKeys(READING);
+    }
+    if (stopped || !readingWait(1)) { readingStop(); stopped = true; }
+    speakerOff();
+    c.stop();
+
+    // The server did not know the length; other players need it.
+    auto put32 = [&](size_t at, uint32_t v) {
+        uint8_t h[4] = {(uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24)};
+        f.seek(at);
+        f.write(h, 4);
+    };
+    put32(4, got - 8);
+    put32(start - 4, got - start);
+    f.close();
+    speakerNote = stopped ? "Ton gestoppt" : body.broken() ? "Ton unvollständig" : "Ton gespielt";
+    voiceTimes += ", Pausen " + String(pauses * 32) + " ms, frei " + String(heap / 1024) + " KB";
 }
 
 // Saves a text file with question and answer next to the audio.
@@ -1569,15 +1714,25 @@ static void saveText(const String &stamp, const String &frage, const String &ant
 }
 
 // Sends the recording straight to the server and stores the spoken answer on the card.
-// Returns the HTTP status or a negative code (see notDelivered).
-static int voiceDirect(File &audio, const String &wavPath, String &frage, String &antwort, String &err)
+// Returns the HTTP status or a negative code (see notDelivered). `spoken` is set if the answer was
+// already read aloud while it was arriving.
+static int voiceDirect(File &audio, const String &wavPath, String &frage, String &antwort, String &err, bool &spoken)
 {
     WiFiClientSecure c;
     RawAnswer a;
-    int code = directPost("/sprache?stimme=1", "application/octet-stream", &audio, "", c, a);
+    int code = directPost("/sprache?stimme=1&fluss=1", "application/octet-stream", &audio, "", c, a);
     if (code <= 0) return code;
     frage = urlDecode(a.frage);
     antwort = urlDecode(a.antwort);
+    if (code == 200 && antwort.length() && a.length < 0) {   // no length: the sound is still being made
+        spoken = true;
+        lastQuestion = frage;
+        answer = antwort;
+        draw();                                           // the text is there at once
+        playWhileLoading(c, a, wavPath);
+        c.stop();
+        return code;
+    }
     if (code == 200 && antwort.length()) {
         File out = SD.open(wavPath, FILE_WRITE);
         if (out) { readBody(c, a, out); out.close(); }    // an incomplete sound is still played
@@ -1607,9 +1762,10 @@ static void voiceAsk(const String &path)
 
     String frage, antwort, err;
     voiceTime("");
+    bool spoken = false;
     int code = CODE_RELAY_FIRST;
     if (!relayPreferred()) {
-        code = voiceDirect(audio, wavPath, frage, antwort, err);
+        code = voiceDirect(audio, wavPath, frage, antwort, err, spoken);
         if (notDelivered(code)) voiceTime("Direkt vergeblich");
     }
     bool ok = code == 200;
@@ -1626,6 +1782,7 @@ static void voiceAsk(const String &path)
     lastQuestion = frage;
     answer = antwort;
     saveText(stamp, frage, antwort);
+    if (spoken) return;
     draw();                                           // show the answer while it is spoken
     busy(READING);
     playWavFile(wavPath);

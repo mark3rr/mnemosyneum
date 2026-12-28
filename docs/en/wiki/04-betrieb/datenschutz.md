@@ -32,7 +32,9 @@ After this article you know every privacy switch and what it does.
    tick the page locks itself after 15 minutes without a touch.
 
 Sign out under **More → Sign out**. End foreign or forgotten browsers under **Signed-in browsers**. After wrong
-attempts the waiting time grows. Apps, the Mnemo-Terminal and voice devices have their own keys and do not ask.
+attempts the waiting time grows. The iPhone app, the watch, the Mnemo-Terminal and voice devices have their own keys.
+Only the dashboard window of the Mac app asks for the password once, like a browser. The iPhone app signs itself in as
+soon as its new version is installed.
 Fritzing and the small tools of the dashboard are protected as well. Services such as Immich or Home Assistant have
 their own login. The load figures and the names of the tiles stay open, because the terminal and the apps read them
 without a key.

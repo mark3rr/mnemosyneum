@@ -7,8 +7,8 @@
 import SwiftUI
 
 // --- 1. Read core and optional custom tiles from the web dashboard -------------
-// Prefer "port" (a full URL), then "url" with the telemetry host substituted
-// for {host}, then "app" (a path on the dashboard server).
+// Prefer "app" (a path on the dashboard server: there the pages have their menu
+// bar), then "port" (a full URL), then "url" with the telemetry host for {host}.
 struct Dienst: Identifiable {
     var id: String { name }
     let name: String
@@ -105,10 +105,10 @@ enum DiensteClient {
     private static func dienst(aus block: String) -> Dienst? {
         guard let name = feld("name", block) else { return nil }
         var url: URL?
-        if let s = feld("port", block) ?? feld("url", block)?.replacingOccurrences(of: "{host}", with: konfigURL?.host ?? "") {
-            url = URL(string: s)
-        } else if let pfad = feld("app", block), let basis = konfigURL {
+        if let pfad = feld("app", block), let basis = konfigURL {
             url = URL(string: pfad, relativeTo: basis)?.absoluteURL
+        } else if let s = feld("port", block) ?? feld("url", block)?.replacingOccurrences(of: "{host}", with: konfigURL?.host ?? "") {
+            url = URL(string: s)
         }
         guard let url else { return nil }
         // Index both languages once, independent of the current display language.

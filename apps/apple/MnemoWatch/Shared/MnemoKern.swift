@@ -142,7 +142,7 @@ final class MnemoTrust: NSObject, URLSessionDelegate {
                     completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         Self.pruefen(challenge, completionHandler)
     }
-    /// Auch fuer WKWebView (iPhone: Wissenskarte) nutzbar.
+    /// Auch fuer WKWebView (iPhone: DashboardSeite.swift) nutzbar.
     static func pruefen(_ challenge: URLAuthenticationChallenge,
                         _ completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,

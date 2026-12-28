@@ -23,9 +23,11 @@
 		83E29A8A67B75DA791345150 /* Wecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F76E74AD8C3C4FFD269AB18 /* Wecker.swift */; };
 		8415A3D74D7674E68F442507 /* MnemoSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 215C1EFAD606D32C52D3AF30 /* MnemoSync.swift */; };
 		86D8616C781142BA1BD4E054 /* MnemoWatch Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 7738699CACA633BCE9A94E76 /* MnemoWatch Watch App.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A5500D222DACE755BDF4BD59 /* DashboardSeite.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE57E72DBE705DE2D4A025D9 /* DashboardSeite.swift */; };
 		AF26BFF0E7B836717A1ACD6F /* mnemo-root.cer in Resources */ = {isa = PBXBuildFile; fileRef = 765FA7487235A76AA1CAEAEC /* mnemo-root.cer */; };
 		C3C5EE361444666AE3C42D3E /* Nachrichten.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB679803FF94BEECFE903487 /* Nachrichten.swift */; };
 		C61017C9779ED215099F202E /* Ankunft.swift in Sources */ = {isa = PBXBuildFile; fileRef = A348156DF0CEF4F0B471A2B5 /* Ankunft.swift */; };
+		DB92877699A3F058534D5993 /* DashboardSitzung.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97BA2ADC1D929C34DA893400 /* DashboardSitzung.swift */; };
 		DCB4DA1479FF5C10B15C4101 /* ASCIILogo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 553E34CD62F93E97ED8632D6 /* ASCIILogo.swift */; };
 		E25BD91CF0F0D16E695204A2 /* MnemoKern.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30246AC9A93593B8CD284BA6 /* MnemoKern.swift */; };
 		E2E389636D3EAA3B9A86B8E2 /* ASCIILogo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 553E34CD62F93E97ED8632D6 /* ASCIILogo.swift */; };
@@ -78,11 +80,13 @@
 		7738699CACA633BCE9A94E76 /* MnemoWatch Watch App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "MnemoWatch Watch App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		7F8C2A464BA21EF661C4068C /* Mnemo iOS App.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "Mnemo iOS App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		8625E9A239B99999EE73B39E /* WeckerPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeckerPlan.swift; sourceTree = "<group>"; };
+		97BA2ADC1D929C34DA893400 /* DashboardSitzung.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardSitzung.swift; sourceTree = "<group>"; };
 		A348156DF0CEF4F0B471A2B5 /* Ankunft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ankunft.swift; sourceTree = "<group>"; };
 		B082442A24B359B384990353 /* MnemoWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MnemoWatchApp.swift; sourceTree = "<group>"; };
 		BB80669335D609A8D790F1EE /* Vorschlaege.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Vorschlaege.swift; sourceTree = "<group>"; };
 		D4658A5CFA6ADAB248CDF3ED /* MacPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacPanel.swift; sourceTree = "<group>"; };
 		EB679803FF94BEECFE903487 /* Nachrichten.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Nachrichten.swift; sourceTree = "<group>"; };
+		EE57E72DBE705DE2D4A025D9 /* DashboardSeite.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardSeite.swift; sourceTree = "<group>"; };
 		FF2F0B4287AE3B5D5B7476DB /* MnemoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MnemoApp.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -125,6 +129,8 @@
 				A348156DF0CEF4F0B471A2B5 /* Ankunft.swift */,
 				2B56EFBB9D4135F5B8CE060B /* Assets.xcassets */,
 				443BBA35EAA23D7F2B6674D9 /* ContentView.swift */,
+				EE57E72DBE705DE2D4A025D9 /* DashboardSeite.swift */,
+				97BA2ADC1D929C34DA893400 /* DashboardSitzung.swift */,
 				2D4C7F32247C35CE3328C8A7 /* Erinnerungen.swift */,
 				1E5F509C49D65960D415C655 /* Info.plist */,
 				D4658A5CFA6ADAB248CDF3ED /* MacPanel.swift */,
@@ -258,6 +264,8 @@
 				DCB4DA1479FF5C10B15C4101 /* ASCIILogo.swift in Sources */,
 				C61017C9779ED215099F202E /* Ankunft.swift in Sources */,
 				E5FE2FB4AEB405972E00E90E /* ContentView.swift in Sources */,
+				A5500D222DACE755BDF4BD59 /* DashboardSeite.swift in Sources */,
+				DB92877699A3F058534D5993 /* DashboardSitzung.swift in Sources */,
 				0CEA938C2E11F21AB2D4C411 /* Erinnerungen.swift in Sources */,
 				5C1738A6C63D78FB542315A9 /* MacPanel.swift in Sources */,
 				38FC0CFAD580545AF1EC18EE /* MacStatus.swift in Sources */,
@@ -307,10 +315,12 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Mnemo iOS App/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Mnemo;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Wenn du auf einer Seite ein Foto aufnehmen und hochladen willst. Es geht nur an deinen Server.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Mnemo öffnet deine Nachrichten erst nach Face ID.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Mnemo spricht mit deinem Mnemosyneum-Server und Home Assistant im Heimnetz.";
 				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "Nur wenn du Ankunftsbenachrichtigungen einschaltest: benachrichtigt dich beim Erreichen eines gespeicherten Ortes, auch wenn die App geschlossen ist (ADR-0177). Die Position bleibt auf dem Gerät und deinem Server.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Für die Karte: deinen aktuellen Standort und Ankunftsbenachrichtigungen (ADR-0177). Die Position bleibt auf dem Gerät und deinem Server.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Für Seiten, auf denen du etwas aufnimmst, zum Beispiel eine Stimme. Die Aufnahme geht nur an deinen Server.";
 				INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = "Mnemo liest nur die Erinnerungslisten, die du freigibst, und ändert sie nur nach deinem Ja.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIRequiresFullScreen = YES;
@@ -444,10 +454,12 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Mnemo iOS App/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Mnemo;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Wenn du auf einer Seite ein Foto aufnehmen und hochladen willst. Es geht nur an deinen Server.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Mnemo öffnet deine Nachrichten erst nach Face ID.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Mnemo spricht mit deinem Mnemosyneum-Server und Home Assistant im Heimnetz.";
 				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "Nur wenn du Ankunftsbenachrichtigungen einschaltest: benachrichtigt dich beim Erreichen eines gespeicherten Ortes, auch wenn die App geschlossen ist (ADR-0177). Die Position bleibt auf dem Gerät und deinem Server.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Für die Karte: deinen aktuellen Standort und Ankunftsbenachrichtigungen (ADR-0177). Die Position bleibt auf dem Gerät und deinem Server.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Für Seiten, auf denen du etwas aufnimmst, zum Beispiel eine Stimme. Die Aufnahme geht nur an deinen Server.";
 				INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = "Mnemo liest nur die Erinnerungslisten, die du freigibst, und ändert sie nur nach deinem Ja.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIRequiresFullScreen = YES;

@@ -7,7 +7,8 @@ import SwiftUI
 import SafariServices
 import Charts
 
-// App-interner Browser fuer die Dienst-Karten (SFSafariViewController):
+// App-interner Browser fuer fremde Dienste (Chat, Wiki, ...; SFSafariViewController),
+// die eigenen Seiten zeigt DashboardSeite.swift:
 // man bleibt in der App, Cookies/Logins und System-Zertifikate (Caddy-Root-CA,
 // falls auf dem iPhone installiert) verhalten sich wie in Safari.
 struct InAppBrowser: UIViewControllerRepresentable {
@@ -686,7 +687,6 @@ struct DashboardView: View {
     @State private var diensteFehler = false
     @State private var offen: URL?          // gerade im In-App-Browser geoeffneter Dienst
     @State private var karteErlaubt = false  // Job-API-Schluessel hinterlegt (nur Verwalter)
-    @State private var karteOffen = false
     @State private var macStatus: MacStatus?   // Mac agent, polled below (nil without administrator key)
     private let spalten = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
 
@@ -810,13 +810,12 @@ struct DashboardView: View {
             DispatchQueue.main.async { MnemoSync.shared.oeffnen = nil }
         }
         .onAppear { karteErlaubt = !Wissenskarte.schluessel.isEmpty }
-        // Wissenskarte (nur mit Job-API-Schluessel): eigene Ansicht, die den
-        // Schluessel mitgibt -- siehe Wissenskarte.swift.
-        .fullScreenCover(isPresented: $karteOffen) { WissenskarteView() }
         .fullScreenCover(item: $offen) { url in
             // .id: neue Adresse -> neuer Browser (SFSafariViewController kann
             // die URL nachtraeglich nicht wechseln, sonst bliebe der alte Dienst)
-            InAppBrowser(url: url).id(url).ignoresSafeArea()
+            // Own pages reach the bottom edge and are signed in (DashboardSeite.swift).
+            if DashboardSitzung.eigene(url) { DashboardSeite(url: url).id(url) }
+            else { InAppBrowser(url: url).id(url).ignoresSafeArea() }
         }
         .task { await modell.telemetrie() }
         // The Mac agent reports every ~30 s; the chip follows the same rhythm.
@@ -861,7 +860,7 @@ struct DashboardView: View {
     }
 
     private func tippen(_ d: Dienst) {
-        if karteErlaubt && d.url.path.hasSuffix("/wissenskarte.html") { karteOffen = true } else { offen = d.url }
+        offen = d.url
     }
 
     private var uhr: some View {

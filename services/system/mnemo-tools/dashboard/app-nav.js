@@ -209,8 +209,9 @@
       location.reload();
     });
     sheet.appendChild(lb);
-    // ADR-0222: only a browser that signed in with the password can sign out.
-    if (SITZUNG) {
+    // ADR-0222: only a browser that signed in with the password can sign out. The iPhone app
+    // ("MnemoWeb/") would sign itself in again at once.
+    if (SITZUNG && !/MnemoWeb\//.test(navigator.userAgent)) {
       var ab = document.createElement("button");
       ab.type = "button"; ab.className = "lang";
       ab.innerHTML = svg("lock") + "<span>" + tr("Abmelden", "Sign out") + "</span><small>" + tr("Dieses Gerät", "This device") + "</small>";

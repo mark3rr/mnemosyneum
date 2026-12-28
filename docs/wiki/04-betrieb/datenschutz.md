@@ -33,8 +33,9 @@ Nach diesem Artikel kennst du alle Datenschutz-Schalter und weißt, was sie bewi
    letzten Nutzung. Ohne den Haken sperrt sich die Seite nach 15 Minuten Pause von selbst.
 
 Abmelden kannst du unter **Mehr → Abmelden**. Fremde oder vergessene Browser beendest du unter **Angemeldete
-Browser**. Nach falschen Versuchen wird die Wartezeit immer länger. Apps, das Mnemo-Terminal und Sprachgeräte haben
-eigene Schlüssel und fragen nicht. Geschützt sind auch Fritzing und die kleinen Werkzeuge des Dashboards. Dienste wie
+Browser**. Nach falschen Versuchen wird die Wartezeit immer länger. iPhone-App, Uhr, Mnemo-Terminal und Sprachgeräte haben
+eigene Schlüssel. Nur das Dashboard-Fenster der Mac-App fragt wie ein Browser einmal nach dem Passwort. Die iPhone-App
+meldet sich selbst an, sobald ihre neue Fassung installiert ist. Geschützt sind auch Fritzing und die kleinen Werkzeuge des Dashboards. Dienste wie
 Immich oder Home Assistant haben ihre eigene Anmeldung. Offen bleiben die Auslastungswerte und die Namen der Kacheln,
 weil Terminal und Apps sie ohne Schlüssel lesen.
 

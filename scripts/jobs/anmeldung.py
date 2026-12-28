@@ -214,7 +214,7 @@ def geraetename(agent: str) -> str:
     """ "iPhone · Safari" from the browser's own description."""
     a = agent or ""
     g = next((n for s, n in (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Macintosh", "Mac"), ("Windows", "Windows"), ("Linux", "Linux")) if s in a), "Gerät")
-    b = next((n for s, n in (("Edg", "Edge"), ("Firefox", "Firefox"), ("FxiOS", "Firefox"), ("CriOS", "Chrome"), ("Chrome", "Chrome"), ("Safari", "Safari")) if s in a), "Browser")
+    b = next((n for s, n in (("Mnemo-App", "Mnemo-App"), ("Edg", "Edge"), ("Firefox", "Firefox"), ("FxiOS", "Firefox"), ("CriOS", "Chrome"), ("Chrome", "Chrome"), ("Safari", "Safari")) if s in a), "Browser")
     return f"{g} · {b}"
 
 

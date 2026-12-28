@@ -94,6 +94,11 @@ class AnmeldungTest(unittest.TestCase):
         for ziel in ("//boese.test", "https://boese.test/", "javascript:alert(1)", "http://server.test/", "https://server.test@boese.test/", "/\\boese.test", "\t//boese.test", ""):
             self.assertEqual(a.ziel_erlaubt(ziel, "server.test:1443"), "/", ziel)
 
+    def test_geraetename(self):
+        self.assertEqual(a.geraetename("Mnemo-App (iPhone)"), "iPhone · Mnemo-App")
+        self.assertEqual(a.geraetename("Mozilla/5.0 (Windows NT 10.0) AppleWebKit Chrome/140 Safari/537 Edg/140"), "Windows · Edge")
+        self.assertEqual(a.geraetename(""), "Gerät · Browser")
+
     def test_cookie(self):
         kopf = a.cookie_kopf("abc", True)
         for teil in ("Secure", "HttpOnly", "SameSite=Lax", "Path=/", "Max-Age="):

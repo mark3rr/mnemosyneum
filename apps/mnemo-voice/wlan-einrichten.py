@@ -51,8 +51,12 @@ def main():
         sys.exit("Bitte genau ein Gerät per USB anschließen (gefunden: %d)." % len(ports))
     s = serial.Serial(ports[0], 115200, timeout=0.2, write_timeout=5)
     time.sleep(1)
-    s.write(paket(3))
-    info = next((texte(d) for t, d in antworten(s, 8) if t == RESULT and d[0] == 3), None)
+    info = None
+    for _ in range(6):                   # opening the port may restart the board
+        s.write(paket(3))
+        info = next((texte(d) for t, d in antworten(s, 4) if t == RESULT and d[0] == 3), None)
+        if info:
+            break
     if not info or "mnemo voice" not in " ".join(info).lower().replace("-", " "):
         sys.exit("Das ist nicht das Sprachgerät, oder es antwortet nicht: %s" % info)
     print("Gerät:", info[-1])

@@ -49,6 +49,10 @@ v1.5.0, Commit `2248601`. Unsere Dateien liegen in `apps/mnemo-voice`.
 Unsere Änderungen: keine WLAN-Daten in der Firmware, verschlüsselte Verbindung zu Home Assistant, „Nemo“ als
 Standard-Weckwort. Alexa, Okay Nabu, Hey Jarvis und Hey Mycroft bleiben enthalten.
 
+Der Lichtring leuchtet nur bei einer Interaktion: zuhören, nachdenken, antworten, Fehler, Lautstärke, Stummschalten,
+klingelnder Timer. Beim Start und **ohne WLAN oder Home Assistant bleibt er dunkel**, ein dunkler Ring heißt also nicht,
+dass alles verbunden ist. Einen laufenden Timer zeigt er nur, wenn „Timer countdown on ring“ eingeschaltet ist.
+
 ### 3. Bauen und aufspielen
 
 `erase_flash` löscht alles auf dem Board, deshalb erst die Sicherung prüfen (genau 16.777.216 Bytes).

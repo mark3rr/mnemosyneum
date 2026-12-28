@@ -49,6 +49,10 @@ v1.5.0, commit `2248601`. Our files are in `apps/mnemo-voice`.
 Our changes: no Wi-Fi credentials in the firmware, encrypted connection to Home Assistant, "Nemo" as the default wake
 word. Alexa, Okay Nabu, Hey Jarvis and Hey Mycroft are still included.
 
+The LED ring only lights up during an interaction: listening, thinking, replying, errors, volume, mute, a ringing timer.
+At start and **without Wi-Fi or Home Assistant it stays dark**, so a dark ring does not mean that everything is
+connected. It shows a running timer only if "Timer countdown on ring" is switched on.
+
 ### 3. Build and flash
 
 `erase_flash` deletes everything on the board, so check the backup first (exactly 16,777,216 bytes).

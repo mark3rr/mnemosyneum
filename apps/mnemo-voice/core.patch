@@ -37,3 +37,27 @@
      - model: https://github.com/esphome/micro-wake-word-models/raw/main/models/v2/alexa.json
        id: alexa
      - model: https://github.com/esphome/micro-wake-word-models/raw/main/models/v2/okay_nabu.json
+@@ -1591,12 +1592,11 @@
+             return;
+           }
+           if (init_progress) {                       // booting
+-            if (wifi_connected) set("Rainbow Slow", 0.9, 0.1, 0.85);
+-            else                set("Rainbow Slow", 1.0, 0.1, 0.1);
++            set("off", 0, 0, 0);                     // owner: light only during an interaction
+             return;
+           }
+           if (!wifi_connected || !api_connected) {   // HA unreachable
+-            set("Pulse Medium", 1.0, 0.0, 0.0);
++            set("off", 0, 0, 0);                     // the same without Wi-Fi or Home Assistant
+             return;
+           }
+           if (ringing) {                             // timer/alarm ringing
+@@ -2051,7 +2051,7 @@
+     icon: "mdi:timer-sand"
+     entity_category: config
+     optimistic: true
+-    restore_mode: RESTORE_DEFAULT_ON
++    restore_mode: RESTORE_DEFAULT_OFF
+     # Also fires during the restore in setup(), hence the init_in_progress gate.
+     on_turn_on: *repaint_if_ready
+     on_turn_off: *repaint_if_ready

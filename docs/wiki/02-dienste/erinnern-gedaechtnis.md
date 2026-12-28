@@ -1,0 +1,105 @@
+# Erinnern und Gedächtnis
+
+🇬🇧 [English](../../en/wiki/02-dienste/erinnern-gedaechtnis.md) · 🇩🇪 **Deutsch**
+
+Mnemosyneum erinnert dich zur richtigen Zeit an etwas. Das Mnemo-Terminal weiß außerdem, worüber
+ihr früher gesprochen habt.
+
+---
+
+## Ziel
+
+Nach diesem Artikel stellst du Erinnerungen mit einem Satz und fragst nach früheren Gesprächen.
+
+---
+
+## Voraussetzungen
+
+- für Mitteilungen aufs Handy: die [Mnemosyneum-App](../00-einstieg/mnemosyneum-app.md) mit
+  eingeschalteten Mitteilungen
+- für das Gedächtnis: ein [Mnemo-Terminal](../11-extra-projekte/mnemo-terminal.md)
+
+---
+
+## Schritt-für-Schritt-Anleitung
+
+### An etwas erinnern lassen
+
+1. Tippe oder sag einen Satz mit **Zeit** und **Anlass**, zum Beispiel:
+   - „Erinnere mich in 20 Minuten an den Ofen“
+   - „Erinnere mich morgen um 9 an den Anruf“
+   - „Erinnere mich am 3. Februar um 14 Uhr an die Steuer“
+   - „Erinnere mich jeden Donnerstag um 19 Uhr an die Tonne“
+2. Die Antwort nennt Tag und Uhrzeit. Stimmt etwas nicht, lösche die Erinnerung und sag es neu.
+3. Zur Zeit kommt eine Mitteilung. Wohin, wählst du unter [Mitteilungen](mitteilungen.md) bei
+   **Erinnerungen mit Uhrzeit**. Sie kommt auch während der Ruhezeit.
+
+Fehlt die Zeit, fragt Mnemosyneum nach: „Wann?“ Ohne Uhrzeit gilt 9 Uhr, „morgen früh“ heißt
+8 Uhr und „heute Abend“ 19 Uhr.
+
+**Ansehen und löschen:** „Welche Erinnerungen habe ich?“ und „Lösch die Erinnerung an den Ofen“.
+Oder im Dashboard auf der Kachel **Erinnerungen**.
+
+**Wo das geht:** am Mnemo-Terminal, im Chat, mit Home Assistant und seinen Sprachgeräten, in der
+Mac-App und auf der Dashboard-Seite. Am Terminal gehen auch „Timer 10 Minuten“ und „Weck mich um 7“.
+
+### Nach früheren Gesprächen fragen
+
+Am Mnemo-Terminal, getippt oder gesprochen:
+
+- „Was habe ich dich gestern gefragt?“
+- „Worüber haben wir letzte Woche gesprochen?“
+- „Weißt du noch, welches Buch du mir empfohlen hast?“
+
+**Etwas merken lassen:** „Merk dir, dass mein Auto auf Platz 14 steht.“ Später reicht „Wo steht
+mein Auto?“.
+
+**Vergessen lassen:** „Vergiss das“ löscht das Letzte, „Vergiss alles über das Auto“ alles, worin
+das Wort vorkommt. Im Dashboard kannst du das Gedächtnis ausschalten oder ganz leeren.
+
+---
+
+## Was gespeichert wird
+
+- Fragen und Antworten am Mnemo-Terminal, höchstens ein Jahr. Notizen mit „Merk dir“ bleiben, bis
+  du sie löschst.
+- Schaltbefehle wie „Licht an“ werden nicht gemerkt.
+- Alles bleibt auf diesem Server und wird nur vom lokalen Modell gelesen. Es kommt nicht in die
+  Wissensbasis und nicht in Protokolle.
+- Wer das entsperrte Terminal in der Hand hat, kann danach fragen. Setze ein Passwort und
+  [sperre das Terminal](../11-extra-projekte/mnemo-terminal.md), wenn es verloren geht.
+
+---
+
+## Erfolgskontrolle
+
+- „Erinnere mich in einer Minute an den Test“: Die Mitteilung kommt innerhalb von etwa 20 Sekunden
+  nach der Zeit.
+- „Was habe ich dich heute gefragt?“ nennt deine Fragen von heute.
+
+---
+
+## Typische Fehler
+
+- **Es ist kein Wecker:** Ein stummes Handy bleibt stumm. Zum Aufstehen nimm den Wecker im Handy.
+- **Das Mnemo-Terminal klingelt nicht:** Es wacht dafür nicht auf. Die Erinnerung steht nach dem
+  Wecken bei den Meldungen (Fn + M).
+- **War der Server aus,** kommt die Erinnerung beim Start, mit dem Hinweis, wann sie fällig war.
+- **„Daran erinnere ich mich nicht“:** Gemerkt wird erst seit Einführung am 28. Dezember 2026 und nur, was
+  am Terminal gefragt wurde. Gespräche aus dem Chat gehören nicht dazu.
+- **Nicht in Apple Erinnerungen:** Diese Erinnerungen stehen nur auf dem Server. Für geteilte
+  Listen siehe [Geteilte Erinnerungen](erinnerungen.md).
+
+---
+
+## Rückgängig machen
+
+Erinnerung löschen wie oben. Gedächtnis: im Dashboard unter **Erinnerungen** ausschalten und
+**Alle Gespräche löschen**.
+
+---
+
+## Weiterführende Artikel
+
+- [Mitteilungen](mitteilungen.md)
+- Entscheidungen: ADR-0218 und ADR-0219 in `docs/DECISIONS.md`

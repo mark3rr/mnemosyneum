@@ -1,5 +1,8 @@
 # Geteilte Erinnerungen
 
+> Mit Uhrzeit erinnern lassen („Erinnere mich um 18 Uhr …“): siehe
+> [Erinnern und Gedächtnis](erinnern-gedaechtnis.md).
+
 🇬🇧 [English](../../en/wiki/02-dienste/erinnerungen.md) · 🇩🇪 **Deutsch**
 
 Erinnerungslisten vom iPhone – auch mit anderen geteilte, etwa eine

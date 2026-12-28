@@ -88,6 +88,8 @@ import nachrichten  # ADR-0173: message module (mailboxes, 30-minute sessions)
 import erinnerungen  # ADR-0173: shared reminder lists, changes only after the owner's yes on the phone
 import werkzeuge  # ADR-0213: shared tool list for chat/voice/terminal/mnemo
 import hinweise  # ADR-0207: short notices for the terminal, no private content
+import gedaechtnis  # ADR-0219: the terminal remembers earlier conversations
+import zeit_erinnerungen  # ADR-0218: "Erinnere mich um 18 Uhr an …"
 import terminal_zustand  # ADR-0217: lock and last contact of the Mnemo-Terminal
 import mitteilungen  # ADR-0216: per service, whether and where notifications arrive
 import vorschlaege  # ADR-0213: "propose, then confirm in the app" queue for changing tools
@@ -704,7 +706,7 @@ def _rate_bucket(method: str, route: str) -> str:
     if route == "/stimmen" or route.startswith("/stimme"):
         return "voice"
     # Every tap on the notifications page saves at once (ADR-0216).
-    if route == "/mitteilungen" or route.startswith("/mitteilungen/"):
+    if route.startswith(("/mitteilungen", "/zeit-erinnerungen", "/gedaechtnis")):
         return "settings"
     return "general"
 
@@ -1169,7 +1171,8 @@ class Handler(BaseHTTPRequestHandler):
                 erinnerungen.offene_aenderungen("iphone") if hier["erinnerungen"] else [],
                 system_stats.snapshot() if hier["system"] else {},
                 push_notify._read_json(push_notify.BACKUP_STATE_FILE, {}) if hier["backup"] else {},
-                mitteilungen=mitteilungen.terminal_eintraege()), cache=False)
+                mitteilungen=mitteilungen.terminal_eintraege()
+                + (zeit_erinnerungen.fuer_terminal() if mitteilungen.weg_offen(zeit_erinnerungen.DIENST, "terminal") else [])), cache=False)
         if route == "/terminal/sprache" and self.command == "POST":   # push-to-talk (WAV)
             return self._handle_terminal_sprache()
         if route in ("/terminal/einkaufen", "/terminal/frage") and self.command == "POST":
@@ -1216,6 +1219,13 @@ class Handler(BaseHTTPRequestHandler):
         if art == "letzte":
             return recent[-1][1] if recent else t("Es gibt noch keine Antwort, die ich wiederholen kann.",
                                                   "There is no answer yet that I could repeat.")
+        # ADR-0218/0219: reminders and questions about earlier conversations, before a word
+        # in them ("Lampe", "Rezept", "vorlesen") looks like something else. Not kept in the
+        # long-term memory: answers about answers would only blur it.
+        eigene = zeit_erinnerungen.antwort(frage, cid) or gedaechtnis.antwort(frage)
+        if eigene:
+            _verlauf_merken(cid, frage, eigene)
+            return eigene
         if art == "dokument":
             antwort = self._ask_rag(frage)                # the Ask API knows the rights of this device
             _verlauf_merken(cid, frage, antwort)
@@ -1226,13 +1236,19 @@ class Handler(BaseHTTPRequestHandler):
             rez = self._rezept_antwort(frage)
             if rez is not None:
                 _verlauf_merken(cid, frage, rez)
+                gedaechtnis.merken(frage, rez)
                 return rez
         if recent and _ist_folgefrage(frage) and not _ist_hausbefehl(frage):
             antwort = self._ask_rag(frage, vorlauf=recent)
         else:
-            ha = _ha_antwort(frage)
-            antwort = _kuerzen(ha) if ha else self._ask_rag(frage)
+            # A fact the owner asked to keep in mind ("Wo steht mein Auto?") beats every other source.
+            antwort = None if _ist_hausbefehl(frage) else gedaechtnis.aus_merksaetzen(frage)
+            if not antwort:
+                ha = _ha_antwort(frage)
+                antwort = _kuerzen(ha) if ha else self._ask_rag(frage)
         _verlauf_merken(cid, frage, antwort)
+        if not _ist_hausbefehl(frage):                    # "Licht an" is no conversation
+            gedaechtnis.merken(frage, antwort)
         return antwort
 
     def _rezept_antwort(self, frage: str):
@@ -1653,6 +1669,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._handle_terminal(route)
         if route == "/geraete/terminal":
             return self._handle_terminal_sperre()
+        if route in ("/zeit-erinnerungen", "/zeit-erinnerungen/loeschen", "/gedaechtnis", "/gedaechtnis/loeschen"):
+            return self._handle_gemerktes(route)
         # ADR-0192: text -> speech with the Mnemosyneum's own Piper voice (the same
         # voice as Assist), so the Mac voice feature speaks in that voice instead
         # of a macOS system voice. Proxies to the local TTS bridge (127.0.0.1:5050,
@@ -3901,6 +3919,39 @@ class Handler(BaseHTTPRequestHandler):
                 return self._error(400, "invalid_request", t("Kein Terminal eingerichtet oder ungültige Anfrage.", "No terminal set up or invalid request."))
             _set_user_enabled(eintrag[0], not sperren)
         return self._json_response(200, terminal_zustand.zustand(), cache=False)
+
+    def _handle_gemerktes(self, route: str):
+        """Timed reminders and the terminal's memory for the page /erinnerungen.html
+        (ADR-0218/0219). Administrators only.
+          GET  /v1/zeit-erinnerungen            open reminders
+          POST /v1/zeit-erinnerungen {satz}     one sentence, as spoken to the terminal
+          POST /v1/zeit-erinnerungen/loeschen {id}
+          GET  /v1/gedaechtnis                  switch, number of turns, noted facts
+          POST /v1/gedaechtnis {aktiv}
+          POST /v1/gedaechtnis/loeschen {id} or {"alles": true}
+        """
+        if not _is_admin(self.client_id):
+            return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
+        try:
+            b = self._read_json() if self.command == "POST" else {}
+            antwort = None
+            if self.command == "POST" and route == "/zeit-erinnerungen":
+                satz = str(b.get("satz") or "")
+                # The page's field is for reminders only, so "um 18 Uhr Ofen" is enough.
+                antwort = zeit_erinnerungen.antwort(satz, "seite") or zeit_erinnerungen.antwort(f"Erinnere mich {satz}", "seite")
+            elif self.command == "POST" and route == "/zeit-erinnerungen/loeschen":
+                zeit_erinnerungen.loeschen(str(b.get("id") or ""))
+            elif self.command == "POST" and route == "/gedaechtnis":
+                gedaechtnis.aktiv_setzen(b.get("aktiv") is True)
+            elif self.command == "POST" and route == "/gedaechtnis/loeschen":
+                if b.get("alles") is not True and not isinstance(b.get("id"), int):
+                    return self._error(400, "invalid_request", t("Was soll gelöscht werden?", "What should be deleted?"))
+                gedaechtnis.loeschen(None if b.get("alles") is True else b["id"])
+        except (ValueError, TypeError, AttributeError):
+            return self._error(400, "invalid_request", t("Ungültige Anfrage", "invalid request"))
+        if route.startswith("/zeit-erinnerungen"):
+            return self._json_response(200, {"offen": zeit_erinnerungen.uebersicht(), "antwort": antwort}, cache=False)
+        return self._json_response(200, gedaechtnis.uebersicht(), cache=False)
 
     def _handle_mitteilungen(self, route: str):
         """ADR-0216: which service reports, and where to. Administrators only.

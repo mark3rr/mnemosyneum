@@ -226,6 +226,7 @@ enum DienstIcon {
         ("werkstatt|workshop", "tools"),
         ("netzwerk-scan|netzscan|network scan", "radar"),
         ("^karte$|^map$|landkarte", "karte"),
+        ("^erinnerungen$|^reminders$", "clock"),
         ("mnemo-terminal", "terminal"),
         ("mac-agent|^mac$", "laptop"),
         ("^sprachen$|^languages$", "lang"),

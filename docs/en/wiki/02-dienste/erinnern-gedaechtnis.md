@@ -1,0 +1,108 @@
+# Reminders and memory
+
+🇬🇧 **English** · 🇩🇪 [Deutsch](../../../wiki/02-dienste/erinnern-gedaechtnis.md)
+
+Mnemosyneum reminds you of something at the right time. The Mnemo-Terminal also knows what you
+talked about before.
+
+---
+
+## Goal
+
+After this article you set reminders with one sentence and ask about earlier conversations.
+
+---
+
+## Requirements
+
+- for messages on the phone: the [Mnemosyneum app](../00-einstieg/mnemosyneum-app.md) with
+  notifications switched on
+- for the memory: a [Mnemo-Terminal](../11-extra-projekte/mnemo-terminal.md)
+
+---
+
+## Step by step
+
+### Be reminded
+
+Reminders are understood in German.
+
+1. Type or say a sentence with a **time** and a **subject**, for example:
+   - "Erinnere mich in 20 Minuten an den Ofen" (in 20 minutes, the oven)
+   - "Erinnere mich morgen um 9 an den Anruf" (tomorrow at 9, the call)
+   - "Erinnere mich am 3. Februar um 14 Uhr an die Steuer" (on 3 February at 2 pm, the taxes)
+   - "Erinnere mich jeden Donnerstag um 19 Uhr an die Tonne" (every Thursday at 7 pm, the bin)
+2. The answer names day and time. If something is wrong, delete the reminder and say it again.
+3. A message arrives at that time. Choose where under [Notifications](mitteilungen.md), entry
+   **Timed reminders**. It also arrives during quiet hours.
+
+If the time is missing, Mnemosyneum asks "Wann?" (when). Without a clock time it is 9 am, "morgen
+früh" means 8 am and "heute Abend" 7 pm.
+
+**View and delete:** "Welche Erinnerungen habe ich?" and "Lösch die Erinnerung an den Ofen". Or on
+the dashboard tile **Reminders**.
+
+**Where it works:** on the Mnemo-Terminal, in the chat, with Home Assistant and its voice devices,
+in the Mac app and on the dashboard page. The terminal also takes "Timer 10 Minuten" and "Weck mich
+um 7" (wake me at 7).
+
+### Ask about earlier conversations
+
+On the Mnemo-Terminal, typed or spoken:
+
+- "Was habe ich dich gestern gefragt?" (what did I ask you yesterday)
+- "Worüber haben wir letzte Woche gesprochen?" (what did we talk about last week)
+- "Weißt du noch, welches Buch du mir empfohlen hast?" (which book did you recommend)
+
+**Have something noted:** "Merk dir, dass mein Auto auf Platz 14 steht" (remember that my car is in
+space 14). Later "Wo steht mein Auto?" is enough.
+
+**Have it forgotten:** "Vergiss das" deletes the last item, "Vergiss alles über das Auto"
+everything that contains the word. On the dashboard you can switch the memory off or empty it.
+
+---
+
+## What is stored
+
+- Questions and answers on the Mnemo-Terminal, for one year at most. Notes made with "Merk dir" stay
+  until you delete them.
+- Switching commands such as "Licht an" are not kept.
+- Everything stays on this server and is only read by the local model. It does not enter the
+  knowledge base or any log.
+- Whoever holds the unlocked terminal can ask for it. Set a password, and
+  [lock the terminal](../11-extra-projekte/mnemo-terminal.md) if it gets lost.
+
+---
+
+## Check the result
+
+- "Erinnere mich in einer Minute an den Test": the message arrives within about 20 seconds of the
+  time.
+- "Was habe ich dich heute gefragt?" names your questions of today.
+
+---
+
+## Common problems
+
+- **It is no alarm clock:** a silent phone stays silent. To get up, use the phone's alarm.
+- **The Mnemo-Terminal does not ring:** it does not wake up for this. After waking, the reminder is
+  among the notices (Fn + M).
+- **If the server was off,** the reminder comes at the start, with a note when it was due.
+- **"Daran erinnere ich mich nicht" (I do not remember):** only what was asked on the terminal since
+  this feature arrived on 28 December 2026 is kept. Conversations from the chat are not part of it.
+- **Not in Apple Reminders:** these reminders are only on the server. For shared lists see
+  [Shared reminders](erinnerungen.md).
+
+---
+
+## Undo
+
+Delete a reminder as above. Memory: switch it off on the dashboard under **Reminders** and tap
+**Delete all conversations**.
+
+---
+
+## Further reading
+
+- [Notifications](mitteilungen.md)
+- Decisions: ADR-0218 and ADR-0219 in `docs/DECISIONS.md`

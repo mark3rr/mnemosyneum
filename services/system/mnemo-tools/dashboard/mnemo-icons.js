@@ -59,7 +59,8 @@
     lang: '<path d="M4 5h9M8.5 3v2M6 5c.6 3.4 2.6 6 5.5 7.5M11 5c-.8 3.8-3.4 6.8-7 8.3"/><path d="M13 21l4-9 4 9M14.4 18h5.2"/>',  // ADR-0157: languages
     pen: '<path d="M4 20l1.2-4.4L16 4.8a2 2 0 0 1 2.8 0l.4.4a2 2 0 0 1 0 2.8L8.4 18.8z"/><path d="M14 7l3 3"/><circle cx="6.5" cy="17.5" r=".6"/>',  // ADR-0153: logo & SVG (vector pen)
     laptop: '<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M3 19h18l-2-4H5z"/><path d="M11 17h2"/>',  // ADR-0172: Mac agent
-    terminal: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M6 7h8v5H6zM6 15h.01M10 15h.01M14 15h.01M18 15h.01M7 17.5h10"/>'  // ADR-0217: Mnemo-Terminal
+    terminal: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M6 7h8v5H6zM6 15h.01M10 15h.01M14 15h.01M18 15h.01M7 17.5h10"/>',  // ADR-0217: Mnemo-Terminal
+    clock: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M5 3 2 6M19 3l3 3"/>'  // ADR-0218: timed reminders
   };
 
   // --- Mapping service name -> icon -------------------------------------------
@@ -75,6 +76,7 @@
       /werkstatt|workshop/.test(n) ? "tools" :  // ADR-0175
       /netzwerk-scan|netzscan|network scan/.test(n) ? "radar" :  // ADR-0176
       /^karte$|^map$|landkarte/.test(n) ? "karte" :  // ADR-0177  // CSR editor (ADR-0141 addendum)
+      /^erinnerungen$|^reminders$/.test(n) ? "clock" :  // ADR-0218
       /mnemo-terminal/.test(n) ? "terminal" :  // ADR-0217
       /mac-agent|^mac$/.test(n) ? "laptop" :  // ADR-0172
       /^sprachen$|^languages$/.test(n) ? "lang" :  // ADR-0157 (exact: "Sprache" occurs in other names)

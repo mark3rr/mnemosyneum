@@ -276,6 +276,18 @@ class Tools:
             return "Keine offenen Einträge."
         return "\n".join(f"- {e.get('summary', '')}" for e in eintraege)
 
+    def zeit_erinnerung(self, satz: str) -> str:
+        """
+        Set, list or delete a reminder with a time. Use it whenever the user wants to be reminded of something.
+        :param satz: the user's request as one German sentence with time and subject, e.g. "Erinnere mich morgen um 9 Uhr an den Anruf", "Welche Erinnerungen habe ich?", "Lösche die Erinnerung an den Anruf"
+        :return: the result with the exact day and time; repeat it to the user unchanged
+        """
+        import sys
+        if "/daten/mnemo/scripts/jobs" not in sys.path:
+            sys.path.insert(0, "/daten/mnemo/scripts/jobs")
+        import zeit_erinnerungen
+        return zeit_erinnerungen.antwort(satz, "chat") or "Das habe ich nicht verstanden. Nenne Uhrzeit und Anlass, z. B. „Erinnere mich um 18 Uhr an den Ofen“."
+
     def geteilte_liste(self, liste: str = "Einkaufen") -> str:
         """
         Items of a shared reminder list (for example "Einkaufen") as the iPhone app last sent them. Read only.

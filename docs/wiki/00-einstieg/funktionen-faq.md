@@ -33,6 +33,14 @@ dem **Mnemo-Terminal** (Taschengerät), über den **Sprach-Satelliten** (Voice P
 Ja. Es braucht nur Internet, zum Beispiel über den Handy-Hotspot, und kein VPN. Einmal
 einrichten: [Anleitung](../11-extra-projekte/mnemo-terminal.md).
 
+**Kann mich das Mnemosyneum an etwas erinnern?**
+Ja. Sag oder tippe „Erinnere mich morgen um 9 an den Anruf“. Zur Zeit kommt eine Mitteilung.
+Siehe [Erinnern und Gedächtnis](../02-dienste/erinnern-gedaechtnis.md).
+
+**Weiß das Mnemo-Terminal noch, worüber wir gesprochen haben?**
+Ja. Frag „Was habe ich dich gestern gefragt?“ oder sag „Merk dir, dass …“. Siehe
+[Erinnern und Gedächtnis](../02-dienste/erinnern-gedaechtnis.md).
+
 **Ich habe das Mnemo-Terminal verloren. Was tun?**
 Im Dashboard die Kachel **Mnemo-Terminal** öffnen und **Terminal sperren** antippen. Es
 bekommt dann sofort keine Antworten mehr.

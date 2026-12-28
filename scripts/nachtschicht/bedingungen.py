@@ -9,7 +9,8 @@ if NONE of these apply:
     night shift didn't use last itself (our own calls run with
     keep_alive=1m; if someone else then extends the model with the
     default of 5 min, its expiry lies noticeably behind ours).
-    The CPU search model is shared infrastructure and can stay resident all day.
+    The CPU search model is shared infrastructure and can stay resident all day,
+    and a model kept loaded for good (OLLAMA_KEEP_ALIVE=-1) is no sign of a user.
   - Open WebUI: an account was active in the last N minutes (user.last_active_at)
   - only when starting a task: 1-minute load per core above the threshold
     (not during work -- our own work produces load, after all)
@@ -31,6 +32,7 @@ OLLAMA_PS = "http://127.0.0.1:11434/api/ps"
 WEBUI_DB = REPO / "services" / "ki" / "openwebui" / "data" / "webui.db"
 EIGEN_KEEP_ALIVE_S = 60          # must match hilfen.ollama() ("1m")
 TOLERANZ_S = 45
+DAUERHAFT_AB_S = 30 * 86400     # an expiry this far away means "never"
 
 AGENT_MUSTER = ["mnemo-job-*"]
 WISSEN_MUSTER = ["mnemo-wissen-*", "knowledge-url-*", "mnemo-knowledge-pipeline*", "mnemo-wiki-pipeline-*", "mnemo-adr*"]
@@ -54,14 +56,25 @@ def _zeit(text: str) -> float:
         return 0.0
 
 
-def fremde_modelle(eigene: dict) -> list[str]:
+def _geladene_modelle() -> list[dict]:
     try:
         with urllib.request.urlopen(OLLAMA_PS, timeout=5) as r:
-            modelle = json.load(r).get("models", [])
+            return json.load(r).get("models", [])
     except (OSError, ValueError):
         return []
+
+
+def dauerhaft_geladen(name: str) -> bool:
+    """Is this model kept loaded for good (OLLAMA_KEEP_ALIVE=-1, ADR-0208)? Then the night
+    shift must not send a keep_alive of its own: "1m" unloaded the chat model, and the first
+    question in the morning waited three seconds for it (2026-12-28)."""
+    return any(name in (m.get("name"), m.get("model")) and _zeit(m.get("expires_at", "")) > time.time() + DAUERHAFT_AB_S
+               for m in _geladene_modelle())
+
+
+def fremde_modelle(eigene: dict) -> list[str]:
     fremd = []
-    for m in modelle:
+    for m in _geladene_modelle():
         name = m.get("name") or m.get("model") or "?"
         # rag/core.py keeps the CPU search model resident for 24 hours.
         # A summary can load it during the night shift itself. Only exempt
@@ -71,6 +84,8 @@ def fremde_modelle(eigene: dict) -> list[str]:
             continue
         zuletzt_selbst = float(eigene.get(name, 0))
         ablauf = _zeit(m.get("expires_at", ""))
+        if ablauf > time.time() + DAUERHAFT_AB_S:
+            continue                         # always loaded, says nothing about a user
         unseres = zuletzt_selbst and ablauf <= zuletzt_selbst + EIGEN_KEEP_ALIVE_S + TOLERANZ_S
         if not unseres:
             fremd.append(name)

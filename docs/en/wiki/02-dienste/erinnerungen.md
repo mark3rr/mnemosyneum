@@ -1,5 +1,8 @@
 # Shared reminders
 
+> Timed reminders ("Erinnere mich um 18 Uhr …"): see
+> [Reminders and memory](erinnern-gedaechtnis.md).
+
 🇬🇧 **English** · 🇩🇪 [Deutsch](../../../wiki/02-dienste/erinnerungen.md)
 
 Ask about reminder lists from the iPhone – including lists shared with others,

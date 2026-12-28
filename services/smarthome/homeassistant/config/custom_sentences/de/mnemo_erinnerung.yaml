@@ -1,0 +1,24 @@
+# =============================================================================
+# "Erinnere mich in 20 Minuten an den Ofen" (ADR-0218)
+# =============================================================================
+# Why: the living room pipeline talks to Home Assistant's built-in agent, which has
+# timers but no reminders. These sentences hand the whole request to the agent
+# "Mnemosyneum" (intent_script.yaml), which keeps it on the server and reports it
+# on the ways chosen on the page "Mitteilungen". The pipeline "Mnemosyneum" does not
+# need them, its agent recognises such requests itself (weiche.py).
+# =============================================================================
+language: "de"
+lists:
+  erinnerung_rest:
+    wildcard: true
+intents:
+  MnemoErinnerung:
+    data:
+      - sentences:
+          - "[bitte] (erinnere|erinner) mich {erinnerung_rest}"
+          - "(kannst|könntest) du mich [bitte] {erinnerung_rest} erinnern"
+  MnemoErinnerungen:
+    data:
+      - sentences:
+          - "welche (erinnerungen|offenen erinnerungen) (habe|hab) ich"
+          - "(zeig|zeige|nenn|nenne) [mir] meine erinnerungen"

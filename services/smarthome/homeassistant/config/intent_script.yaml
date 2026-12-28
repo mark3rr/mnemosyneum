@@ -171,3 +171,30 @@ MnemoLueftenZeit:
     text: >-
       {%- if action_response.anzahl == 0 -%}Im Bereich {{ area }} habe ich keine Heizung gefunden.
       {%- else -%}Im Bereich {{ area }} wird jetzt {{ action_response.dauer }} Minuten gelüftet, danach ist alles wie vorher.{%- endif -%}
+
+# --- Reminders (ADR-0218): sentences in custom_sentences/de/mnemo_erinnerung.yaml
+# The agent "Mnemosyneum" gets the full sentence and does the rest; its answer is spoken.
+MnemoErinnerung:
+  action:
+    - action: conversation.process
+      data:
+        agent_id: conversation.mnemosyneum
+        language: de
+        text: "Erinnere mich {{ erinnerung_rest }}"
+      response_variable: ergebnis
+    - stop: "fertig"
+      response_variable: ergebnis
+  speech: &erinnerung_antwort
+    text: "{{ action_response.response.speech.plain.speech }}"
+
+MnemoErinnerungen:
+  action:
+    - action: conversation.process
+      data:
+        agent_id: conversation.mnemosyneum
+        language: de
+        text: "Welche Erinnerungen habe ich?"
+      response_variable: ergebnis
+    - stop: "fertig"
+      response_variable: ergebnis
+  speech: *erinnerung_antwort

@@ -91,6 +91,22 @@ _rate_lock = threading.Lock()
 _rate_windows: dict[str, deque] = defaultdict(deque)
 
 
+# Reminders reach the owner's phone, so only these clients may set, hear or delete them
+# (ADR-0218): Home Assistant with its voice devices, the Mac app and the watch. Not Alexa
+# and nobody who merely may ask questions. The terminal goes through job_api.py.
+_ERINNERN_ERLAUBT = {"home-assistant", "mac-app-chat", "apple-watch"}
+
+
+def _zeiterinnerung(frage: str, client_id: str | None) -> str | None:
+    if client_id not in _ERINNERN_ERLAUBT:
+        return None
+    jobs = str(Path(__file__).resolve().parents[1] / "jobs")
+    if jobs not in sys.path:
+        sys.path.insert(0, jobs)
+    import zeit_erinnerungen
+    return zeit_erinnerungen.antwort(frage, client_id)
+
+
 def _check_rate_limit(client_id: str) -> bool:
     """Sliding 60-second window, per client_id. Returns True if the
     request is allowed."""
@@ -251,6 +267,8 @@ class Handler(BaseHTTPRequestHandler):
         # Custom voice command ("Drucke den Einkaufszettel")? Then start the stored
         # command and only return its answer -- no knowledge lookup.
         eigene_antwort = sprachbefehle.antwort_fuer(question)
+        if eigene_antwort is None:   # "Erinnere mich um 18 Uhr an …" (ADR-0218)
+            eigene_antwort = _zeiterinnerung(question, self.client_id)
         if eigene_antwort is None:   # "Sprich: …", "Lies mir … vor" (ADR-0215)
             eigene_antwort = vorlesen.antwort_fuer(question, _client_may_see_private(self.client_id))
         if eigene_antwort is not None:
@@ -300,6 +318,8 @@ class Handler(BaseHTTPRequestHandler):
         # Custom voice command? Send as one text piece + completion -- the same
         # event sequence as a normal answer, just without sources.
         eigene_antwort = sprachbefehle.antwort_fuer(question)
+        if eigene_antwort is None:   # "Erinnere mich um 18 Uhr an …" (ADR-0218)
+            eigene_antwort = _zeiterinnerung(question, self.client_id)
         if eigene_antwort is None:   # "Sprich: …", "Lies mir … vor" (ADR-0215)
             eigene_antwort = vorlesen.antwort_fuer(question, _client_may_see_private(self.client_id))
         if eigene_antwort is not None:

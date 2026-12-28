@@ -33,6 +33,14 @@ The **chat** in the browser, the apps on **iPhone, iPad, Apple Watch and Mac**, 
 Yes. It only needs internet, for example your phone's hotspot, and no VPN. Set it up
 once: [instructions](../11-extra-projekte/mnemo-terminal.md).
 
+**Can the Mnemosyneum remind me of something?**
+Yes. Say or type "Erinnere mich morgen um 9 an den Anruf" (remind me of the call tomorrow at 9).
+A message arrives at that time. See [Reminders and memory](../02-dienste/erinnern-gedaechtnis.md).
+
+**Does the Mnemo-Terminal still know what we talked about?**
+Yes. Ask "Was habe ich dich gestern gefragt?" or say "Merk dir, dass …". See
+[Reminders and memory](../02-dienste/erinnern-gedaechtnis.md).
+
 **I lost the Mnemo-Terminal. What now?**
 Open the tile **Mnemo-Terminal** on the dashboard and tap **Lock terminal**. It gets no more
 answers from that moment on.

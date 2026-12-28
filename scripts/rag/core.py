@@ -1364,7 +1364,9 @@ def _frage_ist_privat_llm(question: str) -> bool:
                   "messages": [{"role": "system", "content": system},
                                {"role": "user", "content": question}],
                   "think": False, "stream": False,
-                  "options": {"num_ctx": 2048, "num_predict": 3}},
+                  # The same context size as every other call: 2048 made Ollama reload the
+                  # model here and again for the answer, 7 s per question (2026-12-28).
+                  "options": {"num_ctx": ANSWER_NUM_CTX, "num_predict": 3}},
             timeout=20)
         r.raise_for_status()
         wort = (r.json()["message"]["content"] or "").strip().lower()

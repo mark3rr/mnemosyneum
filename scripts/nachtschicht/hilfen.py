@@ -1,6 +1,7 @@
 """Night shift -- shared helpers for the tasks (ADR-0107).
 
-  ollama()          text generation with keep_alive=1m; remembers the model as
+  ollama()          text generation with keep_alive=1m, unless the model stays loaded
+                    for good anyway; remembers the model as
                     "own" (so bedingungen.fremde_modelle distinguishes
                     night shift load from user activity)
   push()            notification to the owner (scripts/jobs/mitteilungen.py, ADR-0216)
@@ -18,6 +19,7 @@ import time
 import urllib.request
 from pathlib import Path
 
+import bedingungen
 import zustand
 
 REPO = Path(__file__).resolve().parents[2]
@@ -34,7 +36,9 @@ def ollama(modell: str, prompt: str, num_ctx: int | None = None, max_token: int 
         chat = ki_modelle()["chat"]
         num_ctx = int(chat["num_ctx"]) if modell == chat["modell"] else 8192
     zustand.modell_merken(modell)
-    daten = json.dumps({"model": modell, "prompt": prompt, "stream": False, "think": False, "keep_alive": "1m",
+    # A model that stays loaded anyway keeps its own setting (bedingungen.dauerhaft_geladen).
+    halten = {} if bedingungen.dauerhaft_geladen(modell) else {"keep_alive": "1m"}
+    daten = json.dumps({"model": modell, "prompt": prompt, "stream": False, "think": False, **halten,
                         "options": {"num_ctx": num_ctx, "temperature": 0.2, "num_predict": max_token}}).encode()
     req = urllib.request.Request(OLLAMA + "/api/generate", data=daten, headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=600) as r:

@@ -5,6 +5,7 @@
 # Read only. The terminal is a device that can be lost and its key may only read,
 # so nothing private goes out here: a note or a message appears as its KIND only,
 # without title, recipient or text (their titles are built from the content).
+# Exception: timed reminders (ADR-0218) keep their text, they were set to be read here.
 # Items for the list "Einkaufen" are named, the terminal shows that list anyway.
 # Answering stays in the iPhone app behind Face ID (ADR-0213).
 #
@@ -69,7 +70,8 @@ def _warnungen(stand: dict, backups: dict, jetzt: float) -> list[dict]:
 def sammeln(werkzeuge: list[dict], erinnerungen: list[dict], stand: dict, backups: dict,
             jetzt: float | None = None, mitteilungen: tuple | list = ()) -> dict:
     """{"anzahl", "neueste", "eintraege"}: newest first, at most HOECHSTENS entries.
-    ``mitteilungen``: other services the owner sends here (mitteilungen.terminal_eintraege).
+    ``mitteilungen``: other services the owner sends here (mitteilungen.terminal_eintraege,
+    zeit_erinnerungen.fuer_terminal).
     What the owner switched off for the terminal is passed in empty (job_api.py)."""
     alle = [*_vorschlaege(werkzeuge, erinnerungen), *mitteilungen] + _warnungen(stand, backups, jetzt or time.time())
     alle.sort(key=lambda e: e["zeit"], reverse=True)

@@ -91,6 +91,21 @@ def vorlesebitte(text: str) -> tuple[str, str] | None:
     return ("dokument", m.group(1).strip()) if m else None
 
 
+# --- "Remind me" (ADR-0218) ---------------------------------------------------
+# Also loaded by scripts/jobs/zeit_erinnerungen.py, which reads the time and keeps the
+# reminder. "Das erinnert mich an …" and "Erinnerst du dich …" are something else.
+_ERINNERN = re.compile(r"\b(?:erinner(?:e|n|st)?|weck(?:e|en|st)?)\s+(?:du\s+)?mich\b|\bmich\b.{0,200}\b(?:erinnern|wecken)\b", re.I)
+_ERINNERUNGEN = re.compile(r"^(?:\W|bitte|kannst du|nemo|mnemo)*(?:(?:welche|was für)\b.*\berinnerungen\b.*\b(?:ich|offen\w*|heute|morgen|noch|an)\b"
+                           r"|(?:zeige?|lies|nenne?|sage?)\b.*\berinnerungen\b|habe? ich\b.*\berinnerung(?:en)?\b"
+                           r"|(?:meine|offene|alle) erinnerungen\W*$"
+                           r"|(?:lösche?|streiche?|entferne?|storniere?|vergiss)\b.*\berinnerung(?:en)?\b)", re.I)
+
+
+def erinnerungsbitte(text: str) -> bool:
+    """Set, list or delete a reminder?"""
+    return bool(_ERINNERN.search(text) or _ERINNERUNGEN.match(text.strip()))
+
+
 def ist_wetterfrage(text: str) -> bool:
     """Is it about the weather? Then the integration answers itself (wetter.py),
     not the built-in agent (it can't forecast) and not the

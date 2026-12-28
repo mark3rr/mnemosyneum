@@ -359,10 +359,15 @@ def check_once(notify: bool = True) -> list[str]:
 def watch_loop(interval: int = WATCH_INTERVAL_S) -> None:
     """Endless loop for the Job API's background thread."""
     import mitteilungen
+    import zeit_erinnerungen             # ADR-0218
     while True:
         try:
             check_once()
             mitteilungen.nachholen()     # what waited for the end of the quiet hours
+        except Exception as exc:  # noqa: BLE001
+            sys.stderr.write(f"[push] Beobachter: {exc}\n")
+        try:                             # apart, so no other fault can hold back a reminder
+            zeit_erinnerungen.faellige_melden()
         except Exception as exc:  # noqa: BLE001
             sys.stderr.write(f"[push] Beobachter: {exc}\n")
         time.sleep(interval)

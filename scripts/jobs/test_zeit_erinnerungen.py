@@ -1,0 +1,170 @@
+# =============================================================================
+# test_zeit_erinnerungen.py -- reminders with a time (ADR-0218)
+# -----------------------------------------------------------------------------
+# Run with: python3 -B scripts/jobs/test_zeit_erinnerungen.py
+# Own temporary file, nothing is sent.
+# =============================================================================
+import sys
+import tempfile
+import time
+import unittest
+from datetime import datetime
+from pathlib import Path
+from unittest import mock
+from zoneinfo import ZoneInfo
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import mitteilungen  # noqa: E402
+import zeit_erinnerungen as z  # noqa: E402
+
+ZONE = ZoneInfo("Europe/Berlin")
+JETZT = datetime(2026, 12, 28, 9, 33, tzinfo=ZONE)              # a Monday
+
+# sentence -> (expected time, expected text, repetition)
+SAETZE = {
+    "Erinnere mich in 20 Minuten an den Ofen": ("28.12. 09:53", "Ofen", ""),
+    "erinnere mich an den Ofen in zwanzig Minuten.": ("28.12. 09:53", "Ofen", ""),
+    "Erinnere mich in einer halben Stunde an die Wäsche": ("28.12. 10:03", "Wäsche", ""),
+    "Erinnere mich in 1 Stunde und 15 Minuten ans Telefonieren": ("28.12. 10:48", "Telefonieren", ""),
+    "Erinner mich in eineinhalb Stunden daran, den Müll rauszubringen": ("28.12. 11:03", "Müll rauszubringen", ""),
+    "Erinnere mich um 18 Uhr an die Wäsche": ("28.12. 18:00", "Wäsche", ""),
+    "Erinnere mich um 18:30 Uhr an die Wäsche": ("28.12. 18:30", "Wäsche", ""),
+    "Erinnere mich um 18 Uhr 45 an die Wäsche": ("28.12. 18:45", "Wäsche", ""),
+    "Erinnere mich um halb sieben an die Nachrichten": ("28.12. 18:30", "Nachrichten", ""),
+    "Erinnere mich um viertel nach fünf an Tee": ("28.12. 17:15", "Tee", ""),
+    "Erinnere mich um fünf vor halb neun an Tee": ("28.12. 20:25", "Tee", ""),
+    "Erinnere mich um zehn nach acht an Tee": ("28.12. 20:10", "Tee", ""),
+    "Erinnere mich um 8 Uhr morgens an Tee": ("29.12. 08:00", "Tee", ""),
+    "Erinnere mich morgen um 9 an den Anruf": ("29.12. 09:00", "Anruf", ""),
+    "Erinnere mich morgen um 3 an den Anruf": ("29.12. 15:00", "Anruf", ""),
+    "Erinnere mich morgen früh an den Anruf": ("29.12. 08:00", "Anruf", ""),
+    "Kannst du mich morgen Abend um 8 an die Pflanzen erinnern?": ("29.12. 20:00", "Pflanzen", ""),
+    "Erinnere mich heute Abend daran, dass ich Mama anrufen muss": ("28.12. 19:00", "Mama anrufen", ""),
+    "Erinnere mich übermorgen an den Termin": ("30.12. 09:00", "Termin", ""),
+    "Erinnere mich am Freitag um 9 Uhr an den Zahnarzt": ("01.01. 09:00", "Zahnarzt", ""),
+    "Erinnere mich am Montag um 8 Uhr früh an die Tonne": ("04.01. 08:00", "Tonne", ""),
+    "Erinnere mich nächsten Montag an die Tonne": ("04.01. 09:00", "Tonne", ""),
+    "Erinnere mich am 3. Februar um 14 Uhr an die Steuer": ("03.02. 14:00", "Steuer", ""),
+    "Erinnere mich am 3.2. um 14.30 Uhr an die Steuer": ("03.02. 14:30", "Steuer", ""),
+    "Erinnere mich in 3 Tagen um 7 Uhr an das Paket": ("31.12. 07:00", "Paket", ""),
+    "Erinnere mich in zwei Wochen an die Rechnung": ("11.01. 09:00", "Rechnung", ""),
+    "Erinnere mich jeden Tag um 8 Uhr an die Vitamine": ("29.12. 08:00", "Vitamine", "täglich"),
+    "Erinnere mich werktags um 17 Uhr an die Pause": ("28.12. 17:00", "Pause", "werktags"),
+    "Erinnere mich jeden Donnerstag um 19 Uhr an die Tonne": ("31.12. 19:00", "Tonne", "donnerstag"),
+    "Weck mich um 7 Uhr": ("28.12. 19:00", "Aufstehen", ""),
+    "Weck mich morgen um 7": ("29.12. 07:00", "Aufstehen", ""),
+    "Stell einen Timer auf 10 Minuten": ("28.12. 09:43", "Timer abgelaufen", ""),
+    "Timer 5 Minuten": ("28.12. 09:38", "Timer abgelaufen", ""),
+    "Erinnere mich um 12 an 2 Kisten Wasser": ("28.12. 12:00", "2 Kisten Wasser", ""),
+    "Erinnere mich in 5 Minuten an: Tee, grün": ("28.12. 09:38", "Tee, grün", ""),
+    "Erinnere mich um Mitternacht ans Feuerwerk": ("29.12. 00:00", "Feuerwerk", ""),
+}
+
+
+class Basis(unittest.TestCase):
+    def setUp(self):
+        ordner = tempfile.TemporaryDirectory()
+        self.addCleanup(ordner.cleanup)
+        for ziel, name, wert in ((z, "DATEI", Path(ordner.name) / "z.json"), (mitteilungen, "KONFIG", Path(ordner.name) / "k.json"),
+                                 (z, "_systemzone", lambda: "Europe/Berlin")):
+            p = mock.patch.object(ziel, name, wert)
+            p.start()
+            self.addCleanup(p.stop)
+        z._rueckfragen.clear()
+
+    def sag(self, satz, jetzt=JETZT):
+        return z.antwort(satz, "t", jetzt)
+
+
+class VerstehenTest(Basis):
+    def test_saetze(self):
+        for satz, (wann, was, wdh) in SAETZE.items():
+            with self.subTest(satz):
+                z.DATEI.unlink(missing_ok=True)
+                antwort = self.sag(satz)
+                self.assertEqual(len(z.offene()), 1, antwort)
+                e = z.offene()[0]
+                self.assertEqual((f"{datetime.fromtimestamp(e['wann'], ZONE):%d.%m. %H:%M}", e["text"], e["wdh"]), (wann, was, wdh))
+
+    def test_antwort_nennt_tag_und_uhrzeit(self):
+        self.assertEqual(self.sag("Erinnere mich um 6 an Tee"), "Gut, ich erinnere dich heute um 18 Uhr: Tee.")
+        self.assertIn("jeden Tag um 8 Uhr: Vitamine", self.sag("Erinnere mich jeden Tag um 8 Uhr an die Vitamine"))
+        self.assertIn("nicht als Wecker", self.sag("Weck mich morgen um 7"))
+
+    def test_andere_saetze_bleiben_fragen(self):
+        for satz in ("Das erinnert mich an früher", "Erinnerst du dich an gestern?", "Wie spät ist es?", "Wie funktionieren Erinnerungen auf dem iPhone?",
+                     "Schalte um 18 Uhr das Licht ein", "Was ist ein Timer-Baustein?", "Woran hast du mich erinnert?"):
+            with self.subTest(satz):
+                self.assertIsNone(self.sag(satz))
+        self.assertEqual(z.offene(), [])
+
+    def test_vorbei_oder_unmoeglich(self):
+        self.assertIn("schon vorbei", self.sag("Erinnere mich heute um 8 Uhr früh an Tee"))
+        self.assertIn("gibt es nicht", self.sag("Erinnere mich am 31.2. an Tee"))
+        self.assertEqual(z.offene(), [])
+
+    def test_rueckfrage(self):
+        self.assertEqual(self.sag("Erinnere mich an den Ofen"), "Wann soll ich dich erinnern?")
+        self.assertIsNone(z.antwort("um 18 Uhr", "anderes Gerät", JETZT))
+        self.assertIn("heute um 18 Uhr: Ofen", self.sag("um 18 Uhr"))
+        self.sag("Erinnere mich an den Ofen")
+        self.assertIsNone(self.sag("Wer war Goethe?"))             # changed the subject
+        self.assertIsNone(self.sag("um 18 Uhr"))
+
+
+class VerwaltenTest(Basis):
+    def test_liste_und_loeschen(self):
+        self.assertIn("keine offenen", self.sag("Welche Erinnerungen habe ich?"))
+        for s in ("Erinnere mich um 18 Uhr an den Ofen", "Erinnere mich morgen um 9 an den Anruf", "Erinnere mich morgen um 10 an den Anruf bei Alex"):
+            self.sag(s)
+        self.assertIn("3 offene Erinnerungen: heute um 18 Uhr: Ofen; morgen um 9 Uhr: Anruf", self.sag("Welche Erinnerungen habe ich?"))
+        self.assertIn("mehrere", self.sag("Lösch die Erinnerung an den Anruf"))
+        self.assertIn("Gelöscht: heute um 18 Uhr: Ofen", self.sag("Lösch die Erinnerung an den Ofen"))
+        self.assertIn("Gelöscht: morgen um 9 Uhr", self.sag("Lösche die Erinnerung um 9 Uhr"))
+        self.assertIn("finde ich nicht", self.sag("Lösch die Erinnerung an die Katze"))
+        self.assertIn("wirklich", self.sag("Lösch alle Erinnerungen"))
+        self.assertEqual(len(z.offene()), 1)
+        self.sag("Lösch wirklich alle Erinnerungen")
+        self.assertEqual(z.offene(), [])
+
+    def test_ausgeschaltet_wird_gesagt(self):
+        mitteilungen.dienst_setzen(z.DIENST, aktiv=False)
+        self.assertIn("ausgeschaltet", self.sag("Erinnere mich um 18 Uhr an den Ofen"))
+
+
+class MeldenTest(Basis):
+    def _faellig(self, wdh="", vor=5):
+        with z._aendern() as d:
+            d["offen"].append({"id": "a" * 12, "text": "Ofen", "wann": int(time.time()) - vor, "wdh": wdh})
+
+    def _melden(self, **ergebnis):
+        with mock.patch.object(mitteilungen, "senden", return_value=ergebnis) as s:
+            return z.faellige_melden(), s
+
+    def test_einmal(self):
+        self._faellig()
+        anzahl, s = self._melden(sent=1)
+        self.assertEqual((anzahl, s.call_args.args), (1, ("zeiterinnerung", "Erinnerung", "Ofen")))
+        self.assertEqual(self._melden(sent=1)[0], 0)
+        self.assertTrue(z.fuer_terminal()[0]["text"].endswith(" Ofen"))
+        self.assertEqual(z.fuer_terminal(time.time() + 13 * 3600), [])
+
+    def test_nicht_zugestellt_kommt_noch_einmal(self):
+        self._faellig()
+        self._melden(sent=0)
+        self.assertEqual(len(z.offene()), 1)
+        self._melden(sent=1)
+        self.assertEqual(z.offene(), [])
+
+    def test_nach_ausfall_mit_hinweis(self):
+        self._faellig(vor=3 * 86400)
+        self.assertIn("war fällig am", self._melden(sent=1)[1].call_args.args[2])
+
+    def test_wiederholung(self):
+        self._faellig("täglich", vor=2 * 86400)
+        self._melden(sent=1)
+        self.assertTrue(0 < z.offene()[0]["wann"] - time.time() <= 86400 + 3600)   # +3600: change of daylight saving
+
+
+if __name__ == "__main__":
+    unittest.main()

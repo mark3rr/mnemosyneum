@@ -62,6 +62,14 @@ class IdleTests(unittest.TestCase):
         self.models[0]["expires_at"] = "2026-01-01T00:05:00Z"
         self.assertEqual(idle.fremde_modelle(own), ["chat"])
 
+    def test_permanent_model_is_left_alone(self):               # OLLAMA_KEEP_ALIVE=-1
+        self.models = [{"name": "chat", "expires_at": "2319-04-09T08:32:24.123456789Z"}]
+        self.assertEqual(idle.fremde_modelle({}), [])
+        self.assertTrue(idle.dauerhaft_geladen("chat"))
+        self.assertFalse(idle.dauerhaft_geladen("other"))
+        self.models = [{"name": "chat", "expires_at": "2026-01-01T00:01:00Z"}]
+        self.assertFalse(idle.dauerhaft_geladen("chat"))
+
     def test_active_chat_and_jobs_still_pause(self):
         self.models = [{"name": "bge-m3:latest", "size_vram": 0}]
         self.chat.return_value = 1

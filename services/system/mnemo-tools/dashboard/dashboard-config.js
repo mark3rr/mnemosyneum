@@ -359,6 +359,14 @@ window.DASHBOARD_CONFIG = {
       description_en: "Per service: what is reported, how and where",
     },
     {
+      // ADR-0218/0219: timed reminders, and what the terminal remembers.
+      name: "Erinnerungen",
+      name_en: "Reminders",
+      app: "/erinnerungen.html",
+      description: "Mit Uhrzeit erinnern · Gedächtnis des Terminals",
+      description_en: "Timed reminders · the terminal's memory",
+    },
+    {
       // ADR-0217: pocket terminal -- lock it when lost, see the last contact.
       name: "Mnemo-Terminal",
       app: "/terminal.html",

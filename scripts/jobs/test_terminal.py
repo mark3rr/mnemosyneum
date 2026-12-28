@@ -47,11 +47,22 @@ class AntwortTest(unittest.TestCase):
     def _frage(self, frage, verlauf=()):
         raum = laden("_ask_kurz")
         raum["_verlauf_recent"] = lambda c: list(verlauf)
+        # Reminders and memory have tests of their own; here they only must not get in the way.
+        raum["zeit_erinnerungen"] = types.SimpleNamespace(antwort=lambda f, c: "[Erinnerung]" if f.startswith("Erinnere") else None)
+        self.gemerkt = []
+        raum["gedaechtnis"] = types.SimpleNamespace(antwort=lambda f: "[Rückblick]" if "gestern" in f else None, aus_merksaetzen=lambda f: None,
+                                                    merken=lambda f, a: self.gemerkt.append(f))
         geraet = types.SimpleNamespace(client_id="terminal", _ask_rag=lambda f, **k: f"[Wissen] {f}")
         return raum["_ask_kurz"](geraet, frage)
 
     def test_text_kommt_genau_so_zurueck(self):
         self.assertEqual(self._frage("Sprich: Das *Licht* im Rezept ist aus."), "Das *Licht* im Rezept ist aus.")
+
+    def test_erinnerung_und_rueckblick_vor_haus_und_rezept(self):       # ADR-0218/0219
+        self.assertEqual(self._frage("Erinnere mich um acht an die Lampe"), "[Erinnerung]")
+        self.assertEqual(self._frage("Welches Rezept hast du mir gestern empfohlen?"), "[Rückblick]")
+        self.assertEqual(self._frage("Sprich: Erinnere mich"), "Erinnere mich")
+        self.assertEqual(self.gemerkt, [])
 
     def test_letzte_antwort(self):
         self.assertEqual(self._frage("Lies das noch mal vor", [("a", "erste"), ("b", "zweite")]), "zweite")

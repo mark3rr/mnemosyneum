@@ -135,7 +135,7 @@ If you open this wiki for the first time, read
 - [Voice on the Apple Watch](07-sprache-ueberall/sprache-apple-watch.md) – a dedicated shortcut for the watch
 - [Voice via Home Assistant](07-sprache-ueberall/sprache-home-assistant.md) – local without cloud: Whisper, Piper, home/knowledge router
 - [Voice PE with the wake word "Nemo"](07-sprache-ueberall/voice-pe-nemo.md) – Home Assistant voice satellite with a self-trained wake word
-- [Voice device with the Waveshare board](07-sprache-ueberall/voice-waveshare.md) – a second voice satellite with "Nemo": build, flash, Wi-Fi over USB
+- [Voice device with the Waveshare board](07-sprache-ueberall/voice-waveshare.md) – a voice satellite to build yourself: setup Wi-Fi, own wake word, answers away from home
 - [Voice via Alexa](07-sprache-ueberall/sprache-alexa.md) – talk to the knowledge base with all Echo devices
 - [Alexa and Home Assistant](07-sprache-ueberall/alexa-home-assistant.md) – control lamps in both (Matterbridge)
 - [Mnemo-Terminal](11-extra-projekte/mnemo-terminal.md) – type or speak questions, also on the road with just internet, no VPN

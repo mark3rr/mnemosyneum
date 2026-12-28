@@ -200,7 +200,7 @@ Two ways, both documented and usable:
 
 The terminal firmware's source is in the project under
 [`apps/mnemo-terminal`](https://github.com/Mark3rr/mnemosyneum/tree/main/apps/mnemo-terminal)
-(source **1.0.64**, tested in the simulator; 1.0.54 and the start sound of 1.0.62 are confirmed on the device). It is built
+(source **1.0.64**, tested in the simulator; 1.0.64 runs on the device with its own server; separate services have not been tried there yet). It is built
 with PlatformIO. Server, services, keys and name are only entered on the device, see
 [Build and customise your own Mnemo-Terminal](mnemo-terminal-eigenes.md). Address and root certificate can be built in
 with `src/site.h` (template `src/site.example.h`), that file is **not** in Git.

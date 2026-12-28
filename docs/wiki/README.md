@@ -176,7 +176,7 @@ Wenn du dieses Wiki zum ersten Mal aufschlägst: lies zuerst
 - [Voice PE mit Wake-Word „Nemo"](07-sprache-ueberall/voice-pe-nemo.md) —
   Home-Assistant-Voice-Satellit mit selbst trainiertem Aktivierungswort, eigene Firmware, lokale Pipeline
 - [Sprachgerät mit dem Waveshare-Board](07-sprache-ueberall/voice-waveshare.md) —
-  zweiter Sprach-Satellit mit „Nemo“, Firmware bauen, aufspielen, WLAN per USB
+  Sprach-Satellit zum Selbstbauen: Einrichtungs-WLAN, eigenes Weckwort, Antworten auch unterwegs
 - [Sprache über Alexa](07-sprache-ueberall/sprache-alexa.md) —
   mit allen Echo-Geräten direkt mit der Wissensbasis sprechen (eigener Skill, Alexa-Brücke)
 - [Sprache im Terminal](07-sprache-ueberall/sprache-terminal.md) —

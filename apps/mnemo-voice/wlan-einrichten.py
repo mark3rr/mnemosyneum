@@ -1,9 +1,9 @@
-"""Enter the Wi-Fi of the voice board over USB (Improv serial protocol).
+"""Set up the voice board over USB: Wi-Fi at home, further networks, relay access.
 
-The password is typed hidden, sent to the board and neither shown nor saved on the Mac.
-"--pruefen" only asks the board for its name and the visible networks.
+Secrets are typed hidden, sent to the board and neither shown nor saved on the Mac.
+"--pruefen" only asks the board for its name, the visible networks and what is set up.
 """
-import getpass, glob, sys, time
+import base64, getpass, glob, sys, time
 import serial
 
 RPC, STATE, ERROR, RESULT = 3, 1, 2, 4
@@ -45,6 +45,23 @@ def texte(daten):
     return out
 
 
+def befehl(s, name, *werte):
+    """One line of the board's own setup (components/mnemo_relay); returns its answer."""
+    s.reset_input_buffer()
+    s.write((" ".join([name] + [base64.b64encode(w.encode()).decode() for w in werte]) + "\n").encode())
+    ende, puffer = time.time() + 5, b""
+    while time.time() < ende:
+        puffer += s.read(256)
+        i = puffer.find(b"mnemo: ")
+        if i >= 0 and b"\n" in puffer[i:]:
+            return puffer[i + 7:].split(b"\n")[0].decode("utf-8", "replace").strip()
+    return "fehler keine Antwort (zu alte Software auf dem Gerät?)"
+
+
+def melden(antwort):
+    print("Gespeichert." if antwort.startswith("ok") else "Nicht gespeichert: " + antwort.replace("fehler ", ""))
+
+
 def main():
     ports = glob.glob("/dev/cu.usbmodem*")
     if len(ports) != 1:
@@ -57,9 +74,32 @@ def main():
         info = next((texte(d) for t, d in antworten(s, 4) if t == RESULT and d[0] == 3), None)
         if info:
             break
-    if not info or "mnemo voice" not in " ".join(info).lower().replace("-", " "):
+    if not info or "ESPHome" not in info[0]:
         sys.exit("Das ist nicht das Sprachgerät, oder es antwortet nicht: %s" % info)
     print("Gerät:", info[-1])
+    wahl = "1"
+    if "--pruefen" in sys.argv:
+        print("Eingerichtet:", befehl(s, "mnemo-info"))
+    else:
+        print("  1  WLAN zu Hause (ersetzt das bisherige)")
+        print("  2  weiteres WLAN oder Hotspot dazu (bis zu 4)")
+        print("  3  weitere WLANs löschen")
+        print("  4  Relais-Zugang für unterwegs")
+        wahl = input("Nummer: ").strip()
+    if wahl == "2":
+        name = input("Name des WLANs, genau geschrieben: ").strip()
+        melden(befehl(s, "mnemo-netz", name, getpass.getpass("Passwort (bleibt unsichtbar): ")))
+        return
+    if wahl == "3":
+        melden(befehl(s, "mnemo-netze-leeren"))
+        return
+    if wahl == "4":
+        url = input("Adresse des Relais (https://.../api/terminal): ").strip()
+        token = getpass.getpass("Token (bleibt unsichtbar): ").strip()
+        melden(befehl(s, "mnemo-relais", url, token, getpass.getpass("Schlüssel (bleibt unsichtbar): ").strip()))
+        return
+    if wahl != "1":
+        sys.exit("Nichts geändert.")
     s.write(paket(4))
     netze = {}
     for t, d in antworten(s, 15):

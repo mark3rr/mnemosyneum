@@ -1,15 +1,26 @@
 # Voice satellite for Home Assistant on the Waveshare ESP32-S3-AUDIO-Board.
-# core.yaml comes from MichalZaniewicz/esphome-waveshare-esp32-s3-audio-va v1.5.0
-# (commit 2248601). Changed there: no Wi-Fi login in the firmware (entered over USB
-# with improv_serial), and the connection to Home Assistant is encrypted.
+# Run prepare.sh once: it fetches core.yaml from
+# MichalZaniewicz/esphome-waveshare-esp32-s3-audio-va v1.5.0, applies core.patch and makes
+# secrets.yaml. Everything you may want to change is in this file.
 substitutions:
-  name: mnemo-voice
-  friendly_name: "Mnemo Voice"
+  name: mnemo-voice                 # network name: small letters, digits and -
+  friendly_name: "Mnemo Voice"      # name in Home Assistant and of the setup Wi-Fi
   posix_timezone: "CET-1CEST,M3.5.0,M10.5.0/3"
-  boot_sound_file: sounds/startup.mp3
+  boot_sound_file: sounds/startton.flac   # MP3, FLAC or WAV
+  # Training clips of right wake-ups (learning.yaml). Empty = nothing is recorded or sent.
+  #wake_clip_url: "http://<server>:5071/upload?modus=pos&wort=Nemo&person=satellite"
+  #wake_clip_word: "Nemo"
 
 packages:
   core: !include core.yaml
+  learning: !include learning.yaml
+  away: !include away.yaml
 
-# Wi-Fi is set up over USB, for example with https://web.esphome.io in Chrome.
+# Wi-Fi can also be entered over USB (WLAN-einrichten.command or https://web.esphome.io).
 improv_serial:
+
+# A wake word model of your own. Choose it in Home Assistant after installing.
+#micro_wake_word:
+#  models:
+#    - model: model/nemo.json
+#      id: nemo

@@ -1,0 +1,186 @@
+# The satellite judges its own wake-ups.
+#   A sentence was understood after the wake word -> the wake-up was right.
+#   Nothing was understood                        -> it was probably wrong.
+# Wrong wake-ups raise the detection threshold of that wake word a little, right ones
+# lower it slowly. Right wake-ups of one chosen word can also leave a 2 second clip, which ends at the
+# wake word, with the wake word recorder in the home network, as training material.
+# The words that follow are not in the clip.
+substitutions:
+  # Address of the recorder page; empty = no clips are sent.
+  wake_clip_url: ""
+  # The wake word whose clips are collected, as it is named in Home Assistant.
+  wake_clip_word: "Nemo"
+
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [wake_clips]
+
+wake_clips:
+  id: clips
+  microphone: i2s_mics
+  url: ${wake_clip_url}
+  duration: 2s
+
+globals:
+  # Learned correction per wake word, in quarter steps of the 0-255 threshold.
+  - id: learn_quarters
+    type: int[8]
+    restore_value: yes
+    initial_value: '{0, 0, 0, 0, 0, 0, 0, 0}'
+  - id: learn_right
+    type: int
+    restore_value: yes
+    initial_value: '0'
+  - id: learn_wrong
+    type: int
+    restore_value: yes
+    initial_value: '0'
+  - id: learn_index        # wake word still waiting for its verdict, -1 = none
+    type: int
+    initial_value: '-1'
+  - id: learn_since
+    type: uint32_t
+    initial_value: '0'
+  - id: learn_wrong_index  # last wrong one, forgiven if it is called again at once
+    type: int
+    initial_value: '-1'
+  - id: learn_wrong_at
+    type: uint32_t
+    initial_value: '0'
+
+switch:
+  - platform: template
+    id: learn_enabled
+    name: "Learn from use"
+    icon: mdi:school
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    on_turn_on: &apply_if_ready
+      - if:
+          condition:
+            lambda: return !id(init_in_progress);
+          then:
+            - script.execute: apply_wake_word_sensitivity
+    on_turn_off: *apply_if_ready
+  - platform: template
+    id: clips_enabled
+    name: "Collect training clips"
+    icon: mdi:record-rec
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+
+sensor:
+  - platform: template
+    id: learn_right_sensor
+    name: "Wake-ups right"
+    icon: mdi:check
+    entity_category: diagnostic
+    accuracy_decimals: 0
+    state_class: total_increasing
+    update_interval: 60s
+    lambda: return id(learn_right);
+  - platform: template
+    id: learn_wrong_sensor
+    name: "Wake-ups wrong"
+    icon: mdi:close
+    entity_category: diagnostic
+    accuracy_decimals: 0
+    update_interval: 60s
+    lambda: return id(learn_wrong);
+
+text_sensor:
+  - platform: template
+    id: learn_verdict
+    name: "Last wake-up"
+    icon: mdi:ear-hearing
+    entity_category: diagnostic
+
+interval:
+  # A strict threshold cannot notice the calls it misses, so it relaxes by itself.
+  - interval: 60min
+    then:
+      - lambda: |-
+          for (int &q : id(learn_quarters)) if (q > 0) q--;
+          id(apply_wake_word_sensitivity).execute();
+
+script:
+  - id: learn_woken
+    parameters:
+      word: string
+    then:
+      - lambda: |-
+          id(clips).snapshot();
+          id(learn_index) = -1;
+          int i = 0;
+          for (auto *m : id(mww).get_wake_words()) {
+            if (m->get_internal_only()) continue;
+            if (i < 8 && m->get_wake_word() == word) id(learn_index) = i;
+            i++;
+          }
+          id(learn_since) = millis();
+          // Called again within 10 s: the first call was real, only not understood.
+          if (id(learn_index) >= 0 && id(learn_wrong_index) == id(learn_index) &&
+              millis() - id(learn_wrong_at) < 10000) {
+            id(learn_quarters)[id(learn_index)] -= 4;
+            if (id(learn_wrong) > 0) id(learn_wrong)--;
+          }
+          id(learn_wrong_index) = -1;
+
+  # verdict: 1 = right, -1 = wrong, 0 = cannot tell
+  - id: learn_judge
+    parameters:
+      verdict: int
+      reason: string
+    then:
+      - lambda: |-
+          int index = id(learn_index);
+          id(learn_index) = -1;
+          if (index < 0 || millis() - id(learn_since) > 170000) return;
+          std::string word;
+          int i = 0;
+          for (auto *m : id(mww).get_wake_words()) {
+            if (m->get_internal_only()) continue;
+            if (i++ == index) word = m->get_wake_word();
+          }
+          int &quarters = id(learn_quarters)[index];
+          bool learn = id(learn_enabled).state;
+          if (verdict > 0) {
+            id(learn_right)++;
+            if (learn) quarters -= 1;
+            // Only at home: elsewhere the recorder's address could belong to somebody else.
+            if (id(clips_enabled).state && !id(away) && word == "${wake_clip_word}") id(clips).send();
+          } else if (verdict < 0) {
+            id(learn_wrong)++;
+            if (learn) {
+              quarters += 4;
+              id(learn_wrong_index) = index;
+              id(learn_wrong_at) = millis();
+            }
+          }
+          id(clips).discard();
+          // At most 0.03 below the setting and 0.01 above it (upper end 0.98, or the setting itself)
+          quarters = std::max(-32, std::min(12, quarters));
+          id(learn_verdict).publish_state(word + ": " + reason);
+          id(learn_right_sensor).publish_state(id(learn_right));
+          id(learn_wrong_sensor).publish_state(id(learn_wrong));
+          id(apply_wake_word_sensitivity).execute();
+
+  - id: learn_text
+    parameters:
+      text: string
+    then:
+      - lambda: |-
+          std::string t, wake = "${wake_clip_word}";
+          for (char &c : wake) c = (char) tolower((unsigned char) c);
+          for (char c : text)
+            if (!ispunct((unsigned char) c)) t += (char) tolower((unsigned char) c);
+          while (!t.empty() && isspace((unsigned char) t.front())) t.erase(0, 1);
+          while (!t.empty() && isspace((unsigned char) t.back())) t.pop_back();
+          // Whisper invents these sentences out of noise and silence.
+          bool unclear = t.size() < 2 || t == "vielen dank" || t == "danke" || t == wake ||
+                         t.rfind("untertitel", 0) == 0 || t.rfind("vielen dank f", 0) == 0;
+          id(learn_judge).execute(unclear ? 0 : 1, unclear ? "unclear" : "right");

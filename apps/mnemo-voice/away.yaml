@@ -1,0 +1,167 @@
+# Without Home Assistant (another network, a phone hotspot, or while Home Assistant restarts)
+# the satellite takes the Mnemo-Terminal's way: it records the question itself, sends it
+# encrypted over the relay on the web space and plays the spoken answer. Timers,
+# announcements and music need Home Assistant.
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [mnemo_relay]
+
+# Without any known network the device opens its own, named like the device. The page there
+# (components/mnemo_relay/setup_page.cpp) takes further networks and the relay access.
+captive_portal:
+
+globals:
+  - id: setup_light        # the ring shows the setup network for its first five minutes
+    type: bool
+    initial_value: 'false'
+  - id: setup_forced       # opened on purpose: go back to the known networks after ten minutes
+    type: bool
+    initial_value: 'false'
+  - id: setup_seconds
+    type: int
+    initial_value: '0'
+  - id: away
+    type: bool
+    initial_value: 'false'
+  - id: away_seconds       # how long Home Assistant has been missing while Wi-Fi is up
+    type: int
+    initial_value: '0'
+
+mnemo_relay:
+  id: relay
+  microphone: i2s_mics
+  speaker: relay_mixing_input
+  on_thinking:
+    - lambda: id(voice_assistant_phase) = ${voice_assist_thinking_phase_id};
+    - script.execute: control_leds
+  on_text:
+    - if:
+        condition:
+          lambda: return x.empty();
+        then:
+          - script.execute:
+              id: learn_judge
+              verdict: -1
+              reason: "wrong"
+        else:
+          - script.execute:
+              id: learn_text
+              text: !lambda return x;
+  on_reply:
+    - switch.turn_on: amp_enable
+    - lambda: id(voice_assistant_phase) = ${voice_assist_replying_phase_id};
+    - script.execute: control_leds
+  on_error:
+    - text_sensor.template.publish:
+        id: learn_verdict
+        state: !lambda 'return "Relay: " + x;'
+    - lambda: id(voice_assistant_phase) = ${voice_assist_error_phase_id};
+    - script.execute: control_leds
+    - delay: 2s
+    - script.execute: away_idle
+  on_end:
+    # The red ring of an error stays its two seconds.
+    - if:
+        condition:
+          lambda: return id(voice_assistant_phase) != ${voice_assist_error_phase_id};
+        then:
+          - script.execute: away_idle
+
+button:
+  - platform: template
+    name: "Open setup network"
+    icon: mdi:wifi-cog
+    entity_category: config
+    on_press:
+      - script.execute: setup_open
+
+script:
+  - id: setup_hold
+    mode: restart
+    then:
+      - delay: 5s
+      - script.execute: setup_open
+
+  # Leaves the known networks until the next start, so the setup network comes up after about a
+  # minute. Nothing stored is changed.
+  - id: setup_open
+    then:
+      - lambda: |-
+          id(setup_forced) = true;
+          wifi::WiFiAP nowhere;
+          nowhere.set_ssid("mnemo-setup-pause");
+          id(wifi_id).set_sta(nowhere);
+          id(wifi_id).start_connecting(nowhere);
+
+  - id: away_idle
+    then:
+      - if:
+          condition:
+            lambda: return id(away) && !id(relay).busy();
+          then:
+            - lambda: id(voice_assistant_phase) = ${voice_assist_idle_phase_id};
+            - script.execute: control_leds
+
+  - id: away_wake
+    mode: single
+    then:
+      - if:
+          condition:
+            lambda: return !id(relay).working();   # a question on its way is not disturbed
+          then:
+            - lambda: id(relay).stop();            # ends a running answer
+            - lambda: id(voice_assistant_phase) = ${voice_assist_waiting_for_command_phase_id};
+            - script.execute: control_leds
+            - if:
+                condition:
+                  and:
+                    - switch.is_on: wake_sound
+                    - switch.is_off: night_mode
+                then:
+                  - script.execute:
+                      id: play_sound
+                      priority: true
+                      sound_file: !lambda return id(wake_word_triggered_sound);
+                  - delay: 300ms
+            - lambda: id(relay).start();
+
+interval:
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              bool open = id(wifi_id).is_ap_active() && !id(wifi_id).is_connected();
+              id(setup_seconds) = open ? id(setup_seconds) + 1 : 0;
+              if (id(setup_forced) && id(setup_seconds) > 600) App.safe_reboot();
+              bool light = open && id(setup_seconds) <= 300;
+              bool changed = light != id(setup_light);
+              id(setup_light) = light;
+              return changed;
+          then:
+            - script.execute: control_leds
+      - if:
+          condition:
+            lambda: |-
+              bool missing = id(wifi_id).is_connected() && !id(api_id).is_connected() && id(relay).configured();
+              id(away_seconds) = missing ? id(away_seconds) + 1 : 0;
+              if (!missing && id(away) && !id(relay).busy()) id(away) = false;
+              return id(away_seconds) == 20 && !id(away);
+          then:
+            - lambda: |-
+                ESP_LOGI("away", "No Home Assistant, questions go over the relay");
+                id(away) = true;
+                id(init_in_progress) = false;
+                id(voice_assistant_phase) = ${voice_assist_idle_phase_id};
+            - if:
+                condition:
+                  and:
+                    - switch.is_off: diag_disable_mic
+                    - switch.is_off: mic_mute_switch
+                    - not:
+                        micro_wake_word.is_running:
+                then:
+                  - micro_wake_word.start:
+            - script.execute: control_leds

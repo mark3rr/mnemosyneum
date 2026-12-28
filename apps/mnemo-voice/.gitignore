@@ -1,0 +1,6 @@
+core.yaml
+core.yaml.*
+secrets.yaml
+model/
+.esphome/
+__pycache__/

@@ -1,15 +1,15 @@
---- a/core.yaml
-+++ b/core.yaml
+--- a/core.yaml	2026-12-29 00:38:20
++++ b/core.yaml	2026-12-29 00:44:24
 @@ -212,7 +212,7 @@
                - number.set:
                    id: wake_word_threshold
                    value: !lambda |-
 -                    uint8_t cutoff = id(alexa).get_default_probability_cutoff();
-+                    uint8_t cutoff = id(nemo).get_default_probability_cutoff();
++                    uint8_t cutoff = id(okay_nabu).get_default_probability_cutoff();
                      for (auto *m : id(mww).get_wake_words()) {
                        if (m->is_enabled() && !m->get_internal_only()) {
                          cutoff = m->get_default_probability_cutoff();
-@@ -348,9 +348,6 @@
+@@ -348,11 +348,13 @@
  
  wifi:
    id: wifi_id
@@ -17,42 +17,245 @@
 -  password: !secret wifi_password
 -  fast_connect: ${hidden_ssid}
    power_save_mode: none     # audio streaming hates Wi-Fi power saving
-   reboot_timeout: 10min
+-  reboot_timeout: 10min
++  reboot_timeout: 30min
++  # Opens when no known network was found for a minute, see away.yaml
++  ap:
++    ssid: ${friendly_name}
++    password: !secret setup_password
++    ap_timeout: 60s
    on_connect:
-@@ -364,6 +361,7 @@
+     - lambda: id(improv_ble_in_progress) = false;
+     - script.execute: control_leds
+@@ -364,11 +366,8 @@
  
  api:
    id: api_id
+-  # No encryption: this is a LAN-only device on a trusted network, same as the
+-  # sibling Guition project. To lock it down, add:
+-  #   encryption:
+-  #     key: !secret api_encryption_key
+-  # and put the base64 key in your dashboard's secrets.
++  reboot_timeout: 0s   # away.yaml works without Home Assistant, do not restart then
 +  encryption:   # Home Assistant sets the key when the device is added
-   # No encryption: this is a LAN-only device on a trusted network, same as the
-   # sibling Guition project. To lock it down, add:
-   #   encryption:
-@@ -639,6 +637,9 @@
+   actions:
+     - action: start_va
+       then:
+@@ -404,6 +403,7 @@
+ ota:
+   - platform: esphome
+     id: ota_esphome
++    password: !secret ota_password
+ 
+ # Software off. No run_duration / sleep_duration, so the node never sleeps on
+ # its own: the only path in is the BOOT-button long-press below, which calls
+@@ -546,6 +546,10 @@
+         timeout: never
+       - id: media_mixing_input
+         timeout: never
++      # Answers that came over the relay (away.yaml)
++      - id: relay_mixing_input
++        buffer_duration: 500ms
++        timeout: never
+ 
+   # The mixer needs both inputs at one sample rate; these resample if needed.
+   - platform: resampler
+@@ -639,10 +643,11 @@
    microphone: i2s_mics
    stop_after_detection: false
    models:
-+    # The household's own wake word, same model as on the Voice PE. First = default.
-+    - model: model/nemo.json
-+      id: nemo
-     - model: https://github.com/esphome/micro-wake-word-models/raw/main/models/v2/alexa.json
-       id: alexa
+-    - model: https://github.com/esphome/micro-wake-word-models/raw/main/models/v2/alexa.json
+-      id: alexa
++    # First = default. A model of your own is added in voice.yaml, see there.
      - model: https://github.com/esphome/micro-wake-word-models/raw/main/models/v2/okay_nabu.json
-@@ -1591,12 +1592,11 @@
+       id: okay_nabu
++    - model: https://github.com/esphome/micro-wake-word-models/raw/main/models/v2/alexa.json
++      id: alexa
+     - model: https://github.com/esphome/micro-wake-word-models/raw/main/models/v2/hey_jarvis.json
+       id: hey_jarvis
+     - model: https://github.com/esphome/micro-wake-word-models/raw/main/models/v2/hey_mycroft.json
+@@ -699,45 +704,20 @@
+                             - media_player.stop:
+                                 announcement: true
+                           else:
+-                            # Barge-in: a session is running (listening or
+-                            # replying) -> cut it short, then listen again.
+-                            - if:
+-                                condition:
+-                                  voice_assistant.is_running:
+-                                then:
+-                                  - voice_assistant.stop:
+-                                  - media_player.stop:
+-                                      announcement: true
+-                                  - wait_until:
+-                                      condition:
+-                                        not:
+-                                          voice_assistant.is_running:
+-                                      timeout: 2s
+-                            # Home Assistant verifies the wake word: light the
+-                            # ring now, the verdict takes a moment.
++                            # learning.yaml: keep the audio, wait for the verdict
++                            - script.execute:
++                                id: learn_woken
++                                word: !lambda return wake_word;
++                            # Without Home Assistant the question takes the relay
+                             - if:
+                                 condition:
+-                                  lambda: return id(va).is_wake_word_audio_active();
++                                  lambda: return id(away);
+                                 then:
+-                                  - lambda: id(voice_assistant_phase) = ${voice_assist_waiting_for_command_phase_id};
+-                                  - script.execute: control_leds
+-                            # Beep, then start Assist. No beep while Home
+-                            # Assistant verifies: it would sound on rejected
+-                            # wake words too.
+-                            - if:
+-                                condition:
+-                                  and:
+-                                    - lambda: return !id(va).is_wake_word_audio_active();
+-                                    - switch.is_on: wake_sound
+-                                    - switch.is_off: night_mode   # the ring is enough at night
+-                                then:
++                                  - script.execute: away_wake
++                                else:
+                                   - script.execute:
+-                                      id: play_sound
+-                                      priority: true
+-                                      sound_file: !lambda return id(wake_word_triggered_sound);
+-                                  - delay: 300ms
+-                            - voice_assistant.start:
+-                                wake_word: !lambda return wake_word;
++                                      id: wake_at_home
++                                      word: !lambda return wake_word;
+ 
+ voice_assistant:
+   id: va
+@@ -754,6 +734,9 @@
+   auto_gain: 0 dbfs
+   volume_multiplier: 1
+   on_client_connected:
++    - lambda: |-
++        id(away) = false;
++        id(relay).stop();
+     - if:
+         condition:
+           - lambda: return id(init_in_progress);
+@@ -792,6 +775,10 @@
+     - lambda: id(voice_assistant_phase) = ${voice_assist_not_ready_phase_id};
+     - script.execute: control_leds
+   on_error:
++    - script.execute:
++        id: learn_judge
++        verdict: !lambda 'return code == "stt-no-text-recognized" ? -1 : 0;'
++        reason: !lambda 'return code == "stt-no-text-recognized" ? std::string("wrong") : std::string(code);'
+     # duplicate_wake_up_detected and stt-no-text-recognized are normal; showing
+     # a red error ring for them just looks broken.
+     - if:
+@@ -912,6 +899,9 @@
+         id: send_tts_uri_event
+         tts_uri: !lambda 'return x;'
+   on_stt_end:
++    - script.execute:
++        id: learn_text
++        text: !lambda 'return x;'
+     - script.execute:
+         id: send_stt_text_event
+         stt_text: !lambda 'return x;'
+@@ -1483,6 +1473,19 @@
+             for (auto *m : id(mww).get_wake_words())
+               if (!m->get_internal_only()) preset(m, offset);
+           }
++          // What the satellite learned from right and wrong wake-ups (learning.yaml)
++          if (id(learn_enabled).state) {
++            int i = 0;
++            for (auto *m : id(mww).get_wake_words()) {
++              if (m->get_internal_only()) continue;
++              if (i >= 8) break;
++              int quarters = id(learn_quarters)[i++];
++              int learned = (int) m->get_probability_cutoff() + (quarters >= 0 ? quarters / 4 : -(-quarters / 4));
++              // Never above 0.98, unless the model itself asks for more
++              int limit = std::max(250, (int) m->get_probability_cutoff());
++              m->set_probability_cutoff((uint8_t) std::max(64, std::min(limit, learned)));
++            }
++          }
+           for (auto *m : id(mww).get_wake_words()) {
+             ESP_LOGI("wake_word", "Sensitivity '%s': %s cutoff %u%s", opt.c_str(), m->get_wake_word().c_str(),
+                      m->get_probability_cutoff(), m->is_enabled() ? " (active)" : "");
+@@ -1545,6 +1548,52 @@
+ 
+   # The single LED state machine. Everything that changes device state calls
+   # this; nothing else paints the ring directly.
++  # The wake word with Home Assistant: beep, then Assist.
++  - id: wake_at_home
++    mode: restart
++    parameters:
++      word: string
++    then:
++      # Barge-in: a session is running (listening or replying) -> cut it short,
++      # then listen again.
++      - if:
++          condition:
++            voice_assistant.is_running:
++          then:
++            - voice_assistant.stop:
++            - media_player.stop:
++                announcement: true
++            - wait_until:
++                condition:
++                  not:
++                    voice_assistant.is_running:
++                timeout: 2s
++      # Home Assistant verifies the wake word: light the
++      # ring now, the verdict takes a moment.
++      - if:
++          condition:
++            lambda: return id(va).is_wake_word_audio_active();
++          then:
++            - lambda: id(voice_assistant_phase) = ${voice_assist_waiting_for_command_phase_id};
++            - script.execute: control_leds
++      # Beep, then start Assist. No beep while Home
++      # Assistant verifies: it would sound on rejected
++      # wake words too.
++      - if:
++          condition:
++            and:
++              - lambda: return !id(va).is_wake_word_audio_active();
++              - switch.is_on: wake_sound
++              - switch.is_off: night_mode   # the ring is enough at night
++          then:
++            - script.execute:
++                id: play_sound
++                priority: true
++                sound_file: !lambda return id(wake_word_triggered_sound);
++            - delay: 300ms
++      - voice_assistant.start:
++          wake_word: !lambda return word;
++
+   - id: control_leds
+     mode: single
+     then:
+@@ -1590,13 +1639,16 @@
+             set("Pulse Medium", 1.0, 0.89, 0.71);    // warm white
              return;
            }
++          if (id(setup_light)) {                     // the setup network is open
++            set("Pulse Slow", 1.0, 0.89, 0.71);      // warm white
++            return;
++          }
            if (init_progress) {                       // booting
 -            if (wifi_connected) set("Rainbow Slow", 0.9, 0.1, 0.85);
 -            else                set("Rainbow Slow", 1.0, 0.1, 0.1);
-+            set("off", 0, 0, 0);                     // owner: light only during an interaction
++            set("off", 0, 0, 0);                     // light only during an interaction
              return;
            }
-           if (!wifi_connected || !api_connected) {   // HA unreachable
+-          if (!wifi_connected || !api_connected) {   // HA unreachable
 -            set("Pulse Medium", 1.0, 0.0, 0.0);
++          if (!wifi_connected || (!api_connected && !id(away))) {   // HA unreachable, no other way
 +            set("off", 0, 0, 0);                     // the same without Wi-Fi or Home Assistant
              return;
            }
            if (ringing) {                             // timer/alarm ringing
-@@ -2051,7 +2051,7 @@
+@@ -2051,7 +2103,7 @@
      icon: "mdi:timer-sand"
      entity_category: config
      optimistic: true
@@ -61,3 +264,13 @@
      # Also fires during the restore in setup(), hence the init_in_progress gate.
      on_turn_on: *repaint_if_ready
      on_turn_off: *repaint_if_ready
+@@ -2309,6 +2361,9 @@
+             - switch.turn_off: timer_ringing
+           else:
+             - media_player.toggle: external_media_player
++      - script.execute: setup_hold       # held for five seconds: open the setup network
++    on_release:
++      - script.stop: setup_hold
+ 
+   - platform: gpio
+     name: "Key3"

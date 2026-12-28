@@ -172,6 +172,8 @@ Wenn du dieses Wiki zum ersten Mal aufschlägst: lies zuerst
   lokal ohne Cloud: Whisper, Piper, Weiche Zuhause/Wissen; iPhone, Apple Watch, Satelliten
 - [Voice PE mit Wake-Word „Nemo"](07-sprache-ueberall/voice-pe-nemo.md) —
   Home-Assistant-Voice-Satellit mit selbst trainiertem Aktivierungswort, eigene Firmware, lokale Pipeline
+- [Sprachgerät mit dem Waveshare-Board](07-sprache-ueberall/voice-waveshare.md) —
+  zweiter Sprach-Satellit mit „Nemo“, Firmware bauen, aufspielen, WLAN per USB
 - [Sprache über Alexa](07-sprache-ueberall/sprache-alexa.md) —
   mit allen Echo-Geräten direkt mit der Wissensbasis sprechen (eigener Skill, Alexa-Brücke)
 - [Sprache im Terminal](07-sprache-ueberall/sprache-terminal.md) —

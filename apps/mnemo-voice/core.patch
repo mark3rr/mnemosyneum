@@ -1,0 +1,39 @@
+--- a/core.yaml
++++ b/core.yaml
+@@ -212,7 +212,7 @@
+               - number.set:
+                   id: wake_word_threshold
+                   value: !lambda |-
+-                    uint8_t cutoff = id(alexa).get_default_probability_cutoff();
++                    uint8_t cutoff = id(nemo).get_default_probability_cutoff();
+                     for (auto *m : id(mww).get_wake_words()) {
+                       if (m->is_enabled() && !m->get_internal_only()) {
+                         cutoff = m->get_default_probability_cutoff();
+@@ -348,9 +348,6 @@
+ 
+ wifi:
+   id: wifi_id
+-  ssid: !secret wifi_ssid
+-  password: !secret wifi_password
+-  fast_connect: ${hidden_ssid}
+   power_save_mode: none     # audio streaming hates Wi-Fi power saving
+   reboot_timeout: 10min
+   on_connect:
+@@ -364,6 +361,7 @@
+ 
+ api:
+   id: api_id
++  encryption:   # Home Assistant sets the key when the device is added
+   # No encryption: this is a LAN-only device on a trusted network, same as the
+   # sibling Guition project. To lock it down, add:
+   #   encryption:
+@@ -639,6 +637,9 @@
+   microphone: i2s_mics
+   stop_after_detection: false
+   models:
++    # The household's own wake word, same model as on the Voice PE. First = default.
++    - model: model/nemo.json
++      id: nemo
+     - model: https://github.com/esphome/micro-wake-word-models/raw/main/models/v2/alexa.json
+       id: alexa
+     - model: https://github.com/esphome/micro-wake-word-models/raw/main/models/v2/okay_nabu.json

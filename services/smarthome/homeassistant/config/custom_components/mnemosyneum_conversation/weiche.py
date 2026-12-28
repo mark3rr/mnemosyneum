@@ -101,8 +101,14 @@ _ERINNERUNGEN = re.compile(r"^(?:\W|bitte|kannst du|nemo|mnemo)*(?:(?:welche|was
                            r"|(?:lösche?|streiche?|entferne?|storniere?|vergiss)\b.*\berinnerung(?:en)?\b)", re.I)
 
 
+# "Spiel das Lied Weck mich auf" wants music: it was taken for a wake-up call (2026-12-28).
+_SPIELEN = re.compile(r"^\W*(?:(?:hey|hallo|nemo|mnemo|bitte|kannst du|könntest du)\W+)*spiele?\b", re.I)
+
+
 def erinnerungsbitte(text: str) -> bool:
     """Set, list or delete a reminder?"""
+    if _SPIELEN.match(text):
+        return False
     return bool(_ERINNERN.search(text) or _ERINNERUNGEN.match(text.strip()))
 
 

@@ -186,6 +186,12 @@ _HAUSWOERTER = (
 )
 
 
+def _ist_musik(frage: str) -> bool:
+    """"Spiel Queen", "Musik aus" (ADR-0223); a bare "Weiter" means the conversation here."""
+    musik = musikbitte(frage)
+    return bool(musik and musik["ausdruecklich"])
+
+
 def _ist_hausbefehl(frage: str) -> bool:
     """True if the sentence is a command/request to the house (not a how-to
     question). Used to keep a failed house command in the house domain instead of
@@ -195,8 +201,7 @@ def _ist_hausbefehl(frage: str) -> bool:
         return False
     if woerter[0] in _BEFEHLSWOERTER:
         return True
-    musik = musikbitte(frage)
-    if musik and musik["ausdruecklich"]:     # "Spiel Queen" (ADR-0223): no follow-up, no conversation to keep
+    if _ist_musik(frage):                    # no follow-up, no conversation to keep
         return True
     if woerter[0] in _FRAGEWOERTER:          # how-to question -> knowledge base
         return False
@@ -1253,6 +1258,10 @@ class Handler(BaseHTTPRequestHandler):
         if art == "letzte":
             return recent[-1][1] if recent else t("Es gibt noch keine Antwort, die ich wiederholen kann.",
                                                   "There is no answer yet that I could repeat.")
+        # ADR-0223: music before everything that looks at single words of the title.
+        if art is None and _ist_musik(frage) and (antwort := _ha_antwort(frage)):
+            _verlauf_merken(cid, frage, antwort)
+            return antwort
         # ADR-0218/0219: reminders and questions about earlier conversations, before a word
         # in them ("Lampe", "Rezept", "vorlesen") looks like something else. Not kept in the
         # long-term memory: answers about answers would only blur it.

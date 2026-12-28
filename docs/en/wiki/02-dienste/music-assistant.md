@@ -107,7 +107,8 @@ commands are German:
 Without a place, the device you ask plays. If it has no speaker of its own in Music Assistant, such as the phone, another
 speaker plays, preferably a voice device. The answer then names it.
 
-The own collection is searched first, which is instant. Only then does Mnemosyneum ask Spotify.
+The own collection is searched first, which is instant. Only then does Mnemosyneum ask Spotify. A sentence that starts
+with "Spiel" always means music, also for titles such as "Weck mich auf".
 
 ## Voice device as a speaker
 
@@ -136,7 +137,8 @@ Assistant 2.11 on: 6 of 6 song changes worked. Up to 2.10.12 everything often st
 - **Soloist** needs a key from `developer.spotify.com/dashboard/soloist`. Music Assistant points out that this use may
   violate Spotify's terms.
 - **A developer key of your own, recommended:** without it all users of Music Assistant share one key, which Spotify slows
-  down a lot. A search then takes about 8 seconds or fails. Create an app with the address
+  down a lot. A search then takes about 8 seconds or fails, with your own key less than 1 second. Music Assistant still
+  searches playlists with the shared key, which takes about 5 seconds. Create an app with the address
   `https://music-assistant.io/callback` on `developer.spotify.com/dashboard` and enter its client ID during the setup.
 - **Changing it later:** choose **Reconfigure** on the existing Spotify, do not add it again.
 - **One account plays only one song at a time**, also on several speakers.
@@ -201,6 +203,8 @@ Once a year: renew Home Assistant's token (see API keys).
 | Navidrome music missing | music source not set up or wrong password | run `musik-einrichten.py` with `--navidrome-…` again |
 | Spotify is missing from the list | setup ended before the last step | add Spotify again, up to **Finish** |
 | Spotify finds songs but does not play them ("audio key" in the log) | Spotify rejects librespot for the account | switch to Spotify Soloist |
+| A song is in the library but not on the server | It is a liked song from Spotify. The details of the song name its source | – |
+| Songs bought or downloaded in iTunes are missing | Files ending in `.m4p` are copy-protected, Navidrome does not read them | play them from Spotify |
 | "Die Musiksuche ist gerade zu langsam" | Spotify slows the shared key down | enter a developer key of your own |
 | "Smart Fades" error in the log | extra feature downloads an AI model from the internet | leave it switched off (`musik-einrichten.py` does that) |
 

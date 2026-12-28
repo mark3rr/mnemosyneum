@@ -112,7 +112,8 @@ Geht am Sprachgerät, in der Home-Assistant-App und am Mnemo-Terminal mit dem As
 Ohne Ort spielt das Gerät, das du fragst. Hat es keinen eigenen Lautsprecher in Music Assistant, etwa das Handy, spielt
 ein anderer Lautsprecher, bevorzugt ein Sprachgerät. Die Antwort nennt ihn dann.
 
-Gesucht wird zuerst in der eigenen Sammlung, das geht sofort. Erst danach fragt Mnemosyneum Spotify.
+Gesucht wird zuerst in der eigenen Sammlung, das geht sofort. Erst danach fragt Mnemosyneum Spotify. Ein Satz, der mit
+„Spiel“ beginnt, meint immer Musik, auch bei Titeln wie „Weck mich auf“.
 
 ## Sprachgerät als Lautsprecher
 
@@ -141,7 +142,8 @@ Music Assistant 2.11: 6 von 6 Liedwechseln gelangen. Bis 2.10.12 blieb nach eine
 - **Soloist** braucht einen Schlüssel von `developer.spotify.com/dashboard/soloist`. Music Assistant weist darauf hin,
   dass diese Nutzung gegen die Spotify-Bedingungen verstoßen kann.
 - **Eigener Entwickler-Schlüssel, empfohlen:** Ohne ihn teilen sich alle Nutzer von Music Assistant einen Schlüssel, den
-  Spotify stark bremst. Eine Suche dauert dann rund 8 Sekunden oder scheitert. Auf `developer.spotify.com/dashboard` eine
+  Spotify stark bremst. Eine Suche dauert dann rund 8 Sekunden oder scheitert, mit eigenem Schlüssel unter 1 Sekunde.
+  Playlists sucht Music Assistant trotzdem über den gemeinsamen Schlüssel, das dauert rund 5 Sekunden. Auf `developer.spotify.com/dashboard` eine
   App mit der Adresse `https://music-assistant.io/callback` anlegen und ihre Client ID bei der Einrichtung eintragen.
 - **Später ändern:** beim vorhandenen Spotify **Neu konfigurieren** wählen, nicht noch einmal hinzufügen.
 - **Ein Konto spielt nur ein Lied gleichzeitig**, auch auf mehreren Lautsprechern.
@@ -215,6 +217,8 @@ Release-Notes lesen und das neue Image mit Trivy prüfen, dann
 | Navidrome-Musik fehlt | Musikquelle nicht angelegt oder falsches Passwort | `musik-einrichten.py` mit `--navidrome-…` erneut ausführen |
 | Spotify fehlt in der Liste | Einrichtung vor dem letzten Schritt beendet | Spotify noch einmal hinzufügen, bis **Fertig** |
 | Spotify findet Lieder, spielt sie aber nicht („audio key“ im Protokoll) | Spotify lehnt librespot für das Konto ab | auf Spotify Soloist umstellen |
+| Lied steht in der Bibliothek, liegt aber nicht auf dem Server | Es ist ein Lieblingssong von Spotify. In den Angaben zum Lied steht dessen Quelle | – |
+| Gekaufte oder geladene iTunes-Lieder fehlen | Dateien mit der Endung `.m4p` sind kopiergeschützt, Navidrome liest sie nicht ein | über Spotify abspielen |
 | „Die Musiksuche ist gerade zu langsam“ | Spotify bremst den gemeinsamen Schlüssel | eigenen Entwickler-Schlüssel eintragen |
 | Fehler „Smart Fades“ im Protokoll | Zusatzfunktion lädt ein KI-Modell aus dem Netz | abgeschaltet lassen (macht `musik-einrichten.py`) |
 

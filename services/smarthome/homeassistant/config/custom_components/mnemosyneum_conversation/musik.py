@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import random
 import re
 from collections import Counter
 from difflib import SequenceMatcher
@@ -38,9 +39,15 @@ _STUFE = 0.1                    # "lauter" and "leiser": ten percent
 _MIN_AEHNLICH = 0.4
 # From here on a hit in the own library is certainly what was meant.
 _SICHER = 0.95
+# From here on a hit needs no further search in playlists.
+_GUT = 0.8
+# What to search for, in steps. Playlists come alone and as late as possible: Music Assistant
+# always asks Spotify for them with its shared, slowed-down key (4 s instead of 0.3 s).
+_SUCHSTUFEN = {"frei": (("artist", "track", "album"), ("playlist",)), "stil": (("playlist",), ("album", "artist", "track")),
+               "album": (("album", "audiobook"),), "radio": (("radio",), ("playlist",))}
 _TREFFERLISTEN = {"artist": "artists", "track": "tracks", "album": "albums", "playlist": "playlists",
                   "radio": "radio", "podcast": "podcasts", "audiobook": "audiobooks"}
-# Fewer songs than this by an artist in the own library: add some from the streaming service.
+# Fewer songs than this by an artist in the own library: fill up from the streaming service.
 _MIN_LIEDER = 5
 # Seconds. Spotify's shared search key is often overloaded and Music Assistant then retries for
 # minutes (65 s of silence, 2026-12-28): better say so than let somebody wait in the room.
@@ -81,7 +88,7 @@ def _lautsprecher(hass: HomeAssistant) -> list[dict]:
         namen = {name, *(g.name_by_user for g in [eigen, *echte] if g and g.name_by_user)}
         if plattformen & _FERNSEHER:
             namen.update(_FERNSEHNAMEN)
-        aus.append({"id": eintrag.entity_id, "zustand": zustand, "geraete": {g.id for g in echte}, "namen": namen,
+        aus.append({"id": eintrag.entity_id, "vorlage": vorlage.entity_id if vorlage else None, "zustand": zustand, "geraete": {g.id for g in echte}, "namen": namen,
                     "raum": raum, "sprachgeraet": any(e.domain == "assist_satellite" for g in echte
                                                       for e in er.async_entries_for_device(eintraege, g.id))})
     return aus
@@ -129,6 +136,22 @@ def _ist_stil(wunsch: dict) -> bool:
     return wunsch["typ"] == "frei" and bool(re.search(r"(?:musik|lieder|songs|hits)$", wunsch["name"], re.I))
 
 
+def _eher_lied(antwort: dict, name: str) -> bool:
+    """Is a bare name rather a song than an artist? There are "artists" called like a hit ("99
+    Luftballons" played a piano version). The songs found decide: more with this title than
+    by this artist."""
+    lieder = antwort.get("tracks") or []
+    titel = sum(_glatt(lied["name"]) == _glatt(name) for lied in lieder)
+    return titel > sum(_glatt(k["name"]) == _glatt(name) for lied in lieder for k in lied.get("artists") or [])
+
+
+def _titel_aehnlich(gesucht: str, titel: str) -> float:
+    """Like _aehnlich, but the beginning of a title counts as well: "Atemlos" is enough for
+    "Atemlos durch die Nacht"."""
+    wert = _aehnlich(gesucht, titel)
+    return max(wert, 0.9) if _glatt(titel).startswith(_glatt(gesucht) + " ") else wert
+
+
 def _bester(antwort: dict, wunsch: dict, mindestens: float = _MIN_AEHNLICH) -> tuple[str, dict] | None:
     """(kind, item) that fits the wish best; the order of the kinds decides between equals."""
     arten = {"frei": ("artist", "track", "playlist", "album", "radio"), "album": ("album", "audiobook", "playlist"),
@@ -138,14 +161,24 @@ def _bester(antwort: dict, wunsch: dict, mindestens: float = _MIN_AEHNLICH) -> t
         for art in arten:
             if antwort.get(_TREFFERLISTEN[art]):
                 return art, antwort[_TREFFERLISTEN[art]][0]
+    if wunsch["typ"] == "frei":
+        if _eher_lied(antwort, wunsch["name"]):
+            arten = ("track", *(art for art in arten if art not in ("track", "artist")))
+        elif genau := next((k for k in antwort.get("artists") or [] if _aehnlich(wunsch["name"], k["name"]) >= _SICHER), None):
+            return "artist", genau
+    # Many people sing "Thriller". The one who turns up most often among the hits is the known one.
+    haeufig = Counter(_glatt(k["name"]) for lied in antwort.get("tracks") or [] for k in lied.get("artists") or [])
     beste, punkte = None, 0.0
     for rang, art in enumerate(arten):
         for platz, stueck in enumerate(antwort.get(_TREFFERLISTEN[art]) or []):
-            wert = _aehnlich(wunsch["name"], stueck["name"])
+            wert = (_titel_aehnlich if art == "track" else _aehnlich)(wunsch["name"], stueck["name"])
             if wunsch["von"]:
                 wert = (wert + max((_aehnlich(wunsch["von"], k["name"]) for k in stueck.get("artists") or []), default=0)) / 2
-            if wert >= mindestens and wert - 0.02 * rang - 0.01 * platz > punkte:
-                beste, punkte = (art, stueck), wert - 0.02 * rang - 0.01 * platz
+            rechnung = wert - 0.02 * rang - 0.01 * platz
+            if art == "track" and not wunsch["von"]:
+                rechnung += 0.1 * min(max((haeufig[_glatt(k["name"])] for k in stueck.get("artists") or []), default=1) - 1, 3)
+            if wert >= mindestens and rechnung > punkte:
+                beste, punkte = (art, stueck), rechnung
     return beste
 
 
@@ -176,19 +209,29 @@ async def _suchen(hass: HomeAssistant, wunsch: dict) -> tuple[str, dict] | None:
         treffer = next((p for name in _LIEBLINGE for p in listen if p["name"].lower().startswith(name)), None)
         return ("playlist", treffer) if treffer else None
     suche = {"config_entry_id": quelle, "limit": 10, "name": f"{wunsch['von']} {wunsch['name']}".strip()}
-    # The own library first: it answers at once, Spotify can take eight seconds. A song without
-    # its artist is not certain enough, there "99 Luftballons" was a cover version.
+
+    async def frage(**mehr) -> dict:
+        return await hass.services.async_call(MA, "search", {**suche, **mehr}, blocking=True, return_response=True)
+
+    # The own library first: it answers at once. A song without its artist is not certain
+    # enough, there "99 Luftballons" was a cover version.
     if not _ist_stil(wunsch):
-        eigene = _bester(await hass.services.async_call(
-            MA, "search", {**suche, "library_only": True}, blocking=True, return_response=True), wunsch, _SICHER)
+        # By title alone: the library finds nothing for "Samy Deluxe Weck mich auf".
+        eigene = _bester(await frage(library_only=True, name=wunsch["name"], limit=50), wunsch, _SICHER)
         if eigene and (eigene[0] != "track" or wunsch["von"]):
             return eigene
     beginn = hass.loop.time()
-    treffer = _bester(await hass.services.async_call(MA, "search", suche, blocking=True, return_response=True), wunsch)
-    if not treffer and hass.loop.time() - beginn > _SUCHE_LAHM:
+    stufen = _SUCHSTUFEN.get("stil" if _ist_stil(wunsch) else wunsch["typ"], ((wunsch["typ"],),))
+    antwort: dict = {}
+    for arten in stufen:
+        antwort |= {liste: treffer for liste, treffer in (await frage(media_type=list(arten))).items() if treffer}
+        treffer = _bester(antwort, wunsch, _MIN_AEHNLICH if arten is stufen[-1] else _GUT)
+        if treffer:
+            return treffer
+    if hass.loop.time() - beginn > _SUCHE_LAHM:
         raise TimeoutError               # a source is missing in the answer: "not found" would be wrong
-    if treffer or wunsch["typ"] == "frei":
-        return treffer
+    if wunsch["typ"] == "frei":
+        return None
     # "Lieder von der Eiskönigin" names no artist: once more without the restriction.
     return await _suchen(hass, {"typ": "frei", "name": wunsch["name"], "von": ""})
 
@@ -201,23 +244,28 @@ def _ansage(art: str, stueck: dict) -> str:
             "radio": f"Ich spiele {name}."}.get(art, f"Ich spiele {name}" + (f" von {kuenstler}." if kuenstler else "."))
 
 
-async def _auffuellen(hass: HomeAssistant, kuenstler: str, ziel: dict) -> None:
-    """Music Assistant prefers the own library and played a single song when there was only
-    one ("Spiel Musik von Queen", 2026-12-28). Own songs stay first, others follow."""
-    schlange = await hass.services.async_call(MA, "get_queue", {"entity_id": ziel["id"]}, blocking=True, return_response=True)
-    schlange = schlange.get(ziel["id"]) or {}
-    if schlange.get("items", _MIN_LIEDER) >= _MIN_LIEDER:
-        return
-    laeuft = ((schlange.get("current_item") or {}).get("media_item") or {}).get("name", "")
+async def _kuenstlerlieder(hass: HomeAssistant, kuenstler: str) -> list[str]:
+    """Songs by the artist: the own library first, filled up from the streaming service.
+
+    Not simply the artist itself: Music Assistant then played a single song when the library had
+    only one (Queen), or asked Spotify with its slowed-down key and blocked the speaker for a
+    minute, even for "Musik aus" (Samy Deluxe, both 2026-12-28)."""
     quelle = next((e.entry_id for e in hass.config_entries.async_entries(MA)), None)
-    antwort = await hass.services.async_call(MA, "search", {
-        "config_entry_id": quelle, "name": kuenstler, "media_type": ["track"], "limit": 25}, blocking=True, return_response=True)
-    lieder = {_glatt(s["name"]): s["uri"] for s in antwort.get("tracks") or []
-              if _glatt(s["name"]) != _glatt(laeuft)
-              and any(_glatt(k["name"]) == _glatt(kuenstler) for k in s.get("artists") or [])}
-    if lieder:
-        await hass.services.async_call(MA, "play_media", {
-            "entity_id": ziel["id"], "media_id": list(lieder.values()), "media_type": "track", "enqueue": "add"}, blocking=True)
+
+    # 25: Spotify hands out ten hits per request, fifty took 1.5 s and up to 8 s when busy.
+    async def lieder(**mehr) -> dict[str, str]:
+        antwort = await hass.services.async_call(MA, "search", {
+            "config_entry_id": quelle, "name": kuenstler, "media_type": ["track"], "limit": 25, **mehr},
+            blocking=True, return_response=True)
+        passend = [lied for lied in antwort.get("tracks") or []
+                   if any(_glatt(k["name"]) == _glatt(kuenstler) for k in lied.get("artists") or [])]
+        random.shuffle(passend)
+        return {_glatt(lied["name"]): lied["uri"] for lied in passend}
+
+    eigene = await lieder(library_only=True, limit=200)
+    if len(eigene) >= _MIN_LIEDER:
+        return list(eigene.values())
+    return list(((eigene | await lieder()) | eigene).values())    # a song that is in both: the own one
 
 
 # --- Doing it ------------------------------------------------------------------------------
@@ -239,9 +287,12 @@ async def _still(aufgabe) -> None:
 
 
 async def _spielen(hass: HomeAssistant, bitte: dict, ziel: dict, device_id: str | None) -> str:
+    lieder: list[str] = []
     try:
         async with asyncio.timeout(_SUCHE_MAX):
             treffer = await _suchen(hass, bitte)
+            if treffer and treffer[0] == "artist":
+                lieder = await _kuenstlerlieder(hass, treffer[1]["name"])
     except TimeoutError:
         return "Die Musiksuche ist gerade zu langsam. Versuch es gleich noch einmal."
     if not treffer:
@@ -249,15 +300,13 @@ async def _spielen(hass: HomeAssistant, bitte: dict, ziel: dict, device_id: str 
                 else "Ich habe noch keine Musik gefunden. Sag mir, was ich spielen soll.")
     art, stueck = treffer
     start = hass.async_create_task(hass.services.async_call(MA, "play_media", {
-        "entity_id": ziel["id"], "media_id": stueck["uri"], "media_type": art, "enqueue": "replace"}, blocking=True))
+        "entity_id": ziel["id"], "media_id": lieder or stueck["uri"], "media_type": "track" if lieder else art,
+        "enqueue": "replace"}, blocking=True))
     fertig, _ = await asyncio.wait({start}, timeout=_START_MAX)
     if not fertig:                         # a long playlist keeps loading; it starts when it is ready
         hass.async_create_task(_still(_spaeter_start(hass, start, ziel)))
         return (_ansage(art, stueck)[:-1] if stueck["name"] else "Ich spiele Musik") + ", das dauert noch einen Moment."
     start.result()                         # raises when Music Assistant could not play it
-    if art == "artist":
-        # In the background: the answer must not wait for a second search.
-        hass.async_create_task(_still(_auffuellen(hass, stueck["name"], ziel)))
     satz = "Ich spiele Musik." if bitte["typ"] == "beliebig" else _ansage(art, stueck)
     # Not on the asking device and nobody said where: name the speaker, or people look for the sound.
     if bitte["ort"] or device_id in ziel["geraete"]:
@@ -289,6 +338,8 @@ async def _steuern(hass: HomeAssistant, bitte: dict, ziel: dict, _device_id: str
         auftrag.result()                   # raises when it failed
     else:
         hass.async_create_task(_still(auftrag))
+        if bitte["art"] == "stopp" and ziel["vorlage"]:      # silence now, past the busy Music Assistant
+            await hass.services.async_call("media_player", "media_stop", {"entity_id": ziel["vorlage"]}, blocking=True)
     return antwort
 
 

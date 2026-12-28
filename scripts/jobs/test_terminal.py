@@ -14,7 +14,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import hoerkorrektur  # noqa: E402
-from rag.vorlesen import ist_fuers_haus, vorlesebitte  # noqa: E402
+from rag.vorlesen import ist_fuers_haus, musikbitte, vorlesebitte  # noqa: E402
 
 
 def laden(*namen):
@@ -47,7 +47,8 @@ class GetipptTest(unittest.TestCase):
 
 class AntwortTest(unittest.TestCase):
     def _frage(self, frage, verlauf=()):
-        raum = laden("_ask_kurz")
+        raum = laden("_ask_kurz", "_ist_musik")
+        raum["musikbitte"] = musikbitte
         raum["_verlauf_recent"] = lambda c: list(verlauf)
         # Reminders and memory have tests of their own; here they only must not get in the way.
         raum["zeit_erinnerungen"] = types.SimpleNamespace(antwort=lambda f, c: "[Erinnerung]" if f.startswith("Erinnere") else None)
@@ -68,6 +69,12 @@ class AntwortTest(unittest.TestCase):
         self.assertEqual(self._frage("Welches Rezept hast du mir gestern empfohlen?"), "[Rückblick]")
         self.assertEqual(self._frage("Sprich: Erinnere mich"), "Erinnere mich")
         self.assertEqual(self.gemerkt, [])
+
+    def test_musik_vor_allem_was_im_titel_steht(self):                  # ADR-0223
+        for frage in ("Spiel das Lied Gestern von den Beatles", "Spiele bitte das Lied Weck mich auf von Samy Deluxe", "Musik aus"):
+            self.assertEqual(self._frage(frage, [("Wer war Goethe?", "?")]), "[Haus]", frage)
+        self.assertEqual(self.gemerkt, [])
+        self.assertTrue(self._frage("Weiter").startswith("[Wissen]"))
 
     def test_ich_meinte_fragt_noch_einmal_richtig(self):                # ADR-0220
         with unittest.mock.patch.object(hoerkorrektur, "DATEI", Path("/proc/gibtsnicht/x.json")):

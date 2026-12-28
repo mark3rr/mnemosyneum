@@ -57,6 +57,10 @@ services:
       - TZ=Europe/Berlin
       - ND_SCANSCHEDULE=1h
       - ND_LOGLEVEL=info
+      # Navidrome sends usage statistics (size of the library, settings, version)
+      # to its developers once a day unless told otherwise. A local-first server
+      # reports nothing to the outside without being asked.
+      - ND_ENABLEINSIGHTSCOLLECTOR=false
     volumes:
       - /srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc/Archive/appdata/navidrome/data:/data
       - /srv/dev-disk-by-uuid-07a3f479-e619-42f6-82a5-a4ead0c088dc/Archive/media/music-merged:/music:ro

@@ -109,6 +109,12 @@ Administrator angelegt.
 Zukünftig über [Vaultwarden](vaultwarden.md) verwaltet. Nie im
 Klartext in diesem Wiki.
 
+### Nutzungsstatistik
+
+Abgeschaltet. Navidrome meldet sonst einmal am Tag anonyme Zahlen an seine
+Entwickler, zum Beispiel die Größe der Sammlung und die Einstellungen. Der
+Schalter steht in der Compose-Datei: `ND_ENABLEINSIGHTSCOLLECTOR=false`.
+
 ### API-Keys
 
 Kein eigener API-Key im Einsatz. Subsonic-kompatible Apps nutzen

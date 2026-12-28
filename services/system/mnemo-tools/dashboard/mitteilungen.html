@@ -125,6 +125,8 @@
       <h3 data-en="Phone and tablet">Handy und Tablet</h3>
       <p class="note"><span id="geraeteText"></span> <a href="/app.html" data-en="Add or remove a device">Gerät an- oder abmelden</a></p>
       <div class="feld"><label for="lautsprecher" data-en="Spoken: which speaker">Ansage: welcher Lautsprecher</label><select id="lautsprecher"></select></div>
+      <div class="feld" id="lautFeld"><label for="laut" data-en="iPhone loud: which phone">iPhone laut: welches Handy</label><select id="laut"></select>
+        <p class="note" style="margin-top:6px" data-en="Sounds although the phone is silent. In the Home Assistant app allow critical alerts: Settings → Companion app → Notifications. Only says that something is up, never what.">Ertönt auch bei stummem Handy. Erlaube dafür in der Home-Assistant-App kritische Mitteilungen: Einstellungen → Companion App → Mitteilungen. Sagt nur, dass etwas ist, nie was.</p></div>
       <div class="feld" id="telegramFeld"><label for="telegram" data-en="Telegram: which chat">Telegram: welcher Chat</label><select id="telegram"></select></div>
       <form class="paar" id="imessageForm"><div><label for="imessage" style="font-size:.86rem" data-en="iMessage: your number or Apple ID">iMessage: deine Nummer oder Apple-ID</label>
         <input id="imessage" autocomplete="off" autocapitalize="off" spellcheck="false"></div><button data-en="Save">Speichern</button></form>
@@ -257,6 +259,8 @@
     $("ruheAn").checked = r.aktiv; $("ruheZeiten").hidden = !r.aktiv; $("ruheVon").value = r.von; $("ruheBis").value = r.bis;
     $("geraeteText").textContent = daten.geraete.length ? daten.geraete.map(g => g.titel).join(", ") + "." : T("Noch keins angemeldet.", "None yet.");
     auswahl($("lautsprecher"), daten.lautsprecher.liste, daten.lautsprecher.gewaehlt, T("keiner", "none"));
+    auswahl($("laut"), daten.laut.liste, daten.laut.gewaehlt, T("keins", "none"));
+    $("lautFeld").hidden = !daten.laut.liste.length;
     auswahl($("telegram"), daten.telegram.chats, daten.telegram.gewaehlt, T("keiner", "none"));
     $("telegramFeld").hidden = !daten.telegram.chats.length;
     $("imessage").placeholder = daten.imessage ? daten.imessage + T(" (gespeichert)", " (saved)") : "+49 …";
@@ -278,6 +282,7 @@
   const ruhe = () => einstellen({ruhezeit:{aktiv:$("ruheAn").checked, von:$("ruheVon").value, bis:$("ruheBis").value}});
   $("ruheAn").onchange = $("ruheVon").onchange = $("ruheBis").onchange = ruhe;
   $("lautsprecher").onchange = e => einstellen({lautsprecher:e.target.value});
+  $("laut").onchange = e => einstellen({laut:e.target.value});
   $("telegram").onchange = e => einstellen({telegram:e.target.value});
   $("imessageForm").onsubmit = async e => { e.preventDefault(); await einstellen({imessage:$("imessage").value.trim()}); $("imessage").value = ""; };
 

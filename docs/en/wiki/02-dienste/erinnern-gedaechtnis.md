@@ -52,8 +52,9 @@ in the Mac app and on the dashboard page.
 - **Stop:** "Stopp den Timer" or "Stopp alle Timer" (all of them).
 
 This works on the Mnemo-Terminal and in the chat. When the time is up, a message arrives at once. If a
-speaker at home should say so as well, also choose **Spoken** for **Timers** under
-[Notifications](mitteilungen.md). On the voice device of Home Assistant you set timers directly, it
+speaker at home should say so as well, also choose **Spoken** for **Timers and alarms** under
+[Notifications](mitteilungen.md). With the Home Assistant app on the iPhone it sounds three times there, even if
+the phone is silent ([how to allow it](mitteilungen.md)). On the voice device of Home Assistant you set timers directly, it
 then rings by itself.
 
 ### If the terminal misheard

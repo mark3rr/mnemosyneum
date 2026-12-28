@@ -12,8 +12,9 @@ chats are answered; the service is **off** by default until you set it up.
    follow the steps. You get a **bot token**.
 2. **Find your chat ID:** start your new bot and send it any message. While you
    are not yet allow-listed, it replies with your **chat ID**.
-3. **Knowledge-base key:** add a `"telegram-bridge"` entry with its own `key` to
-   `config/mnemo/api-clients.json` (like the other clients). You need this key next.
+3. **Knowledge-base key:** add a `"telegram-bridge"` entry with its own `key` and
+   `"nur_fragen": true` to `config/mnemo/api-clients.json` (like the other clients). The bot
+   then only answers questions: no custom commands, no lists, nothing private. You need this key next.
 4. **Create the config** (`config/mnemo/zugaenge/telegram.json`, mode 0600):
 
    ```json

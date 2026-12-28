@@ -369,13 +369,11 @@ def _timer_satz(satz: str, jetzt: datetime) -> str | None:
 
 
 def _wecker_stellen(was: str, wann: datetime, wdh: str, jetzt: datetime) -> str:
-    # The terminal rings (firmware 1.0.57). The phone's notification obeys its silent mode:
-    # nobody should rely on that one to get up.
     e = _eintragen(was, wann, wdh, klingelt=True)
     if e is None:
         return ZU_VIELE
     wofuer = "" if was == "Aufstehen" else f" für {was}"
-    return f"Wecker{wofuer} gestellt: {_zeile(e, jetzt).rsplit(': ' + was, 1)[0]}.{_warnung()} Am Handy kommt nur eine Mitteilung."
+    return f"Wecker{wofuer} gestellt: {_zeile(e, jetzt).rsplit(': ' + was, 1)[0]}.{_warnung(TIMER_DIENST)}{_handy_hinweis()}"
 
 
 def antwort(text: str, kanal: str = "", jetzt: datetime | None = None) -> str | None:
@@ -511,12 +509,23 @@ def _stellen(was: str, wann: datetime, wdh: str, jetzt: datetime) -> str:
     return f"Gut, ich erinnere dich {_zeile(eintrag, jetzt)}." + _warnung()
 
 
+def _handy_hinweis() -> str:
+    """The phone's notification obeys its silent mode: nobody should rely on it to get up."""
+    try:
+        import mitteilungen
+        if "laut" in mitteilungen.einstellung(TIMER_DIENST)["kanaele"]:
+            return ""
+    except Exception:  # noqa: BLE001 -- not available inside the chat container
+        pass
+    return " Am Handy kommt nur eine Mitteilung."
+
+
 def _warnung(dienst: str = DIENST) -> str:
     """Say it now if the reminder could not arrive later."""
     try:
         import mitteilungen
         if not mitteilungen.einstellung(dienst)["aktiv"]:
-            return f" Achtung: Mitteilungen für {'Timer' if dienst == TIMER_DIENST else 'Erinnerungen'} sind gerade ausgeschaltet."
+            return f" Achtung: Mitteilungen für {'Timer und Wecker' if dienst == TIMER_DIENST else 'Erinnerungen'} sind gerade ausgeschaltet."
     except Exception:  # noqa: BLE001 -- not available inside the chat container
         pass
     return ""
@@ -583,7 +592,8 @@ def faellige_melden() -> int:
         wann = datetime.fromtimestamp(e["wann"], jetzt.tzinfo)
         spaet = f" (war fällig {sagen(wann, jetzt)})" if stempel - e["wann"] > SPAET_S and wann.date() == jetzt.date() else \
             f" (war fällig am {wann.day}.{wann.month}. um {wann:%H:%M} Uhr)" if stempel - e["wann"] > SPAET_S else ""
-        dienst, titel, text = (TIMER_DIENST, "Timer abgelaufen", "Die Zeit ist um." if e["text"] == "Timer" else e["text"]) if e.get("timer") else (DIENST, "Erinnerung", e["text"])
+        dienst, titel, text = (TIMER_DIENST, "Timer abgelaufen", "Die Zeit ist um." if e["text"] == "Timer" else e["text"]) if e.get("timer") else \
+            (TIMER_DIENST if e.get("klingelt") else DIENST, "Wecker" if e.get("klingelt") else "Erinnerung", e["text"])
         r = mitteilungen.senden(dienst, titel, text + spaet, url="/erinnerungen.html",
                                 tag=f"zeiterinnerung:{e['id']}", urgency="high")
         angekommen = r.get("sent") or r.get("wartet") or r.get("aus")

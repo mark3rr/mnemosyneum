@@ -11,6 +11,7 @@
 #   - A message is never lost silently: if no chosen way works, it goes out as push.
 #   - Private content only travels end-to-end encrypted (web push). Spoken, on the
 #     terminal, via Telegram or iMessage a private service only says THAT there is news.
+#     "iPhone laut" (critical alert of the Home Assistant app) never carries content at all.
 #   - Quiet hours hold messages back and deliver them afterwards; services marked
 #     "nachts" still come through.
 #   - senden() never raises: a notification must not break the work it reports on.
@@ -38,6 +39,7 @@ import os
 import re
 import secrets
 import sys
+import threading
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -69,7 +71,8 @@ class MitteilungFehler(ValueError):
 
 
 # --- What can report, and where to -------------------------------------------
-UEBERALL = ("push", "voice", "telegram", "imessage", "terminal")
+UEBERALL = ("push", "voice", "telegram", "imessage", "terminal", "laut")
+LAUT_MAL, LAUT_PAUSE_S = 3, 7      # the alert sounds once per message; a timer deserves more
 
 
 @dataclass(frozen=True)
@@ -101,14 +104,14 @@ DIENSTE = (
            nur_wenn="scripts/sicherheit/sicherheitscheck.py"),
     # No iMessage: the Mac would have to deliver the message that the Mac is not running.
     Dienst("mac", "wichtig", ("Mac-Agent", "Mac agent"), ("Ein Werkzeug schlägt fehl oder lief lange nicht", "A tool fails or has not run for days"),
-           wege=("push", "voice", "telegram", "terminal")),
+           wege=("push", "voice", "telegram", "terminal", "laut")),
     Dienst("webspace", "wichtig", ("Webspace", "Web space"), ("Der Webspace ist wieder erreichbar", "The web space is reachable again"),
            nur_wenn="scripts/webspace/sperre-pruefen.sh"),
     # Comes through in quiet hours: the owner chose the time.
     Dienst("zeiterinnerung", "ich", ("Erinnerungen mit Uhrzeit", "Timed reminders"), ("„Erinnere mich um 18 Uhr …“", "\"Remind me at 6 pm …\""),
            vorgabe=("push", "terminal"), nachts=True, terminal_live=True),
-    Dienst("timer", "ich", ("Timer", "Timers"), ("„Timer 10 Minuten“ ist abgelaufen", "\"Timer 10 Minuten\" has run out"),
-           vorgabe=("push", "terminal"), nachts=True, terminal_live=True),
+    Dienst("timer", "ich", ("Timer und Wecker", "Timers and alarms"), ("„Timer 10 Minuten“, „Weck mich um 7“", "\"Timer 10 Minuten\", \"Weck mich um 7\""),
+           vorgabe=("push", "terminal", "laut"), nachts=True, terminal_live=True),
     Dienst("nachrichten", "ich", ("Nachrichten", "Messages"), ("Neue Nachricht im Postfach, nur der Absender", "New message in the mailbox, sender only"),
            vorgabe=("push", "app"), wege=(*UEBERALL, "app"), privat=True),
     Dienst("erinnerungen", "ich", ("Vorschläge für Listen", "List proposals"), ("Einkauf oder Erinnerung wartet auf dein Ja", "A shopping item or reminder waits for your yes"),
@@ -173,6 +176,8 @@ def einstellung(dienst_id: str) -> dict:
     d = _dienst(dienst_id)
     roh = (_lesen(KONFIG).get("dienste") or {}).get(dienst_id) or {}
     wege = [w for w in roh.get("kanaele", d.vorgabe) if weg_gueltig(w, d.wege)]
+    if "kanaele" not in roh and "laut" in wege and not _laut_ziel():
+        wege.remove("laut")                     # a default nobody can use here is no failed way
     return {"aktiv": bool(roh.get("aktiv", True)), "kanaele": wege, "nachts": bool(roh.get("nachts", d.nachts))}
 
 
@@ -230,6 +235,12 @@ def _telegram_chats() -> list[dict]:
             for c in k.get("allowlist") or []]
 
 
+def _laut_ziel() -> str:
+    """The phone for loud alerts: the chosen one, or the only one there is."""
+    alle, ziel = ha_tts.handys(), _lesen(KONFIG).get("laut_ziel")
+    return ziel if ziel in alle else alle[0] if len(alle) == 1 else ""
+
+
 def _telegram_ziel():
     """The chosen chat. Several people may be on the bot's list, so there is no automatic
     choice: system messages must not reach somebody who never asked for them."""
@@ -257,6 +268,10 @@ def einstellungen_setzen(b: dict) -> None:
         neu["imessage_ziel"] = ziel or None
     if "lautsprecher" in b and not ha_tts.ansage_ziel_setzen(str(b["lautsprecher"] or "")):
         raise MitteilungFehler(t("Diesen Lautsprecher gibt es nicht.", "There is no such speaker."))
+    if "laut" in b:
+        if b["laut"] and b["laut"] not in ha_tts.handys():
+            raise MitteilungFehler(t("Dieses Handy kennt Home Assistant nicht.", "Home Assistant does not know this phone."))
+        neu["laut_ziel"] = b["laut"] or None
     with _aendern(KONFIG) as k:
         k.update(neu)
 
@@ -316,6 +331,8 @@ def _verteilen(n: dict, ersatz: bool = True) -> dict:
 def _ein_weg(weg: str, d: Dienst, n: dict) -> bool:
     """One message on one way other than push; True if it was handed over."""
     titel, text = n["titel"], n["text"]
+    if weg == "laut":
+        return _laut(d, wiederholen=d.id == "timer" and n["tag"] != "test")
     if d.privat:
         titel, text = t(*d.titel), t("Es gibt etwas Neues. Mehr steht in der App.", "There is something new. See the app.")
     try:
@@ -333,6 +350,22 @@ def _ein_weg(weg: str, d: Dienst, n: dict) -> bool:
         return False
     # The app and the terminal ask by themselves (weg_offen, terminal_eintraege).
     return weg in ("app", "terminal")
+
+
+def _laut(d: Dienst, wiederholen: bool) -> bool:
+    """Loud on the iPhone, always without content: the message leaves the house through
+    foreign servers. A timer sounds several times, under one tag, so one entry stays."""
+    ziel = _laut_ziel()
+    text = "Die Zeit ist um" if d.id == "timer" else f"{d.titel[0]}: neue Mitteilung"
+    if not ziel or not ha_tts.handy_laut(ziel, text):
+        return False
+    if wiederholen:
+        def nochmal():
+            for _ in range(LAUT_MAL - 1):
+                time.sleep(LAUT_PAUSE_S)
+                ha_tts.handy_laut(ziel, text)
+        threading.Thread(target=nochmal, daemon=True).start()
+    return True
 
 
 def testen(dienst_id: str) -> dict:
@@ -373,6 +406,7 @@ def _kanaele() -> list[dict]:
         {"id": "app", "titel": t("Eigene App", "Native app"), "bereit": True},
         {"id": "terminal", "titel": "Mnemo-Terminal", "bereit": terminal},
         {"id": "voice", "titel": t("Ansage", "Spoken"), "bereit": bool(ha_tts.ansage_ziel())},
+        {"id": "laut", "titel": t("iPhone laut", "iPhone loud"), "bereit": bool(_laut_ziel())},
         {"id": "telegram", "titel": "Telegram", "bereit": _telegram_ziel() is not None},
         {"id": "imessage", "titel": "iMessage", "bereit": bool(_lesen(KONFIG).get("imessage_ziel"))},
     ]
@@ -401,6 +435,7 @@ def uebersicht() -> dict:
         "telegram": {"chats": [{"id": c["id"], "name": c["name"]} for c in _telegram_chats()],
                      "gewaehlt": _kennung(telegram) if telegram is not None else ""},
         "imessage": _verdeckt(_lesen(KONFIG).get("imessage_ziel")),
+        "laut": {"gewaehlt": _laut_ziel(), "liste": [{"id": h, "name": h.removeprefix("mobile_app_").replace("_", " ").title()} for h in ha_tts.handys()]},
         "lautsprecher": {"gewaehlt": ha_tts.ansage_ziel(), "liste": ha_tts.lautsprecher()},
         "verlauf": [{"titel": t(*_DIENST[v["dienst"]].titel), "zeit": v["zeit"], "wege": v["wege"]}
                     for v in reversed(stand.get("verlauf", [])[-10:]) if v["dienst"] in _DIENST],

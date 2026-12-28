@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 import urllib.request
 from pathlib import Path
 
@@ -176,6 +177,40 @@ def cache_leeren() -> None:
     token = _token()
     if token:
         _http("POST", HA_URL + "/api/services/tts/clear_cache", token, {}, timeout=10)
+
+
+# --- Loud alert on the iPhone (ADR-0216) ------------------------------------
+# The Home Assistant app may show "critical" alerts, which sound although the phone is
+# silent or in a focus. They travel through the servers of Home Assistant, Google and Apple:
+# only pass texts that anybody may read.
+_handys: tuple[float, list[str]] = (0.0, [])
+
+
+def handys() -> list[str]:
+    """Phones with the Home Assistant app ("mobile_app_…"), asked at most every ten minutes."""
+    global _handys
+    token = _token()
+    if token and time.time() - _handys[0] > 600:
+        try:
+            roh, _ = _http("GET", HA_URL + "/api/services", token, timeout=4)
+            _handys = (time.time(), sorted(n for d in json.loads(roh) if d["domain"] == "notify" for n in d["services"] if n.startswith("mobile_app_")))
+        except (OSError, ValueError, KeyError):
+            _handys = (time.time() - 540, _handys[1])         # try again in a minute, keep what is known
+    return _handys[1]
+
+
+def handy_laut(ziel: str, text: str, laut: bool = True) -> bool:
+    """True if Home Assistant took the message; whether the phone allows critical alerts is
+    only known there."""
+    token = _token()
+    if not token or ziel not in handys():
+        return False
+    push = {"interruption-level": "critical", "sound": {"name": "default", "critical": 1, "volume": 1.0}} if laut else {"interruption-level": "passive"}
+    try:
+        _http("POST", f"{HA_URL}/api/services/notify/{ziel}", token, {"title": "Mnemosyneum", "message": text, "data": {"tag": "mnemo-laut", "push": push}}, timeout=20)
+        return True
+    except OSError:
+        return False
 
 
 # --- Announcements on a speaker (alarms ADR-0123, notifications ADR-0216) ----

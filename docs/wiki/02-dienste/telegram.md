@@ -14,8 +14,9 @@ einrichtest.
 2. **Chat-ID herausfinden:** Starte deinen neuen Bot und schreibe ihm irgendetwas.
    Solange du noch nicht freigeschaltet bist, antwortet er mit deiner **Chat-ID**.
 3. **Schlüssel für die Wissensbasis:** Trage in `config/mnemo/api-clients.json`
-   einen Eintrag `"telegram-bridge"` mit einem eigenen `key` ein (wie die anderen
-   Clients). Diesen Schlüssel brauchst du gleich.
+   einen Eintrag `"telegram-bridge"` mit einem eigenen `key` und
+   `"nur_fragen": true` ein (wie die anderen Clients). Damit beantwortet der Bot nur
+   Fragen: keine eigenen Sprachbefehle, keine Listen, nichts Privates. Diesen Schlüssel brauchst du gleich.
 4. **Konfiguration anlegen** (`config/mnemo/zugaenge/telegram.json`, Rechte 0600):
 
    ```json

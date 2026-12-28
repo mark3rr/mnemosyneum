@@ -50,8 +50,9 @@ Mac-App und auf der Dashboard-Seite.
 - **Stoppen:** „Stopp den Timer“ oder „Stopp alle Timer“.
 
 Das geht am Mnemo-Terminal und im Chat. Ist die Zeit um, kommt sofort eine Mitteilung. Soll zusätzlich
-ein Lautsprecher zu Hause Bescheid sagen, wähle unter [Mitteilungen](mitteilungen.md) bei **Timer** auch
-**Ansage**. Am Sprachgerät von Home Assistant stellst du Timer direkt, es klingelt dann selbst.
+ein Lautsprecher zu Hause Bescheid sagen, wähle unter [Mitteilungen](mitteilungen.md) bei **Timer und Wecker** auch
+**Ansage**. Mit der Home-Assistant-App auf dem iPhone ertönt es dort dreimal laut, auch wenn es stumm ist
+([so erlaubst du das](mitteilungen.md)). Am Sprachgerät von Home Assistant stellst du Timer direkt, es klingelt dann selbst.
 
 ### Wenn sich das Terminal verhört
 

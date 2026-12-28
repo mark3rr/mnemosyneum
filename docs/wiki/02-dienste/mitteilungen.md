@@ -40,13 +40,19 @@ Alles ist sofort gespeichert. Bei **Alarme** lässt sich jeder Alarm einzeln ein
 | Eigene App | Hinweis der Mnemosyneum-App auf iPhone, Uhr und Mac, nur bei Nachrichten und Vorschlägen |
 | Mnemo-Terminal | nur der Name des Dienstes, zwölf Stunden lang; unterwegs reicht Internet |
 | Ansage | über einen Lautsprecher oder Sprach-Satelliten aus Home Assistant |
+| iPhone laut | ertönt auch bei stummem Handy, sagt aber nie, worum es geht |
 | Telegram | über deinen [Telegram-Bot](telegram.md) |
 | iMessage | an dich selbst, über den Mac |
 
-Ansage, Telegram und iMessage erscheinen erst zur Auswahl, wenn sie unter **Wege
+Ansage, iPhone laut, Telegram und iMessage erscheinen erst zur Auswahl, wenn sie unter **Wege
 einrichten** gesetzt sind. Bei Telegram wählst du den Chat selbst, auch wenn der Bot mehrere
 kennt. Ein leeres iMessage-Feld speichern löscht das Ziel. Die Nummer muss auch in der
 Freigabeliste der Mac-App stehen.
+
+**iPhone laut:** Dafür brauchst du die Home-Assistant-App auf dem iPhone. Erlaube dort einmal kritische
+Mitteilungen: **Einstellungen → Companion App → Mitteilungen**. Voreingestellt ist der Weg nur für **Timer und
+Wecker**, dort ertönt er dreimal. Er läuft über Server von Home Assistant, Google und Apple, deshalb steht
+darin nur „Die Zeit ist um“ oder der Name des Dienstes.
 
 **Ruhezeit:** Ist sie an, warten Mitteilungen und kommen danach. Mit **Auch nachts** kommt
 ein Dienst trotzdem durch. Bei den Alarmen ist das voreingestellt.

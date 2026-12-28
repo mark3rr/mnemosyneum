@@ -7,6 +7,7 @@
 import json
 import sys
 import tempfile
+import time
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -38,12 +39,13 @@ class MitteilungenTest(unittest.TestCase):
 
         def weg(name):
             return lambda *a: self.gesendet.append((name, *a)) or {"ok": self.wege_gehen}
-        self.wege_gehen = True
+        self.wege_gehen, self.handys = True, []
         for ziel, name, wert in ((m, "KONFIG", o / "k.json"), (m, "STAND", o / "s.json"), (m, "TELEGRAM", o / "tg.json"),
                                  (m, "BRIEFING", o / "brief.json"), (m, "CLIENTS", o / "c.json"),
                                  (alarme_manager, "KONFIG_DATEI", o / "alarme.json"), (alarme_manager, "STATE_DATEI", o / "as.json"),
                                  (push_notify, "load_subscriptions", lambda: GERAETE), (push_notify, "send_one", push_eins),
-                                 (m.ha_tts, "ansage", weg("voice")), (m.ha_tts, "ansage_ziel", lambda: "media_player.x"), (m.ha_tts, "lautsprecher", lambda: []),
+                                 (m.ha_tts, "ansage", weg("voice")), (m.ha_tts, "ansage_ziel", lambda: "media_player.x"), (m.ha_tts, "lautsprecher", lambda: []), (m.ha_tts, "handys", lambda: self.handys),
+                                 (m.ha_tts, "handy_laut", weg("laut")), (m, "LAUT_PAUSE_S", 0),
                                  (morgenbriefing, "_sende_telegram", weg("telegram")), (morgenbriefing, "_sende_imessage", weg("imessage"))):
             p = mock.patch.object(ziel, name, wert)
             p.start()
@@ -98,6 +100,25 @@ class MitteilungenTest(unittest.TestCase):
             self.assertEqual("Geheim" in json.dumps(rest), weg == "push", weg)
         self.assertNotIn("Geheim", json.dumps(m.terminal_eintraege()) + m.STAND.read_text())
         self.assertEqual([e["text"] for e in m.terminal_eintraege()], ["Wochenbericht: neue Mitteilung"])
+
+    def test_laut_ohne_inhalt_und_nur_wenn_moeglich(self):
+        self.assertEqual(m.einstellung("timer")["kanaele"], ["push", "terminal"])     # no Home Assistant app here
+        self.handys = ["mobile_app_x"]
+        self.assertEqual(m.einstellung("timer")["kanaele"], ["push", "terminal", "laut"])
+        self.assertNotIn("laut", m.einstellung("backup")["kanaele"])                  # by default only for timers
+        m.senden("timer", "Timer abgelaufen", "Geheim")
+        for _ in range(100):
+            if self.wege().count("laut") == m.LAUT_MAL:
+                break
+            time.sleep(0.01)
+        laut = [g for g in self.gesendet if g[0] == "laut"]
+        self.assertEqual(laut, [("laut", "mobile_app_x", "Die Zeit ist um")] * m.LAUT_MAL)
+        self.handys = ["mobile_app_x", "mobile_app_y"]                                 # several: never a guess
+        self.assertEqual(m._laut_ziel(), "")
+        with self.assertRaises(m.MitteilungFehler):
+            m.einstellungen_setzen({"laut": "mobile_app_z"})
+        m.einstellungen_setzen({"laut": "mobile_app_y"})
+        self.assertEqual(m._laut_ziel(), "mobile_app_y")
 
     def test_telegram_nie_automatisch(self):
         self.assertIsNone(m._telegram_ziel())

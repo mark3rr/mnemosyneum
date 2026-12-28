@@ -79,6 +79,13 @@ _KEY_TO_CLIENT_ID = {c["key"]: client_id for client_id, c in _CLIENTS.items() if
 
 
 
+def _nur_fragen(client_id: str | None) -> bool:
+    """"nur_fragen": true in api-clients.json: this client gets answers and nothing else -- no
+    custom commands (they start programs), no shopping list or recipes read out. For ways that
+    several people use, such as the Telegram bot (ADR-0187)."""
+    return _CLIENTS.get(client_id or "", {}).get("nur_fragen") is True
+
+
 def _client_may_see_private(client_id: str | None) -> bool:
     """ADR-0106: private knowledge objects only for clients that explicitly carry
     "include_private": true in config/mnemo/api-clients.json
@@ -266,10 +273,11 @@ class Handler(BaseHTTPRequestHandler):
         verlauf = payload.get("vorlauf") if isinstance(payload.get("vorlauf"), list) else None
         # Custom voice command ("Drucke den Einkaufszettel")? Then start the stored
         # command and only return its answer -- no knowledge lookup.
-        eigene_antwort = sprachbefehle.antwort_fuer(question)
+        nur_fragen = _nur_fragen(self.client_id)
+        eigene_antwort = None if nur_fragen else sprachbefehle.antwort_fuer(question)
         if eigene_antwort is None:   # "Erinnere mich um 18 Uhr an …" (ADR-0218)
             eigene_antwort = _zeiterinnerung(question, self.client_id)
-        if eigene_antwort is None:   # "Sprich: …", "Lies mir … vor" (ADR-0215)
+        if eigene_antwort is None and not nur_fragen:   # "Sprich: …", "Lies mir … vor" (ADR-0215)
             eigene_antwort = vorlesen.antwort_fuer(question, _client_may_see_private(self.client_id))
         if eigene_antwort is not None:
             self._json_response(200, {"answer": eigene_antwort, "sources": [], "request_id": self.request_id})
@@ -317,10 +325,11 @@ class Handler(BaseHTTPRequestHandler):
         _markiere_aktivitaet()   # terminal/voice/Assist is in use -> pause night shift
         # Custom voice command? Send as one text piece + completion -- the same
         # event sequence as a normal answer, just without sources.
-        eigene_antwort = sprachbefehle.antwort_fuer(question)
+        nur_fragen = _nur_fragen(self.client_id)
+        eigene_antwort = None if nur_fragen else sprachbefehle.antwort_fuer(question)
         if eigene_antwort is None:   # "Erinnere mich um 18 Uhr an …" (ADR-0218)
             eigene_antwort = _zeiterinnerung(question, self.client_id)
-        if eigene_antwort is None:   # "Sprich: …", "Lies mir … vor" (ADR-0215)
+        if eigene_antwort is None and not nur_fragen:   # "Sprich: …", "Lies mir … vor" (ADR-0215)
             eigene_antwort = vorlesen.antwort_fuer(question, _client_may_see_private(self.client_id))
         if eigene_antwort is not None:
             ereignisse = iter([{"type": "chunk", "text": eigene_antwort},

@@ -94,7 +94,7 @@ class Basis(unittest.TestCase):
         ordner = tempfile.TemporaryDirectory()
         self.addCleanup(ordner.cleanup)
         for ziel, name, wert in ((z, "DATEI", Path(ordner.name) / "z.json"), (mitteilungen, "KONFIG", Path(ordner.name) / "k.json"),
-                                 (z, "_systemzone", lambda: "Europe/Berlin")):
+                                 (z, "_systemzone", lambda: "Europe/Berlin"), (mitteilungen.ha_tts, "handys", lambda: [])):
             p = mock.patch.object(ziel, name, wert)
             p.start()
             self.addCleanup(p.stop)
@@ -249,6 +249,14 @@ class MeldenTest(Basis):
     def test_nach_ausfall_mit_hinweis(self):
         self._faellig(vor=3 * 86400)
         self.assertIn("war fällig am", self._melden(sent=1)[1].call_args.args[2])
+
+    def test_wecker_klingelt_ueber_den_timer_dienst(self):
+        self._faellig()
+        with z._aendern() as d:
+            d["offen"][0].update(text="Aufstehen", klingelt=True)
+        self.assertEqual(self._melden(sent=1)[1].call_args.args[:3], ("timer", "Wecker", "Aufstehen"))
+        with mock.patch.object(mitteilungen.ha_tts, "handys", lambda: ["mobile_app_x"]):
+            self.assertEqual(self.sag("Weck mich morgen um 7"), "Wecker gestellt: morgen um 7 Uhr.")
 
     def test_wiederholung(self):
         self._faellig("täglich", vor=2 * 86400)

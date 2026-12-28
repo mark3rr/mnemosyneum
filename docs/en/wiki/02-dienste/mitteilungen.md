@@ -39,12 +39,18 @@ Everything is saved at once. Under **Alarms** every alarm can be set on its own.
 | Native app | a notice from the Mnemosyneum app on iPhone, watch and Mac, for messages and proposals only |
 | Mnemo-Terminal | only the name of the service, for twelve hours; away from home internet is enough |
 | Spoken | on a speaker or voice satellite from Home Assistant |
+| iPhone loud | sounds although the phone is silent, but never says what it is about |
 | Telegram | through your [Telegram bot](telegram.md) |
 | iMessage | to yourself, through the Mac |
 
-Spoken, Telegram and iMessage can be chosen once they are set under **Set up ways**. For
+Spoken, iPhone loud, Telegram and iMessage can be chosen once they are set under **Set up ways**. For
 Telegram you pick the chat yourself, even if the bot knows several. Saving an empty iMessage
 field removes the target. The number must also be on the allow-list of the Mac app.
+
+**iPhone loud:** this needs the Home Assistant app on the iPhone. Allow critical alerts there once:
+**Settings → Companion app → Notifications**. By default this way is only used for **Timers and alarms**, where it
+sounds three times. It travels through servers of Home Assistant, Google and Apple, so it only says "Die Zeit ist
+um" (time is up) or the name of the service.
 
 **Quiet hours:** while they are on, messages wait and arrive afterwards. With **Also at night**
 a service still comes through. For the alarms this is preset.

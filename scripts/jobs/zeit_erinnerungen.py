@@ -361,8 +361,9 @@ def antwort(text: str, kanal: str = "", jetzt: datetime | None = None) -> str | 
     if timer and not wecken and wann - jetzt <= timedelta(hours=24) and not wdh:
         return _timer_stellen(was, wann, jetzt)
     fertig = _stellen(was or ("Aufstehen" if wecken else "Erinnerung"), wann, wdh, jetzt, klingelt=wecken)
-    # A notification obeys the phone's silent mode: nobody should rely on it to get up.
-    return fertig + (" Es kommt als Mitteilung, nicht als Wecker." if wecken else "")
+    # The terminal rings (firmware 1.0.57). The phone's notification obeys its silent mode:
+    # nobody should rely on that one to get up.
+    return fertig + (" Am Handy kommt nur eine Mitteilung." if wecken else "")
 
 
 def _eintragen(was: str, wann: datetime, wdh: str = "", **mehr) -> dict | None:
@@ -420,9 +421,10 @@ def _timer_stoppen(satz: str, jetzt: datetime) -> str:
 
 def laufende_timer(jetzt: float | None = None) -> list[dict]:
     """For the terminal, which rings by itself: seconds from now instead of a time of day, so
-    its own clock does not matter."""
+    its own clock does not matter. A repeating one gets a new id for every date: the terminal
+    remembers ids that rang, and "Weck mich jeden Tag um 7" would ring on the first day only."""
     jetzt = jetzt or time.time()
-    return [{"id": e["id"], "in_s": max(0, int(round(e["wann"] - jetzt))), "text": e["text"][:40]}
+    return [{"id": f"{e['id']}-{e['wann'] // 60:x}" if e.get("wdh") else e["id"], "in_s": max(0, int(round(e["wann"] - jetzt))), "text": e["text"][:40]}
             for e in offene() if e.get("klingelt") and e["wann"] - jetzt < TIMER_VORSCHAU_S][:5]
 
 

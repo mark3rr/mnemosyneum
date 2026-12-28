@@ -19,7 +19,7 @@ up Wi-Fi and a password, and lock the device.
 
 ## Requirements
 
-- A [Mnemo-Terminal](mnemo-terminal.md) that is set up (keys as of firmware 1.0.56).
+- A [Mnemo-Terminal](mnemo-terminal.md) that is set up (keys as of firmware 1.0.57).
   The page SETUP shows the version running on the Cardputer ADV. What differs in 1.0.45 is
   listed under "Common problems".
 - For spoken questions on the Cardputer ADV: a microSD card in the slot.
@@ -102,6 +102,16 @@ list with Fn + M; the digit in front of an entry removes that one, Del removes a
 changes what the device shows: a proposal still waits in the iPhone app, and a fault is not fixed by it. If the
 fault comes back after it was fixed, it is announced again. Settled entries disappear by themselves.
 
+**Timers and alarms on the Mnemo-Terminal (Cardputer ADV):** from firmware 1.0.57 on, say or type "Timer 8 Minuten
+für die Nudeln" (8 minutes for the pasta) or "Weck mich um 7" (wake me at 7) on FRAGEN. When the time is up, the
+device rings loudly, also dark, locked and without a network. Any key ends the alarm, otherwise it stops after 2
+minutes. In the last hour the time left replaces the clock at the top, Fn + M shows all timers. To stop one:
+"Stopp den Timer".
+
+**When a timer does not ring on the Mnemo-Terminal (Cardputer ADV):** if the device is switched off, or if the timer
+was set in the chat and the device has been dark or locked since. While it waits for an answer, it rings
+afterwards.
+
 **When the Cardputer ADV asks for notices:** about every 2 minutes, but not while you type or speak,
 not while locked and not with a dark display. Missed ones follow after waking or unlocking.
 
@@ -158,7 +168,7 @@ comes with firmware 1.0.51. Before that, SETUP is the last page and Fn + Tab mov
 
 **What has been tested on the Mnemo-Terminal (Cardputer ADV):** 1.0.54 is confirmed (2026-12-28): the firmware
 runs on the device, including typed read-aloud requests. The other changes since 1.0.48 (notices, more status
-values, Fn + Tab, no click on leaving the page) have individually been tested in the simulator only, and so have 1.0.55 and 1.0.56.
+values, Fn + Tab, no click on leaving the page) have individually been tested in the simulator only, and so have 1.0.55 to 1.0.57.
 
 ---
 

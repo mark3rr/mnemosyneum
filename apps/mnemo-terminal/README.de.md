@@ -75,6 +75,15 @@ einem leisen Ton und einer Zeile unten, die Zahl oben rechts zeigt alle. **Fn + 
 Darin entfernt eine **Zahl** den Eintrag, **Del** alle. Das gilt nur für dieses Gerät, ein Vorschlag bleibt offen.
 Bestätigt wird nur in der iPhone-App. Gesperrt oder dunkel fragt es nicht, Verpasstes kommt danach.
 
+## Timer und Wecker
+
+Schickt der Server mit den Meldungen Timer („Timer 8 Minuten“, „Weck mich um 7“), zählt das Gerät selbst mit und
+klingelt laut, auch dunkel, gesperrt und ohne Netz. Eine beliebige Taste beendet den Alarm, sonst hört er nach
+2 Minuten auf. In der letzten Stunde steht die Restzeit oben statt der Uhr, Fn + M zeigt alle Timer. Einen Timer,
+der woanders gestellt wurde, kennt es erst nach der nächsten Abfrage, also nicht, solange es dunkel oder gesperrt
+ist. Nach einem Neustart holt es die Timer neu. Ausgeschaltet klingelt es nicht. Während es auf eine Antwort
+wartet, klingelt es erst danach.
+
 ## Status
 
 **Fn + .** zeigt auf STATUS weitere Werte: Grafikkarten, KI-Modelle, Festplatten, Netz und mehr.

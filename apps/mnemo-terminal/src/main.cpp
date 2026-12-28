@@ -28,6 +28,7 @@
 #include <SD.h>
 #include <SPI.h>
 #include <time.h>
+#include <algorithm>
 #include <vector>
 
 #include "logo.h"
@@ -1060,14 +1061,54 @@ static uint32_t hintNewsUntil = 0;           // the newest one is shown at the b
 static bool hintsOpen = false;               // the list covers the page (Fn + M)
 static const uint32_t HINTS_EVERY_MS = 120000;
 
+// Timers of the server ("Timer 8 Minuten", "Weck mich um 7") arrive with the notices. From then on
+// the device counts by itself and rings without a network, also dark or locked.
+struct TimerEntry { String id, text; uint32_t due; };    // due: in millis(), at most 24 h ahead
+static std::vector<TimerEntry> timers;       // the next one first
+static std::vector<String> rung;             // ids that must not ring again
+static int hintsSoon = 0;                    // ask at once, this many attempts: a timer was talked about
+static bool hintsFailed = false;             // the last question got no answer
+
+static int32_t timerLeftMs(const TimerEntry &t) { return (int32_t)(t.due - millis()); }
+static bool timerDue() { return timers.size() && timerLeftMs(timers[0]) <= 0; }
+
+static String timerLeft(const TimerEntry &t)
+{
+    int left = max((int32_t)0, timerLeftMs(t) + 999) / 1000;
+    char b[16];
+    if (left >= 3600) snprintf(b, sizeof b, "%d h %02d", left / 3600, left / 60 % 60);
+    else snprintf(b, sizeof b, "%d:%02d", left / 60, left % 60);
+    return b;
+}
+
+// A timer that is missing in an answer was stopped, unless it is just running out.
+static void takeTimers(JsonArray list)
+{
+    std::vector<TimerEntry> now;
+    for (auto &t : timers) if (timerLeftMs(t) < 2000) now.push_back(t);
+    for (JsonVariant v : list) {
+        TimerEntry t{v["id"] | "", v["text"] | "", (uint32_t)millis() + (uint32_t)(v["in_s"] | 0) * 1000};
+        bool known = std::find(rung.begin(), rung.end(), t.id) != rung.end();
+        for (auto &k : now) if (k.id == t.id) known = true;
+        if (!known && t.id.length()) now.push_back(t);
+    }
+    std::sort(now.begin(), now.end(), [](const TimerEntry &a, const TimerEntry &b) { return (int32_t)(a.due - b.due) < 0; });
+    timers = now;
+}
+
 static bool fetchHints()                     // true if something new is among them
 {
     hintsMs = max((uint32_t)1, (uint32_t)millis());
+    hintsFailed = true;
+    if (hintsSoon) hintsSoon--;
     String body, err;
     int code = relayPreferred() ? CODE_RELAY_FIRST : request(apiBase() + "/hinweise", "GET", "", body, 6000, true);
     if (relayNeeded(code)) code = relayJob("status", "{\"was\": \"hinweise\"}", body, 15000, err) ? 200 : 0;
     JsonDocument d;
     if (code != 200 || deserializeJson(d, body) || !d["eintraege"].is<JsonArray>()) return false;   // tried again later
+    hintsFailed = false;
+    hintsSoon = 0;
+    if (d["timer"].is<JsonArray>()) takeTimers(d["timer"].as<JsonArray>());
     String known = "," + prefs.getString("hints", "") + ",", ids;
     String removed = "," + prefs.getString("hintsoff", "") + ",", stillRemoved;
     bool news = false;
@@ -1576,6 +1617,7 @@ static const char READING[] = "spricht ...  Taste = Stopp";
 // reading (then false).
 static bool readingKeys(const char *footer)
 {
+    if (timerDue()) return false;            // the alarm goes first
     M5Cardputer.update();
     if (!M5Cardputer.Keyboard.isChange() || !M5Cardputer.Keyboard.isPressed()) return true;
     Keyboard_Class::KeysState k = M5Cardputer.Keyboard.keysState();
@@ -1629,6 +1671,59 @@ static void playWavFile(const String &path)
     speakerOff();
     f.close();
     speakerNote = complete ? "Ton gespielt" : "Ton gestoppt";
+}
+
+// The alarm of the next timer: loud, until a key is pressed, at most two minutes. The beeps swell
+// and fade within 10 ms, so the speaker does not click.
+static void ringTimer()
+{
+    const TimerEntry t = timers[0];
+    timers.erase(timers.begin());
+    rung.push_back(t.id);
+    if (rung.size() > 20) rung.erase(rung.begin());
+    brightness = 2;
+    M5.Display.setBrightness(160);
+    hintNewsUntil = 0;
+
+    static const int LEN = 2048, RAMP = 160;                     // 128 ms, 10 ms
+    for (int i = 0; i < LEN; i++) {
+        float edge = min(1.0f, min(i, LEN - 1 - i) / (float)RAMP), swell = edge * edge * (3 - 2 * edge);
+        play[0][i] = (int16_t)(30000 * swell * sinf(2 * (float)M_PI * 2000 * i / VOICE_RATE));
+        play[1][i] = (int16_t)(30000 * swell * sinf(2 * (float)M_PI * 2600 * i / VOICE_RATE));
+        play[2][i] = 0;
+    }
+    static const uint8_t PATTERN[] = {0, 1, 2, 0, 1, 2, 0, 1, 2, 2, 2, 2};   // which buffer; 1.5 s
+    const bool sound = speakerOn();
+    const uint32_t t0 = millis();
+    bool pressed = false;
+    for (int n = 0; !pressed && millis() - t0 < 120000; n++) {
+        if (n % 4 == 0) {
+            bool light = n / 4 % 2 == 0;
+            canvas.fillSprite(col(light ? C_CYAN : C_BG));
+            canvas.setTextColor(col(light ? C_BG : C_CYAN));
+            canvas.setFont(&fonts::efontJA_24);
+            canvas.drawCenterString("Zeit ist um", 120, 8);
+            auto what = wrap(locked ? String("") : t.text, 230);  // others may see a locked device
+            for (size_t i = 0; i < what.size() && i < 2; i++) canvas.drawCenterString(what[i], 120, 44 + 28 * i);
+            canvas.setFont(&fonts::efontJA_12);
+            canvas.drawCenterString("Taste = aus", 120, 112);
+            canvas.pushSprite(&M5.Display, 0, 0);
+        }
+        if (sound) M5.Speaker.playRaw(play[PATTERN[n % sizeof PATTERN]], LEN, VOICE_RATE, false, 1, 0, false);
+        const uint32_t block = millis();
+        do {
+            delay(5);
+            M5Cardputer.update();
+            pressed = M5Cardputer.Keyboard.isChange() && M5Cardputer.Keyboard.isPressed();
+        } while (!pressed && (sound ? M5.Speaker.isPlaying(0) >= 2 : millis() - block < 128));
+    }
+    if (sound) {
+        if (pressed) readingStop();
+        speakerOff();
+    }
+    // The key only ends the alarm: Esc must not start a recording.
+    for (uint32_t r0 = millis(); M5Cardputer.Keyboard.isPressed() && millis() - r0 < 3000; delay(5)) M5Cardputer.update();
+    lastKeyMs = millis();
 }
 
 // Position of the first sample in the head of a WAV, 0 if it is not there yet.
@@ -1926,9 +2021,12 @@ static void drawHeader()
     char b[24];
     int bat = M5Cardputer.Power.getBatteryLevel();
     const char *percent = hintCount && bat > 99 ? "" : "%";       // room for the number of notices
-    if (getLocalTime(&t, 0)) snprintf(b, sizeof b, "%02d:%02d %d%s", t.tm_hour, t.tm_min, bat, percent);
+    // In its last hour the next timer takes the place of the clock.
+    bool timer = timers.size() && timerLeftMs(timers[0]) < 3600000;
+    if (timer) snprintf(b, sizeof b, "%s %d%s", timerLeft(timers[0]).c_str(), bat, percent);
+    else if (getLocalTime(&t, 0)) snprintf(b, sizeof b, "%02d:%02d %d%s", t.tm_hour, t.tm_min, bat, percent);
     else snprintf(b, sizeof b, "%d%%", bat);
-    canvas.setTextColor(col(bat >= 0 && bat < 15 ? C_CRIT : C_FG));
+    canvas.setTextColor(col(bat >= 0 && bat < 15 ? C_CRIT : timer ? C_CYAN : C_FG));
     canvas.drawRightString(b, 236, 3);
     if (hintCount) {
         canvas.fillRoundRect(180, 2, 9, 12, 3, col(C_CYAN));
@@ -2218,6 +2316,7 @@ static void drawHints()
 {
     canvas.setFont(&fonts::efontJA_12);
     std::vector<String> lines;
+    for (auto &t : timers) lines.push_back(wrap("Noch " + timerLeft(t) + "  " + t.text, 226)[0]);
     for (size_t i = 0; i < hints.size(); i++) for (auto &l : wrap(String((int)i + 1) + " " + hints[i], 226)) lines.push_back(l);
     if (hintCount > (int)hints.size()) lines.push_back("und " + String(hintCount - (int)hints.size()) + " weitere");
     if (lines.empty()) lines.push_back("Keine Meldungen.");
@@ -2256,6 +2355,14 @@ static void draw()
 
 static void importSetupFile();
 
+// After a question about a timer the device has to know it at once, not two minutes later.
+static void askedForTimer()
+{
+    String q = lastQuestion;
+    q.toLowerCase();
+    if (q.indexOf("timer") >= 0 || q.indexOf("weck") >= 0) hintsSoon = 4;
+}
+
 static void submit()
 {
     String text = input;
@@ -2275,6 +2382,7 @@ static void submit()
             busy("Mnemo denkt nach ...");
             ask(text);
         }
+        askedForTimer();
         lastKeyMs = millis();                       // waiting for an answer is not idling
     } else if (page == P_LISTE && text.length()) {
         busy("sende Vorschlag ...");
@@ -2562,6 +2670,7 @@ void loop()
             // Released, or the maximum length is reached: send what was recorded.
             if (talking && (!talkHeld || voiceSamples >= VOICE_RATE * VOICE_MAX_S)) {
                 voiceSend();
+                askedForTimer();
                 talkDone = true;                 // Esc may have ended the reading: release it before the next recording
                 lastKeyMs = millis();            // waiting and listening is not idling
             }
@@ -2569,6 +2678,7 @@ void loop()
     }
     handleKeys();
     handleSerial();
+    if (timerDue() && !talking) ringTimer();
 
     uint32_t now = millis();
     // Dim, then switch the backlight off; Wi-Fi off too while dark.
@@ -2594,8 +2704,9 @@ void loop()
         // Once per visit, then at an interval.
         if (page == P_LISTE && (listFetchedMs <= pageSinceMs || millis() - listFetchedMs > LIST_EVERY_MS)) fetchList();
         // Not while something is typed or said: a question to the server blocks the keyboard.
-        if (key.length() && !talking && !input.length() && setupMode == 0 && millis() - lastKeyMs > 3000 &&
-            (!hintsMs || (!hintsOpen && millis() - hintsMs > HINTS_EVERY_MS)) && fetchHints()) {   // open: the numbers stay
+        bool soon = hintsSoon && (!hintsFailed || millis() - hintsMs > 4000);
+        if (key.length() && !talking && (soon || (!input.length() && setupMode == 0 && millis() - lastKeyMs > 3000 &&
+            (!hintsMs || (!hintsOpen && millis() - hintsMs > HINTS_EVERY_MS)))) && fetchHints()) {   // open: the numbers stay
             hintNewsUntil = millis() + 10000;
             draw();
             hintTone();

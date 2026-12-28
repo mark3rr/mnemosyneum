@@ -73,6 +73,14 @@ and a line at the bottom, the number at the top right counts all. **Fn + M** ope
 a **digit** removes that entry and **Del** removes all, on this device only: a proposal stays open. Confirming
 is only possible in the iPhone app. Locked or dark it does not ask, missed ones follow afterwards.
 
+## Timers and alarms
+
+If the server sends timers with the notices ("Timer 8 Minuten", "Weck mich um 7"), the device counts by itself and
+rings loudly, also dark, locked and without a network. Any key ends the alarm, otherwise it stops after 2 minutes.
+In the last hour the time left replaces the clock at the top, Fn + M shows all timers. A timer set elsewhere is
+known only after the next question to the server, so not while the device is dark or locked. After a restart it
+fetches the timers again. Switched off it does not ring. While it waits for an answer, it rings afterwards.
+
 ## Status
 
 **Fn + .** on STATUS shows more values: graphics cards, AI models, disks, network and more.

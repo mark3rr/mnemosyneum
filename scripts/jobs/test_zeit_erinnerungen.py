@@ -92,7 +92,7 @@ class VerstehenTest(Basis):
     def test_antwort_nennt_tag_und_uhrzeit(self):
         self.assertEqual(self.sag("Erinnere mich um 6 an Tee"), "Gut, ich erinnere dich heute um 18 Uhr: Tee.")
         self.assertIn("jeden Tag um 8 Uhr: Vitamine", self.sag("Erinnere mich jeden Tag um 8 Uhr an die Vitamine"))
-        self.assertIn("nicht als Wecker", self.sag("Weck mich morgen um 7"))
+        self.assertIn("nur eine Mitteilung", self.sag("Weck mich morgen um 7"))
 
     def test_andere_saetze_bleiben_fragen(self):
         for satz in ("Das erinnert mich an früher", "Erinnerst du dich an gestern?", "Wie spät ist es?", "Wie funktionieren Erinnerungen auf dem iPhone?",
@@ -153,6 +153,16 @@ class TimerTest(Basis):
         self.sag("Weck mich um 11 Uhr")
         self.sag("Erinnere mich um 12 Uhr an Tee")                  # a reminder does not ring
         self.assertEqual([(t["in_s"], t["text"]) for t in z.laufende_timer(JETZT.timestamp() + 60)], [(540, "Timer"), (5160, "Aufstehen")])
+
+    def test_taeglicher_wecker_klingelt_jeden_tag(self):
+        self.sag("Weck mich jeden Tag um 11 Uhr")
+        jetzt = JETZT.timestamp()
+        erster = z.laufende_timer(jetzt)[0]
+        with z._aendern() as d:
+            d["offen"][0]["wann"] += 86400
+        zweiter = z.laufende_timer(jetzt + 86400)[0]
+        self.assertEqual(erster["in_s"], zweiter["in_s"])
+        self.assertNotEqual(erster["id"], zweiter["id"])           # the terminal keeps ids that rang
 
     def test_uebersicht_fuer_die_app(self):
         with mock.patch.object(z, "_jetzt", return_value=JETZT):

@@ -94,9 +94,10 @@ everything that contains the word. On the dashboard you can switch the memory of
 
 ## Common problems
 
-- **It is no alarm clock:** a silent phone stays silent. To get up, use the phone's alarm.
-- **The Mnemo-Terminal does not ring:** it does not wake up for this. After waking, the reminder is
-  among the notices (Fn + M).
+- **The phone is no alarm clock:** it only gets a message, and a silent phone stays silent.
+- **The Mnemo-Terminal does not ring:** timers and "Weck mich um 7" (wake me at 7) ring there from firmware
+  1.0.57 on (tested in the simulator), also dark and locked, but not switched off. It knows a timer from the chat
+  only once it was awake and unlocked afterwards. Other reminders are only among its notices (Fn + M).
 - **If the server was off,** the reminder comes at the start, with a note when it was due.
 - **"Daran erinnere ich mich nicht" (I do not remember):** only what was asked on the terminal since
   this feature arrived on 28 December 2026 is kept. Conversations from the chat are not part of it.

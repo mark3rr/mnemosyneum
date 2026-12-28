@@ -91,9 +91,10 @@ das Wort vorkommt. Im Dashboard kannst du das Gedächtnis ausschalten oder ganz 
 
 ## Typische Fehler
 
-- **Es ist kein Wecker:** Ein stummes Handy bleibt stumm. Zum Aufstehen nimm den Wecker im Handy.
-- **Das Mnemo-Terminal klingelt nicht:** Es wacht dafür nicht auf. Die Erinnerung steht nach dem
-  Wecken bei den Meldungen (Fn + M).
+- **Das Handy ist kein Wecker:** Dort kommt nur eine Mitteilung, und ein stummes Handy bleibt stumm.
+- **Das Mnemo-Terminal klingelt nicht:** Timer und „Weck mich um 7“ klingeln dort ab Firmware 1.0.57 (im
+  Simulator geprüft), auch dunkel und gesperrt, aber nicht ausgeschaltet. Einen Timer aus dem Chat kennt es
+  erst, wenn es danach wach und entsperrt war. Andere Erinnerungen stehen dort nur bei den Meldungen (Fn + M).
 - **War der Server aus,** kommt die Erinnerung beim Start, mit dem Hinweis, wann sie fällig war.
 - **„Daran erinnere ich mich nicht“:** Gemerkt wird erst seit Einführung am 28. Dezember 2026 und nur, was
   am Terminal gefragt wurde. Gespräche aus dem Chat gehören nicht dazu.

@@ -93,12 +93,31 @@ Done – say "Nemo" and talk locally.
 
 ---
 
-## Nemo doesn't respond? Lower the threshold (OTA, without USB)
+## "Nemo" reacts too rarely or too often?
+
+Change it in Home Assistant: **Settings → Devices → Home Assistant Voice → "Wake word
+sensitivity"**. The choice applies at once, without a rebuild.
+
+| Setting | Threshold | "Nemo" heard (quiet, with noise) | False alarms per hour of film |
+|---|---|---|---|
+| Slightly sensitive | 0.97 | 70 % | 39 |
+| Moderately sensitive | 0.90 | 76 % | 91 |
+| Very sensitive | 0.80 | 81 % | 139 |
+
+Measured on the computer on 2026-12-29: with 107 of our own recordings, made quieter and
+mixed with noise, and with 7.3 hours of German film sound. These are values for comparison,
+not a measurement in the room. If the television is often on, take the stricter step.
+
+The setting affects "Nemo" only from the firmware of 2026-12-29 on. Before, it changed only the
+three wake words that come with the device. For this, the script `apply_wake_word_sensitivity`
+in `home-assistant-voice.yaml` now also sets `id(nemo).set_probability_cutoff(…)` at its end.
+
+### Build in another value (OTA, without USB)
 
 A freshly trained model often doesn't reach the high default threshold. "Nemo" was first built
-with `probability_cutoff: 0.97` and **not recognized at all**; with **0.6** it triggers reliably
-(measured sliding probability while speaking ~0.64–0.66). Change the value in `nemo.json`,
-rebuild and – since the firmware brings ESPHome OTA – install it **via OTA over Wi-Fi**, without
+with `probability_cutoff: 0.97` and **not recognized at all**; the model of that time triggered
+reliably only with **0.6** (measured sliding probability while speaking ~0.64–0.66). Change the
+three values in `apply_wake_word_sensitivity`, rebuild and – since the firmware brings ESPHome OTA – install it **via OTA over Wi-Fi**, without
 USB/download mode:
 
 ```bash
@@ -114,8 +133,8 @@ Important: **follow the wake word with a command** – the word alone results in
 
 **As of 2026-12-05:** after the nightly retraining "Nemo" triggered too often.
 The threshold is now **0.97** and the window **10** (`sliding_window_size`,
-before 0.95/8), in `/opt/voice-pe-nemo/model/nemo.json`. If it reacts too
-rarely to the real "Nemo", go back to 0.96.
+before 0.95/8), in `/opt/voice-pe-nemo/model/nemo.json`. Since 2026-12-29 this is
+the step "Slightly sensitive".
 
 ## Typical pitfalls (all experienced)
 

@@ -97,13 +97,32 @@ Fertig – „Nemo" sagen und lokal sprechen.
 
 ---
 
-## Nemo spricht nicht an? Schwellenwert senken (OTA, ohne USB)
+## „Nemo“ reagiert zu selten oder zu oft?
+
+Stell es in Home Assistant um: **Einstellungen → Geräte → Home Assistant Voice →
+„Wake word sensitivity“**. Die Wahl gilt sofort, ohne Neubau.
+
+| Einstellung | Schwelle | „Nemo“ gehört (leise, mit Rauschen) | Fehlauslöser je Stunde Film |
+|---|---|---|---|
+| Slightly sensitive | 0,97 | 70 % | 39 |
+| Moderately sensitive | 0,90 | 76 % | 91 |
+| Very sensitive | 0,80 | 81 % | 139 |
+
+Gemessen am 2026-12-29 am Computer: mit 107 eigenen Aufnahmen, die leiser gerechnet und
+mit Rauschen gemischt wurden, und mit 7,3 Stunden deutschem Filmton. Es sind also
+Vergleichswerte, keine Messung im Raum. Läuft oft der Fernseher, nimm die strengere Stufe.
+
+Die Einstellung wirkt erst ab der Firmware vom 2026-12-29 auf „Nemo“. Vorher änderte sie
+nur die drei mitgelieferten Weckwörter. In `home-assistant-voice.yaml` setzt dafür das Skript
+`apply_wake_word_sensitivity` am Ende auch `id(nemo).set_probability_cutoff(…)`.
+
+### Anderen Wert fest einbauen (OTA, ohne USB)
 
 Ein frisch trainiertes Modell erreicht die hohe Standard-Schwelle oft nicht.
 „Nemo" wurde zunächst mit `probability_cutoff: 0.97` gebaut und **gar nicht**
-erkannt; mit **0.6** springt es zuverlässig an (gemessene gleitende
-Wahrscheinlichkeit beim Sprechen ~0,64–0,66). Den Wert in `nemo.json` ändern,
-neu bauen und – weil die Firmware den ESPHome-OTA mitbringt – **per OTA über
+erkannt; das damalige Modell sprang erst mit **0.6** zuverlässig an (gemessene
+gleitende Wahrscheinlichkeit beim Sprechen ~0,64–0,66). Die drei Werte in
+`apply_wake_word_sensitivity` ändern, neu bauen und – weil die Firmware den ESPHome-OTA mitbringt – **per OTA über
 WLAN** aufspielen, ganz ohne USB/Download-Modus:
 
 ```bash
@@ -118,7 +137,7 @@ anheben. Live mitlesen (zeigt „Detected 'Nemo' … probability …"):
 **Stand 2026-12-05:** Nach dem nächtlichen Nachtrainieren sprang „Nemo“ zu oft
 an. Die Schwelle steht jetzt auf **0.97** und das Messfenster auf **10**
 (`sliding_window_size`, vorher 0.95/8), in `/opt/voice-pe-nemo/model/nemo.json`.
-Reagiert es auf das echte „Nemo“ zu selten, auf 0.96 zurückgehen.
+Seit 2026-12-29 ist das die Stufe „Slightly sensitive“.
 
 Wichtig: Nach dem Wake-Word **einen Befehl hinterherschicken** – nur das Wort
 allein ergibt „stt-no-text-recognized" und wirkt wie „keine Reaktion".

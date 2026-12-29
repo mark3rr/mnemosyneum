@@ -35,8 +35,8 @@ des vollen Tempos.
   weitergegeben werden dürfen. „Shareware“ heißt: Der erste Teil ist frei. „Freeware“ ist das ganze Spiel. Von Lemmings gibt es
   so zum Beispiel die Demo und die Weihnachtsausgaben.
 - **Wünsche:** Schreib einfach, was du willst, auch ungenau: „cosmos cosmic adventure“ oder „sowas wie Super Mario“. Das lokale
-  Sprachmodell sucht aus der Liste Passendes heraus. Dein Wunsch bleibt auf dem Server, nur der Suchbegriff geht zusätzlich an
-  den Homebrew Hub.
+  Sprachmodell sucht aus der Liste Passendes heraus. Es läuft auf deinem Server. Was du eintippst, geht außerdem als Suchbegriff an den
+  Homebrew Hub, außer du wählst links **DOS-Klassiker**.
 - **Eigene Spiele:** **Spiele hinzufügen**, oder Dateien in das Fenster ziehen. Die Konsole erkennt Mnemosyneum an der Endung,
   bei ZIP-Dateien am Inhalt.
 

@@ -35,8 +35,8 @@ full speed.
   passed on. "Shareware" means that the first part is free, "freeware" is the complete game. Of Lemmings, for example, there are
   the demo and the Christmas editions.
 - **Wishes:** just write what you want, even roughly: "cosmos cosmic adventure" or "something like Super Mario". The local
-  language model picks fitting ones from the list. Your wish stays on the server, only the search term also goes to the Homebrew
-  Hub.
+  language model picks fitting ones from the list. It runs on your server. What you type also goes to the Homebrew Hub as a search
+  term, unless you choose **DOS classics** on the left.
 - **Your own games:** **Add games**, or drop files into the window. Mnemosyneum recognises the console by the file ending, of a
   ZIP file by its content.
 

@@ -3,9 +3,9 @@
 Used by job_api.py (/v1/spiele...), page /spiele.html. Three places:
   LIBRARY  <storage>/Spiele/<system>/<file>   own games and free ones, with .spiele.json (index)
            and .bilder/<id>.<ext> (pictures)
-  FREE     Homebrew Hub (gbdev.io): games their authors publish for everybody. The only source
-           that is searched; there is deliberately no search for commercial games, because
-           copies of them from the net are not legal.
+  FREE     Homebrew Hub (gbdev.io): games their authors publish for everybody, and DOS classics
+           that may be passed on (spiele_dos.py). Only these are searched; there is deliberately
+           no search for commercial games, because copies of them from the net are not legal.
   DEVICE   a Recalbox in the home network, over its network share. Nothing runs on the device.
 
 Games are never started or unpacked on the server; of a ZIP file only the list of names is read.
@@ -26,9 +26,11 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
+import spiele_dos
 import studio_manager
 from sprache import t
 
@@ -44,6 +46,7 @@ DESIGN_FERTIG = REPO / "generated" / "mnemo-boy"
 # What the design needs in recalbox.conf on the device: our theme, and only our start film.
 DESIGN_WERTE = {"emulationstation.theme.folder": "mnemo-boy", "system.splash.select": "custom"}
 FREI = "https://hh3.gbdev.io"
+DOS = "dos~"                       # marks a DOS classic among the names of the free games
 FREI_PLATTFORM = {"GB": "gb", "GBC": "gbc", "GBA": "gba", "NES": "nes"}
 SEITE = 40                         # results per page of the free library
 # Folder of Recalbox -> (name, endings). Only systems a small handheld can play.
@@ -54,7 +57,7 @@ SYSTEME = {
     "wonderswan": ("WonderSwan", "ws"), "wonderswancolor": ("WonderSwan Color", "wsc"), "lynx": ("Atari Lynx", "lnx"), "atari2600": ("Atari 2600", "a26"),
     "atari7800": ("Atari 7800", "a78"), "c64": ("Commodore 64", "d64 t64 prg crt"), "amiga600": ("Amiga 600", "adf ipf"), "atarist": ("Atari ST", "st stx"),
     "vectrex": ("Vectrex", "vec"), "virtualboy": ("Virtual Boy", "vb"), "pokemini": ("Pokémon Mini", "min"), "arduboy": ("Arduboy", "hex"),
-    "tic80": ("TIC-80", "tic"), "pico8": ("PICO-8", "p8"), "wasm4": ("WASM-4", "wasm"), "fbneo": (("Spielhalle", "Arcade"), ""),
+    "tic80": ("TIC-80", "tic"), "pico8": ("PICO-8", "p8"), "wasm4": ("WASM-4", "wasm"), "fbneo": (("Spielhalle", "Arcade"), ""), "dos": ("DOS-PC", ""),
 }
 ENDUNG = {e: s for s, (_, endungen) in SYSTEME.items() for e in endungen.split()}
 _ID = re.compile(r"[0-9a-f]{16}")
@@ -130,7 +133,10 @@ def erkennen(pfad: Path, name: str, wunsch: str = "") -> str:
     if endung == "zip":
         try:
             with zipfile.ZipFile(pfad) as z:
-                gefunden = {ENDUNG[e] for n in z.namelist()[:2000] if (e := n.rsplit(".", 1)[-1].lower()) in ENDUNG}
+                endungen = {n.rsplit(".", 1)[-1].lower() for n in z.namelist()[:2000]}
+                gefunden = {ENDUNG[e] for e in endungen if e in ENDUNG}
+                if endungen & {"exe", "com", "bat"}:
+                    gefunden = {"dos"}
         except (zipfile.BadZipFile, OSError) as exc:
             raise SpieleFehler(t("Diese ZIP-Datei ist beschädigt", "this ZIP file is damaged")) from exc
         if wunsch in SYSTEME:
@@ -172,7 +178,7 @@ def _ablegen(quelle: Path, name: str, wunsch: str = "", felder: dict | None = No
 
 
 def _oeffentlich(kennung: str, spiel: dict) -> dict:
-    return {"id": kennung, **{f: spiel.get(f) for f in ("titel", "system", "datei", "groesse", "seit", "stern", "bild", "von", "lizenz", "seite", "frei", "text")}}
+    return {"id": kennung, **{f: spiel.get(f) for f in ("titel", "system", "datei", "groesse", "seit", "stern", "bild", "von", "lizenz", "seite", "frei", "text", "tasten", "jahr")}}
 
 
 def _spiel(index: dict, kennung: str) -> dict:
@@ -224,6 +230,8 @@ def aendern(kennung: str, daten: dict) -> dict:
             s["titel"] = re.sub(r"\s+", " ", daten["titel"]).strip()[:120]
         if isinstance(daten.get("stern"), bool):
             s["stern"] = daten["stern"]
+        if isinstance(daten.get("tasten"), dict) and s["system"] == "dos":
+            s["tasten"] = {k: v for k, v in daten["tasten"].items() if k in spiele_dos.KNOEPFE and v in spiele_dos.TASTEN}
         _index_speichern(index)
         return _oeffentlich(kennung, s)
 
@@ -243,7 +251,7 @@ def loeschen(kennung: str) -> dict:
 def uebersicht() -> dict:
     index = _index()
     spiele = sorted((_oeffentlich(k, s) for k, s in index.items() if s.get("system") in SYSTEME), key=lambda s: s["titel"].lower())
-    return {"spiele": spiele, "systeme": [{"id": s, "name": systemname(s)} for s in SYSTEME], "geraet": _adresse(), "auftrag": dict(_auftrag), "design": "vorher" in _einstellung()}
+    return {"spiele": spiele, "systeme": [{"id": s, "name": systemname(s)} for s in SYSTEME], "geraet": _adresse(), "auftrag": dict(_auftrag), "design": "vorher" in _einstellung(), "wartet": len(_einstellung().get("wartet") or [])}
 
 
 # --- Free games (Homebrew Hub) -------------------------------------------------
@@ -288,12 +296,63 @@ def _frei_eintrag(e: dict) -> dict:
 
 
 def frei_suchen(suche: str = "", system: str = "", seite: int = 1) -> dict:
+    klassiker = _dos_suchen(suche) if system in ("", "dos") else []
+    if system == "dos":
+        seite = max(1, int(seite))
+        return {"treffer": klassiker[(seite - 1) * SEITE:seite * SEITE], "anzahl": len(klassiker), "seite": seite, "seiten": max(1, -(-len(klassiker) // SEITE))}
     plattform = next((p for p, s in FREI_PLATTFORM.items() if s == system), "")
     d = _frei_fragen(q=str(suche)[:80].strip(), platform=plattform, typetag="game", sort="rating" if not suche else "", order="desc" if not suche else "",
                      results=SEITE, page=max(1, min(int(seite), 200)))
     da = {s.get("frei") for s in _index().values()}
     treffer = [{**_frei_eintrag(e), "da": e["slug"] in da} for e in d.get("entries") or [] if e.get("slug") and _frei_datei(e)]
-    return {"treffer": treffer, "anzahl": int(d.get("results") or 0), "seite": int(d.get("page_current") or 1), "seiten": int(d.get("page_total") or 1)}
+    if suche and int(d.get("page_current") or 1) == 1:              # the few classics that fit stand first
+        treffer = klassiker[:20] + treffer
+    return {"treffer": treffer, "anzahl": int(d.get("results") or 0) + (len(klassiker[:20]) if suche else 0), "seite": int(d.get("page_current") or 1), "seiten": int(d.get("page_total") or 1)}
+
+
+def _dos_liste() -> list[dict]:
+    return spiele_dos.katalog(bibliothek() / ".dos-katalog.json")
+
+
+def _dos_eintrag(s: dict, da: set) -> dict:
+    return {"slug": DOS + s["slug"], "titel": s["titel"], "system": "dos", "von": s["von"], "lizenz": spiele_dos.lizenz(s), "text": "", "jahr": s["jahr"],
+            "seite": f"{spiele_dos.SEITE}/game/{urllib.parse.quote(s['seite'])}.html", "bild": "ja", "art": "game", "da": DOS + s["slug"] in da}
+
+
+def _dos_suchen(suche: str) -> list[dict]:
+    liste, da = _dos_liste(), {s.get("frei") for s in _index().values()}
+    if suche:
+        punkte = sorted(((spiele_dos.naehe(suche, s["titel"]), s) for s in liste), key=lambda p: -p[0])
+        liste = [s for p, s in punkte if p >= .75]
+    return [_dos_eintrag(s, da) for s in liste]
+
+
+def _dos_spiel(slug: str) -> dict:
+    s = next((s for s in _dos_liste() if DOS + s["slug"] == slug), None)
+    if not s:
+        raise SpieleFehler(t("Dieses Spiel gibt es nicht", "there is no such game"), 404)
+    return s
+
+
+def _modell(regeln: str, frage: str) -> dict:
+    """The local chat model, always with the shared context size, else Ollama would load it anew."""
+    import sys
+    sys.path.insert(0, str(REPO / "scripts" / "rag"))
+    import core
+    koerper = {"model": core.ANSWER_MODEL, "think": False, "stream": False, "format": "json", "messages": [{"role": "system", "content": regeln}, {"role": "user", "content": frage}],
+               "options": {"num_ctx": core.ANSWER_NUM_CTX, "num_predict": 400, "temperature": 0}}
+    anfrage = urllib.request.Request(f"{core.OLLAMA_URL}/api/chat", data=json.dumps(koerper).encode(), headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(anfrage, timeout=90) as r:
+        return json.loads(json.loads(r.read())["message"]["content"])
+
+
+def vorschlagen(wunsch: str) -> dict:
+    """Free games that fit a wish in plain words, chosen by the local model from the kept list."""
+    wunsch = str(wunsch or "").strip()[:300]
+    if len(wunsch) < 3:
+        raise SpieleFehler(t("Schreib kurz, was du spielen willst", "write briefly what you want to play"))
+    da = {s.get("frei") for s in _index().values()}
+    return {"treffer": [_dos_eintrag(s, da) for s in spiele_dos.aehnliche(wunsch, _dos_liste(), _modell)]}
 
 
 def _frei_genau(slug: str) -> dict:
@@ -310,20 +369,88 @@ def _frei_genau(slug: str) -> dict:
 
 def frei_bild(slug: str) -> tuple[bytes, str]:
     """A picture of the free library, fetched by the server: the browser talks to nobody else."""
-    e = _frei_genau(slug)
-    if not (name := _frei_eintrag(e)["bild"]):
-        raise SpieleFehler(t("Kein Bild", "no picture"), 404)
-    try:
-        daten = _holen(_frei_adresse(e, name), MAX_BILD)
-    except OSError as exc:
-        raise SpieleFehler(t("Kein Bild", "no picture"), 404) from exc
+    if slug.startswith(DOS):
+        daten = spiele_dos.beschreibung(_dos_spiel(slug))[1]
+    else:
+        e = _frei_genau(slug)
+        if not (name := _frei_eintrag(e)["bild"]):
+            raise SpieleFehler(t("Kein Bild", "no picture"), 404)
+        try:
+            daten = _holen(_frei_adresse(e, name), MAX_BILD)
+        except OSError as exc:
+            raise SpieleFehler(t("Kein Bild", "no picture"), 404) from exc
     art = next((a for kopf, a in _BILDART.items() if daten.startswith(kopf)), None)
     if not art:
         raise SpieleFehler(t("Kein Bild", "no picture"), 404)
     return daten, art
 
 
-def frei_holen(slug: str) -> dict:
+def frei_holen(slug: str, aufspielen: bool = False) -> dict:
+    """A free game into the library and, if wanted, straight on to the handheld."""
+    spiel = _dos_holen(slug) if str(slug).startswith(DOS) else _hub_holen(slug)
+    return {**spiel, **aufspielen_oder_merken([spiel["id"]])} if aufspielen else spiel
+
+
+# --- Waiting for the handheld --------------------------------------------------------
+# It is switched off most of the time. What should go on to it waits here and follows by itself.
+def aufspielen_oder_merken(kennungen: list) -> dict:
+    index = _index()
+    for k in kennungen or []:
+        _spiel(index, k)
+    if not kennungen:
+        raise SpieleFehler(t("Kein Spiel gewählt", "no game chosen"))
+    with _lock:
+        _merken(wartet=list(dict.fromkeys([*(_einstellung().get("wartet") or []), *kennungen]))[:500])
+    return {"unterwegs": nachliefern()}
+
+
+def nachliefern() -> bool:
+    """Sends what waits if the device is there now. What did not arrive keeps waiting."""
+    wartet, index = _einstellung().get("wartet") or [], _index()
+    offen = [k for k in wartet if k in index]
+    if not offen or _auftrag.get("laeuft"):
+        return False
+    try:
+        senden(offen)
+        return True
+    except SpieleFehler:
+        return False
+
+
+def _angekommen(kennung: str) -> None:
+    with _lock:
+        if kennung in (alle := _einstellung().get("wartet") or []):
+            _merken(wartet=[k for k in alle if k != kennung])
+
+
+def schleife() -> None:
+    """Started once by job_api.py."""
+    while True:
+        time.sleep(90)
+        try:
+            nachliefern()
+        except Exception as exc:  # noqa: BLE001 -- the next round tries again
+            print(f"[spiele] {type(exc).__name__}", flush=True)
+
+
+def _dos_holen(slug: str) -> dict:
+    s = _dos_spiel(slug)
+    try:
+        d = spiele_dos.holen(s, _modell)
+    except (OSError, zipfile.BadZipFile, spiele_dos.DosFehler) as exc:
+        raise SpieleFehler(t("Das Spiel ließ sich nicht laden", "the game could not be loaded"), 502) from exc
+    felder = {"titel": s["titel"], "von": s["von"], "lizenz": spiele_dos.lizenz(s), "seite": f"{spiele_dos.SEITE}/game/{urllib.parse.quote(s['seite'])}.html", "text": d["text"],
+              "frei": slug, "tasten": d["tasten"], "jahr": s["jahr"]}
+    with tempfile.NamedTemporaryFile(dir=bibliothek(), prefix=".neu-", delete=False) as f:
+        weg = Path(f.name)
+        f.write(d["inhalt"])
+    try:
+        return _ablegen(weg, d["datei"], "dos", felder, d["bild"])
+    finally:
+        weg.unlink(missing_ok=True)
+
+
+def _hub_holen(slug: str) -> dict:
     e = _frei_genau(slug)
     try:
         inhalt = _holen(_frei_adresse(e, _frei_datei(e)), MAX_SPIEL)
@@ -474,19 +601,69 @@ def _im_hintergrund(text: str, schritte: list, tun) -> dict:
 def senden(kennungen: list) -> dict:
     """Games of the library onto the device."""
     index = _index()
-    spiele = [_spiel(index, k) for k in kennungen or []][:500]
+    spiele = [{**_spiel(index, k), "kennung": k} for k in kennungen or []][:500]
     if not spiele:
         raise SpieleFehler(t("Kein Spiel gewählt", "no game chosen"))
     dort = {(g["system"], g["datei"]): g["groesse"] for g in geraet()["spiele"]}      # also answers at once if nobody is there
 
     def eins(s: dict):
+        _beilagen(s)
         alt = dort.get((s["system"], s["datei"]))
         if alt == s["groesse"]:
-            return
+            return _angekommen(s["kennung"])
         # First under another name: a broken transfer must not look like a game.
         _mit_geduld([f'cd "roms/{s["system"]}"', f'put "{bibliothek() / s["system"] / s["datei"]}" "{s["datei"]}.teil"',
               *([f'del "{s["datei"]}"'] if alt is not None else []), f'rename "{s["datei"]}.teil" "{s["datei"]}"'], 600)
-    return _im_hintergrund(t("Spiele werden auf den Mnemo-Boy kopiert", "copying games to Mnemo-Boy"), spiele, eins)
+        _angekommen(s["kennung"])
+    listen = [lambda s=s: _spielliste(s, [g for g in spiele if g["system"] == s]) for s in sorted({g["system"] for g in spiele})]
+    return _im_hintergrund(t("Spiele werden auf den Mnemo-Boy kopiert", "copying games to Mnemo-Boy"), [*(lambda s=s: eins(s) for s in spiele), *listen], lambda tun: tun())
+
+
+def _beilagen(s: dict) -> None:
+    """What stands beside a DOS game on the device: buttons as keys, and that the emulator leaves them alone."""
+    if s["system"] != "dos":
+        return
+    texte = {".p2k.cfg": spiele_dos.tastendatei(s["titel"], s.get("tasten") or spiele_dos.STANDARD), ".core.cfg": spiele_dos.KERN, ".retroarch.cfg": spiele_dos.RETROARCH}
+    with tempfile.TemporaryDirectory(prefix="mnemo-boy-") as ordner:
+        for endung, text in texte.items():
+            (Path(ordner) / endung[1:]).write_text(text)
+        _mit_geduld(['cd "roms/dos"', *(f'put "{Path(ordner) / e[1:]}" "{s["datei"]}{e}"' for e in texte)], 120)
+
+
+def _spielliste(system: str, spiele: list[dict]) -> None:
+    """Title, picture and description into gamelist.xml of the device, so its menu shows more than file names.
+    Entries of other games stay as they are."""
+    with tempfile.TemporaryDirectory(prefix="mnemo-boy-") as ordner:
+        datei, bilder = Path(ordner) / "gamelist.xml", []
+        try:
+            _smb([f'cd "roms/{system}"', f'get gamelist.xml "{datei}"'])
+            wurzel = ET.parse(datei).getroot()
+        except (SpieleFehler, ET.ParseError, OSError):
+            wurzel = ET.Element("gameList")                    # none there yet
+        for s in spiele:
+            kennung = s["kennung"]
+            eintrag = next((g for g in wurzel.findall("game") if (g.findtext("path") or "").removeprefix("./") == s["datei"]), None)
+            if eintrag is None:
+                eintrag = ET.SubElement(wurzel, "game")
+            felder = {"path": s["datei"], "name": s["titel"], "desc": s.get("text") or "", "developer": s.get("von") or "", "releasedate": f"{s['jahr']}0101T000000" if s.get("jahr") else ""}
+            quelle = bibliothek() / BILDER / f"{kennung}.{s.get('bild')}"
+            if s.get("bild") in ("png", "jpg") and quelle.is_file():
+                felder["image"] = f"media/mnemo/{kennung}.{s['bild']}"
+                bilder.append(f'put "{quelle}" "{kennung}.{s["bild"]}"')
+            for name, wert in felder.items():
+                if wert:
+                    knoten = eintrag.find(name)
+                    (knoten if knoten is not None else ET.SubElement(eintrag, name)).text = wert
+        ET.indent(wurzel)
+        ET.ElementTree(wurzel).write(datei, encoding="utf-8", xml_declaration=True)
+        if bilder:
+            for ordnername in ("media", "media/mnemo"):
+                try:
+                    _smb([f'cd "roms/{system}"', f'mkdir "{ordnername}"'])
+                except SpieleFehler:
+                    pass                                       # it exists already
+            _mit_geduld([f'cd "roms/{system}/media/mnemo"', *bilder], 300)
+        _mit_geduld([f'cd "roms/{system}"', f'put "{datei}" gamelist.xml'], 120)
 
 
 def _auf_geraet(system: str, name: str) -> tuple[str, str]:

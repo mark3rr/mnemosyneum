@@ -10,8 +10,10 @@ handheld with Recalbox that gets its games over Wi-Fi and, if you like, looks li
 **Tested:** collection, free games and search in the browser, on a phone as well. On the real handheld (Retroflag GPi Case, Pi
 Zero W, Recalbox 9.2.3): copying games, installing the design, the menu, and the detection of the buttons.
 
-**Not tested on the device yet:** backing up saved games, getting the former design back, playing the free games, and how loud
-the music is.
+**DOS classics:** Cosmo's Cosmic Adventure and Holiday Lemmings 1994 start on the device. Cosmo reaches about 80 percent of
+full speed.
+
+**Not tested on the device yet:** the buttons of the DOS games, backing up saved games, and getting the former design back.
 
 ---
 
@@ -29,6 +31,12 @@ the music is.
 - **Free games:** tab **Free games**, search or choose a console on the left, tap a game, **Add to library**. The games come from
   the [Homebrew Hub](https://hh.gbdev.io), their developers publish them for free. They exist for Game Boy, Game Boy Color, Game
   Boy Advance and NES.
+- **DOS classics:** in the same tab, more than 370 games of [RGB Classic Games](https://www.classicdosgames.com) that may be
+  passed on. "Shareware" means that the first part is free, "freeware" is the complete game. Of Lemmings, for example, there are
+  the demo and the Christmas editions.
+- **Wishes:** just write what you want, even roughly: "cosmos cosmic adventure" or "something like Super Mario". The local
+  language model picks fitting ones from the list. Your wish stays on the server, only the search term also goes to the Homebrew
+  Hub.
 - **Your own games:** **Add games**, or drop files into the window. Mnemosyneum recognises the console by the file ending, of a
   ZIP file by its content.
 
@@ -37,6 +45,11 @@ Add only games you may back up yourself, or free ones.
 
 ### Onto the Mnemo-Boy
 
+The quickest way: tap **Load and install** at a free game. If the handheld is off, the game waits and follows by itself as soon
+as it is on. Then switch the device off and on once, and it is in the list with picture and description.
+
+For the whole library:
+
 1. Switch the handheld on and connect it to the Wi-Fi.
 2. Open the tab **Mnemo-Boy**. It shows what is on the device.
 3. Tap **missing games: copy them**, or open a single game in the library and choose **To Mnemo-Boy**.
@@ -44,6 +57,14 @@ Add only games you may back up yourself, or free ones.
 
 **Fetch** brings a game from the device into the library, **Back up saved games** puts all of them on the server, one folder per
 day.
+
+### Buttons for DOS games
+
+DOS games know a keyboard, the handheld has buttons. The local model reads the instructions of the game and proposes an
+assignment. If they say nothing, the usual one counts: A = Ctrl, B = Alt, X = space, Y and START = Enter, SELECT = Esc, L = Y,
+R = N. Lemmings is played with the D-pad as a mouse; START chooses the graphics at the beginning.
+
+To change it: open the game in the library, **Buttons**, choose, **Save buttons**, then **To Mnemo-Boy**.
 
 ### The Mnemo design
 
@@ -69,7 +90,8 @@ After copying, the tab **Mnemo-Boy** shows your games and the free space.
 | Copied, but not in the list | on the device START → update the games list, or restart |
 | "Mnemo-Boy cannot use …" | the file ending belongs to no console of the list |
 | GPi Case: there is a picture, but no button and no sound | Is a charging cable in the Micro USB port of the Pi? Pull it out. The buttons use the same line, and many chargers block it. Power only from batteries or the round socket of the case |
-| Super Nintendo or Game Boy Advance stutters | the Pi Zero W is partly too slow for them |
+| Super Nintendo, Game Boy Advance or a DOS game stutters | the Pi Zero W is partly too slow for them, above all for DOS games from 1994 on |
+| A button does the wrong thing in a DOS game | change the buttons, see above |
 
 **Security:** Recalbox shares its folder in the home network without a password. Anybody in the same Wi-Fi can read and change it.
 

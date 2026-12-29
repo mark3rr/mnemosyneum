@@ -2,8 +2,9 @@
 <!--
   Mnemosyneum games (ADR-0227), served as /spiele.html by the dashboard. The collection for the
   handheld Mnemo-Boy, arranged like OpenEmu: consoles on the left, covers on the right, search at
-  the top, a slider for their size at the bottom. Three views: own library, free games of the
-  Homebrew Hub, and what is on the device.
+  the top, a slider for their size at the bottom. Three views: own library, free games (Homebrew
+  Hub and DOS classics that may be passed on), and what is on the device. A search for free games
+  also asks the local language model for fitting ones, so a wish in plain words works too.
   Rules and storage: scripts/jobs/spiele_manager.py via /v1/spiele*. Pictures carry a ticket,
   because <img> cannot send the key. Sprites and pixel font in /spiele/ come from apps/mnemo-boy.
   Admin key, dashboard i18n, shared bottom navigation, no external libraries.
@@ -74,6 +75,10 @@
   .marke { position:absolute; z-index:1; top:7px; right:7px; padding:3px 7px; border-radius:99px; background:#060912d9; font-size:.68rem; font-weight:700; color:#73e8b3 } .marke.stern { right:auto; left:7px; color:var(--gold) }
   .leer { text-align:center; padding:8vh 10px } .leer img { width:128px; image-rendering:pixelated } .leer p { max-width:440px; margin:12px auto 18px }
   .fuss { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:6px 14px; border-top:1px solid var(--line); background:#0d1629 } .fuss input { width:150px; padding:0; min-height:40px }
+  .abschnitt { font-size:.82rem; font-weight:600; color:var(--muted); margin:22px 0 12px } .abschnitt:first-child { margin-top:4px }
+  .tasten { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px 12px; margin-top:10px } .tasten label { display:flex; align-items:center; gap:8px; font-size:.84rem } .tasten b { width:52px; flex:none }
+  select { font:inherit; font-size:16px; color:inherit; background:var(--field); border:1px solid var(--line); border-radius:10px; min-height:42px; padding:4px 8px; width:100% }
+  details > summary { cursor:pointer; min-height:44px; display:flex; align-items:center; color:var(--cyan); font-size:.9rem; font-weight:600; margin-top:8px }
   .tun { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px }
   /* Device */
   .zeile { display:flex; align-items:center; gap:12px; padding:6px 0; border-bottom:1px solid var(--line) } .zeile img { width:40px; image-rendering:pixelated } .zeile div { flex:1; min-width:0; overflow-wrap:anywhere } .zeile small { display:block; color:var(--muted) }
@@ -133,7 +138,7 @@
   "use strict";
   const $ = id => document.getElementById(id);
   const T = window.mnemoT || (de => de), EN = window.mnemoLang === "en";
-  let key = "", daten = null, sicht = "bibliothek", system = "", frei = null, geraet = null, uhr = 0, frage = 0;
+  let key = "", daten = null, sicht = "bibliothek", system = "", frei = null, vorschlag = null, geraet = null, uhr = 0, frage = 0;
 
   // --- talking to the server ---
   async function api(path, body, kopf) {
@@ -196,6 +201,7 @@
 
   function zeigen() {
     $("reiter").replaceChildren(...Object.entries(SICHTEN).map(([s, text]) => { const b = knopf(text, () => wechseln(s)); b.setAttribute("aria-pressed", s === sicht); return b; }));
+    $("suche").placeholder = sicht === "frei" ? T("Spiel oder Wunsch, z. B. „sowas wie Lemmings“", "Game or wish, e.g. “something like Lemmings”") : T("Suchen", "Search");
     $("dazu").hidden = sicht !== "bibliothek"; $("suche").hidden = $("groesse").hidden = sicht === "geraet";
     $("innen").classList.toggle("ohne", sicht === "geraet"); $("konsolen").hidden = sicht === "geraet";
     ({bibliothek, frei:freieSpiele, geraet:handheld})[sicht]();
@@ -221,23 +227,30 @@
   }
 
   async function suchen(mehr = false) {
-    const lauf = ++frage, seite = mehr ? frei.seite + 1 : 1;
-    if (!mehr) { frei = null; zeigen(); }
+    const lauf = ++frage, seite = mehr ? frei.seite + 1 : 1, wunsch = $("suche").value.trim();
+    if (!mehr) { frei = null; vorschlag = wunsch.length > 2 && (!system || system === "dos") ? {laeuft:true, treffer:[]} : null; zeigen(); }
+    // The local model answers a little later; its choice is added when it comes.
+    if (!mehr && vorschlag) api("/wunsch", {text:wunsch}).then(d => d, () => ({treffer:[]})).then(d => { if (lauf === frage && daten) { vorschlag = d; if (sicht === "frei") zeigen(); } });
     try {
-      const d = await api("/frei?" + new URLSearchParams({q:$("suche").value.trim(), system, seite}));
+      const d = await api("/frei?" + new URLSearchParams({q:wunsch, system, seite}));
       if (lauf !== frage) return;                                    // a newer search is under way
       frei = mehr ? {...d, treffer:[...frei.treffer, ...d.treffer]} : d;
     } catch (e) { if (e.message) melden(e.message); if (lauf === frage && !frei) frei = {treffer:[], anzahl:0, seite:1, seiten:1}; }
     if (sicht === "frei" && daten) zeigen();
   }
   function freieSpiele() {
-    konsolen([T("Freie Spiele", "Free games"), ...[["", T("Alle", "All"), "tic80"], ["gb", "Game Boy", "gb"], ["gbc", "Game Boy Color", "gbc"], ["gba", "Game Boy Advance", "gba"], ["nes", "NES", "nes"]]
+    konsolen([T("Freie Spiele", "Free games"), ...[["", T("Alle", "All"), "tic80"], ["gb", "Game Boy", "gb"], ["gbc", "Game Boy Color", "gbc"], ["gba", "Game Boy Advance", "gba"], ["nes", "NES", "nes"], ["dos", T("DOS-Klassiker", "DOS classics"), "dos"]]
       .map(([id, text, bild]) => ({id, text, bild, tun:() => suchen()}))]);
     $("anzahl").textContent = frei ? viele(frei.anzahl, T("Spiel", "game"), T("Spiele", "games")) : "";
     if (!frei) return $("buehne").replaceChildren(leer(T("Wird geladen …", "Loading …")));
-    const raster = el("div", "raster", ...frei.treffer.map(g => kachel(g, g.von || name(g.system), () => oeffnen(g))));
-    $("buehne").replaceChildren(el("p", "note", T("Von ihren Entwicklern kostenlos veröffentlicht, gesammelt im ", "Published for free by their developers, collected in the "), verweis("https://hh.gbdev.io", "Homebrew Hub"), "."), el("p", "", " "),
-      frei.treffer.length ? raster : leer(T("Nichts gefunden.", "Nothing found.")), ...(frei.seite < frei.seiten ? [el("div", "leer", knopf(T("Mehr zeigen", "Show more"), b => versuchen(() => suchen(true), b)))] : []));
+    const raster = liste => el("div", "raster", ...liste.map(g => kachel(g, [g.von || name(g.system), g.jahr].filter(Boolean).join(" · "), () => oeffnen(g))));
+    const schon = new Set(frei.treffer.map(g => g.slug)), dazu = (vorschlag?.treffer || []).filter(g => !schon.has(g.slug));
+    const tipp = !vorschlag ? [] : vorschlag.laeuft ? [el("p", "abschnitt", T("Das lokale Modell sucht Passendes …", "The local model is looking for fitting games …"))]
+      : dazu.length ? [el("p", "abschnitt", T("Könnte dir auch gefallen", "You might also like")), raster(dazu)] : [];
+    const nichts = !frei.treffer.length && !(vorschlag?.laeuft) && !dazu.length;
+    $("buehne").replaceChildren(el("p", "note", T("Alles hier darf weitergegeben werden: ", "Everything here may be passed on: "), verweis("https://hh.gbdev.io", "Homebrew Hub"), T(" und die DOS-Klassiker von ", " and the DOS classics of "), verweis("https://www.classicdosgames.com", "RGB Classic Games"), "."),
+      ...(frei.treffer.length ? [el("p", "abschnitt", $("suche").value.trim() ? T("Gefunden", "Found") : ""), raster(frei.treffer)] : []), ...tipp,
+      ...(nichts ? [leer(T("Das gibt es hier nicht frei. Eine eigene Kopie kannst du unter „Bibliothek“ hinzufügen.", "This is not available for free here. You can add a copy of your own under “Library”."))] : []), ...(frei.seite < frei.seiten ? [el("div", "leer", knopf(T("Mehr zeigen", "Show more"), b => versuchen(() => suchen(true), b)))] : []));
   }
   function verweis(ziel, text) { const a = el("a", "", text); a.href = ziel; a.target = "_blank"; a.rel = "noopener noreferrer"; return a; }
 
@@ -245,15 +258,40 @@
   function oeffnen(g) {
     const d = $("einzeln"), zu = () => d.close(), fakten = [name(g.system), g.von, g.lizenz, g.groesse ? mb(g.groesse) : ""].filter(Boolean).join(" · ");
     const tun = g.slug
-      ? [g.da ? el("p", "note", T("Liegt schon in deiner Bibliothek.", "Already in your library.")) : knopf(T("In die Bibliothek", "Add to library"), b => versuchen(async () => { await api("/frei/holen", {slug:g.slug}); g.da = true; await laden(); zu(); melden(T("Geladen: ", "Loaded: ") + g.titel, true); }, b), "primary")]
+      ? (g.da ? [el("p", "note", T("Liegt schon in deiner Bibliothek.", "Already in your library."))] : [
+        knopf(T("Laden und aufspielen", "Load and install"), b => holen(g, b, true), "primary"), knopf(T("Nur in die Bibliothek", "Library only"), b => holen(g, b, false))])
       : [knopf(T("Auf den Mnemo-Boy", "To Mnemo-Boy"), b => versuchen(async () => { await senden([g.id]); zu(); }, b), "primary"),
         knopf(g.stern ? T("Kein Liebling mehr", "Not a favourite") : T("Liebling", "Favourite"), b => versuchen(async () => { await api("/" + g.id, {stern:!g.stern}); await laden(); zu(); }, b)),
         knopf(T("Herunterladen", "Download"), () => { const a = el("a"); a.href = `/v1/spiele/${g.id}/datei?ticket=${encodeURIComponent(daten.ticket)}`; a.download = g.datei; a.click(); }),
         knopf(T("Umbenennen", "Rename"), b => versuchen(async () => { const neu = prompt(T("Titel", "Title"), g.titel); if (neu?.trim()) { await api("/" + g.id, {titel:neu}); await laden(); zu(); } }, b)),
         knopf(T("Löschen", "Delete"), b => { if (b.dataset.sicher) return versuchen(async () => { await api("/" + g.id + "/loeschen", {}); await laden(); zu(); }, b); b.dataset.sicher = 1; b.textContent = T("Wirklich löschen?", "Really delete?"); }, "weg")];
     d.replaceChildren(el("div", "einzel", cover(g), el("div", "", el("h2", "", g.titel), el("p", "note", fakten), g.text ? el("p", "text", g.text) : null,
-      g.seite ? el("p", "note", verweis(g.seite, T("Seite der Entwickler", "Developer's page"))) : null)), el("div", "tun", ...tun, knopf(T("Schließen", "Close"), zu, "ghost")));
+      g.system === "dos" && g.jahr >= 1994 ? el("p", "note err", T("Für den Pi Zero W wahrscheinlich zu schwer.", "Probably too heavy for the Pi Zero W.")) : null,
+      g.seite ? el("p", "note", verweis(g.seite, g.system === "dos" ? T("Mehr zum Spiel", "More about the game") : T("Seite der Entwickler", "Developer's page"))) : null)), !g.slug && g.system === "dos" ? tasten(g) : "", el("div", "tun", ...tun, knopf(T("Schließen", "Close"), zu, "ghost")));
     d.showModal();
+  }
+  async function holen(g, b, aufspielen) {
+    const text = b.textContent; b.textContent = T("Wird geladen …", "Loading …");
+    await versuchen(async () => {
+      const neu = await api("/frei/holen", {slug:g.slug, aufspielen});
+      g.da = true; await laden(); $("einzeln").close();
+      if (aufspielen) unterwegs(neu.unterwegs, neu.titel); else melden(T("Geladen: ", "Loaded: ") + neu.titel, true);
+    }, b);
+    b.textContent = text;
+  }
+  // DOS games know keys, the handheld has buttons. The local model proposed the assignment, here it can be changed.
+  const KNOEPFE = {up:"↑", down:"↓", left:"←", right:"→", a:"A", b:"B", x:"X", y:"Y", l1:"L", r1:"R", start:"START", select:"SELECT"};
+  const TASTEN = {"":"–", up:T("Pfeil hoch", "Arrow up"), down:T("Pfeil runter", "Arrow down"), left:T("Pfeil links", "Arrow left"), right:T("Pfeil rechts", "Arrow right"), leftctrl:T("Strg", "Ctrl"), leftalt:"Alt", leftshift:T("Umschalt", "Shift"),
+    space:T("Leertaste", "Space"), enter:"Enter", esc:"Esc", tab:"Tab", backspace:T("Rücktaste", "Backspace"), "mouse.move.up":T("Maus hoch", "Mouse up"), "mouse.move.down":T("Maus runter", "Mouse down"), "mouse.move.left":T("Maus links", "Mouse left"),
+    "mouse.move.right":T("Maus rechts", "Mouse right"), "mouse.button.left":T("Linke Maustaste", "Left mouse button"), "mouse.button.right":T("Rechte Maustaste", "Right mouse button"),
+    ...Object.fromEntries([..."abcdefghijklmnopqrstuvwxyz0123456789"].map(z => [z, z.toUpperCase()])), ...Object.fromEntries([...Array(12)].map((_, i) => ["f" + (i + 1), "F" + (i + 1)]))};
+  function tasten(g) {
+    const jetzt = {...g.tasten}, felder = el("div", "tasten", ...Object.entries(KNOEPFE).map(([k, bild]) => {
+      const s = el("select"); for (const [wert, text] of Object.entries({...TASTEN, ...(jetzt[k] && !TASTEN[jetzt[k]] ? {[jetzt[k]]:jetzt[k]} : {})})) s.append(new Option(text, wert, false, (jetzt[k] || "") === wert));
+      s.onchange = () => { if (s.value) jetzt[k] = s.value; else delete jetzt[k]; }; return el("label", "", el("b", "", bild), s);
+    }));
+    return el("details", "", el("summary", "", T("Tasten", "Buttons")), el("p", "note", T("Welcher Knopf welche Taste drückt. Danach noch einmal „Auf den Mnemo-Boy“ antippen.", "Which button presses which key. Then tap “To Mnemo-Boy” once more.")), felder,
+      el("div", "tun", knopf(T("Tasten speichern", "Save buttons"), b => versuchen(async () => { Object.assign(g, await api("/" + g.id, {tasten:jetzt})); melden(T("Gespeichert.", "Saved."), true); }, b))));
   }
   $("einzeln").onclick = e => { if (e.target === $("einzeln")) $("einzeln").close(); };
   $("einzeln").onclose = () => { if (!$("meldung").hidden) document.querySelector("main").prepend($("meldung")); };
@@ -278,20 +316,27 @@
 
   // --- the handheld --------------------------------------------------------------------------------
   async function nachsehen() { geraet = null; handheld(); try { geraet = await api("/geraet"); } catch (e) { geraet = {fehler:e.message}; } if (sicht === "geraet" && daten) zeigen(); }
-  async function senden(ids) { daten.auftrag = await api("/geraet/senden", {ids}); verfolgen(); if (sicht === "geraet") zeigen(); else melden(T("Wird übertragen. Fortschritt unter „Mnemo-Boy“.", "Copying. Progress is under “Mnemo-Boy”."), true); }
+  async function senden(ids) { unterwegs((await api("/geraet/senden", {ids})).unterwegs, ids.length === 1 ? daten.spiele.find(g => g.id === ids[0])?.titel : viele(ids.length, T("Spiel", "game"), T("Spiele", "games"))); }
+  // The handheld is often switched off: then the server keeps the games and sends them later.
+  function unterwegs(da, was) {
+    if (da) { daten.auftrag = {...daten.auftrag, laeuft:true}; verfolgen(); melden(was + T(" ist unterwegs auf den Mnemo-Boy.", " is on its way to Mnemo-Boy."), true); }
+    else melden(was + T(": Kommt von selbst, sobald der Mnemo-Boy an ist.", ": follows by itself as soon as Mnemo-Boy is switched on."), true);
+    if (sicht === "geraet") laden().then(zeigen);
+  }
   function verfolgen(design) {                                       // design: the hint at the end is another one
     clearTimeout(uhr);
     uhr = setTimeout(async () => {
       try { daten.auftrag = (await api("")).auftrag; } catch { return; }
       if (daten.auftrag.laeuft) { if (sicht === "geraet") zeigen(); return verfolgen(design); }
       if (sicht === "geraet") nachsehen();
-      daten.auftrag.fehler ? melden(daten.auftrag.fehler) : melden(design ? T("Aufgespielt. Schalte den Mnemo-Boy einmal aus und wieder ein.", "Installed. Switch Mnemo-Boy off and on once.") : T("Übertragen. Am Gerät: START, Spieleliste aktualisieren.", "Copied. On the device: START, update the games list."), true);
+      daten.auftrag.fehler ? melden(daten.auftrag.fehler) : melden(design ? T("Aufgespielt. Schalte den Mnemo-Boy einmal aus und wieder ein.", "Installed. Switch Mnemo-Boy off and on once.") : T("Übertragen. Am Gerät einmal aus- und einschalten, dann steht es in der Liste.", "Copied. Switch the device off and on once, then it is in the list."), true);
     }, 1200);
   }
   function handheld() {
     $("anzahl").textContent = geraet?.spiele ? T("Frei: ", "Free: ") + mb(geraet.frei) : "";
     if (!geraet) return $("buehne").replaceChildren(leer(T("Suche den Mnemo-Boy im WLAN …", "Looking for Mnemo-Boy in the Wi-Fi …")));
-    if (geraet.fehler !== undefined) return $("buehne").replaceChildren(leer(geraet.fehler, knopf(T("Noch einmal", "Try again"), nachsehen, "primary"), " ",
+    const wartet = daten.wartet ? T("Warten auf den Mnemo-Boy: ", "Waiting for Mnemo-Boy: ") + viele(daten.wartet, T("Spiel. Es kommt von selbst.", "game. It follows by itself."), T("Spiele. Sie kommen von selbst.", "games. They follow by themselves.")) : "";
+    if (geraet.fehler !== undefined) return $("buehne").replaceChildren(leer(geraet.fehler + (wartet ? " " + wartet : ""), knopf(T("Noch einmal", "Try again"), nachsehen, "primary"), " ",
       knopf(T("Adresse ändern", "Change address"), () => versuchen(async () => { const a = prompt(T("Name oder IP-Adresse im Heimnetz", "Name or IP address in the home network"), daten.geraet); if (a?.trim()) { daten.geraet = (await api("/geraet/adresse", {geraet:a})).geraet; nachsehen(); } }))));
     const a = daten.auftrag, da = new Set(geraet.spiele.map(g => g.system + "/" + g.datei)), fehlt = daten.spiele.filter(g => !da.has(g.system + "/" + g.datei));
     const laeuft = a.laeuft ? el("div", "panel", el("p", "", `${a.text}: ${a.fertig} / ${a.gesamt}`), (() => { const b = el("div", "balken", el("i")); b.firstChild.style.width = Math.round(100 * a.fertig / Math.max(1, a.gesamt)) + "%"; return b; })()) : null;
@@ -318,7 +363,7 @@
 
   // --- search, size, key handling as on the other admin pages ----------------------------------------
   let tippen = 0;
-  $("suche").oninput = () => { if (sicht === "bibliothek") return zeigen(); clearTimeout(tippen); tippen = setTimeout(() => suchen(), 450); };
+  $("suche").oninput = () => { if (sicht === "bibliothek") return zeigen(); clearTimeout(tippen); tippen = setTimeout(() => suchen(), 700); };
   function groesse(px) { document.documentElement.style.setProperty("--breite", px + "px"); $("groesse").value = px; }
   $("groesse").oninput = e => { groesse(e.target.value); try { localStorage.setItem("mnemoSpieleGroesse", e.target.value); } catch { /* storage off */ } };
   let px = innerWidth < 760 ? 130 : 160;

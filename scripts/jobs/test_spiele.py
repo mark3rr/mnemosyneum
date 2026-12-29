@@ -115,6 +115,23 @@ class SpieleTest(unittest.TestCase):
         with mock.patch.object(s.socket, "getaddrinfo", side_effect=OSError()), mock.patch.object(s.socket, "create_connection", side_effect=OSError()), self.assertRaises(s.SpieleFehler):
             s._ip()
 
+    def test_wartet_bis_das_geraet_da_ist(self):
+        k = self.laden("a.gb")["id"]
+        aus = s.SpieleFehler("aus", 409)
+        with mock.patch.object(s, "geraet", side_effect=aus):
+            self.assertEqual(s.aufspielen_oder_merken([k]), {"unterwegs": False})
+            self.assertEqual((s.uebersicht()["wartet"], s.nachliefern()), (1, False))
+        with mock.patch.object(s, "geraet", return_value={"spiele": []}), mock.patch.object(s, "_smb", return_value="") as smb, mock.patch.object(s, "_spielliste") as liste:
+            self.assertTrue(s.nachliefern())
+            for faden in s.threading.enumerate():
+                if faden.name == "spiele":
+                    faden.join(5)
+            self.assertTrue(any('put "' in b for ruf in smb.call_args_list for b in ruf.args[0]))
+            liste.assert_called_once()
+        self.assertEqual((s.uebersicht()["wartet"], s._auftrag["fehler"]), (0, ""))
+        with self.assertRaises(s.SpieleFehler):
+            s.aufspielen_oder_merken(["0" * 16])
+
     def test_abbruch_wird_wiederholt(self):
         with mock.patch.object(s.time, "sleep"), mock.patch.object(s, "_smb", side_effect=[s.SpieleFehler("weg"), s.SpieleFehler("weg"), ""]) as smb:
             s._mit_geduld(["ls"], 60)

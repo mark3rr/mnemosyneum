@@ -86,7 +86,7 @@ ZUORDNUNG = {
     "roehre": "vectrex virtualboy",
     "tastatur": "amiga600 amiga1200 amigacd32 amstradcpc atari800 atarist bbcmicro c64 dragon msx1 msx2 msxturbor oric spectravideo to8 trs80coco vic20 ti994a vg5000 bk",
     "kassette": "zx81 zxspectrum",
-    "rechner": "apple2 apple2gs pc pc88 pc98 x1 x68000 zmachine scummvm",
+    "rechner": "dos apple2 apple2gs pc pc88 pc98 x1 x68000 zmachine scummvm",
     "modul": "pico8 tic80 wasm4 lowresnx lutro",
     "stern": "favorites",
     "uhr": "auto-lastplayed",

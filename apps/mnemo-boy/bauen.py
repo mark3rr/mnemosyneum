@@ -318,7 +318,7 @@ def kacheln(ziel):
     ziel.mkdir(parents=True, exist_ok=True)
     arten = {s["ordner"]: TYP.get(s["typ"], "spiel") for s in json.loads((HIER / "systeme.json").read_text())}
     for system in spiele_manager.SYSTEME:
-        p.gross(sprite(z.zeichnung(system), arten.get(system, "spiel"), 48, 36)).save(ziel / f"{system}.png", optimize=True)
+        p.gross(sprite(z.zeichnung(system), "computer" if system == "dos" else arten.get(system, "spiel"), 48, 36)).save(ziel / f"{system}.png", optimize=True)
 
 
 if __name__ == "__main__":

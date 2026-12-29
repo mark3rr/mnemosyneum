@@ -2349,8 +2349,8 @@ class Handler(BaseHTTPRequestHandler):
             if m := re.fullmatch(r"/spiele/([0-9a-f]{16})/bild", route):
                 pfad = spiele_manager.bild(m.group(1))
                 self._spiele_senden(pfad.read_bytes(), arten[pfad.suffix[1:]])
-            elif m := re.fullmatch(r"/spiele/frei/([\w.-]{1,120})/bild", route):
-                daten, art = spiele_manager.frei_bild(m.group(1))
+            elif m := re.fullmatch(r"/spiele/frei/([\w.%~-]{1,120})/bild", route):
+                daten, art = spiele_manager.frei_bild(urllib.parse.unquote(m.group(1)))
                 self._spiele_senden(daten, arten[art])
             elif m := re.fullmatch(r"/spiele/([0-9a-f]{16})/datei", route):
                 pfad = spiele_manager.datei(m.group(1))
@@ -2376,8 +2376,9 @@ class Handler(BaseHTTPRequestHandler):
         """ADR-0227, administrators only:
         GET  /spiele                        library, systems, running transfer, ticket
         POST /spiele/hochladen              a file; X-Spiel-Dateiname, X-Spiel-System
-        POST /spiele/<id> {titel, stern}    change          POST /spiele/<id>/loeschen
-        GET  /spiele/frei?q=&system=&seite= free games      POST /spiele/frei/holen {slug}
+        POST /spiele/<id> {titel, stern, tasten}  change          POST /spiele/<id>/loeschen
+        GET  /spiele/frei?q=&system=&seite= free games      POST /spiele/frei/holen {slug, aufspielen}
+        POST /spiele/wunsch {text}          free games the local model finds fitting
         GET  /spiele/geraet                 games on the handheld, free space
         POST /spiele/geraet/adresse {geraet}, /senden {ids}, /holen and /loeschen {system, datei}, /staende,
              /design {zurueck}: theme, music and start film onto the handheld"""
@@ -2404,9 +2405,11 @@ class Handler(BaseHTTPRequestHandler):
                                                     self.rfile.read, int(lengths[0])), 201)
             b = self._read_json() if post else {}
             if post and route == "/spiele/frei/holen":
-                return gut(spiele_manager.frei_holen(str(b.get("slug", ""))), 201)
+                return gut(spiele_manager.frei_holen(str(b.get("slug", "")), b.get("aufspielen") is True), 201)
+            if post and route == "/spiele/wunsch":
+                return gut(spiele_manager.vorschlagen(b.get("text")))
             if post and (m := re.fullmatch(r"/spiele/geraet/(adresse|senden|holen|loeschen|staende|design)", route)):
-                return gut({"adresse": lambda: spiele_manager.adresse_setzen(b.get("geraet")), "senden": lambda: spiele_manager.senden(b.get("ids")),
+                return gut({"adresse": lambda: spiele_manager.adresse_setzen(b.get("geraet")), "senden": lambda: spiele_manager.aufspielen_oder_merken(b.get("ids")),
                             "holen": lambda: spiele_manager.zurueckholen(b.get("system"), b.get("datei")),
                             "loeschen": lambda: spiele_manager.auf_geraet_loeschen(b.get("system"), b.get("datei")),
                             "design": lambda: spiele_manager.design(b.get("zurueck") is True),
@@ -4725,6 +4728,7 @@ def main() -> int:
     threading.Thread(target=push_notify.watch_loop, name="push-watch", daemon=True).start()  # ADR-0105
     threading.Thread(target=zeit_erinnerungen.schleife, name="erinnerungen", daemon=True).start()  # ADR-0218
     threading.Thread(target=mac_agent.waechter_schleife, name="mac-waechter", daemon=True).start()  # ADR-0172
+    threading.Thread(target=spiele_manager.schleife, name="spiele-nachliefern", daemon=True).start()  # ADR-0227
     threading.Thread(target=ton_manager.schleife, name="ton-aufraeumen", daemon=True).start()  # ADR-0225
     threading.Thread(target=ton_sammeln.fortsetzen, name="ton-fortsetzen", daemon=True).start()  # ADR-0225
     server = ThreadingHTTPServer((HOST, PORT), Handler)

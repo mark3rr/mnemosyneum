@@ -8,10 +8,10 @@ Deine Spielesammlung auf dem eigenen Server, geordnet nach Konsolen. Dazu über 
 ## Stand (29.12.2026)
 
 **Geprüft:** Sammlung, freie Spiele und Suche im Browser, auch am Handy. Am echten Handheld (Retroflag GPi Case, Pi Zero W,
-Recalbox 9.2.3) bisher nur das Lesen.
+Recalbox 9.2.3): Spiele übertragen, Design aufspielen, das Menü und die Erkennung der Tasten.
 
-**Noch nicht am Gerät geprüft:** Übertragen, Spielstände sichern und das Design. Das lief gegen einen nachgestellten
-Netzwerkordner. Wie das Design auf dem kleinen Bildschirm wirkt, zeigt erst das Gerät.
+**Noch nicht am Gerät geprüft:** Spielstände sichern, das alte Design zurückholen, das Spielen der freien Spiele und wie laut
+die Musik ist.
 
 ---
 
@@ -68,6 +68,7 @@ Der Reiter **Mnemo-Boy** zeigt nach dem Übertragen deine Spiele und den freien 
 | „Der Mnemo-Boy ist nicht da“ | einschalten, WLAN prüfen; mit **Adresse ändern** die IP-Adresse eintragen (Recalbox zeigt sie unter START → Netzwerk) |
 | Übertragen, aber nicht in der Liste | am Gerät START → Spieleliste aktualisieren, oder neu starten |
 | „… kann der Mnemo-Boy nichts anfangen“ | die Dateiendung gehört zu keiner Konsole der Liste |
+| GPi Case: Bild ist da, aber keine Taste und kein Ton | Steckt ein Ladekabel im Micro-USB-Anschluss des Pi? Abziehen. Daran hängen auch die Tasten, viele Ladegeräte blockieren sie. Strom nur über Batterien oder die runde Buchse am Gehäuse |
 | Super Nintendo oder Game Boy Advance ruckelt | der Pi Zero W ist dafür teils zu langsam |
 
 **Sicherheit:** Recalbox gibt seinen Ordner im Heimnetz ohne Passwort frei. Wer im selben WLAN ist, kann ihn lesen und ändern.

@@ -21,4 +21,4 @@ device (START, interface settings, theme) and "custom" for the start films.
 | `vorschau.py`, `demofilm.py` | show the theme without a device |
 
 Everything here is drawn or calculated, no maker's logos, no recordings. Font: Press Start 2P (SIL Open Font License, `schrift/`).
-Tested in the preview only, not on the device yet.
+Runs on a GPi Case with Pi Zero W and Recalbox 9.2.3.

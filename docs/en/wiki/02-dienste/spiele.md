@@ -8,10 +8,10 @@ handheld with Recalbox that gets its games over Wi-Fi and, if you like, looks li
 ## Status (2026-12-29)
 
 **Tested:** collection, free games and search in the browser, on a phone as well. On the real handheld (Retroflag GPi Case, Pi
-Zero W, Recalbox 9.2.3) only reading so far.
+Zero W, Recalbox 9.2.3): copying games, installing the design, the menu, and the detection of the buttons.
 
-**Not tested on the device yet:** copying, backing up saved games, and the design. These ran against a stand-in network folder.
-How the design looks on the small screen can only be seen on the device.
+**Not tested on the device yet:** backing up saved games, getting the former design back, playing the free games, and how loud
+the music is.
 
 ---
 
@@ -68,6 +68,7 @@ After copying, the tab **Mnemo-Boy** shows your games and the free space.
 | "Mnemo-Boy is not there" | switch it on, check the Wi-Fi; enter its IP address with **Change address** (Recalbox shows it under START → network) |
 | Copied, but not in the list | on the device START → update the games list, or restart |
 | "Mnemo-Boy cannot use …" | the file ending belongs to no console of the list |
+| GPi Case: there is a picture, but no button and no sound | Is a charging cable in the Micro USB port of the Pi? Pull it out. The buttons use the same line, and many chargers block it. Power only from batteries or the round socket of the case |
 | Super Nintendo or Game Boy Advance stutters | the Pi Zero W is partly too slow for them |
 
 **Security:** Recalbox shares its folder in the home network without a password. Anybody in the same Wi-Fi can read and change it.

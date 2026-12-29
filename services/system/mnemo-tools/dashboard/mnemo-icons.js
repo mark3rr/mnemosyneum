@@ -61,6 +61,7 @@
     laptop: '<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M3 19h18l-2-4H5z"/><path d="M11 17h2"/>',  // ADR-0172: Mac agent
     terminal: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M6 7h8v5H6zM6 15h.01M10 15h.01M14 15h.01M18 15h.01M7 17.5h10"/>',  // ADR-0217: Mnemo-Terminal
     wave: '<path d="M3 10v4M6.5 7v10M10 4v16M13.5 8v8M17 5.5v13M20.5 10v4"/>',  // ADR-0225: sound library
+    spiel: '<path d="M7 7h10a5 5 0 0 1 4.9 6l-.8 3.6a2.4 2.4 0 0 1-4.3.8L15.5 15.5h-7l-1.3 1.9a2.4 2.4 0 0 1-4.3-.8L2.1 13A5 5 0 0 1 7 7z"/><path d="M7.5 9.5v3M6 11h3M15.5 10h.01M17.5 12h.01"/>',  // ADR-0227: games
     clock: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M5 3 2 6M19 3l3 3"/>'  // ADR-0218: timed reminders
   };
 
@@ -78,6 +79,7 @@
       /netzwerk-scan|netzscan|network scan/.test(n) ? "radar" :  // ADR-0176
       /^karte$|^map$|landkarte/.test(n) ? "karte" :  // ADR-0177  // CSR editor (ADR-0141 addendum)
       /^tonbibliothek$|^sound library$/.test(n) ? "wave" :  // ADR-0225
+      /^spiele$|^games$/.test(n) ? "spiel" :  // ADR-0227
       /^erinnerungen$|^reminders$/.test(n) ? "clock" :  // ADR-0218
       /mnemo-terminal/.test(n) ? "terminal" :  // ADR-0217
       /mac-agent|^mac$/.test(n) ? "laptop" :  // ADR-0172

@@ -81,6 +81,7 @@ Wenn du dieses Wiki zum ersten Mal aufschlägst: lies zuerst
 - [Navidrome](02-dienste/navidrome.md) — dein Musik-Streaming-Server
 - [Gekaufte Musik holen](02-dienste/gekaufte-musik.md) — früher bei Apple gekaufte Lieder ohne iTunes über den Mac auf den Server laden
 - [Tonbibliothek](02-dienste/tonbibliothek.md) — Töne und Wörter aus Videos, Podcasts und Radio schneiden, sammeln und per Sprache abspielen
+- [Spiele und Mnemo-Boy](02-dienste/spiele.md) — Spielesammlung, freie Spiele und das Retro-Design für den Handheld
 - [Music Assistant](02-dienste/music-assistant.md) — Musik aus Navidrome auf allen Lautsprechern, steuerbar in Home Assistant
 - [TidalCycles (Strudel)](02-dienste/tidalcycles.md) — Live-Coding Musik im Browser, lokal gehostet, mit Beispiel-Tracks
 - [Vaultwarden](02-dienste/vaultwarden.md) — deine Passwortverwaltung

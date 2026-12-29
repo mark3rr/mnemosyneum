@@ -27,7 +27,7 @@
     { name: "Wissen", kacheln: ["Wissen hinzufügen", "Chat-Import", "Wissenskarte", "Wiki", "Rezepte"] },
     // ADR-0201: keep the two steps together without overwriting custom groups.
     { name: "Erstellen", kacheln: ["Kreativstudio", "Tonbibliothek", "Logo & SVG", "3D aus Fotos", "Forma CAD", "Slicer", "Fritzing", "TidalCycles", "Webprojekte"] },
-    { name: "Medien", kacheln: ["Immich", "Jellyfin", "Navidrome", "Music Assistant", "iCloud"] },
+    { name: "Medien", kacheln: ["Immich", "Jellyfin", "Navidrome", "Music Assistant", "Spiele", "iCloud"] },
     { name: "Zuhause", kacheln: ["Home Assistant", "Kameras", "OctoPrint", "Weckwort aufnehmen"] },
     { name: "Persönlich", kacheln: ["Gesundheit", "Karte", "Vaultwarden", "Erinnerungen", "Mitteilungen", "Alarme", "Morgenbriefing"] },
     { name: "Sicherheit & Netz", kacheln: ["Datenschutz", "Netzwerk-Scan", "Sicherheit", "Mnemo-Terminal", "CSR-Editor", "Pi-hole 1", "Pi-hole 2"] },

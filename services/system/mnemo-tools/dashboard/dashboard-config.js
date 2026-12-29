@@ -93,6 +93,14 @@ window.DASHBOARD_CONFIG = {
       description_en: "Cut, collect and play sounds & words",
     },
     {
+      // ADR-0227: game collection for the handheld Mnemo-Boy, free games, transfer over Wi-Fi.
+      name: "Spiele",
+      name_en: "Games",
+      app: "/spiele.html",
+      description: "Sammlung & freie Spiele für den Mnemo-Boy",
+      description_en: "Collection & free games for the Mnemo-Boy",
+    },
+    {
       // ADR-0197: Morgenbriefing je Person konfigurieren (Zeit, Kanäle, Inhalte).
       name: "Morgenbriefing",
       name_en: "Morning briefing",

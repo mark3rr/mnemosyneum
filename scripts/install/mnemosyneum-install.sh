@@ -149,7 +149,7 @@ run_long() {
 # (info instead of warning) -- requested in the tester feedback. The core
 # (Ollama, proxy, dashboard) can't be deselected. Choose via --ohne a,b or
 # interactively; remembered in install.conf (OHNE=...).
-COMPONENTS=(zigbee smarthome sprache musik matter wiki medien vaultwarden suche code 3d mcpo fritzing strudel slicer tonbibliothek)
+COMPONENTS=(zigbee smarthome sprache musik matter wiki medien vaultwarden suche code 3d mcpo fritzing strudel slicer tonbibliothek spiele)
 declare -A COMPONENT_TEXT=(
   [zigbee]="Zigbee2MQTT (braucht einen Zigbee-USB-Stick)"
   [smarthome]="Home Assistant + MQTT"
@@ -167,6 +167,7 @@ declare -A COMPONENT_TEXT=(
   [strudel]="TidalCycles/Strudel (Musik als Code im Browser)"
   [slicer]="Slicer (PrusaSlicer: STL -> G-Code für den 3D-Druck)"
   [tonbibliothek]="Tonbibliothek: schnelle Texterkennung und Stimmen (Modelle, bis 1,6 GB)"
+  [spiele]="Spiele: Übertragung auf den Handheld Mnemo-Boy und sein Design (kleine Programme)"
 )
 wanted() { [[ ",$OHNE," != *",$1,"* ]]; }
 # Part of the current run? With --hinzufuegen (NUR set) only the named
@@ -1032,6 +1033,13 @@ phase_services() {
   elif in_scope tonbibliothek || in_scope ""; then
     run bash "$REPO_ROOT/scripts/ton-einrichten.sh" >/dev/null && ok "Tonbibliothek: Modelle bereit (Kachel „Tonbibliothek“)" \
       || info "Tonbibliothek später nachholen: sudo scripts/ton-einrichten.sh"
+  fi
+  # Games (ADR-0227): the library works without them; the network share and the drawing tools are
+  # only needed for the handheld.
+  if ! wanted spiele; then info "Spiele abgewählt -- Sammlung ohne Verbindung zum Handheld"
+  elif in_scope spiele || in_scope ""; then
+    run env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends smbclient python3-pil python3-numpy librsvg2-bin ffmpeg >/dev/null \
+      && ok "Spiele: bereit (Kachel „Spiele“)" || info "Spiele: smbclient, python3-pil, python3-numpy und librsvg2-bin später nachinstallieren"
   fi
   # Wake word automation (Nemo): the scripts are a package template under
   # services/ki/wakeword/. Runtime data (venv, models, RECORDINGS)

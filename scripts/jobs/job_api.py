@@ -77,6 +77,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sprachen"))
 import sprachpakete  # ADR-0157: language packs (voices, HA pipelines) for page /sprachen
 import logo_manager  # ADR-0153: logo & SVG page (picture -> vector with sliders, sandboxed vectorizer)
 import studio_manager  # ADR-0183: private video drafts
+import spiele_manager  # ADR-0227: games for the handheld
 import ton_manager  # ADR-0225: sound library
 import ton_sammeln  # ADR-0225: collect words from podcasts
 import slicer_manager  # ADR-0201: isolated STL conversion
@@ -703,7 +704,7 @@ _rate_windows: dict[tuple[str, str], deque] = defaultdict(deque)
 # --- Rate limit and request log ----------------------------------------------
 # Minimum per minute for the cheap buckets. The client's own limit (usually 10) is
 # meant for expensive jobs; the phone alone polls four notices every 30 s.
-_BUCKET_MINDESTENS = {"notification": 30, "owner_action": 30, "voice": 40, "speech": 40, "settings": 60, "music_upload": 120, "sound": 180}
+_BUCKET_MINDESTENS = {"notification": 30, "owner_action": 30, "voice": 40, "speech": 40, "settings": 60, "music_upload": 120, "sound": 180, "games": 300}
 
 
 def _extllm_anwenden() -> bool:
@@ -731,6 +732,9 @@ def _rate_bucket(method: str, route: str) -> str:
     # The page asks for the state of a recording every second (ADR-0225).
     if route.startswith("/ton"):
         return "sound"
+    # One request per file when a whole folder of games is added (ADR-0227).
+    if route.startswith("/spiele"):
+        return "games"
     # One request per purchased song (ADR-0224).
     if route.startswith("/mac/musik/"):
         return "music_upload"
@@ -1784,6 +1788,8 @@ class Handler(BaseHTTPRequestHandler):
         # pass on spoken orders; <audio src> on the page brings a ticket instead of a key.
         if route.startswith("/ton/") and self._ton_ohne_schluessel(route):
             return
+        if route.startswith("/spiele/") and self._spiele_ohne_schluessel(route):      # ADR-0227
+            return
 
         # ADR-0117: camera image/stream via a short-lived ticket in the URL -- an
         # <img src=…> cannot send a key header. The page fetches the ticket
@@ -1948,6 +1954,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._handle_studio(route)
         if route == "/ton" or route.startswith("/ton/"):                              # ADR-0225
             return self._handle_ton(route)
+        if route == "/spiele" or route.startswith("/spiele/"):                        # ADR-0227
+            return self._handle_spiele(route)
         if m_site_up and self.command == "POST":
             return self._handle_site_upload(m_site_up.group(1))
         if route.startswith("/backup/"):
@@ -2330,6 +2338,86 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:  # noqa: BLE001 -- e.g. BackupError from the path check
             return self._error(400, "mac", str(exc))
         return self._error(404, "not_found", t(f"unbekannter Mac-Endpunkt {self.command} {route}", f"unknown Mac endpoint {self.command} {route}"))
+
+    # --- Games (ADR-0227) -------------------------------------------------------------------------------
+    def _spiele_ohne_schluessel(self, route: str) -> bool:
+        """Pictures and downloads: <img> and a link cannot send a key, so they carry a ticket."""
+        if self.command != "GET" or not ton_manager.ticket_gueltig((parse_qs(urlparse(self.path).query).get("ticket") or [""])[0]):
+            return False
+        arten = {"png": "image/png", "gif": "image/gif", "jpg": "image/jpeg", "webp": "image/webp"}
+        try:
+            if m := re.fullmatch(r"/spiele/([0-9a-f]{16})/bild", route):
+                pfad = spiele_manager.bild(m.group(1))
+                self._spiele_senden(pfad.read_bytes(), arten[pfad.suffix[1:]])
+            elif m := re.fullmatch(r"/spiele/frei/([\w.-]{1,120})/bild", route):
+                daten, art = spiele_manager.frei_bild(m.group(1))
+                self._spiele_senden(daten, arten[art])
+            elif m := re.fullmatch(r"/spiele/([0-9a-f]{16})/datei", route):
+                pfad = spiele_manager.datei(m.group(1))
+                self._spiele_senden(pfad.read_bytes(), "application/octet-stream", pfad.name)
+            else:
+                return False
+        except (spiele_manager.SpieleFehler, OSError) as exc:
+            self._error(getattr(exc, "code", 404), "spiele", str(exc) if isinstance(exc, spiele_manager.SpieleFehler) else t("Nicht gefunden", "not found"))
+        return True
+
+    def _spiele_senden(self, daten: bytes, art: str, name: str = ""):
+        self.send_response(200)
+        self.send_header("Content-Type", art)
+        self.send_header("Content-Length", str(len(daten)))
+        self.send_header("Cache-Control", "private, max-age=86400")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        if name:
+            self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + urllib.parse.quote(name))
+        self.end_headers()
+        self.wfile.write(daten)
+
+    def _handle_spiele(self, route: str):
+        """ADR-0227, administrators only:
+        GET  /spiele                        library, systems, running transfer, ticket
+        POST /spiele/hochladen              a file; X-Spiel-Dateiname, X-Spiel-System
+        POST /spiele/<id> {titel, stern}    change          POST /spiele/<id>/loeschen
+        GET  /spiele/frei?q=&system=&seite= free games      POST /spiele/frei/holen {slug}
+        GET  /spiele/geraet                 games on the handheld, free space
+        POST /spiele/geraet/adresse {geraet}, /senden {ids}, /holen and /loeschen {system, datei}, /staende,
+             /design {zurueck}: theme, music and start film onto the handheld"""
+        get, post = self.command == "GET", self.command == "POST"
+        frage = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+
+        def gut(daten, code=200):
+            return self._json_response(code, daten, cache=False)
+        try:
+            if get and route == "/spiele":
+                return gut({**spiele_manager.uebersicht(), "ticket": ton_manager.ticket()})
+            if get and route == "/spiele/frei":
+                seite = frage.get("seite", "1")
+                return gut(spiele_manager.frei_suchen(frage.get("q", ""), frage.get("system", ""), int(seite) if re.fullmatch(r"[0-9]{1,4}", seite) else 1))
+            if get and route == "/spiele/geraet":
+                return gut(spiele_manager.geraet())
+            if post and route == "/spiele/hochladen":
+                lengths = self.headers.get_all("Content-Length", [])
+                if "Transfer-Encoding" in self.headers or len(lengths) != 1 or not re.fullmatch(r"[1-9][0-9]{0,11}", lengths[0]):
+                    return self._error(400, "invalid_length", t("Ungültige Länge.", "Invalid length."))
+                self.close_connection = True                      # a refusal leaves the body unread
+                self.connection.settimeout(90)
+                return gut(spiele_manager.hochladen(urllib.parse.unquote(self.headers.get("X-Spiel-Dateiname", "")), self.headers.get("X-Spiel-System", ""),
+                                                    self.rfile.read, int(lengths[0])), 201)
+            b = self._read_json() if post else {}
+            if post and route == "/spiele/frei/holen":
+                return gut(spiele_manager.frei_holen(str(b.get("slug", ""))), 201)
+            if post and (m := re.fullmatch(r"/spiele/geraet/(adresse|senden|holen|loeschen|staende|design)", route)):
+                return gut({"adresse": lambda: spiele_manager.adresse_setzen(b.get("geraet")), "senden": lambda: spiele_manager.senden(b.get("ids")),
+                            "holen": lambda: spiele_manager.zurueckholen(b.get("system"), b.get("datei")),
+                            "loeschen": lambda: spiele_manager.auf_geraet_loeschen(b.get("system"), b.get("datei")),
+                            "design": lambda: spiele_manager.design(b.get("zurueck") is True),
+                            "staende": spiele_manager.staende_sichern}[m.group(1)]())
+            if post and (m := re.fullmatch(r"/spiele/([0-9a-f]{16})(/loeschen)?", route)):
+                return gut(spiele_manager.loeschen(m.group(1)) if m.group(2) else spiele_manager.aendern(m.group(1), b))
+        except spiele_manager.SpieleFehler as exc:
+            return self._error(exc.code, "spiele", str(exc))
+        except (ValueError, TypeError):
+            return self._error(400, "invalid_request", t("Ungültige Anfrage.", "Invalid request."))
+        return self._error(404, "not_found", t("Unbekannte Adresse.", "Unknown address."))
 
     # --- Sound library (ADR-0225) ---------------------------------------------------------------------
     def _ton_ohne_schluessel(self, route: str) -> bool:

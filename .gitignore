@@ -195,6 +195,7 @@ config/mnemo/mac-agent/
 # Shared-tool proposals waiting for the owner's confirmation (ADR-0213):
 # a queued note body or iMessage is the owner's own content -- never in git.
 config/mnemo/vorschlaege.json
+config/mnemo/spiele.json
 # Owner e-mail addresses for private knowledge (ADR-0106) -- personal data,
 # never in git; template: config/mnemo/privacy.example.json.
 config/mnemo/privacy.json

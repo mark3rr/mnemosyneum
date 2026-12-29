@@ -99,6 +99,7 @@ import zeit_erinnerungen  # ADR-0218: "Erinnere mich um 18 Uhr an …"
 import vorlesefluss  # ADR-0207: the voice starts with the first sentence
 import anmeldung  # ADR-0222: password for the dashboard in the browser
 import datenschutz  # ADR-0221: every privacy setting in one place
+import terminal_seiten  # ADR-0229: calendar, notes and lists on the Mnemo-Terminal
 import terminal_zustand  # ADR-0217: lock and last contact of the Mnemo-Terminal
 import mitteilungen  # ADR-0216: per service, whether and where notifications arrive
 import vorschlaege  # ADR-0213: "propose, then confirm in the app" queue for changing tools
@@ -1210,7 +1211,19 @@ class Handler(BaseHTTPRequestHandler):
              "timer": [{id, in_s, text}], the running timers to ring on the device.
         POST /v1/terminal/frage {text} -> a short plain-text answer from Mnemo,
              proxied to the Ask service (RAG).
+        GET  /v1/terminal/termine -> the next days from the calendar (ADR-0229).
+        POST /v1/terminal/notiz {id, text} -> PROPOSE a note; confirmed in the app like
+             the shopping items. The same id is accepted once.
+        GET  /v1/terminal/listen -> reminder lists shared by the iPhone app, open entries.
+        POST /v1/terminal/liste {id, liste, titel, aktion} -> PROPOSE an entry or a tick.
         """
+        if route == "/terminal/termine" and self.command == "GET":
+            try:
+                return self._json_response(200, terminal_seiten.termine(), cache=False)
+            except terminal_seiten.SeitenFehler as exc:
+                return self._error(exc.code, "calendar_unavailable", str(exc))
+        if route == "/terminal/listen" and self.command == "GET":
+            return self._json_response(200, terminal_seiten.listen(), cache=False)
         if route == "/terminal/einkaufen" and self.command == "GET":
             return self._json_response(200, self._einkaufsliste(), cache=False)
         if route == "/terminal/hinweise" and self.command == "GET":
@@ -1227,8 +1240,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json_response(200, {**liste, "timer": timer}, cache=False)
         if route == "/terminal/sprache" and self.command == "POST":   # push-to-talk (WAV)
             return self._handle_terminal_sprache()
-        if route in ("/terminal/einkaufen", "/terminal/frage") and self.command == "POST":
-            if int(self.headers.get("Content-Length", 0) or 0) > 4096:
+        if route in ("/terminal/einkaufen", "/terminal/frage", "/terminal/notiz", "/terminal/liste") and self.command == "POST":
+            if int(self.headers.get("Content-Length", 0) or 0) > (12288 if route == "/terminal/notiz" else 4096):
                 return self._error(413, "too_large", t("Anfrage zu groß.", "Request too large."))
             try:
                 body = self._read_json()
@@ -1236,6 +1249,16 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError
             except (json.JSONDecodeError, ValueError, TypeError):
                 return self._error(400, "invalid_request", t("Ungültige Anfrage", "invalid request"))
+            if route == "/terminal/notiz":
+                try:
+                    return self._json_response(201, {"notiz": terminal_seiten.notiz(body)}, cache=False)
+                except (terminal_seiten.SeitenFehler, werkzeuge.WerkzeugFehler, vorschlaege.VorschlagFehler) as exc:
+                    return self._error(exc.code, "invalid_request", str(exc))
+            if route == "/terminal/liste":
+                try:
+                    return self._json_response(201, {"liste": terminal_seiten.liste_aendern(body)}, cache=False)
+                except (terminal_seiten.SeitenFehler, erinnerungen.ErinnerungFehler) as exc:
+                    return self._error(exc.code, "invalid_request", str(exc))
             if route == "/terminal/einkaufen":
                 titel = str(body.get("titel", "")).strip()
                 if not titel:

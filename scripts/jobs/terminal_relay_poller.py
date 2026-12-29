@@ -198,6 +198,14 @@ def _antwort_fuer(art: str, klartext: str, local_key: str) -> str:
             wunsch = {}
         if isinstance(wunsch, dict) and wunsch.get("was") == "hinweise":
             return json.dumps(_local_get("/v1/terminal/hinweise", local_key), ensure_ascii=False)
+        if isinstance(wunsch, dict) and wunsch.get("was") == "termine":       # ADR-0229
+            return json.dumps(_local_get("/v1/terminal/termine", local_key), ensure_ascii=False)
+        if isinstance(wunsch, dict) and wunsch.get("was") == "notiz":
+            return json.dumps(_local_post("/v1/terminal/notiz", local_key, {"id": wunsch.get("id"), "text": wunsch.get("text")}), ensure_ascii=False)
+        if isinstance(wunsch, dict) and wunsch.get("was") == "listen":
+            return json.dumps(_local_get("/v1/terminal/listen", local_key), ensure_ascii=False)
+        if isinstance(wunsch, dict) and wunsch.get("was") == "liste":
+            return json.dumps(_local_post("/v1/terminal/liste", local_key, {k: wunsch.get(k) for k in ("id", "liste", "titel", "aktion")}), ensure_ascii=False)
         # Server status, key-less like the dashboard (/v1/stats = /api/stats).
         return json.dumps(_local_get("/v1/stats"), ensure_ascii=False)
     return json.dumps({"fehler": "unbekannte Operation"}, ensure_ascii=False)

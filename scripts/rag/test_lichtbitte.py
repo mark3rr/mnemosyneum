@@ -28,8 +28,8 @@ def bitte(satz):
     return lichtbitte(satz, RAEUME, LAMPEN)
 
 
-def lampe(name, raum, kann, an=False, da=True, kelvin=None):
-    return {"id": "light." + name.lower(), "name": name, "raum": raum, "an": an, "da": da, "kann": set(kann), "min": 2000, "max": 6500, "kelvin": kelvin}
+def lampe(name, raum, kann, an=False, da=True, kelvin=None, govee=False):
+    return {"id": "light." + name.lower(), "name": name, "raum": raum, "an": an, "da": da, "govee": govee, "kann": set(kann), "min": 2000, "max": 6500, "kelvin": kelvin}
 
 
 class SatzTest(unittest.TestCase):
@@ -74,6 +74,8 @@ class LampenTest(unittest.TestCase):
         self.assertEqual(self.auftrag("Mach das Licht warmweiß", [dimmbar], "Küche"), ([], "Lampe B kann nur heller und dunkler."))
         tot = [lampe("Stehlampe1", "Wohnzimmer", ["rgb"], da=False), lampe("Stehlampe2", "Wohnzimmer", ["rgb"], da=False)]
         self.assertEqual(self.auftrag("Mach das Licht rot", tot), ([], "Stehlampe1 und Stehlampe2 antworten gerade nicht. Ist der Strom an?"))
+        # Real case: the lamp had power, only its own app blocked the home network.
+        self.assertIn("LAN-Steuerung", self.auftrag("Mach das Licht lila", [lampe("Decke", "Wohnzimmer", ["rgb"], da=False, govee=True)])[1])
         aufrufe, antwort = self.auftrag("Mach das Licht rot", [*tot[:1], lampe("Decke", "Wohnzimmer", ["rgb"])])
         self.assertEqual((aufrufe, antwort), ([("light.decke", {"rgb_color": [255, 0, 0]})], "Okay, Wohnzimmer: rot. Stehlampe1 antwortet gerade nicht."))
 

@@ -215,6 +215,7 @@ Stehlampe eins aus“ und „Schalte das Licht im Wohnzimmer aus“.
 | Ein Wort wird falsch erkannt (z. B. „Mnemosyneum“ → „in dem Museum“, „im“ → „und“) | ungewöhnliches Wort, Raumhall, Abstand | näher ans Gerät sprechen; Wort in `compose/smarthome/sprache.yml` unter `--initial-prompt` ergänzen; größeres Modell (`--model`) |
 | „Der Sensor im Bereich … liefert gerade keinen Wert“ direkt nach einem Neustart von Home Assistant | Batteriesensoren melden sich erst beim nächsten Messintervall | ein paar Minuten warten |
 | „… antwortet gerade nicht. Ist der Strom an?“ | Lampe am Schalter ausgeschaltet oder nicht im WLAN | Lampe mit Strom versorgen; sie meldet sich nach kurzer Zeit selbst |
+| „… oder in der Govee-App fehlt die LAN-Steuerung“ | die Govee-Lampe hat Strom, nimmt aus dem Heimnetz aber nichts an | in der Govee-App einschalten, siehe [Govee-Lampen](../02-dienste/smarte-leuchtmittel.md#govee-lampen-einbinden) |
 | Es fragt immer „In welchem Raum?“ | das Sprachgerät hat in Home Assistant keinen Bereich | unter Einstellungen → Geräte beim Sprachgerät den Bereich eintragen |
 | „Im Bereich … wurde keine Leuchte gefunden“ | im Raum ist kein (freigegebenes) Licht hinterlegt | Gerät dem Bereich zuordnen bzw. für Assist freigeben |
 | Antwort von Home Assistant statt Wissen (oder umgekehrt) | Weiche falsch getroffen | Satz umformulieren; Wörter der Weiche stehen in `custom_components/mnemosyneum_conversation/weiche.py` |

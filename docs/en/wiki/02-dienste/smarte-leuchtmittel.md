@@ -3,7 +3,7 @@
 🇬🇧 **English** · 🇩🇪 [Deutsch](../../../wiki/02-dienste/smarte-leuchtmittel.md)
 
 Which smart bulbs can be added **locally** to Home Assistant – and which can't.
-Short version: **TP-Link Tapo, Zigbee and Matter yes**, **Amazon Basics no**
+Short version: **TP-Link Tapo, Govee, Zigbee and Matter yes**, **Amazon Basics no**
 (Alexa only). Background and setup below.
 
 ---
@@ -15,6 +15,7 @@ Short version: **TP-Link Tapo, Zigbee and Matter yes**, **Amazon Basics no**
 | **TP-Link Tapo** (e.g. L530E) | ✅ yes, local | integration "TP-Link Smart Home" (`tplink`); TP-Link account only for login, control stays in the house |
 | **Zigbee** (IKEA, Hue, Innr, Lidl …) | ✅ yes, local | via the Zigbee stick (ZHA or Zigbee2MQTT); no cloud |
 | **Matter** (with Matter logo) | ✅ yes, local | see [Matter](matter.md) |
+| **Govee (Wi-Fi)** (e.g. H6008) | ✅ yes, local | integration "Govee lights local"; switch on "LAN Control" per lamp in the Govee app (see below) |
 | **Amazon Basics Smart Bulb** | ❌ no | Alexa only, no local path without hardware hacking (see below) |
 
 Look for **"Works with Home Assistant"**, the **Matter logo** or **Zigbee** on
@@ -68,6 +69,28 @@ If a device still stays on TPAP:
 > Privacy note: the Tapo app warns that third-party compatibility may carry some
 > privacy risks. It is needed for local HA access, though; firmware-independent
 > and without this issue, **Zigbee** is the more robust alternative.
+
+---
+
+## Adding Govee lamps
+
+1. Set up the lamp in the **Govee Home** app (home Wi-Fi).
+2. In the app: tap the lamp → **gear** → switch on **"LAN Control"**. This is **per lamp**,
+   not for all of them together.
+3. In HA: **Settings → Devices & services → Add integration → "Govee lights local"**. Further
+   lamps are added by themselves afterwards.
+
+**Check:** the lamp shows "On" or "Off" in HA. If it stays "Unavailable":
+
+- **Does it have power?** Switched off at the wall, it disappears after about a minute and a half.
+- **Power is there and still unavailable?** Then "LAN Control" is off. This can also affect a lamp
+  that worked before. This command shows it on the server; if "unreachable" comes back, the lamp
+  refuses:
+
+```bash
+sudo tcpdump -ni any "icmp and host <LAMP-IP>" &
+echo '{"msg":{"cmd":"scan","data":{"account_topic":"reserve"}}}' > /dev/udp/<LAMP-IP>/4001
+```
 
 ---
 

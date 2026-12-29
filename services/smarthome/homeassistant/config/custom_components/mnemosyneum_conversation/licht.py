@@ -20,6 +20,8 @@ from .lichtbitte import lichtbitte, raum_im_satz
 MERKEN_S = 30                      # how long a question for the room waits for its answer
 SCHRITT_K = 700                    # "wärmer": clearly visible, but no jump
 _FARBIG = {"hs", "xy", "rgb", "rgbw", "rgbww"}
+# Govee lamps can have power and Wi-Fi and still refuse Home Assistant: each one needs "LAN Control" in its own app.
+_GOVEE = "govee_light_local"
 _offen: dict[str, tuple[float, dict]] = {}
 
 
@@ -35,7 +37,7 @@ def _lampen(hass: HomeAssistant) -> list[dict]:
         geraet = geraete.async_get(e.device_id) if e and e.device_id else None
         raum = raeume.async_get_area((e and e.area_id) or (geraet and geraet.area_id) or "")
         alle.append({"id": zustand.entity_id, "name": zustand.name, "raum": raum.name if raum else "", "an": zustand.state == STATE_ON,
-                     "da": zustand.state != STATE_UNAVAILABLE, "kann": set(zustand.attributes.get("supported_color_modes") or []),
+                     "da": zustand.state != STATE_UNAVAILABLE, "govee": bool(e) and e.platform == _GOVEE, "kann": set(zustand.attributes.get("supported_color_modes") or []),
                      "min": zustand.attributes.get("min_color_temp_kelvin") or 2200, "max": zustand.attributes.get("max_color_temp_kelvin") or 6500,
                      "kelvin": zustand.attributes.get("color_temp_kelvin")})
     return alle
@@ -65,7 +67,8 @@ def auftrag(wunsch: dict, lampen: list[dict], raum: str) -> tuple[list[tuple[str
     da = [x for x in gemeint if x["da"]]
     if not da:
         namen = _und([x["name"] for x in gemeint])
-        return [], f"{namen} {'antwortet' if len(gemeint) == 1 else 'antworten'} gerade nicht. Ist der Strom an?"
+        grund = "Entweder ist der Strom aus, oder in der Govee-App fehlt die LAN-Steuerung." if any(x["govee"] for x in gemeint) else "Ist der Strom an?"
+        return [], f"{namen} {'antwortet' if len(gemeint) == 1 else 'antworten'} gerade nicht. {grund}"
     # Any colour lamp can show a white; a white lamp cannot show a colour.
     noetig = _FARBIG if "farbe" in wunsch else _FARBIG | {"color_temp"}
     koennen = [x for x in da if x["kann"] & noetig]

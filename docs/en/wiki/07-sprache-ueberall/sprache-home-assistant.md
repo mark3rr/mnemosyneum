@@ -200,6 +200,7 @@ aus" and "Schalte das Licht im Wohnzimmer aus" work.
 | A word is misrecognized (e.g. "Mnemosyneum" → "in dem Museum") | unusual word, room echo, distance | speak closer to the device; add the word under `--initial-prompt` in `compose/smarthome/sprache.yml`; larger model (`--model`) |
 | "The sensor in area … isn't delivering a value" right after a Home Assistant restart | battery sensors only report at the next measuring interval | wait a few minutes |
 | "… antwortet gerade nicht. Ist der Strom an?" (does not answer) | the lamp is switched off at the wall or not in the Wi-Fi | give it power; it reports by itself after a short time |
+| "… oder in der Govee-App fehlt die LAN-Steuerung" (LAN control missing) | the Govee lamp has power, but accepts nothing from the home network | switch it on in the Govee app, see [Govee lamps](../02-dienste/smarte-leuchtmittel.md#adding-govee-lamps) |
 | It always asks "In welchem Raum?" (which room) | the voice device has no area in Home Assistant | enter the area at the voice device under Settings → Devices |
 | "No lamp found in area …" | no (exposed) light in that room | assign the device to the area or expose it to Assist |
 | Answer from Home Assistant instead of knowledge (or vice versa) | router chose wrongly | rephrase; the router's words are in `custom_components/mnemosyneum_conversation/weiche.py` |

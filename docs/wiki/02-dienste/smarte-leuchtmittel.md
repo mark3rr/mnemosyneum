@@ -1,7 +1,7 @@
 # Smarte Leuchtmittel in Home Assistant
 
 Welche smarten Glühbirnen sich **lokal** in Home Assistant einbinden lassen —
-und welche nicht. Kurzfassung: **TP-Link Tapo, Zigbee und Matter ja**,
+und welche nicht. Kurzfassung: **TP-Link Tapo, Govee, Zigbee und Matter ja**,
 **Amazon Basics nein** (Alexa-only). Hintergrund und Einrichtung unten.
 
 ---
@@ -13,6 +13,7 @@ und welche nicht. Kurzfassung: **TP-Link Tapo, Zigbee und Matter ja**,
 | **TP-Link Tapo** (z. B. L530E) | ✅ ja, lokal | Integration „TP-Link Smart Home" (`tplink`); TP-Link-Konto nur zur Anmeldung, Steuerung bleibt im Haus |
 | **Zigbee** (IKEA, Hue, Innr, Lidl …) | ✅ ja, lokal | über den Zigbee-Stick (ZHA bzw. Zigbee2MQTT); keine Cloud |
 | **Matter** (mit Matter-Logo) | ✅ ja, lokal | siehe [Matter](matter.md) |
+| **Govee (WLAN)** (z. B. H6008) | ✅ ja, lokal | Integration „Govee lights local"; „LAN Control" je Lampe in der Govee-App einschalten (siehe unten) |
 | **Amazon Basics Smart Bulb** | ❌ nein | Alexa-only, kein lokaler Weg ohne Hardware-Eingriff (siehe unten) |
 
 Faustregel: Auf der Verpackung/Birne auf **„Works with Home Assistant"**,
@@ -72,6 +73,28 @@ Falls ein Gerät trotzdem bei TPAP bleibt:
 > Drittanbieter-Kompatibilität gewisse Datenschutz-Risiken bergen kann. Für den
 > lokalen HA-Zugriff ist sie aber nötig; firmware-unabhängig und ohne dieses
 > Thema ist **Zigbee** die robustere Alternative.
+
+---
+
+## Govee-Lampen einbinden
+
+1. Lampe in der App **Govee Home** einrichten (Heim-WLAN).
+2. In der App: Lampe antippen → **Zahnrad** → **„LAN Control"** („LAN-Steuerung")
+   einschalten. Das gilt **je Lampe**, nicht für alle zusammen.
+3. In HA: **Einstellungen → Geräte & Dienste → Integration hinzufügen →
+   „Govee lights local"**. Weitere Lampen kommen danach von selbst dazu.
+
+**Prüfen:** Die Lampe steht in HA auf „An" oder „Aus". Bleibt sie „Nicht verfügbar":
+
+- **Hat sie Strom?** Ist sie am Wandschalter aus, verschwindet sie nach etwa eineinhalb Minuten.
+- **Strom da und trotzdem nicht verfügbar?** Dann ist „LAN Control" aus. Auch eine Lampe, die
+  schon einmal lief, kann das betreffen. Am Server zeigt es dieser Befehl; kommt
+  „unreachable" zurück, lehnt die Lampe ab:
+
+```bash
+sudo tcpdump -ni any "icmp and host <LAMPEN-IP>" &
+echo '{"msg":{"cmd":"scan","data":{"account_topic":"reserve"}}}' > /dev/udp/<LAMPEN-IP>/4001
+```
 
 ---
 

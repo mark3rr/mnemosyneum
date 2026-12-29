@@ -132,6 +132,27 @@ class SpieleTest(unittest.TestCase):
         with self.assertRaises(s.SpieleFehler):
             s.aufspielen_oder_merken(["0" * 16])
 
+    def test_spielliste_behaelt_fremde_eintraege(self):
+        k = self.laden("a.gb")["id"]
+        spiel = {**s._index()[k], "kennung": k, "titel": "Schöner Name", "text": "Worum es geht", "jahr": 1992}
+        dort = {"liste": "<gameList><game><path>./a.gb</path><name>a</name><playcount>3</playcount></game><game><path>b.gb</path><name>B</name></game></gameList>"}
+
+        def smb(befehle, zeit=60):
+            for b in befehle:
+                if b.startswith("get "):
+                    Path(b.split('"')[1]).write_text(dort["liste"])
+                elif b.startswith("put "):
+                    dort["liste"] = Path(b.split('"')[1]).read_text()
+                    dort["geschrieben"] = dort.get("geschrieben", 0) + 1
+            return ""
+        with mock.patch.object(s, "_smb", smb):
+            s._spielliste("gb", [spiel])
+            self.assertEqual(dort["liste"].count("<game>"), 2)
+            for teil in ("<name>Schöner Name</name>", "<playcount>3</playcount>", "<name>B</name>", "<desc>Worum es geht</desc>", "19920101T000000"):
+                self.assertIn(teil, dort["liste"])
+            s._spielliste("gb", [spiel])                           # nothing new, nothing written
+            self.assertEqual(dort["geschrieben"], 1)
+
     def test_abbruch_wird_wiederholt(self):
         with mock.patch.object(s.time, "sleep"), mock.patch.object(s, "_smb", side_effect=[s.SpieleFehler("weg"), s.SpieleFehler("weg"), ""]) as smb:
             s._mit_geduld(["ls"], 60)

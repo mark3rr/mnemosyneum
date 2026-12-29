@@ -417,6 +417,24 @@ def nachliefern() -> bool:
         return False
 
 
+def _erreichbar() -> bool:
+    try:
+        socket.create_connection((_ip(), 445), timeout=6).close()
+        return True
+    except (SpieleFehler, OSError):
+        return False
+
+
+def listen_pruefen() -> None:
+    """Each time the handheld is switched on: are our titles and pictures still in its lists? When its
+    menu ends after a game was played, it writes the list as it had read it at the start (2026-12-29)."""
+    dort = {(g["system"], g["datei"]) for g in geraet()["spiele"]}
+    spiele = [{**s, "kennung": k} for k, s in _index().items() if (s["system"], s["datei"]) in dort]
+    if spiele and not _auftrag.get("laeuft"):
+        _im_hintergrund(t("Bilder und Namen auf dem Mnemo-Boy werden geprüft", "checking pictures and names on Mnemo-Boy"), sorted({s["system"] for s in spiele}),
+                        lambda system: _spielliste(system, [s for s in spiele if s["system"] == system]))
+
+
 def _angekommen(kennung: str) -> None:
     with _lock:
         if kennung in (alle := _einstellung().get("wartet") or []):
@@ -425,10 +443,14 @@ def _angekommen(kennung: str) -> None:
 
 def schleife() -> None:
     """Started once by job_api.py."""
+    war_da = False
     while True:
         time.sleep(90)
         try:
-            nachliefern()
+            da = bool(_index()) and _erreichbar()
+            if da and not nachliefern() and not war_da:
+                listen_pruefen()
+            war_da = da
         except Exception as exc:  # noqa: BLE001 -- the next round tries again
             print(f"[spiele] {type(exc).__name__}", flush=True)
 
@@ -640,6 +662,7 @@ def _spielliste(system: str, spiele: list[dict]) -> None:
             wurzel = ET.parse(datei).getroot()
         except (SpieleFehler, ET.ParseError, OSError):
             wurzel = ET.Element("gameList")                    # none there yet
+        neu = False
         for s in spiele:
             kennung = s["kennung"]
             eintrag = next((g for g in wurzel.findall("game") if (g.findtext("path") or "").removeprefix("./") == s["datei"]), None)
@@ -649,11 +672,14 @@ def _spielliste(system: str, spiele: list[dict]) -> None:
             quelle = bibliothek() / BILDER / f"{kennung}.{s.get('bild')}"
             if s.get("bild") in ("png", "jpg") and quelle.is_file():
                 felder["image"] = f"media/mnemo/{kennung}.{s['bild']}"
-                bilder.append(f'put "{quelle}" "{kennung}.{s["bild"]}"')
+                if (eintrag.findtext("image") or "").removeprefix("./") != felder["image"]:
+                    bilder.append(f'put "{quelle}" "{kennung}.{s["bild"]}"')
             for name, wert in felder.items():
-                if wert:
-                    knoten = eintrag.find(name)
+                if wert and (eintrag.findtext(name) or "").strip().removeprefix("./") != wert.strip():
+                    knoten, neu = eintrag.find(name), True
                     (knoten if knoten is not None else ET.SubElement(eintrag, name)).text = wert
+        if not neu:
+            return
         ET.indent(wurzel)
         ET.ElementTree(wurzel).write(datei, encoding="utf-8", xml_declaration=True)
         if bilder:

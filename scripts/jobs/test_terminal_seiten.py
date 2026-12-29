@@ -108,9 +108,11 @@ class ListenTest(unittest.TestCase):
     def setUp(self):
         ordner = tempfile.TemporaryDirectory()
         self.addCleanup(ordner.cleanup)
-        p = unittest.mock.patch.object(ts, "BEKANNT_LISTEN", Path(ordner.name) / "l.json")
-        p.start()
-        self.addCleanup(p.stop)
+        self.cfg = Path(ordner.name) / "terminal-listen.json"
+        for name, wert in (("BEKANNT_LISTEN", Path(ordner.name) / "l.json"), ("CFG_LISTEN", self.cfg)):
+            p = unittest.mock.patch.object(ts, name, wert)
+            p.start()
+            self.addCleanup(p.stop)
         self.da = []
         self.lang = ("Sehr langer Eintrag " * 8).strip()
         eintraege = {"Haus": [{"titel": "Filter wechseln"}, {"titel": "Alt", "erledigt": True}, {"titel": self.lang}], "Einkaufen": [{"titel": "Milch"}], "KI-Aufgaben": [{"titel": "x"}]}
@@ -133,6 +135,30 @@ class ListenTest(unittest.TestCase):
         self.assertEqual(self.da, [("Haus", "Filter wechseln", "abhaken")])
         ts.liste_aendern({**a, "id": "20261229-180000-2", "titel": self.lang[:100].strip()}, self.quelle)
         self.assertEqual(self.da[1][1], self.lang)                   # the full title, or the app would not find it
+
+    def test_gekuerzter_titel_muss_eindeutig_sein(self):
+        gleich = "Sehr langer Anfang, der sich nicht unterscheidet, "
+        self.quelle.listen = lambda: {"Haus": {"eintraege": [{"titel": gleich + "rot"}, {"titel": gleich + "blau"}]}}
+        with self.assertRaises(ts.SeitenFehler) as f:
+            ts.liste_aendern({"id": "20261229-180000-5", "liste": "Haus", "titel": gleich[:40], "aktion": "abhaken"}, self.quelle)
+        self.assertEqual((f.exception.code, self.da), (409, []))
+
+    def test_abhaken_ohne_ja_nur_wo_erlaubt(self):                    # owner's decision 2026-12-29
+        self.quelle.mac_konfig = lambda: {"listen": ["Einkaufen", "KI-Aufgaben"]}
+        haken = {"id": "20261229-180000-6", "liste": "Einkaufen", "titel": "Milch", "aktion": "abhaken"}
+        for kaputt in (None, "[]", "{", '{"abhaken_ohne_ja": null}'):
+            if kaputt is not None:
+                self.cfg.write_text(kaputt)
+            with self.assertRaises(ts.SeitenFehler):
+                ts.liste_aendern(haken, self.quelle)
+        self.cfg.write_text('{"abhaken_ohne_ja": ["Einkaufen"]}')
+        ts.liste_aendern(haken, self.quelle)
+        self.assertEqual(self.da, [("Einkaufen", "Milch", "abhaken")])
+        for falsch in ({"aktion": "hinzufuegen"}, {"liste": "KI-Aufgaben", "titel": "x"}):       # ticking only, and only there
+            with self.assertRaises(ts.SeitenFehler):
+                ts.liste_aendern({**haken, "id": "20261229-180000-7", **falsch}, self.quelle)
+        self.assertEqual(len(self.da), 1)
+        self.assertTrue(next(l for l in ts.listen(self.quelle)["listen"] if l["name"] == "KI-Aufgaben")["nur_lesen"])
 
     def test_einkauf_abhaken(self):
         ts.liste_aendern({"id": "20261229-180000-4", "liste": "Einkaufen", "titel": "Milch", "aktion": "abhaken"}, self.quelle)

@@ -11,6 +11,9 @@
 # Used by: job_api.py (/v1/terminal/termine, /notiz, /listen, /liste)
 # Config:  config/mnemo/terminal-kalender.json, optional:
 #          {"kalender": ["calendar.familie"], "tage": 14}
+#          config/mnemo/terminal-listen.json, optional:
+#          {"abhaken_ohne_ja": ["Einkaufen"]} -- lists the Mac changes by itself in which
+#          the terminal may tick entries off all the same. The owner decides; default: none.
 # State:   generated/terminal/notizen.json, listen.json (ids that already arrived, no content)
 # =============================================================================
 from __future__ import annotations
@@ -28,6 +31,7 @@ REPO = Path(__file__).resolve().parents[2]
 CFG = REPO / "config" / "mnemo" / "terminal-kalender.json"
 HA_URL = "http://127.0.0.1:8123"
 HA_TOKEN_DATEI = REPO / "config" / "mnemo" / "zugaenge" / "ha-kameras.secret"
+CFG_LISTEN = REPO / "config" / "mnemo" / "terminal-listen.json"
 BEKANNT = REPO / "generated" / "terminal" / "notizen.json"
 BEKANNT_LISTEN = REPO / "generated" / "terminal" / "listen.json"
 MAX_TERMINE = 60
@@ -165,6 +169,15 @@ def _nur_lesen(name: str, quelle) -> bool:
     return name in (quelle.mac_konfig().get("listen") or [])
 
 
+def _abhaken_erlaubt(name: str) -> bool:
+    """The owner allowed ticking off in this list although nobody is asked again."""
+    try:
+        d = json.loads(CFG_LISTEN.read_text())
+        return isinstance(d, dict) and name in (d.get("abhaken_ohne_ja") or [])
+    except (OSError, ValueError, TypeError):
+        return False
+
+
 def listen(quelle=None) -> dict:
     """{"listen": [{name, nur_lesen, eintraege: [title], wartet: [{titel, aktion}]}]}, open entries."""
     if quelle is None:
@@ -172,7 +185,7 @@ def listen(quelle=None) -> dict:
     wartet = quelle.offene_aenderungen("alle")
     aus = []
     for name, daten in sorted(_sichtbar(quelle).items(), key=lambda p: str(p[0]).lower())[:MAX_LISTEN]:
-        aus.append({"name": str(name)[:80], "nur_lesen": _nur_lesen(name, quelle),
+        aus.append({"name": str(name)[:80], "nur_lesen": _nur_lesen(name, quelle) and not _abhaken_erlaubt(name),
                     "eintraege": [str(r.get("titel") or "").strip()[:MAX_TITEL] for r in daten.get("eintraege") or [] if not r.get("erledigt")][:MAX_JE_LISTE],
                     "wartet": [{"titel": str(w.get("titel") or "")[:MAX_TITEL], "aktion": w.get("aktion")} for w in wartet if w.get("liste") == name][:20]})
     return {"listen": aus}
@@ -196,13 +209,16 @@ def liste_aendern(body: dict, quelle=None) -> str:
     daten = (quelle.listen() or {}).get(name)             # the shopping list, too
     if daten is None:
         raise SeitenFehler("Diese Liste gibt es nicht", 404)
-    if _nur_lesen(name, quelle):
+    if _nur_lesen(name, quelle) and not (aktion == "abhaken" and _abhaken_erlaubt(name)):
         raise SeitenFehler("Diese Liste ist am Terminal nur zum Lesen", 403)
     if not titel or len(titel) > 200 or aktion not in ("hinzufuegen", "abhaken"):
         raise SeitenFehler("Ungültige Änderung")
     if aktion == "abhaken":                               # the terminal may have got a shortened title
         alle = [str(r.get("titel") or "").strip() for r in daten.get("eintraege") or []]
         if titel not in alle and len(titel) >= 30:
-            titel = next((voll for voll in alle if voll.startswith(titel)), titel)
+            passend = {voll for voll in alle if voll.startswith(titel)}
+            if len(passend) > 1:                          # never guess which one was meant
+                raise SeitenFehler("Mehrere Einträge beginnen so, bitte in Apple Erinnerungen abhaken", 409)
+            titel = next(iter(passend), titel)
     _einmal(BEKANNT_LISTEN, kennung, lambda: quelle.vorschlagen(name, titel, aktion))
     return kennung

@@ -92,7 +92,20 @@ Beispiele:
 | „Wie warm ist es im Badezimmer?“ / „Wie hoch ist die Luftfeuchtigkeit im Wohnzimmer?“ | Home Assistant (Sensoren des Raums) |
 | „Welche Lichter sind an?“ | Home Assistant |
 | „Mache das Licht im Badezimmer aus“ | Home Assistant (schaltet freigegebene Geräte) |
+| „Schalte das Licht auf warmweiß“ | Mnemosyneum stellt die Lampen ein, siehe unten |
 | „Was ist das Mnemosyneum?“ | Wissensbasis |
+
+### Farben und Weißtöne
+
+- **Weißtöne:** Kerzenlicht, warmweiß, neutralweiß, kaltweiß, Tageslicht oder eine Zahl („auf 3000 Kelvin“). „Gemütlich“ gilt
+  als warmweiß.
+- **Farben:** rot, orange, gelb, gold, grün, türkis, blau, lila, violett, rosa, pink und magenta, dazu hellblau, dunkelblau,
+  hellgrün und dunkelgrün.
+- **Schrittweise:** „Mach das Licht wärmer“ oder „kälter“. Eine Helligkeit darf dabeistehen: „Licht auf blau, 40 Prozent“.
+
+Nennst du einen Raum oder eine Lampe, gilt der Wunsch dort, sonst im Raum des Sprachgeräts. Weiß das Mnemosyneum den Raum
+nicht, fragt es nach. Leuchtet im Raum schon etwas, ändern sich nur diese Lampen, sonst gehen sie an. Kann eine Lampe keine
+Farben oder antwortet sie nicht, sagt es das.
 
 ### Eigene Sprachbefehle (Kommando ausführen)
 
@@ -201,6 +214,8 @@ Stehlampe eins aus“ und „Schalte das Licht im Wohnzimmer aus“.
 | „No text recognized“ | nichts oder zu leise gesprochen | Mikrofon antippen, dann sprechen; näher ans Gerät |
 | Ein Wort wird falsch erkannt (z. B. „Mnemosyneum“ → „in dem Museum“, „im“ → „und“) | ungewöhnliches Wort, Raumhall, Abstand | näher ans Gerät sprechen; Wort in `compose/smarthome/sprache.yml` unter `--initial-prompt` ergänzen; größeres Modell (`--model`) |
 | „Der Sensor im Bereich … liefert gerade keinen Wert“ direkt nach einem Neustart von Home Assistant | Batteriesensoren melden sich erst beim nächsten Messintervall | ein paar Minuten warten |
+| „… antwortet gerade nicht. Ist der Strom an?“ | Lampe am Schalter ausgeschaltet oder nicht im WLAN | Lampe mit Strom versorgen; sie meldet sich nach kurzer Zeit selbst |
+| Es fragt immer „In welchem Raum?“ | das Sprachgerät hat in Home Assistant keinen Bereich | unter Einstellungen → Geräte beim Sprachgerät den Bereich eintragen |
 | „Im Bereich … wurde keine Leuchte gefunden“ | im Raum ist kein (freigegebenes) Licht hinterlegt | Gerät dem Bereich zuordnen bzw. für Assist freigeben |
 | Antwort von Home Assistant statt Wissen (oder umgekehrt) | Weiche falsch getroffen | Satz umformulieren; Wörter der Weiche stehen in `custom_components/mnemosyneum_conversation/weiche.py` |
 | „Wie wird das Wetter morgen?“ → „kein Bereich …“, „existiert nicht“ oder erfundene Werte | der eingebaute Assist-Intent kennt nur die starre Frage „Wie ist das Wetter?“ (nur Momentanwert, keine Vorhersage), das Sprachmodell würde raten | **gelöst in der Integration selbst**: Wetterfragen beantwortet `custom_components/mnemosyneum_conversation/wetter.py` direkt aus der HA-Wetter-Entität (aktuell + Vorhersage heute/morgen, inkl. Regenhinweis). Erkannt wird das an Wetterwörtern in `weiche.py` (`ist_wetterfrage`). Voraussetzung: in HA existiert eine `weather.*`-Entität (z. B. `weather.forecast_home`) |

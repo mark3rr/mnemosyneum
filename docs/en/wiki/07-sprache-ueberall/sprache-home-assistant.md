@@ -87,7 +87,22 @@ Examples:
 | "Wie warm ist es im Badezimmer?" / "Wie hoch ist die Luftfeuchtigkeit im Wohnzimmer?" | Home Assistant (the room's sensors) |
 | "Welche Lichter sind an?" | Home Assistant |
 | "Mache das Licht im Badezimmer aus" | Home Assistant (switches exposed devices) |
+| "Schalte das Licht auf warmweiß" (warm white) | Mnemosyneum sets the lamps, see below |
 | "Was ist das Mnemosyneum?" | knowledge base |
+
+### Colours and shades of white
+
+The sentences are German:
+
+- **Whites:** Kerzenlicht (candle), warmweiß, neutralweiß, kaltweiß, Tageslicht (daylight) or a number ("auf 3000 Kelvin").
+  "Gemütlich" (cosy) counts as warm white.
+- **Colours:** rot, orange, gelb, gold, grün, türkis, blau, lila, violett, rosa, pink and magenta, also hellblau, dunkelblau,
+  hellgrün and dunkelgrün.
+- **Step by step:** "Mach das Licht wärmer" (warmer) or "kälter" (colder). A brightness may be added: "Licht auf blau, 40 Prozent".
+
+If you name a room or a lamp, the wish counts there, otherwise in the room of the voice device. If Mnemosyneum does not know the
+room, it asks. If something is lit in the room, only those lamps change, otherwise they are switched on. If a lamp cannot show
+colours or does not answer, it says so.
 
 ### Custom voice commands (running a command)
 
@@ -184,6 +199,8 @@ aus" and "Schalte das Licht im Wohnzimmer aus" work.
 | "No text recognized" | nothing or too quietly spoken | tap the microphone, then speak; closer to the device |
 | A word is misrecognized (e.g. "Mnemosyneum" → "in dem Museum") | unusual word, room echo, distance | speak closer to the device; add the word under `--initial-prompt` in `compose/smarthome/sprache.yml`; larger model (`--model`) |
 | "The sensor in area … isn't delivering a value" right after a Home Assistant restart | battery sensors only report at the next measuring interval | wait a few minutes |
+| "… antwortet gerade nicht. Ist der Strom an?" (does not answer) | the lamp is switched off at the wall or not in the Wi-Fi | give it power; it reports by itself after a short time |
+| It always asks "In welchem Raum?" (which room) | the voice device has no area in Home Assistant | enter the area at the voice device under Settings → Devices |
 | "No lamp found in area …" | no (exposed) light in that room | assign the device to the area or expose it to Assist |
 | Answer from Home Assistant instead of knowledge (or vice versa) | router chose wrongly | rephrase; the router's words are in `custom_components/mnemosyneum_conversation/weiche.py` |
 | "Wie wird das Wetter morgen?" → "no area …" or made-up values | the built-in Assist intent only knows the fixed question "how is the weather?" (current value only) | **solved in the integration itself**: `custom_components/mnemosyneum_conversation/wetter.py` answers weather questions directly from the HA weather entity (current + forecast today/tomorrow, including rain). Requirement: a `weather.*` entity exists in HA (e.g. `weather.forecast_home`) |

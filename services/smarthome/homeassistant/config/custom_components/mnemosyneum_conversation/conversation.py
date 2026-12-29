@@ -7,7 +7,7 @@ es im Badezimmer?", "Schalte das Licht ein") first go to Home Assistant's
 built-in Assist agent, everything else to the
 Mnemosyneum knowledge base -- decided in weiche.py. So ONE
 Assist pipeline "Mnemosyneum" suffices for home and knowledge.
-Music goes to Music Assistant (musik.py, ADR-0223).
+Music goes to Music Assistant (musik.py, ADR-0223), colours of the light to licht.py (ADR-0228).
 
 Sprint 013 (ADR-0045, Prioritaet 2): streams the answer into Home
 Assistant's own chat log via async_add_delta_content_stream(), the
@@ -37,6 +37,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import API_KEY_FILE, ASK_API_STREAM_URL, DOMAIN
+from .licht import licht_antwort
 from .musik import musik_antwort
 from .musikbitte import schnittbitte
 from .ton import schneiden
@@ -147,6 +148,15 @@ class MnemosyneumConversationAgent(ConversationEntity):
             chat_log.async_add_assistant_content_without_tools(
                 conversation.AssistantContent(agent_id=user_input.agent_id, content=antwort))
             return conversation.async_get_result_from_chat_log(user_input, chat_log)
+
+        # Colour and warmth of the light, which the built-in German sentences know only in part
+        # (ADR-0228). After the music, so that "Spiel Blaues Licht" stays a song.
+        if not ohne_haus and not geraetesache(user_input.text):
+            antwort = await licht_antwort(self.hass, user_input.text, user_input.device_id, user_input.context)
+            if antwort is not None:
+                chat_log.async_add_assistant_content_without_tools(
+                    conversation.AssistantContent(agent_id=user_input.agent_id, content=antwort))
+                return conversation.async_get_result_from_chat_log(user_input, chat_log)
 
         if not ohne_haus and ist_wetterfrage(user_input.text):
             antwort = await wetter_antwort(self.hass)

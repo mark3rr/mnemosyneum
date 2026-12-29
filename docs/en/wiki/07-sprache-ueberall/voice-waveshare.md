@@ -12,8 +12,8 @@ chips are different.
 ## Status (2026-12-29)
 
 **Tested on the device:** operation in the Wi-Fi and in Home Assistant, wake word, microphone, answers, start sound,
-updates over Wi-Fi, and learning from use (27 right wake-ups and 1 wrong one on the first evening, with the strict
-threshold 0.99).
+updates over Wi-Fi, and learning from use (46 right wake-ups and 3 wrong ones in the first 22 hours, with the
+strict threshold 0.99).
 
 **Tested on a computer only, not on the device yet:** the setup Wi-Fi with its page, further networks, the way over the
 relay and the password for updates. Building from this package with "Okay Nabu" works, it has not been flashed like that.

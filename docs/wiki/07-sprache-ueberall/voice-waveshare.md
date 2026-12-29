@@ -12,7 +12,8 @@ Mikrofon- und Tonbausteine andere sind.
 ## Stand (2026-12-29)
 
 **Am Gerät geprüft:** Betrieb im WLAN und in Home Assistant, Weckwort, Mikrofon, Antworten, Startton, Updates über das
-WLAN und das Lernen aus dem Gebrauch (am ersten Abend 27 richtige Aufwecker und 1 falscher, bei strenger Schwelle 0,99).
+WLAN und das Lernen aus dem Gebrauch (in den ersten 22 Stunden 46 richtige
+Aufwecker und 3 falsche, bei strenger Schwelle 0,99).
 
 **Nur am Computer geprüft, noch nicht am Gerät:** das Einrichtungs-WLAN mit seiner Seite, weitere WLANs, der Weg über
 das Relais und das Passwort für Updates. Der Bau aus diesem Paket mit „Okay Nabu“ gelingt, aufgespielt wurde er so noch

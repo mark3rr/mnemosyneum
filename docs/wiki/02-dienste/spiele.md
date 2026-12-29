@@ -48,8 +48,8 @@ in einen Ordner.
 ### Das Mnemo-Design
 
 Im selben Reiter spielt **Mnemo-Design aufspielen** drei Dinge auf: ein Menü in Pixelgrafik mit Glitch und Bildröhre, einen
-Startfilm mit dem Startton von Mnemo-Terminal und Mnemo-Voice, und ein ruhiges Synthie-Stück als Hintergrundmusik. Das dauert
-gut eine Minute, danach das Gerät einmal aus- und einschalten.
+Startfilm mit dem Startton von Mnemo-Terminal und Mnemo-Voice, und zwei ruhige Synthie-Stücke als Hintergrundmusik. Das dauert
+etwa zwei Minuten, danach das Gerät einmal aus- und einschalten.
 
 Bilder und Musik sind berechnet und dürfen weitergegeben werden. Die Quellen liegen in `apps/mnemo-boy`.
 

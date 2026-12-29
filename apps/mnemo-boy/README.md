@@ -16,7 +16,7 @@ device (START, interface settings, theme) and "custom" for the start films.
 | `zeichnungen.py` | the consoles as line drawings, and which system gets which one |
 | `pixel.py` | palette, dithering, glitch, glow and glass of the tube |
 | `bauen.py` | sprites, scenes, lettering and `theme.xml` for all systems in `systeme.json` |
-| `musik.py` | "Mnemosyne 1984", calculated, loops without a gap |
+| `musik.py` | "Mnemosyne 1984" and "Nachtlicht 1986", calculated; two, because Recalbox never repeats a file at once |
 | `startfilm.py` | the start film; its sound is `../mnemo-terminal/sd-card/startton.wav` |
 | `vorschau.py`, `demofilm.py` | show the theme without a device |
 

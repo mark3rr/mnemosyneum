@@ -106,6 +106,15 @@ class SpieleTest(unittest.TestCase):
         self.assertEqual([(g["system"], g["titel"], g["hier"]) for g in d["spiele"]], [("gb", "Mein Spiel", True)])     # no gamelist, no port
         self.assertEqual(d["frei"], 1024 * 1000)
 
+    def test_letzte_adresse_wenn_der_name_schweigt(self):
+        gut = [(0, 0, 0, "", ("192.168.7.5", 445))]
+        with mock.patch.object(s.socket, "getaddrinfo", side_effect=[OSError(), gut, *[OSError()] * 4]), mock.patch.object(s.socket, "create_connection") as da:
+            self.assertEqual(s._ip(), "192.168.7.5")
+            self.assertEqual(s._ip(), "192.168.7.5")                        # the name is lost, the device still answers
+            da.assert_called_once()
+        with mock.patch.object(s.socket, "getaddrinfo", side_effect=OSError()), mock.patch.object(s.socket, "create_connection", side_effect=OSError()), self.assertRaises(s.SpieleFehler):
+            s._ip()
+
     def test_abbruch_wird_wiederholt(self):
         with mock.patch.object(s.time, "sleep"), mock.patch.object(s, "_smb", side_effect=[s.SpieleFehler("weg"), s.SpieleFehler("weg"), ""]) as smb:
             s._mit_geduld(["ls"], 60)

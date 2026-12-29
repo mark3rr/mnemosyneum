@@ -48,8 +48,8 @@ day.
 ### The Mnemo design
 
 In the same tab, **Install the Mnemo design** installs three things: a menu in pixel graphics with glitches and an old tube, a
-start film with the start sound of Mnemo-Terminal and Mnemo-Voice, and a calm synthesizer piece as background music. It takes a
-good minute, then switch the device off and on once.
+start film with the start sound of Mnemo-Terminal and Mnemo-Voice, and two calm synthesizer pieces as background music. It takes
+about two minutes, then switch the device off and on once.
 
 Pictures and music are calculated and may be passed on. The sources are in `apps/mnemo-boy`.
 

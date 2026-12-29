@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Calculates the background music of Mnemo-Boy: a calm piece in the style of the eighties synthesizers.
+"""Calculates the background music of Mnemo-Boy: two calm pieces in the style of the eighties synthesizers.
 
 Nothing is sampled or quoted, every note is computed here, so the music may be passed on freely.
-The piece ends where it begins: echo and reverb run over the end into the start, it loops without a gap.
-    python3 musik.py <file.ogg>      also .wav or .mp3; takes about a minute
+Each ends where it begins: echo and reverb run over the end into the start, it loops without a gap.
+    python3 musik.py <file.ogg> ["Nachtlicht 1986"]      also .wav or .mp3; takes about a minute
 Needs numpy and ffmpeg. Everything is random with a fixed seed: the same file every time.
 """
 import subprocess
@@ -12,21 +12,40 @@ import sys
 import numpy as np
 
 R = 32000                       # enough for the tiny speaker and for headphones
-BPM = 80
-SCHLAG = 60 / BPM
-TAKT = 4 * SCHLAG
 TAKTE = 48
-N = int(round(TAKTE * TAKT * R))
-W = np.random.default_rng(1984)
 
-# Two bars per chord: bass, then the notes of the pad (MIDI numbers).
-TEIL_A = [(45, (57, 60, 64, 67, 71)), (41, (57, 60, 64, 67, 69)), (36, (55, 59, 62, 64, 67)), (43, (55, 59, 62, 66, 69))]      # Am9 Fmaj9 Cmaj9 G
-TEIL_B = [(38, (57, 60, 64, 65, 69)), (45, (55, 60, 64, 67, 71)), (41, (57, 60, 64, 65, 72)), (40, (55, 59, 62, 64, 67))]      # Dm9 Am7 Fmaj7 Em7
-FOLGE = TEIL_A * 3 + TEIL_B + TEIL_A + TEIL_B                                          # 24 chords = 48 bars
-# Melody: (bar, beat, length in beats, note); quiet, with room for the echo.
-MELODIE = [(16, 0, 3, 76), (16, 3, 1, 74), (17, 0, 3, 71), (18, 0, 2, 72), (18, 2, 2, 69), (19, 1, 3, 67), (20, 0, 3, 74), (20, 3, 1, 72), (21, 0, 4, 71),
-           (22, 0, 1.5, 69), (22, 1.5, 2.5, 71), (23, 0, 4, 74), (24, 0, 3, 77), (24, 3, 1, 76), (25, 0, 4, 72), (26, 0, 3, 76), (26, 3, 1, 74), (27, 0, 4, 71),
-           (28, 0, 2, 72), (28, 2, 2, 74), (29, 0, 4, 76), (30, 0, 3, 79), (30, 3, 1, 78), (31, 0, 4, 76)]
+# Two pieces, because Recalbox never plays the same file twice in a row: with a single one it was
+# silent after the first time (2026-12-29). Two bars per chord: bass, then the notes of the pad
+# (MIDI numbers). Order of the parts: A A A B A B. Melody: (bar, beat, length in beats, note).
+STUECKE = {
+    "Mnemosyne 1984": {
+        "bpm": 80, "saat": 1984, "muster": (0, 2, 4, 1, 3, 4, 2, 1), "bum": (0, 2.5), "klatsch": (1, 3),
+        "a": [(45, (57, 60, 64, 67, 71)), (41, (57, 60, 64, 67, 69)), (36, (55, 59, 62, 64, 67)), (43, (55, 59, 62, 66, 69))],      # Am9 Fmaj9 Cmaj9 G
+        "b": [(38, (57, 60, 64, 65, 69)), (45, (55, 60, 64, 67, 71)), (41, (57, 60, 64, 65, 72)), (40, (55, 59, 62, 64, 67))],      # Dm9 Am7 Fmaj7 Em7
+        "melodie": [(16, 0, 3, 76), (16, 3, 1, 74), (17, 0, 3, 71), (18, 0, 2, 72), (18, 2, 2, 69), (19, 1, 3, 67), (20, 0, 3, 74), (20, 3, 1, 72), (21, 0, 4, 71),
+                    (22, 0, 1.5, 69), (22, 1.5, 2.5, 71), (23, 0, 4, 74), (24, 0, 3, 77), (24, 3, 1, 76), (25, 0, 4, 72), (26, 0, 3, 76), (26, 3, 1, 74), (27, 0, 4, 71),
+                    (28, 0, 2, 72), (28, 2, 2, 74), (29, 0, 4, 76), (30, 0, 3, 79), (30, 3, 1, 78), (31, 0, 4, 76)],
+    },
+    "Nachtlicht 1986": {
+        "bpm": 72, "saat": 1986, "muster": (0, 1, 2, 4, 3, 2, 4, 1), "bum": (0,), "klatsch": (2,),
+        "a": [(38, (57, 60, 64, 65, 69)), (46, (57, 58, 62, 65, 69)), (41, (57, 60, 64, 67, 69)), (36, (55, 60, 62, 64, 67))],      # Dm9 Bbmaj7 Fmaj9 Cadd9
+        "b": [(43, (58, 62, 65, 69, 70)), (45, (55, 60, 64, 67, 72)), (46, (58, 60, 62, 65, 69)), (45, (57, 62, 64, 67, 69))],      # Gm9 Am7 Bbadd9 A7sus4
+        "melodie": [(16, 0, 2, 69), (16, 2, 2, 72), (17, 0, 4, 76), (18, 0, 3, 74), (18, 3, 1, 72), (19, 0, 4, 69), (20, 0, 2, 72), (20, 2, 2, 76), (21, 0, 4, 79),
+                    (22, 0, 3, 76), (22, 3, 1, 74), (23, 0, 4, 72), (24, 0, 2, 74), (24, 2, 2, 77), (25, 0, 4, 82), (26, 0, 3, 79), (26, 3, 1, 76), (27, 0, 4, 72),
+                    (28, 0, 2, 74), (28, 2, 2, 77), (29, 0, 4, 81), (30, 0, 3, 79), (30, 3, 1, 76), (31, 0, 4, 74)],
+    },
+}
+
+
+def waehlen(name):
+    """Sets tempo, chords and chance for one piece; the voices below read them."""
+    global S, SCHLAG, TAKT, N, FOLGE, W
+    S = STUECKE[name]
+    SCHLAG = 60 / S["bpm"]
+    TAKT = 4 * SCHLAG
+    N = int(round(TAKTE * TAKT * R))
+    FOLGE = S["a"] * 3 + S["b"] + S["a"] + S["b"]                                      # 24 chords = 48 bars
+    W = np.random.default_rng(S["saat"])
 
 
 def hz(note):
@@ -90,7 +109,7 @@ def bass():
 def arpeggio():
     """Running sixteenths; they fade in out of nothing and wander from side to side."""
     l, r = np.zeros(N), np.zeros(N)
-    muster = (0, 2, 4, 1, 3, 4, 2, 1)
+    muster = S["muster"]
     for i, (_, akkord) in enumerate(FOLGE):
         for k in range(32):
             zeit = i * 2 * TAKT + k * SCHLAG / 4
@@ -109,7 +128,7 @@ def arpeggio():
 def melodie():
     """A soft bell-like voice with vibrato that comes late, as played by hand."""
     s = np.zeros(N)
-    for takt, schlag, laenge, note in MELODIE + [(t + 16, a, b, n) for t, a, b, n in MELODIE if t < 24 and t >= 20]:
+    for takt, schlag, laenge, note in S["melodie"] + [(t + 16, a, b, n) for t, a, b, n in S["melodie"] if 20 <= t < 24]:
         dauer = laenge * SCHLAG + .5
         n = int(dauer * R)
         t = np.arange(n) / R
@@ -133,9 +152,9 @@ def schlagzeug():
         if takt < 12 or 32 <= takt < 36 or takt >= 44:
             continue
         z = takt * TAKT
-        for schlag in (0, 2.5):
+        for schlag in S["bum"]:
             legen(trocken, z + schlag * SCHLAG, bum * (1 if schlag == 0 else .7))
-        for schlag in (1, 3):
+        for schlag in S["klatsch"]:
             legen(trocken, z + schlag * SCHLAG, klatsch)
             legen(hall, z + schlag * SCHLAG, klatsch)
         for k in range(8):
@@ -217,9 +236,10 @@ def stueck():
 
 
 if __name__ == "__main__":
+    ziel, name = sys.argv[1], (sys.argv[2:] or list(STUECKE))[0]
+    waehlen(name)
     ton = (stueck().T * 32767).astype("<i2").tobytes()
-    ziel = sys.argv[1]
     codec = {"ogg": ["-c:a", "libvorbis", "-q:a", "4"], "mp3": ["-c:a", "libmp3lame", "-b:a", "160k"]}.get(ziel.rsplit(".", 1)[-1], [])
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "s16le", "-ar", str(R), "-ac", "2", "-i", "-", "-map_metadata", "-1",
-                    "-metadata", "title=Mnemosyne 1984", "-metadata", "artist=Mnemosyneum", *codec, ziel], input=ton, check=True)
+                    "-metadata", f"title={name}", "-metadata", "artist=Mnemosyneum", *codec, ziel], input=ton, check=True)
     print(f"{N / R:.1f} s -> {ziel}")

@@ -5,6 +5,7 @@ Made for the 320 x 240 screen of a Retroflag GPi Case with a Pi Zero W, so every
 ready-made picture and nothing has to be animated or scaled on the slow device.
     python3 bauen.py [folder]             default: ausgabe/ next to this file
     python3 bauen.py --alles [folder]     also the music and the start film
+    python3 bauen.py --deutsch ...        German names for favourites and the like
     python3 bauen.py --kacheln <folder>   only the sprites for the dashboard page
 Result: <folder>/themes/mnemo-boy, to be copied to the share of the Recalbox.
 Needs Pillow, numpy and rsvg-convert. Systems: systeme.json (names as Recalbox knows them).
@@ -32,9 +33,15 @@ ARTEN = {
 # Type numbers of the Recalbox interface.
 TYP = {1: "arcade", 2: "console", 3: "handheld", 4: "computer", 5: "fantasy", 6: "spiel", 7: "spiel", 8: "spiel", 9: "arcade"}
 LINIEN_OFFEN = {"treppe", "ziel"}             # their first part is a line and must not be filled
-KURZ = {                                      # names too long for a line, or clearer when shorter
-    "Nintendo Entertainment System": "NES", "Super Nintendo Entertainment System": "SUPER NINTENDO", "Super Nintendo": "SUPER NINTENDO",
-    "Sega Master System": "MASTER SYSTEM", "Sega Megadrive": "MEGA DRIVE", "Sega Mega Drive": "MEGA DRIVE",
+KURZ = {                                      # folder -> name that is easier to read in pixel letters
+    "nes": "NES", "snes": "SUPER NINTENDO", "mastersystem": "MASTER SYSTEM", "megadrive": "MEGA DRIVE", "gamegear": "GAME GEAR",
+    "amstradcpc": "AMSTRAD CPC", "zxspectrum": "ZX SPECTRUM", "wonderswan": "WONDER SWAN", "wonderswancolor": "WONDER SWAN COLOR", "pc": "DOS",
+    "oric": "ORIC ATMOS", "dragon": "DRAGON 32", "odyssey2": "ODYSSEY 2", "sg1000": "SEGA SG-1000", "ti994a": "TEXAS TI-99/4A", "msx1": "MSX", "msx2": "MSX 2",
+    "msxturbor": "MSX TURBO R", "videopacplus": "VIDEOPAC G7400", "pcv2": "POCKET CHALLENGE", "fba": "FINALBURN ALPHA", "auto-strategy4x": "4X STRATEGY", "auto-sportfight": "FIGHTING SPORT",
+}
+DEUTSCH = {                                   # with --deutsch
+    "favorites": "LIEBLINGE", "auto-lastplayed": "ZULETZT GESPIELT", "auto-allgames": "ALLE SPIELE", "auto-multiplayer": "MEHRSPIELER", "imageviewer": "BILDER",
+    "arcade": "SPIELHALLE", "auto-puzzleandlogic": "RÄTSEL", "auto-adventure": "ABENTEUER", "auto-sports": "SPORT", "auto-strategy": "STRATEGIE", "auto-educative": "LERNSPIELE",
 }
 
 
@@ -143,7 +150,7 @@ def stoerung(bild, w, baender=5):
 
 def schriftzug(name, breite=320, hoehe=20):
     """The name of a system in glitched pixel letters, as large as it fits."""
-    name = KURZ.get(name, name).upper()
+    name = name.upper()
     gross = 16 if len(name) * 16 <= breite - 24 else 8
     while len(name) * gross > breite - 16:
         name = name[:-2].rstrip() + "."
@@ -282,7 +289,7 @@ def systembild(hintergrund, system, titel, art):
     return p.leuchten(bild)
 
 
-def bauen(ziel):
+def bauen(ziel, sprache="en"):
     ordner = ziel / "themes" / "mnemo-boy"
     shutil.rmtree(ordner, ignore_errors=True)
     for teil in ("szenen", "klein", "name", "bild", "schrift"):
@@ -291,9 +298,10 @@ def bauen(ziel):
     systeme = json.loads((HIER / "systeme.json").read_text())
     for s in systeme:
         art = TYP.get(s["typ"], "spiel")
-        systembild(szenen[ARTEN[art][2]], s["ordner"], s["name"], art).save(ordner / "szenen" / f"{s['ordner']}.png", optimize=True)
+        name = (DEUTSCH.get(s["ordner"]) if sprache == "de" else None) or KURZ.get(s["ordner"], s["name"])
+        systembild(szenen[ARTEN[art][2]], s["ordner"], name, art).save(ordner / "szenen" / f"{s['ordner']}.png", optimize=True)
         sprite(z.zeichnung(s["ordner"]), art, 48, 36).save(ordner / "klein" / f"{s['ordner']}.png", optimize=True)
-        schriftzug(s["name"]).save(ordner / "name" / f"{s['ordner']}.png", optimize=True)
+        schriftzug(name).save(ordner / "name" / f"{s['ordner']}.png", optimize=True)
     listenbild().save(ordner / "bild" / "liste.png", optimize=True)
     p.roehrenglas().save(ordner / "bild" / "roehre.png", optimize=True)
     auswahlrahmen().save(ordner / "bild" / "auswahl.png")
@@ -317,12 +325,13 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["--kacheln"]:
         kacheln(Path(sys.argv[2]))
         raise SystemExit
-    alles = "--alles" in sys.argv
-    sys.argv = [a for a in sys.argv if a != "--alles"]
+    alles, sprache = "--alles" in sys.argv, "de" if "--deutsch" in sys.argv else "en"
+    sys.argv = [a for a in sys.argv if a not in ("--alles", "--deutsch")]
     ziel = Path(sys.argv[1]) if len(sys.argv) > 1 else HIER / "ausgabe"
-    print(bauen(ziel), "systems ->", ziel / "themes" / "mnemo-boy")
+    print(bauen(ziel, sprache), "systems ->", ziel / "themes" / "mnemo-boy")
     if alles:                                 # the folders are those on the share of the Recalbox
         import subprocess
-        for ordner, skript, datei in (("bootvideos", "startfilm.py", "mnemo-boy.mp4"), ("music", "musik.py", "Mnemosyne 1984.ogg")):
+        import musik
+        for ordner, skript, datei, *mehr in (("bootvideos", "startfilm.py", "mnemo-boy.mp4"), *(("music", "musik.py", f"{n}.ogg", n) for n in musik.STUECKE)):
             (ziel / ordner).mkdir(parents=True, exist_ok=True)
-            subprocess.run([sys.executable, str(HIER / skript), str(ziel / ordner / datei)], check=True)
+            subprocess.run([sys.executable, str(HIER / skript), str(ziel / ordner / datei), *mehr], check=True)

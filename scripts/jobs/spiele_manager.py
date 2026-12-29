@@ -360,22 +360,42 @@ def _adresse() -> str:
     return str(_einstellung().get("geraet") or "recalbox.local")
 
 
+def _namen() -> list[str]:
+    """Names to ask for. A Recalbox in a GPi Case calls itself RECALBOXGPI."""
+    return [_adresse()] if _einstellung().get("geraet") else ["recalbox.local", "recalboxgpi.local"]
+
+
 def adresse_setzen(name: str) -> dict:
     name = str(name or "").strip().lower()
     if not re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,80}", name):
         raise SpieleFehler(t("Diese Adresse sieht nicht richtig aus", "this address does not look right"))
-    _merken(geraet=name)
+    _merken(geraet=name, zuletzt="")
     return {"geraet": name}
 
 
 def _ip() -> str:
-    """Address of the device, in the home network only."""
-    try:
-        ip = socket.getaddrinfo(_adresse(), 445, socket.AF_INET)[0][4][0]
-    except OSError as exc:
-        raise SpieleFehler(t("Der Mnemo-Boy ist nicht da. Ist er an und im WLAN?", "Mnemo-Boy is not there. Is it on and in the Wi-Fi?"), 409) from exc
+    """Address of the device, in the home network only. A .local name is answered by the device itself
+    and gets lost now and then in the Wi-Fi; then the address it had last is tried."""
+    ip = ""
+    for name in _namen() * 2:
+        try:
+            ip = socket.getaddrinfo(name, 445, socket.AF_INET)[0][4][0]
+            break
+        except OSError:
+            continue
+    zuletzt = str(_einstellung().get("zuletzt") or "")
+    if not ip and zuletzt:
+        try:
+            socket.create_connection((zuletzt, 445), timeout=6).close()
+            ip = zuletzt
+        except OSError:
+            pass
+    if not ip:
+        raise SpieleFehler(t("Der Mnemo-Boy ist nicht da. Ist er an und im WLAN?", "Mnemo-Boy is not there. Is it on and in the Wi-Fi?"), 409)
     if not ipaddress.ip_address(ip).is_private:
         raise SpieleFehler(t("Diese Adresse liegt nicht im Heimnetz", "this address is not in the home network"))
+    if ip != zuletzt:
+        _merken(zuletzt=ip)
     return ip
 
 
@@ -543,8 +563,10 @@ def design(zurueck: bool = False) -> dict:
         return {"ok": True}
     _ip()
 
+    deutsch = t(["--deutsch"], [])                                     # the language of the page, asked here and not in the thread
+
     def bauen():
-        r = subprocess.run(["python3", "-B", str(DESIGN), "--alles", str(DESIGN_FERTIG)], capture_output=True, text=True, timeout=900)
+        r = subprocess.run(["python3", "-B", str(DESIGN), "--alles", *deutsch, str(DESIGN_FERTIG)], capture_output=True, text=True, timeout=900)
         if r.returncode:
             raise SpieleFehler(t("Das Design ließ sich nicht bauen", "the design could not be built") + ": " + (r.stderr.strip().splitlines() or ["?"])[-1][:160], 500)
 
@@ -556,4 +578,4 @@ def design(zurueck: bool = False) -> dict:
         if _einstellung().get("vorher") is None:                        # a second run must not remember our own values
             _merken(vorher=alt)
     schritte = [bauen, lambda: kopieren("themes"), lambda: kopieren("bootvideos"), lambda: kopieren("music"), einstellen]
-    return _im_hintergrund(t("Das Design wird aufgespielt (gut eine Minute)", "installing the design (a good minute)"), schritte, lambda s: s())
+    return _im_hintergrund(t("Das Design wird aufgespielt (etwa zwei Minuten)", "installing the design (about two minutes)"), schritte, lambda s: s())

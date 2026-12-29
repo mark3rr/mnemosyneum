@@ -178,6 +178,13 @@ def listen(quelle=None) -> dict:
     return {"listen": aus}
 
 
+def einkauf_wartet(name: str, quelle=None) -> list[dict]:
+    """Proposals for the shopping list that still wait for the "Ja", for the shopping page."""
+    if quelle is None:
+        import erinnerungen as quelle
+    return [{"titel": str(w.get("titel") or "")[:MAX_TITEL], "aktion": w.get("aktion")} for w in quelle.offene_aenderungen("alle") if w.get("liste") == name][:20]
+
+
 def liste_aendern(body: dict, quelle=None) -> str:
     """Propose an entry or that one is done; the owner confirms it in the iPhone app."""
     if quelle is None:
@@ -186,7 +193,7 @@ def liste_aendern(body: dict, quelle=None) -> str:
     titel, aktion = str(body.get("titel") or "").strip(), str(body.get("aktion") or "")
     if not _ID.match(kennung):
         raise SeitenFehler("Kennung fehlt")
-    daten = _sichtbar(quelle).get(name)
+    daten = (quelle.listen() or {}).get(name)             # the shopping list, too
     if daten is None:
         raise SeitenFehler("Diese Liste gibt es nicht", 404)
     if _nur_lesen(name, quelle):
@@ -195,6 +202,7 @@ def liste_aendern(body: dict, quelle=None) -> str:
         raise SeitenFehler("Ungültige Änderung")
     if aktion == "abhaken":                               # the terminal may have got a shortened title
         alle = [str(r.get("titel") or "").strip() for r in daten.get("eintraege") or []]
-        titel = next((voll for voll in alle if voll[:MAX_TITEL].strip() == titel), titel)
+        if titel not in alle and len(titel) >= 30:
+            titel = next((voll for voll in alle if voll.startswith(titel)), titel)
     _einmal(BEKANNT_LISTEN, kennung, lambda: quelle.vorschlagen(name, titel, aktion))
     return kennung

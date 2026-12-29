@@ -134,9 +134,14 @@ class ListenTest(unittest.TestCase):
         ts.liste_aendern({**a, "id": "20261229-180000-2", "titel": self.lang[:100].strip()}, self.quelle)
         self.assertEqual(self.da[1][1], self.lang)                   # the full title, or the app would not find it
 
+    def test_einkauf_abhaken(self):
+        ts.liste_aendern({"id": "20261229-180000-4", "liste": "Einkaufen", "titel": "Milch", "aktion": "abhaken"}, self.quelle)
+        self.assertEqual(self.da, [("Einkaufen", "Milch", "abhaken")])
+        self.assertEqual(ts.einkauf_wartet("Einkaufen", self.quelle), [{"titel": "Brot", "aktion": "hinzufuegen"}])
+
     def test_unerlaubtes(self):
         a = {"id": "20261229-180000-3", "liste": "Haus", "titel": "x", "aktion": "hinzufuegen"}
-        for falsch in ({"liste": "KI-Aufgaben"}, {"liste": "Einkaufen"}, {"liste": "Gibtsnicht"}, {"aktion": "loeschen"}, {"titel": " "}, {"id": ""}):
+        for falsch in ({"liste": "KI-Aufgaben"}, {"liste": "Gibtsnicht"}, {"aktion": "loeschen"}, {"titel": " "}, {"id": ""}):
             with self.assertRaises(ts.SeitenFehler):
                 ts.liste_aendern({**a, **falsch}, self.quelle)
         self.assertEqual(self.da, [])

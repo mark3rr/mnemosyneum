@@ -1225,7 +1225,8 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/terminal/listen" and self.command == "GET":
             return self._json_response(200, terminal_seiten.listen(), cache=False)
         if route == "/terminal/einkaufen" and self.command == "GET":
-            return self._json_response(200, self._einkaufsliste(), cache=False)
+            liste = self._einkaufsliste()
+            return self._json_response(200, {**liste, "wartet": terminal_seiten.einkauf_wartet(liste["liste"])}, cache=False)
         if route == "/terminal/hinweise" and self.command == "GET":
             hier = {d: mitteilungen.weg_offen(d, "terminal") for d in ("vorschlaege", "erinnerungen", "system", "backup")}
             liste = hinweise.sammeln(

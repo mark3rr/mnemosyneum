@@ -380,9 +380,11 @@ def _ip() -> str:
 
 
 def _smb(befehle: list[str], zeit: int = 60) -> str:
-    """Commands on the open share of the device. Every name in them passed _NAME before."""
+    """Commands on the open share of the device. Every name in them passed _NAME before.
+    A single step may take a quarter of the time: smbclient sends a large file in many parts at once,
+    and over the slow Wi-Fi of a Pi Zero 15 s were not enough for 10 MB (2026-12-29)."""
     try:
-        r = subprocess.run(["smbclient", "-N", f"//{_ip()}/share", "-t", "15", "-c", "; ".join(befehle)], capture_output=True, text=True, timeout=zeit)
+        r = subprocess.run(["smbclient", "-N", f"//{_ip()}/share", "-t", str(max(15, zeit // 4)), "-c", "; ".join(befehle)], capture_output=True, text=True, timeout=zeit)
     except FileNotFoundError as exc:
         raise SpieleFehler(t("Auf dem Server fehlt das Programm smbclient", "the program smbclient is missing on the server"), 503) from exc
     except subprocess.TimeoutExpired as exc:
@@ -414,6 +416,18 @@ def geraet() -> dict:
     for s in spiele:
         s["hier"] = (s["system"], s["datei"]) in bekannt
     return {"spiele": spiele, "frei": int(frei[1]) * int(frei[2]) if frei else 0}
+
+
+def _mit_geduld(befehle: list[str], zeit: int) -> None:
+    """The Wi-Fi of the handheld drops now and then; writing again starts the file from the beginning."""
+    for versuch in range(3):
+        try:
+            _smb(befehle, zeit)
+            return
+        except SpieleFehler:
+            if versuch == 2:
+                raise
+            time.sleep(4)
 
 
 def _im_hintergrund(text: str, schritte: list, tun) -> dict:
@@ -450,7 +464,7 @@ def senden(kennungen: list) -> dict:
         if alt == s["groesse"]:
             return
         # First under another name: a broken transfer must not look like a game.
-        _smb([f'cd "roms/{s["system"]}"', f'put "{bibliothek() / s["system"] / s["datei"]}" "{s["datei"]}.teil"',
+        _mit_geduld([f'cd "roms/{s["system"]}"', f'put "{bibliothek() / s["system"] / s["datei"]}" "{s["datei"]}.teil"',
               *([f'del "{s["datei"]}"'] if alt is not None else []), f'rename "{s["datei"]}.teil" "{s["datei"]}"'], 600)
     return _im_hintergrund(t("Spiele werden auf den Mnemo-Boy kopiert", "copying games to Mnemo-Boy"), spiele, eins)
 
@@ -535,7 +549,7 @@ def design(zurueck: bool = False) -> dict:
             raise SpieleFehler(t("Das Design ließ sich nicht bauen", "the design could not be built") + ": " + (r.stderr.strip().splitlines() or ["?"])[-1][:160], 500)
 
     def kopieren(ordner: str):
-        _smb(["recurse ON", "prompt OFF", f'lcd "{DESIGN_FERTIG}"', f"mput {ordner}"], 900)
+        _mit_geduld(["recurse ON", "prompt OFF", f'lcd "{DESIGN_FERTIG}"', f"mput {ordner}"], 900)
 
     def einstellen():
         alt = _conf_auf_geraet(DESIGN_WERTE)

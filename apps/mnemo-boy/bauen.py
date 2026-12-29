@@ -241,7 +241,7 @@ THEME = """<theme name="Mnemo-Boy" version="1.0" recalbox="9.2" compatibility="h
 \t\t</textlist>
 \t\t<image name="md_image"><pos>0.796 0.367</pos><origin>0.5 0.5</origin><maxSize>0.366 0.416</maxSize><zIndex>11</zIndex></image>
 \t\t<video name="md_video"><pos>0.796 0.367</pos><origin>0.5 0.5</origin><maxSize>0.366 0.416</maxSize><animations>none</animations><zIndex>12</zIndex></video>
-\t\t<rating name="md_rating"><pos>0.622 0.633</pos><size>0.25 0.05</size><color>ffcd75</color><zIndex>13</zIndex></rating>
+\t\t<rating name="md_rating"><pos>0.622 0.633</pos><size>0.25 0.05</size><zIndex>13</zIndex></rating>
 \t\t<text name="md_developer, md_genre, md_players">
 \t\t\t<fontPath>./schrift/PressStart2P.ttf</fontPath><fontSize>8</fontSize><forceUppercase>1</forceUppercase><color>a5b3cf</color><zIndex>13</zIndex>
 \t\t</text>

@@ -106,6 +106,14 @@ class SpieleTest(unittest.TestCase):
         self.assertEqual([(g["system"], g["titel"], g["hier"]) for g in d["spiele"]], [("gb", "Mein Spiel", True)])     # no gamelist, no port
         self.assertEqual(d["frei"], 1024 * 1000)
 
+    def test_abbruch_wird_wiederholt(self):
+        with mock.patch.object(s.time, "sleep"), mock.patch.object(s, "_smb", side_effect=[s.SpieleFehler("weg"), s.SpieleFehler("weg"), ""]) as smb:
+            s._mit_geduld(["ls"], 60)
+            self.assertEqual(smb.call_count, 3)
+            smb.side_effect = s.SpieleFehler("weg")
+            with self.assertRaises(s.SpieleFehler):
+                s._mit_geduld(["ls"], 60)
+
     def test_geraet_nur_im_heimnetz(self):
         with mock.patch.object(s.socket, "getaddrinfo", return_value=[(0, 0, 0, "", ("8.8.8.8", 445))]), self.assertRaises(s.SpieleFehler):
             s.geraet()

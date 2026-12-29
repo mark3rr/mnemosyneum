@@ -179,13 +179,13 @@ def _abhaken_erlaubt(name: str) -> bool:
 
 
 def listen(quelle=None) -> dict:
-    """{"listen": [{name, nur_lesen, eintraege: [title], wartet: [{titel, aktion}]}]}, open entries."""
+    """{"listen": [{name, nur_lesen, hinzufuegen, eintraege: [title], wartet: [{titel, aktion}]}]}, open entries."""
     if quelle is None:
         import erinnerungen as quelle
     wartet = quelle.offene_aenderungen("alle")
     aus = []
     for name, daten in sorted(_sichtbar(quelle).items(), key=lambda p: str(p[0]).lower())[:MAX_LISTEN]:
-        aus.append({"name": str(name)[:80], "nur_lesen": _nur_lesen(name, quelle) and not _abhaken_erlaubt(name),
+        aus.append({"name": str(name)[:80], "nur_lesen": _nur_lesen(name, quelle) and not _abhaken_erlaubt(name), "hinzufuegen": not _nur_lesen(name, quelle),
                     "eintraege": [str(r.get("titel") or "").strip()[:MAX_TITEL] for r in daten.get("eintraege") or [] if not r.get("erledigt")][:MAX_JE_LISTE],
                     "wartet": [{"titel": str(w.get("titel") or "")[:MAX_TITEL], "aktion": w.get("aktion")} for w in wartet if w.get("liste") == name][:20]})
     return {"listen": aus}
@@ -210,7 +210,7 @@ def liste_aendern(body: dict, quelle=None) -> str:
     if daten is None:
         raise SeitenFehler("Diese Liste gibt es nicht", 404)
     if _nur_lesen(name, quelle) and not (aktion == "abhaken" and _abhaken_erlaubt(name)):
-        raise SeitenFehler("Diese Liste ist am Terminal nur zum Lesen", 403)
+        raise SeitenFehler("Hier kannst du am Terminal nur abhaken" if _abhaken_erlaubt(name) else "Diese Liste ist am Terminal nur zum Lesen", 403)
     if not titel or len(titel) > 200 or aktion not in ("hinzufuegen", "abhaken"):
         raise SeitenFehler("Ungültige Änderung")
     if aktion == "abhaken":                               # the terminal may have got a shortened title

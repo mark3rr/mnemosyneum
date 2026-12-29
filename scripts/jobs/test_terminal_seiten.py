@@ -159,6 +159,9 @@ class ListenTest(unittest.TestCase):
                 ts.liste_aendern({**haken, "id": "20261229-180000-7", **falsch}, self.quelle)
         self.assertEqual(len(self.da), 1)
         self.assertTrue(next(l for l in ts.listen(self.quelle)["listen"] if l["name"] == "KI-Aufgaben")["nur_lesen"])
+        self.quelle.mac_konfig = lambda: {"listen": ["Haus", "KI-Aufgaben"]}
+        self.cfg.write_text('{"abhaken_ohne_ja": ["Haus"]}')
+        self.assertEqual([(l["nur_lesen"], l["hinzufuegen"]) for l in ts.listen(self.quelle)["listen"]], [(False, False), (True, False)])
 
     def test_einkauf_abhaken(self):
         ts.liste_aendern({"id": "20261229-180000-4", "liste": "Einkaufen", "titel": "Milch", "aktion": "abhaken"}, self.quelle)

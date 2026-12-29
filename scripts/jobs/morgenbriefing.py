@@ -78,14 +78,32 @@ def _inhalt_listen(cfg: dict) -> str:
     alle = _sicher(erinnerungen.listen, {}) or {}
     zeilen: list[str] = []
     for name in cfg.get("listen", []):
-        eintraege = (alle.get(name) or {}).get("eintraege", []) if isinstance(alle.get(name), dict) else []
+        # Eine Liste, die nie übertragen wurde, ist nicht leer. "nichts offen" war hier
+        # schon einmal falsch: drei Aufgaben standen auf dem iPhone (2026-12-29).
+        if not isinstance(alle.get(name), dict):
+            zeilen.append(f"{name}: noch nicht vom Mac übertragen")
+            continue
+        eintraege = alle[name].get("eintraege", [])
         offen = [e.get("titel", "") for e in eintraege
                  if isinstance(e, dict) and not e.get("erledigt") and str(e.get("titel", "")).strip("— ").strip()]
         if offen:
-            zeilen.append(f"📋 {name}: " + ", ".join(offen[:8]) + ("…" if len(offen) > 8 else ""))
+            zeilen.append(f"{name}: " + ", ".join(offen[:8]) + ("…" if len(offen) > 8 else ""))
         else:
-            zeilen.append(f"📋 {name}: nichts offen")
+            zeilen.append(f"{name}: nichts offen")
     return "\n".join(zeilen)
+
+
+def _wann(zeit: str, heute: dt.date) -> str:
+    """"Heute 20:30", "Morgen 05:00", "Do 31.12. ganztägig" -- ohne den Tag las sich der
+    Müll von morgen früh wie ein Termin von heute (2026-12-29)."""
+    try:
+        tag = dt.date.fromisoformat(zeit[:10])
+    except ValueError:
+        return ""
+    abstand = (tag - heute).days
+    # Ein mehrtägiger Termin, der schon läuft, gehört zu heute.
+    name = "Heute" if abstand <= 0 else "Morgen" if abstand == 1 else f"{('Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So')[tag.weekday()]} {tag:%d.%m.}"
+    return f"{name} {zeit[11:16] if 'T' in zeit else 'ganztägig'}"
 
 
 def _inhalt_termine(cfg: dict) -> str:
@@ -108,8 +126,7 @@ def _inhalt_termine(cfg: dict) -> str:
         for ev in _sicher(holen, [])[:6]:
             s = (ev.get("start") or {})
             zeit = s.get("dateTime") or s.get("date") or ""
-            kurz = zeit[11:16] if "T" in zeit else "ganztägig"
-            zeilen.append(f"📅 {kurz} {ev.get('summary', '')}".rstrip())
+            zeilen.append(f"{_wann(zeit, jetzt.date())} {ev.get('summary', '')}".strip())
     return "\n".join(zeilen) if zeilen else ""
 
 
@@ -125,7 +142,7 @@ def baue_briefing(empfaenger: dict) -> tuple[str, str]:
             block = _sicher(lambda fn=fn, inhalt=inhalt: fn(inhalt), "").strip()
             if block:
                 bloecke.append(block)
-    text = "\n".join(bloecke) if bloecke else "Nichts Offenes – freier Kopf. 🙂"
+    text = "\n".join(bloecke) if bloecke else "Nichts Offenes – freier Kopf."
     titel = f"Guten Morgen, {empfaenger.get('name', '')}".strip().rstrip(",")
     return titel, text
 

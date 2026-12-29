@@ -20,6 +20,10 @@ configured from the dashboard tile **"Morning briefing"**.
 
 ## Good to know
 
+- **Reminder lists** arrive through the [Mac agent](mac-agent.md). If you choose a list here, the Mac transfers it from the moment
+  you save. If the briefing says "noch nicht vom Mac übertragen" (not transferred by the Mac yet), the Mac has not been on since.
+  Due dates are not sent.
+- **Appointments** name the day: "Heute 20:30" (today), "Morgen 05:00" (tomorrow).
 - **Bundled, once a day:** each person gets the briefing once a day at their set
   time. Missed it (server was off)? It is delivered on the next boot.
 - **Several people:** as many as you like, each with their own time, channels and

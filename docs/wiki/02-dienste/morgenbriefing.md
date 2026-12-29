@@ -20,6 +20,10 @@ wissen will — zur gewählten Zeit, über den gewählten Weg. Konfiguriert wird
 
 ## Gut zu wissen
 
+- **Erinnerungslisten** kommen über den [Mac-Agenten](mac-agent.md). Wählst du hier eine Liste, überträgt der Mac sie ab dem
+  Speichern mit. Steht im Briefing „noch nicht vom Mac übertragen“, war der Mac seitdem nicht an. Fälligkeiten werden nicht
+  mitgeschickt.
+- **Termine** nennen den Tag: „Heute 20:30“, „Morgen 05:00“.
 - **Gebündelt & einmal am Tag:** Pro Person kommt das Briefing einmal täglich zur
   eingestellten Zeit. Verpasst (Server war aus)? Wird beim nächsten Start
   nachgeholt.

@@ -2717,6 +2717,7 @@ class Handler(BaseHTTPRequestHandler):
                 konfig_datei.parent.mkdir(parents=True, exist_ok=True)
                 konfig_datei.write_text(json.dumps({"empfaenger": empf}, ensure_ascii=False, indent=2), encoding="utf-8")
                 os.chmod(konfig_datei, 0o600)
+                erinnerungen.mac_mitnehmen([n for e in empf if isinstance(e, dict) for i in e.get("inhalte") or [] if isinstance(i, dict) for n in i.get("listen") or []])
                 return self._json_response(200, {"gespeichert": len(empf)}, cache=False)
             if route == "/morgenbriefing/test" and self.command == "POST":
                 name = str(self._read_json().get("name", ""))

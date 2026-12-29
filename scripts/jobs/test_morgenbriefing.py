@@ -31,9 +31,28 @@ class MorgenbriefingTests(unittest.TestCase):
         self.assertNotIn("Brot", t)          # erledigt
         self.assertNotIn("—", t)             # Trennzeile übersprungen
 
+    def test_nie_uebertragene_liste_ist_nicht_leer(self):
+        with mock.patch.object(mb.erinnerungen, "listen", return_value={"Leer": {"eintraege": []}}):
+            self.assertEqual(mb._inhalt_listen({"listen": ["Leer", "Aufgaben"]}), "Leer: nichts offen\nAufgaben: noch nicht vom Mac übertragen")
+
+    def test_termine_nennen_den_tag(self):
+        heute = dt.date(2026, 12, 29)                # ein Dienstag
+        for zeit, soll in (("2026-12-29T20:30:00+01:00", "Heute 20:30"), ("2026-12-30T05:00:00+01:00", "Morgen 05:00"), ("2026-12-31", "Do 31.12. ganztägig"), ("2026-12-28", "Heute ganztägig"), ("", "")):
+            with self.subTest(zeit):
+                self.assertEqual(mb._wann(zeit, heute), soll)
+
+    def test_gewaehlte_liste_wird_uebertragen(self):
+        stand = {"listen": {}, "schreiben": [], "mac_aktiv": True, "mac_listen": ["Einkaufen"], "mac_verfuegbar": ["Einkaufen", "Aufgaben", "Geschenke"]}
+        with mock.patch.object(mb.erinnerungen, "_laden", return_value=stand), mock.patch.object(mb.erinnerungen, "_speichern") as speichern:
+            self.assertEqual(mb.erinnerungen.mac_mitnehmen(["Aufgaben", "Einkaufen", "Gibt es nicht"]), ["Aufgaben"])
+            self.assertEqual(stand["mac_listen"], ["Einkaufen", "Aufgaben"])     # Geschenke hat niemand gewählt
+            speichern.assert_called_once()
+            stand["mac_aktiv"] = False
+            self.assertEqual(mb.erinnerungen.mac_mitnehmen(["Geschenke"]), [])
+
     def test_baue_briefing_titel_und_block(self):
-        with mock.patch.object(mb, "_inhalt_listen", return_value="📋 Einkaufen: Milch"), \
-             mock.patch.object(mb, "_inhalt_termine", return_value="📅 09:00 Zahnarzt"):
+        with mock.patch.object(mb, "_inhalt_listen", return_value="Einkaufen: Milch"), \
+             mock.patch.object(mb, "_inhalt_termine", return_value="Heute 09:00 Zahnarzt"):
             titel, text = mb.baue_briefing({"name": "Alex",
                 "inhalte": [{"typ": "listen"}, {"typ": "termine"}]})
         self.assertEqual(titel, "Guten Morgen, Alex")

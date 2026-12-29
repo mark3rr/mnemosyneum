@@ -158,6 +158,20 @@ def mac_konfig_setzen(aktiv: bool, listen) -> dict:
     return {"aktiv": bool(aktiv), "listen": sauber}
 
 
+def mac_mitnehmen(namen) -> list[str]:
+    """Lists somebody chose elsewhere (the morning briefing) are synced from now on as well. Before, the
+    page offered every list the Mac knows, the briefing never got them and said "nothing open"
+    (2026-12-29). Only lists the Mac has reported, and only if that path is switched on."""
+    with _lock:
+        d = _laden()
+        bisher = list(d.get("mac_listen", MAC_LISTEN_STANDARD))
+        neu = [n for n in dict.fromkeys(namen or []) if n in d.get("mac_verfuegbar", []) and n not in bisher] if d.get("mac_aktiv") else []
+        if neu:
+            d["mac_listen"] = bisher + neu
+            _speichern(d)
+    return neu
+
+
 def offene_aenderungen(ziel: str = "alle") -> list[dict]:
     """Open proposals. ziel routes them: "mac" = only Mac-managed lists (the Mac
     applies them autonomously), "iphone" = every other list (the iPhone asks the

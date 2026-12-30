@@ -44,6 +44,25 @@ hint when needed and open the result.
    cases. Write a short hint (what is wrong, where) and click **"Mit Hinweis weiter"**.
 5. When everything is green: **"Ergebnis öffnen"** (open result) or **ZIP**.
 
+### Working on a project
+
+1. In the project's card, under **"Work on it: what should change?"**, write in your own words what
+   should change or be added. An example helps.
+2. Tap **"Have it changed"**. Claude adds your change to the tests, the local model rebuilds only the
+   parts it affects.
+3. Until everything is green, your last finished version stays online: **"Open the last finished
+   version"**.
+
+**You don't like the change?** Under **"Earlier versions"** tap **"Use this one"** at a version. The
+others are kept, so you can switch again at any time. The last ten finished versions are kept.
+
+**Stop and continue:** **"Stop"** ends a running build, **"Continue building"** goes on with it.
+Finished parts stay. This also helps after a restart of the server ("unterbrochen", interrupted).
+
+**"so nicht möglich" (not possible like this):** Claude explains in the card why the workshop cannot
+build the wish and what would work instead. Change the text and tap **"Plan again"** or **"Have it
+changed"**.
+
 **Notifications:** you get a push notification on your phone (and watch) when a project is
 done, when it waits for your hint and when planning, acceptance or the run fail. A tap opens
 the workshop.
@@ -61,6 +80,10 @@ loads the page.
 
 - **"Die Werkstatt arbeitet gerade an …" (busy):** only one project runs at a time (the
   GPU is shared). Wait until it is done.
+- **"Änderung nicht geplant" (change not planned):** nothing was changed. Your text is still in the
+  field, describe the change more precisely and try again.
+- **"Claude ist auf dem Server abgemeldet" (signed out):** run `claude auth login` in a terminal on the
+  server, then start again.
 - **"Abnahme nicht in Ordnung" / "Planung gescheitert":** Claude could not write
   checkable acceptance tests (not even after one repair). Make the wish more precise:
   give an example with input and output.
@@ -71,6 +94,8 @@ loads the page.
 ---
 
 ## Undo
+
+A change: take the version you want under "Earlier versions" (see above).
 
 A project changes nothing in the system. Results are in
 `/srv/mnemo-ki/veroeffentlicht/<name>/`, the working state in

@@ -10,7 +10,8 @@ Teil für Teil auf der eigenen Grafikkarte, bis alle Tests grün sind.
 ## Ziel
 
 Nach diesem Artikel kannst du ein kleines Werkzeug oder eine Webseite in Auftrag geben,
-den Fortschritt verfolgen, bei Bedarf einen Hinweis geben und das Ergebnis öffnen.
+den Fortschritt verfolgen, bei Bedarf einen Hinweis geben, das Ergebnis öffnen und später daran
+weiterarbeiten.
 
 ---
 
@@ -46,6 +47,24 @@ den Fortschritt verfolgen, bei Bedarf einen Hinweis geben und das Ergebnis öffn
    **„Mit Hinweis weiter“**.
 5. Wenn alles grün ist: **„Ergebnis öffnen“** bzw. **ZIP**.
 
+### An einem Projekt weiterarbeiten
+
+1. In der Karte des Projekts unter **„Weiterarbeiten: Was soll anders werden?“** in eigenen Worten
+   schreiben, was sich ändern oder dazukommen soll. Ein Beispiel hilft.
+2. **„Ändern lassen“** antippen. Claude ergänzt die Tests um deine Änderung, das lokale Modell baut
+   nur die Teile um, die davon betroffen sind.
+3. Bis alles grün ist, bleibt deine letzte fertige Fassung online: **„Letzte fertige Fassung öffnen“**.
+
+**Gefällt dir die Änderung nicht?** Unter **„Frühere Fassungen“** bei einer Fassung **„Diese nehmen“**
+antippen. Die anderen bleiben erhalten, du kannst also jederzeit wieder wechseln. Die letzten zehn
+fertigen Fassungen werden aufgehoben.
+
+**Anhalten und weiterbauen:** **„Anhalten“** stoppt einen laufenden Bau, **„Weiterbauen“** setzt ihn
+fort. Fertige Teile bleiben. Das hilft auch nach einem Neustart des Servers („unterbrochen“).
+
+**„so nicht möglich“:** Claude erklärt in der Karte, warum die Werkstatt den Wunsch nicht bauen kann
+und was stattdessen ginge. Ändere den Text und tippe auf **„Neu planen“** oder **„Ändern lassen“**.
+
 **Mitteilungen:** Du bekommst eine Push-Mitteilung aufs Handy (und die Uhr), wenn ein
 Projekt fertig ist, wenn es auf deinen Hinweis wartet und wenn Planung, Abnahme oder der
 Lauf scheitern. Ein Tipp darauf öffnet die Werkstatt.
@@ -63,6 +82,10 @@ lädt die Seite.
 
 - **„Die Werkstatt arbeitet gerade an …“:** Es läuft immer nur ein Projekt (die
   Grafikkarte ist geteilt). Warten, bis es fertig ist.
+- **„Änderung nicht geplant“:** Es wurde nichts verändert. Dein Text steht noch im Feld, beschreibe die
+  Änderung genauer und versuche es noch einmal.
+- **„Claude ist auf dem Server abgemeldet“:** Am Server im Terminal `claude auth login` ausführen, dann
+  noch einmal starten.
 - **„Abnahme nicht in Ordnung“ / „Planung gescheitert“:** Claude konnte keine prüfbare
   Abnahme schreiben (auch nicht nach einer Reparatur). Wunsch genauer fassen: Beispiel
   mit Ein- und Ausgabe angeben.
@@ -73,6 +96,8 @@ lädt die Seite.
 ---
 
 ## Rückgängig machen
+
+Eine Änderung: unter „Frühere Fassungen“ die gewünschte nehmen (siehe oben).
 
 Ein Projekt verändert nichts am System. Ergebnisse liegen unter
 `/srv/mnemo-ki/veroeffentlicht/<name>/`, der Arbeitsstand unter
@@ -85,4 +110,4 @@ zum Entfernen diese Ordner und `scripts/agents/abnahme/<name>/` löschen.
 
 - [Lokaler Agent](lokaler-agent.md) — die Sandbox, in der der Coder arbeitet
 - [CSR-Editor](../02-dienste/csr-editor.md) — ein Ergebnis dieses Ablaufs
-- Technisch: `scripts/agents/werkstatt.py`, ADR-0175
+- Technisch: `scripts/agents/werkstatt.py`, ADR-0175 und ADR-0230

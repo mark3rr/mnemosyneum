@@ -20,9 +20,11 @@
   both GPUs (GPU 0 only while no chat model is loaded) -> when stuck, Claude reviews (budget)
   -> when the review budget is used up, the owner writes a hint here.
   Result: /werkstatt-ergebnis/<name>/ (only after all tests are green) and a ZIP.
+  Working on (ADR-0230): "Weiterarbeiten" on every project takes a change in plain words; the last
+  finished version stays online until the change is green, and every finished version can be taken back.
 
   Data paths (administrator key): GET/POST /v1/werkstatt, GET /v1/werkstatt/<name>,
-  POST /v1/werkstatt/<name>/hinweis {text}, POST /v1/werkstatt/<name>/weiter
+  POST /v1/werkstatt/<name>/hinweis {text}, /weiter, /aendern {text}, /version {nr}, /anhalten
   =============================================================================
 -->
 <style>
@@ -47,6 +49,10 @@
   td, th { text-align: left; padding: 6px 4px; border-top: 1px solid var(--border); vertical-align: top; }
   th { color: var(--muted); font-weight: 500; }
   pre { white-space: pre-wrap; word-break: break-word; font-size: .76rem; color: var(--muted); margin: 6px 0 0; max-height: 220px; overflow: auto; }
+  .weiter { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .weiter textarea { min-height: 84px; }
+  .version { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); font-size: .85rem; }
+  .version span { min-width: 0; overflow-wrap: anywhere; } .version button, .version .chip { flex: none; }
   .projekt h2 { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
   .meldung { font-size: .85rem; margin-top: 8px; } .meldung.err { color: var(--danger); } .meldung.ok { color: var(--ok); }
   a { color: var(--accent); }
@@ -147,14 +153,67 @@
   // Phase -> chip colour: green done, yellow waiting for the owner, red failed, cyan running.
   function chip(z) {
     var p = z.phase || "";
-    var c = /fertig/.test(p) && z.ergebnis && !z.ergebnis.rot ? "ok" : /wartet/.test(p) ? "warn" : /gescheitert|nicht in Ordnung/.test(p) ? "err" : z.laeuft ? "run" : "";
+    var c = /fertig/.test(p) && z.ergebnis && !z.ergebnis.rot ? "ok" : /wartet|angehalten|unterbrochen|möglich/.test(p) ? "warn"
+          : /gescheitert|nicht in Ordnung|nicht geplant|nicht grün|Fehler/.test(p) ? "err" : z.laeuft ? "run" : "";
     return el("span", "chip " + c, p || "–");
+  }
+
+  // The list is drawn anew when something changes. What the owner typed and which sections are
+  // open must survive that -- before, a text half written was gone after 15 seconds.
+  var entwuerfe = {}, offen = {};
+  function textfeld(id, platzhalter, vorgabe) {
+    var ta = el("textarea"); ta.placeholder = platzhalter; ta.dataset.feld = id;
+    ta.value = entwuerfe[id] != null ? entwuerfe[id] : vorgabe || "";
+    ta.addEventListener("input", function () { entwuerfe[id] = ta.value; });
+    return ta;
+  }
+  function klappe(id, titel) {
+    var d = el("details"); d.appendChild(el("summary", "", titel)); d.open = !!offen[id];
+    d.addEventListener("toggle", function () { offen[id] = d.open; });
+    return d;
+  }
+  // One button, one request; the answer or the error stands right below it.
+  function aktion(k, knopf, pfad, body, fertig) {
+    var m = (k.closest(".projekt") || k).querySelector(".antwort"); knopf.disabled = true;
+    return api("POST", "werkstatt/" + pfad, body).then(function () { if (fertig) fertig(); m.className = "meldung antwort ok"; m.textContent = T("Läuft.", "Running."); stand = ""; laden(); })
+      .catch(function (e) { m.className = "meldung antwort err"; m.textContent = e.message; knopf.disabled = false; });
+  }
+
+  // Working on a project: say what should change, or go back to an earlier version.
+  function weiterarbeiten(k, z) {
+    var b = el("div", "weiter"), n = z.projekt, neu = !Object.keys(z.teile || {}).length;
+    b.appendChild(el("label", "", neu ? T("Wunsch genauer beschreiben oder ändern", "Describe the wish better or change it") : T("Weiterarbeiten: Was soll anders werden?", "Work on it: what should change?")));
+    var ta = textfeld(n + "/aendern", T("z. B. „Es soll auch Minuten in Stunden umrechnen“ oder „Die Knöpfe größer“", "e.g. “It should also convert minutes to hours” or “Make the buttons bigger”"), z.entwurf);
+    b.appendChild(ta);
+    var kn = el("div", "knoepfe"), los = el("button", "", neu ? T("Neu planen", "Plan again") : T("Ändern lassen", "Have it changed"));
+    los.addEventListener("click", function () { aktion(k, los, n + "/aendern", { text: ta.value }, function () { delete entwuerfe[n + "/aendern"]; }); });
+    kn.appendChild(los);
+    if (!/fertig|möglich|nicht geplant|gescheitert|wartet/.test(z.phase || "") && !z.ergebnis) {
+      var w = el("button", "secondary", T("Weiterbauen", "Continue building")); w.addEventListener("click", function () { aktion(k, w, n + "/weiter"); }); kn.appendChild(w);
+    }
+    b.appendChild(kn);
+    if (z.ergebnis_url) b.appendChild(el("p", "sub", T("Deine letzte fertige Fassung bleibt, bis die neue alle Tests besteht.", "Your last finished version stays until the new one passes all tests.")));
+    var v = (z.versionen || []).slice().reverse();
+    if (v.length && (v.length > 1 || !z.ergebnis)) {
+      var d = klappe(n + "/versionen", T("Frühere Fassungen", "Earlier versions") + " (" + v.length + ")");
+      v.forEach(function (f) {
+        var r = el("div", "version"), jetzt = f.nr === z.version && z.ergebnis;
+        r.appendChild(el("span", "", f.nr + " · " + new Date(f.zeit).toLocaleDateString(window.mnemoLang === "en" ? "en-GB" : "de-DE") + " · " + (f.text === "Erste Fassung" ? T(f.text, "First version") : f.text)));
+        if (jetzt) r.appendChild(el("span", "chip ok", T("aktuell", "current")));
+        else { var x = el("button", "secondary", T("Diese nehmen", "Use this one")); x.addEventListener("click", function () { aktion(k, x, n + "/version", { nr: f.nr }); }); r.appendChild(x); }
+        d.appendChild(r);
+      });
+      b.appendChild(d);
+    }
+    k.appendChild(b);
   }
 
   function projektKarte(z) {
     var k = el("div", "card projekt");
     var h = el("h2"); h.appendChild(el("span", "", z.projekt)); h.appendChild(chip(z)); k.appendChild(h);
-    if (z.wunsch) { var d = el("details"); d.appendChild(el("summary", "", T("Wunsch", "Wish"))); d.appendChild(el("pre", "", z.wunsch)); k.appendChild(d); }
+    if (z.grund) k.appendChild(el("p", "meldung", z.grund));
+    if (z.aenderung) k.appendChild(el("p", "sub", T("Wird geändert: ", "Being changed: ") + z.aenderung));
+    if (z.wunsch) { var d = klappe(z.projekt + "/wunsch", T("Wunsch", "Wish")); d.appendChild(el("pre", "", z.wunsch)); k.appendChild(d); }
     var teile = z.teile || {};
     if (Object.keys(teile).length) {
       var t = el("table"); var kopf = el("tr");
@@ -167,42 +226,49 @@
       });
       k.appendChild(t);
     }
-    var claude = (z.claude_planer_aufrufe || 0) + (z.claude_review_aufrufe || 0);
-    k.appendChild(el("p", "sub", T("Claude-Aufrufe: ", "Claude calls: ") + claude + "  (" + T("Planer ", "planner ") + (z.claude_planer_aufrufe || 0) +
-      ", Review " + (z.claude_review_aufrufe || 0) + ")" + (z.ergebnis ? "  ·  " + T("Abnahme: ", "Acceptance: ") + z.ergebnis.gruen + " " + T("grün", "green") + ", " + z.ergebnis.rot + " " + T("rot", "red") : "")));
+    var claude = (z.claude_frueher || 0) + (z.claude_planer_aufrufe || 0) + (z.claude_review_aufrufe || 0);
+    k.appendChild(el("p", "sub", T("Claude-Aufrufe: ", "Claude calls: ") + claude + (z.ergebnis ? "  ·  " + T("Abnahme: ", "Acceptance: ") + z.ergebnis.gruen + " " + T("grün", "green") + ", " + z.ergebnis.rot + " " + T("rot", "red") : "")));
     var knoepfe = el("div", "knoepfe");
-    if (z.ergebnis_url) { var a = el("a", "", T("Ergebnis öffnen", "Open result")); a.href = z.ergebnis_url; a.target = "_blank"; knoepfe.appendChild(a); }
+    if (z.ergebnis_url) { var a = el("a", "", z.ergebnis ? T("Ergebnis öffnen", "Open result") : T("Letzte fertige Fassung öffnen", "Open the last finished version")); a.href = z.ergebnis_url; a.target = "_blank"; knoepfe.appendChild(a); }
     if (z.zip_url) { var zz = el("a", "", "ZIP"); zz.href = z.zip_url; knoepfe.appendChild(zz); }
-    k.appendChild(knoepfe);
+    if (z.laeuft) {
+      var halt = el("button", "secondary", T("Anhalten", "Stop"));
+      halt.addEventListener("click", function () { aktion(k, halt, z.projekt + "/anhalten"); }); knoepfe.appendChild(halt);
+    }
+    k.appendChild(knoepfe); k.appendChild(el("div", "meldung antwort"));
     if (z.review_anfrage) {
       k.appendChild(el("p", "sub", T("Das lokale Modell steckt fest und das Review-Budget ist aufgebraucht. Ein kurzer Hinweis von dir (was falsch ist, wo) – dann geht es weiter:",
         "The local model is stuck and the review budget is used up. A short hint from you (what is wrong, where) and it continues:")));
       k.appendChild(el("pre", "", z.review_anfrage));
-      var ta = el("textarea"); ta.placeholder = T("Hinweis …", "Hint …"); k.appendChild(ta);
+      var feld = z.projekt + "/hinweis", ta = textfeld(feld, T("Hinweis …", "Hint …")); k.appendChild(ta);
       var kn = el("div", "knoepfe"); var b = el("button", "", T("Mit Hinweis weiter", "Continue with hint"));
-      var m = el("div", "meldung");
-      b.addEventListener("click", function () {
-        b.disabled = true;
-        api("POST", "werkstatt/" + z.projekt + "/hinweis", { text: ta.value }).then(function () { m.className = "meldung ok"; m.textContent = T("Weiter geht's.", "Continuing."); laden(); })
-          .catch(function (e) { m.className = "meldung err"; m.textContent = e.message; b.disabled = false; });
-      });
-      kn.appendChild(b); k.appendChild(kn); k.appendChild(m);
+      b.addEventListener("click", function () { aktion(k, b, feld, { text: ta.value }, function () { delete entwuerfe[feld]; }); });
+      kn.appendChild(b); k.appendChild(kn);
     }
+    if (z.review_anfrage && !z.laeuft) {                       // the hint is the next step here, everything else is folded away
+      var mehr = klappe(z.projekt + "/mehr", T("Lieber etwas ändern", "Change something instead")); k.appendChild(mehr); weiterarbeiten(mehr, z);
+    } else if (!z.laeuft) weiterarbeiten(k, z);
     if (z.protokoll && z.protokoll.length) {
-      var d2 = el("details"); d2.appendChild(el("summary", "", T("Protokoll", "Log")));
+      var d2 = klappe(z.projekt + "/protokoll", T("Protokoll", "Log"));
       d2.appendChild(el("pre", "", z.protokoll.slice(-40).join("\n"))); k.appendChild(d2);
     }
     return k;
   }
 
+  var stand = "";          // what is drawn; drawn again only when the server says something new
   function laden() {
     if (!key.value.trim()) { $("liste").textContent = ""; return; }
     api("GET", "werkstatt").then(function (d) {
       $("belegt").textContent = d.laeuft ? T("Die Werkstatt arbeitet gerade an „", "The workshop is busy with “") + d.laeuft + T("“.", "”.") : "";
       $("starten").disabled = !!d.laeuft;
-      var l = $("liste"); l.textContent = "";
+      var l = $("liste"), jetzt = JSON.stringify(d.projekte), feld = document.activeElement && document.activeElement.dataset.feld;
+      if (jetzt === stand) return;
+      var stelle = feld && [document.activeElement.selectionStart, document.activeElement.selectionEnd];
+      stand = jetzt; l.textContent = "";
       d.projekte.forEach(function (z) { l.appendChild(projektKarte(z)); });
-    }).catch(function (e) { $("liste").textContent = e.message; });
+      var wieder = feld && l.querySelector('[data-feld="' + feld + '"]');
+      if (wieder) { wieder.focus({ preventScroll: true }); wieder.setSelectionRange(stelle[0], stelle[1]); }
+    }).catch(function (e) { stand = ""; $("liste").textContent = e.message; });
   }
 
   $("starten").addEventListener("click", function () {

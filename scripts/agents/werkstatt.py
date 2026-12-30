@@ -19,23 +19,31 @@
 #   werkstatt.py planen <projekt>      Claude plans from generated/werkstatt/<projekt>/wunsch.md,
 #                                      then the acceptance is checked and the parts run (start)
 #   werkstatt.py start  <projekt>      check the acceptance, then run all parts
-#   werkstatt.py weiter <projekt>      continue after a review hint was written (by the owner)
+#   werkstatt.py weiter <projekt>      continue: after a hint of the owner, a stop or a restart
+#   werkstatt.py aendern <projekt>     work on an existing project (ADR-0230): Claude turns
+#                                      generated/werkstatt/<projekt>/aenderung.md into new
+#                                      acceptance cases, only the parts they turn red are built
+#   werkstatt.py version <projekt> <nr>  take an earlier finished version again
 #   werkstatt.py status <projekt>      print the status JSON
 # Claude (planner and reviewer) runs headless with Read/Write/Edit only, in its own folder
 # under /srv/mnemo-ki/werkstatt-claude/ -- no shell, no network tools, nothing else to write.
-# Budget per project (werkstatt.json "budget", defaults below); when the review budget is
-# used up, the run waits for a hint from the owner (page /werkstatt).
+# Budget per project and per change (werkstatt.json "budget", defaults below); when the review
+# budget is used up, the run waits for a hint from the owner (page /werkstatt).
+# Every finished state is kept as a version (versionen/<nr>), and the published result stays
+# as it was until a change is completely green -- a change can never cost what already works.
 # Look check: a project with a web page also gets abnahme/_optik/optik.test.mjs (fixed style
 # rules in Chromium) and a last part "optik" -- the functional tests never checked the look.
 # Push (web push to the owner's devices): project done, waiting for a hint, planning or
 # acceptance failed, unexpected error.
 # State: generated/werkstatt/<projekt>/status.json (read by the Job API / tile later),
-#        review requests and hints next to it.
+#        review requests, hints and versions next to it.
+# Tests: python3 -B scripts/agents/test_werkstatt.py
 # =============================================================================
 import json
 import os
 import re
 import hashlib
+import signal
 import subprocess
 import sys
 import threading
@@ -54,6 +62,7 @@ CLAUDE_ORDNER = AGENT_BASIS / "werkstatt-claude"
 CLAUDE_ZEIT = 1800         # seconds per Claude call
 BUDGET = {"planer": 2, "review": 3}   # Claude calls per project (planning incl. one repair)
 BEISPIEL = "subnetz"       # a finished project whose acceptance serves as the pattern
+VERSIONEN = 10             # finished versions kept per project
 # Two GPUs (2026-12-13): GPU 1 (coding instance, 127.0.0.1:11437 via CODER_ZIEL) is always a
 # slot; GPU 0 (chat instance, 11434) only when its free memory holds the coder model, i.e.
 # no chat model is loaded -- and the coder lets go of it one minute after its last turn.
@@ -73,6 +82,7 @@ CODER_FALLBACK_BILD = "ollama/ollama@sha256:0ff452f6a4c3c5bb4ab063a1db190b261d58
 SLOT_NAME = {1: "GPU 1", 0: "GPU 0", -1: "CPU"}
 _sperre = threading.RLock()  # status and log are shared by the part threads
 _cpu_sperre = threading.Lock()
+_cpu_eigen = False           # this process started the CPU instance -> only then it may stop it
 _review_sperre = threading.Lock()  # one Claude review at a time (shared budget), without blocking the log
 
 SANDBOX = ["systemd-run", "--quiet", "--collect", "--wait", "--pipe", "-p", "User=mnemo-ki", "-p", "Group=mnemo-ki",
@@ -126,7 +136,8 @@ def melden(z: dict, titel: str, text: str, dringend: bool = False) -> None:
 # --- Acceptance tests ------------------------------------------------------------------
 def abnahme_lauf(arbeitsordner: Path, muster: str = "") -> tuple:
     """Runs the acceptance in the sandbox; returns (rc, output, passed names, failed (name, error))."""
-    probe = AGENT_BASIS / "home" / "werkstatt-probe"
+    # One folder per project copy: parts are checked at the same time, a shared one mixed them up.
+    probe = AGENT_BASIS / "home" / f"werkstatt-probe-{arbeitsordner.name}"
     subprocess.run(["rm", "-rf", str(probe)], check=False)
     subprocess.run(["cp", "-r", str(arbeitsordner), str(probe)], check=True)
     subprocess.run(["rm", "-rf", str(probe / ".git")], check=False)
@@ -270,12 +281,17 @@ def optik_ergaenzen(projekt: str, z: dict) -> None:
         with test_datei.open("a") as f:
             f.write('\n// Look check of the Projektwerkstatt (ADR-0175), added by werkstatt.py\nimport "./optik.test.mjs";\n')
     plan = json.loads((d / "werkstatt.json").read_text())
-    if not any(t["name"] == "optik" for t in plan["teile"]):
-        plan["teile"].append({"name": "optik", "muster": "^Optik:", "auftrag": "teil-optik.md",
-                              "nach": [t["name"] for t in plan["teile"]]})
-        (d / "werkstatt.json").write_text(json.dumps(plan, ensure_ascii=False, indent=2))
+    andere = [t for t in plan["teile"] if t["name"] != "optik"]
+    optik = next((t for t in plan["teile"] if t["name"] == "optik"), None)
+    if optik and optik.get("nach") == [t["name"] for t in andere]:
+        return
+    if not optik:
+        optik = {"name": "optik", "muster": "^Optik:", "auftrag": "teil-optik.md"}
         (d / "teil-optik.md").write_text(OPTIK_AUFTRAG)
         log(z, "Optik-Prüfung ergänzt (Teil optik)")
+    # A change may add a part: the look is always checked after all others.
+    plan["teile"] = andere + [{**optik, "nach": [t["name"] for t in andere]}]
+    (d / "werkstatt.json").write_text(json.dumps(plan, ensure_ascii=False, indent=2))
 
 
 # --- Claude as planner and reviewer -----------------------------------------------------
@@ -294,8 +310,16 @@ def claude(ordner: Path, auftrag: str, z: dict, rolle: str) -> bool:
                        cwd=ordner, capture_output=True, text=True, timeout=CLAUDE_ZEIT)
     (ordner / f"claude-{rolle}-{z[zaehler]}.log").write_text(r.stdout + "\n" + r.stderr)
     log(z, f"Claude {rolle} (Aufruf {z[zaehler]}): {time.time() - t:.0f}s, rc {r.returncode}")
+    if r.returncode and re.search(r"claude auth login|/login|not logged in|authentication|OAuth|\b401\b", r.stdout + r.stderr, re.I):
+        z["grund"] = "Claude ist auf dem Server abgemeldet. Dort einmal „claude auth login“ ausführen, dann noch einmal starten."
     return r.returncode == 0
 
+
+# 2026-12-30: a wish that could not be built was silently replaced by a different tool, and the
+# owner would have waited an hour for something they never asked for.
+NICHT_MOEGLICH = """Lässt sich der Wunsch hier nicht bauen (braucht z. B. das Internet oder fremde, geschützte Inhalte),
+baue NICHT stattdessen etwas anderes. Schreibe nur NICHT-MOEGLICH.md: in zwei bis vier kurzen
+Sätzen für Laien, in der Du-Form, warum es nicht geht und was stattdessen möglich wäre."""
 
 PLANER_AUFTRAG = """Du bist der PLANER der Mnemosyneum-Projektwerkstatt (ADR-0141). Ein kleines lokales
 Modell (qwen3-coder:30b, ohne Netz, ohne npm) setzt dein Projekt später Teil für Teil um. Es kann
@@ -328,7 +352,9 @@ Projekt: VERTRAG.md, abnahme.test.mjs, werkstatt.json, teil-*.md). Schreibe in D
    kleine Schritte, Hinweise auf Fallen. Kein fertiger Code.
 
 Die Abnahme wird danach automatisch geprüft (Syntax; im leeren Projekt muss jeder Fall rot sein,
-mit eigener Meldung, nicht mit Absturz; Muster eindeutig). Ende mit einer Zeile Zusammenfassung."""
+mit eigener Meldung, nicht mit Absturz; Muster eindeutig). Ende mit einer Zeile Zusammenfassung.
+
+""" + NICHT_MOEGLICH
 
 REVIEW_AUFTRAG = """Du bist der REVIEWER der Mnemosyneum-Projektwerkstatt. Das lokale Modell steckt bei einem
 Teil fest. Lies REVIEW.md (rote Fälle mit Meldungen), den Projektcode in projekt/ und die Abnahme
@@ -336,6 +362,46 @@ in projekt/abnahme/. Finde die Ursache(n) und schreibe sie nach HINWEIS.md: kurz
 und Zeile, was falsch ist und was stattdessen zu tun ist – KEINEN fertigen Code, höchstens einen
 Ausdruck. Ist die Abnahme selbst falsch (unerfüllbar), schreibe stattdessen ABNAHME-FEHLER.md mit
 der Begründung. Ändere sonst nichts."""
+
+
+AENDERUNG_AUFTRAG = """Du bist der PLANER der Mnemosyneum-Projektwerkstatt (ADR-0141, ADR-0230). Das Projekt in projekt/
+gibt es schon, der Nutzer möchte daran weiterarbeiten. Ein kleines lokales Modell (qwen3-coder:30b,
+ohne Netz, ohne npm) setzt die Änderung um; deine Tests entscheiden allein, ob sie fertig ist. Du
+schreibst KEINE Lösung und änderst nichts in projekt/.
+
+Lies AENDERUNG.md (das ist neu gewünscht), WUNSCH.md (der erste Wunsch und frühere Änderungen), den Code in
+projekt/ und die bisherige Abnahme in abnahme/. Ändere dann die Dateien in abnahme/ an Ort und Stelle:
+
+1. VERTRAG.md – ergänze oder ändere nur, was die Änderung betrifft.
+2. abnahme.test.mjs – neue Fälle für die Änderung, im Stil der vorhandenen. Mindestens ein Fall muss am
+   JETZIGEN Code rot sein, sonst wird nichts gebaut. Das gilt auch für reines Aussehen: dann im Browser
+   prüfen (getComputedStyle, getBoundingClientRect). Vorhandene Fälle bleiben. Nur wenn die Änderung
+   einem Fall widerspricht, passe ihn an oder streiche ihn. Die letzte Zeile mit dem Import von
+   optik.test.mjs bleibt stehen.
+3. werkstatt.json – die Teile bleiben. Ein neuer Teil nur, wenn er eigene Dateien bekommt; "muster" ist
+   ein regulärer Ausdruck wie "^Rechnen:", jeder Fall gehört zu genau einem Teil. Gebaut werden genau die
+   Teile, von denen am jetzigen Code ein Fall rot ist, alle anderen bleiben unberührt.
+4. teil-<n>.md – für jeden betroffenen Teil den Auftrag NEU schreiben, nur für diese Änderung: Ziel-Befehl
+   mit --test-name-pattern, welche vorhandenen Dateien und Stellen zu ändern sind, kleine Schritte,
+   Fallen. Immer dazuschreiben: vorhandenen Code behalten und gezielt ändern, nicht neu schreiben.
+
+optik.test.mjs, teil-optik.md und der Teil „optik“ gehören der Werkstatt, ändere sie nicht.
+
+Die Abnahme wird danach automatisch geprüft (Syntax; im leeren Projekt ist jeder Fall rot, mit eigener
+Meldung statt Absturz; Muster eindeutig; am jetzigen Code mindestens ein Fall rot). Ende mit einer Zeile
+Zusammenfassung.
+
+""" + NICHT_MOEGLICH
+
+
+def nicht_moeglich(ordner: Path, z: dict) -> bool:
+    """The planner explains why a wish cannot be built here -- shown to the owner as it is."""
+    datei = ordner / "NICHT-MOEGLICH.md"
+    if not datei.exists():
+        return False
+    z["grund"] = re.sub(r"^#.*\n+", "", datei.read_text()).strip()[:1200]
+    log(z, "Planer: so nicht umsetzbar")
+    return True
 
 
 def planen(projekt: str, z: dict) -> bool:
@@ -352,7 +418,7 @@ def planen(projekt: str, z: dict) -> bool:
     while True:
         z["phase"] = "Claude plant"
         speichern(projekt, z)
-        if not claude(ordner, auftrag, z, "planer"):
+        if not claude(ordner, auftrag, z, "planer") or nicht_moeglich(ordner, z):
             return False
         ziel.mkdir(parents=True, exist_ok=True)
         for f in ordner.glob("*"):
@@ -370,6 +436,166 @@ def planen(projekt: str, z: dict) -> bool:
         befund = "\n".join(z["protokoll"][anfang:])
         auftrag = (PLANER_AUFTRAG + "\n\nDeine erste Fassung liegt hier im Ordner. Die automatische Prüfung meldet:\n"
                    + befund + "\nKorrigiere die Dateien.")
+
+
+# --- Working on an existing project (ADR-0230) ------------------------------------------
+def spiegeln(von: Path, nach: Path, *ohne: str) -> None:
+    """Makes `nach` an exact copy of `von`, without links (the coder writes these folders).
+    --checksum: by default rsync skips a file of the same size and second, although it differs."""
+    nach.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["rsync", "-a", "--checksum", "--no-links", "--delete"] + [x for o in ohne for x in ("--exclude", o)] + [f"{von}/", f"{nach}/"], check=True)
+
+
+def version_anlegen(projekt: str, z: dict, text: str) -> None:
+    """Keeps the finished state (code and acceptance) as a version one can return to."""
+    liste = z.setdefault("versionen", [])
+    nr = max([v["nr"] for v in liste], default=0) + 1
+    ziel = ZUSTAND_WURZEL / projekt / "versionen" / str(nr)
+    spiegeln(AGENT_BASIS / "ausgabe" / projekt, ziel / "projekt", ".git", "abnahme")
+    spiegeln(ABNAHME_WURZEL / projekt, ziel / "abnahme")
+    liste.append({"nr": nr, "text": text.strip()[:300], "zeit": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
+    z["version"] = nr
+    for alt in liste[:-VERSIONEN]:
+        subprocess.run(["rm", "-rf", str(ZUSTAND_WURZEL / projekt / "versionen" / str(alt["nr"]))], check=False)
+    z["versionen"] = liste[-VERSIONEN:]
+
+
+def version_nehmen(projekt: str, z: dict, nr: int) -> int:
+    """Takes an earlier finished version again. The others stay, so this can be undone, too."""
+    quelle = ZUSTAND_WURZEL / projekt / "versionen" / str(nr)
+    if not any(v["nr"] == nr for v in z.get("versionen", [])) or not (quelle / "projekt").is_dir():
+        log(z, f"Fassung {nr} gibt es nicht")
+        return 2
+    ordner = AGENT_BASIS / "ausgabe" / projekt
+    spiegeln(quelle / "projekt", ordner, ".git")
+    subprocess.run(["chown", "-R", "mnemo-ki:mnemo-ki", str(ordner)], check=True)
+    spiegeln(quelle / "abnahme", ABNAHME_WURZEL / projekt)
+    neue_runde(projekt, z)
+    alt = z.get("teile", {})
+    z["teile"] = {t["name"]: {"stand": "grün", "laeufe": alt.get(t["name"], {}).get("laeufe", 0)}
+                  for t in json.loads((ABNAHME_WURZEL / projekt / "werkstatt.json").read_text())["teile"]}
+    z["version"] = nr
+    log(z, f"Fassung {nr} übernommen")
+    return abschliessen(projekt, z, still=True)
+
+
+def neue_runde(projekt: str, z: dict) -> None:
+    """Clears what belonged to the last round: hints and feedback would mislead the coder now.
+    The number of Claude calls so far is kept, the budget starts again."""
+    for h in (ZUSTAND_WURZEL / projekt).glob("hinweis-*.md"):
+        h.unlink()
+    z["claude_frueher"] = z.get("claude_frueher", 0) + z.pop("claude_planer_aufrufe", 0) + z.pop("claude_review_aufrufe", 0)
+    for feld in ("aenderung", "entwurf", "grund", "ergebnis"):
+        z.pop(feld, None)
+
+
+def abnahme_zurueck(projekt: str, z: dict) -> bool:
+    """Puts the acceptance back when the planning of a change did not succeed or was interrupted.
+    The code was not touched yet, so the project is again exactly what it was."""
+    sicherung = ZUSTAND_WURZEL / projekt / "abnahme-vorher"
+    if not sicherung.is_dir():
+        return False
+    spiegeln(sicherung, ABNAHME_WURZEL / projekt)
+    subprocess.run(["rm", "-rf", str(sicherung)], check=False)
+    vorher = z.pop("vorher", {})
+    z.update(vorher)
+    if z.get("aenderung"):
+        z["entwurf"] = z.pop("aenderung")          # the page offers the text again
+    return True
+
+
+def teile_einteilen(projekt: str, z: dict, rot: list) -> None:
+    """The acceptance decides what is built: only parts with a red case at the present code."""
+    alt, neu = z.get("teile", {}), {}
+    for t in json.loads((ABNAHME_WURZEL / projekt / "werkstatt.json").read_text())["teile"]:
+        betroffen = any(re.search(t["muster"], name) for name, _ in rot)
+        neu[t["name"]] = {"stand": "offen" if betroffen else "grün", "laeufe": alt.get(t["name"], {}).get("laeufe", 0)}
+    z["teile"] = neu
+    log(z, "Gebaut wird: " + ", ".join(n for n, tz in neu.items() if tz["stand"] == "offen")
+           + (" · bleibt: " + ", ".join(n for n, tz in neu.items() if tz["stand"] == "grün") if any(tz["stand"] == "grün" for tz in neu.values()) else ""))
+
+
+def aenderung_planen(projekt: str, z: dict) -> bool:
+    """Claude turns the wish into acceptance cases; accepted only if they test the change."""
+    quelle, haupt, zdir = ABNAHME_WURZEL / projekt, AGENT_BASIS / "ausgabe" / projekt, ZUSTAND_WURZEL / projekt
+    ordner = CLAUDE_ORDNER / f"aendern-{projekt}"
+    subprocess.run(["rm", "-rf", str(ordner)], check=False)
+    ordner.mkdir(parents=True)
+    (ordner / "AENDERUNG.md").write_text(z["aenderung"] + "\n")
+    wunsch = zdir / "wunsch.md"                        # the first projects were started without one
+    (ordner / "WUNSCH.md").write_text(wunsch.read_text() if wunsch.exists() else f"(nicht aufgeschrieben, siehe abnahme/VERTRAG.md: {projekt})\n")
+    spiegeln(haupt, ordner / "projekt", ".git", "abnahme", "vendor")
+    spiegeln(quelle, ordner / "abnahme")
+    alte_faelle = set(re.findall(r"\btest\(\s*[\"'`]([^\"'`]+)", (quelle / "abnahme.test.mjs").read_text()))
+    auftrag = AENDERUNG_AUFTRAG
+    while True:
+        z["phase"] = "Claude plant die Änderung"
+        speichern(projekt, z)
+        if not claude(ordner, auftrag, z, "planer") or nicht_moeglich(ordner, z):
+            return False
+        for f in (ordner / "abnahme").glob("*"):
+            if f.is_file() and (f.name in ("VERTRAG.md", "abnahme.test.mjs", "werkstatt.json") or re.fullmatch(r"teil-\d+\.md", f.name)):
+                subprocess.run(["cp", str(f), str(quelle / f.name)], check=True)
+        anfang = len(z.get("protokoll", []))
+        z["phase"] = "Abnahme prüfen"
+        speichern(projekt, z)
+        try:
+            optik_ergaenzen(projekt, z)
+            if abnahme_pruefen(projekt, z):
+                rot = abnahme_lauf(haupt)[3]
+                if rot:
+                    weg = alte_faelle - set(re.findall(r"\btest\(\s*[\"'`]([^\"'`]+)", (quelle / "abnahme.test.mjs").read_text()))
+                    if weg:
+                        log(z, "Entfallene oder umbenannte Fälle: " + ", ".join(sorted(weg)))
+                    teile_einteilen(projekt, z, rot)
+                    return True
+                log(z, "  Am jetzigen Code ist kein Fall rot: Die Änderung wird von keinem Fall geprüft")
+        except (ValueError, KeyError, TypeError) as exc:      # broken werkstatt.json
+            log(z, f"  werkstatt.json ist nicht lesbar: {exc}")
+        auftrag = (AENDERUNG_AUFTRAG + "\n\nDeine erste Fassung liegt schon in abnahme/. Die automatische Prüfung meldet:\n"
+                   + "\n".join(z["protokoll"][anfang:]) + "\nKorrigiere die Dateien.")
+
+
+def aendern(projekt: str, z: dict) -> int:
+    """Works on an existing project. Until the change is planned nothing is touched, until it is
+    green the published result stays; every finished state is a version."""
+    zdir, quelle = ZUSTAND_WURZEL / projekt, ABNAHME_WURZEL / projekt
+    text = (zdir / "aenderung.md").read_text().strip()
+    fertig = {k: z[k] for k in ("ergebnis", "phase", "teile") if k in z}
+    gruen = z.get("ergebnis", {}).get("rot") == 0
+    neue_runde(projekt, z)
+    log(z, "Änderung: " + text.replace("\n", " ")[:200])
+    if not fertig.get("teile") or not (quelle / "werkstatt.json").exists():
+        # Never planned successfully: the text makes the wish more precise, planning starts afresh.
+        with (zdir / "wunsch.md").open("a") as f:
+            f.write(f"\n{text}\n")
+        return neu_planen(projekt, z)
+    if gruen and not z.get("versionen"):               # projects from before there were versions
+        version_anlegen(projekt, z, "Erste Fassung")
+    z["aenderung"] = text
+    z["vorher"] = fertig
+    spiegeln(quelle, zdir / "abnahme-vorher")
+    try:
+        geplant = aenderung_planen(projekt, z)
+    except Exception:
+        abnahme_zurueck(projekt, z)
+        speichern(projekt, z)
+        raise
+    if not geplant:
+        abnahme_zurueck(projekt, z)
+        if z.get("grund"):
+            z["phase"] = "so nicht möglich" if "abgemeldet" not in z["grund"] else "Änderung nicht geplant"
+        else:
+            z["phase"] = "Änderung nicht geplant"
+            z["grund"] = "Claude konnte die Änderung nicht in prüfbare Fälle fassen. Beschreibe sie genauer, am besten mit einem Beispiel."
+        melden(z, f"Werkstatt „{projekt}“: Änderung nicht übernommen", z["grund"], dringend=True)
+        speichern(projekt, z)
+        return 4
+    subprocess.run(["rm", "-rf", str(zdir / "abnahme-vorher")], check=False)
+    z.pop("vorher", None)
+    with (zdir / "wunsch.md").open("a") as f:
+        f.write(f"\n## Änderung vom {time.strftime('%d.%m.%Y')}\n\n{text}\n")
+    return teile_abarbeiten(projekt, z)
 
 
 def review(projekt: str, teil: str, rot_text: str, z: dict, projektordner: Path = None) -> str:
@@ -425,9 +651,12 @@ def cpu_frei() -> bool:
 
 def cpu_instanz(an: bool, z: dict) -> bool:
     """Starts/stops the on-demand CPU Ollama (no GPU). Returns True when it serves."""
+    global _cpu_eigen
     with _cpu_sperre:
         if not an:
-            subprocess.run(["docker", "rm", "-f", CPU_CONTAINER], capture_output=True)
+            if _cpu_eigen:
+                subprocess.run(["docker", "rm", "-f", CPU_CONTAINER], capture_output=True)
+                _cpu_eigen = False
             return False
         laeuft = subprocess.run(["docker", "inspect", "-f", "{{.State.Running}}", CPU_CONTAINER],
                                 capture_output=True, text=True).stdout.strip() == "true"
@@ -445,6 +674,7 @@ def cpu_instanz(an: bool, z: dict) -> bool:
         if r.returncode:
             log(z, "CPU-Instanz startet nicht: " + r.stderr.strip()[-200:])
             return False
+        _cpu_eigen = True
         for _ in range(30):
             time.sleep(1)
             if subprocess.run(["curl", "-s", "-m", "2", "http://127.0.0.1:%d/api/version" % CPU_PORT],
@@ -643,9 +873,10 @@ def teile_abarbeiten(projekt: str, z: dict) -> int:
     return abschliessen(projekt, z)
 
 
-def abschliessen(projekt: str, z: dict) -> int:
+def abschliessen(projekt: str, z: dict, still: bool = False) -> int:
     """Whole acceptance on the main project; publish like lokal.sh does (green only, without
-    .git, abnahme/ and symlinks, plus a ZIP)."""
+    .git, abnahme/ and symlinks, plus a ZIP) and keep the state as a version.
+    `still`: an earlier version was taken again -- no push, and it is a version already."""
     ordner = AGENT_BASIS / "ausgabe" / projekt
     z["phase"] = "fertig"
     rc, _, gruen, rot = abnahme_lauf(ordner)
@@ -653,14 +884,19 @@ def abschliessen(projekt: str, z: dict) -> int:
     if not rot:
         live = AGENT_BASIS / "veroeffentlicht" / projekt
         live.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["rsync", "-a", "--no-links", "--delete", "--exclude", ".git", "--exclude", "abnahme",
+        subprocess.run(["rsync", "-a", "--checksum", "--no-links", "--delete", "--exclude", ".git", "--exclude", "abnahme",
                         "--exclude", f"{projekt}.zip", f"{ordner}/", f"{live}/"], check=True)
         subprocess.run(["python3", "-c", "import os,sys,zipfile;n=sys.argv[1];z=zipfile.ZipFile(n+'.zip.tmp','w',zipfile.ZIP_DEFLATED)\n"
                         "for r,d,fs in os.walk('.'):\n d.sort()\n for f in sorted(fs):\n  p=os.path.normpath(os.path.join(r,f))\n"
                         "  if not p.startswith(n+'.zip'): z.write(p,os.path.join(n,p))\nz.close();os.replace(n+'.zip.tmp',n+'.zip')", projekt],
                        cwd=live, check=True)
-        melden(z, f"Werkstatt „{projekt}“ fertig", f"Alle {len(gruen)} Tests grün -- Ergebnis und ZIP auf der Seite.")
+        aenderung = z.pop("aenderung", "")
+        if aenderung or not z.get("versionen"):
+            version_anlegen(projekt, z, aenderung or "Erste Fassung")
+        if not still:
+            melden(z, f"Werkstatt „{projekt}“ fertig", f"Alle {len(gruen)} Tests grün -- Ergebnis und ZIP auf der Seite.")
     else:
+        z["phase"] = "Abnahme nicht grün"
         melden(z, f"Werkstatt „{projekt}“: Abnahme nicht grün", f"{len(gruen)} grün, {len(rot)} rot -- nicht veröffentlicht.", dringend=True)
     z["ergebnis"] = {"gruen": len(gruen), "rot": len(rot),
                      "veroeffentlicht": str(AGENT_BASIS / "veroeffentlicht" / projekt) if not rot else ""}
@@ -668,27 +904,63 @@ def abschliessen(projekt: str, z: dict) -> int:
     return 0 if not rot else 1
 
 
+def neu_planen(projekt: str, z: dict) -> int:
+    if not planen(projekt, z):
+        z["phase"] = "so nicht möglich" if z.get("grund") and "abgemeldet" not in z["grund"] else "Planung gescheitert"
+        z.setdefault("grund", "Claude konnte den Wunsch nicht in prüfbare Fälle fassen. Beschreibe ihn genauer, am besten mit einem Beispiel.")
+        melden(z, f"Werkstatt „{projekt}“: {z['phase']}", z["grund"], dringend=True)
+        speichern(projekt, z)
+        return 4
+    projekt_anlegen(projekt, json.loads((ABNAHME_WURZEL / projekt / "werkstatt.json").read_text()))
+    return teile_abarbeiten(projekt, z)
+
+
+def anhalten(projekt: str) -> None:
+    """The owner (or a server shutdown) stops the run: note it, so the page can offer to continue."""
+    z = laden(projekt)
+    if abnahme_zurueck(projekt, z):
+        z["phase"] = "Änderung angehalten"
+        z["grund"] = "Die bisherige Fassung gilt weiter."
+    else:
+        z["phase"] = "angehalten"
+        for tz in z.get("teile", {}).values():
+            if tz["stand"] == "läuft":
+                tz["stand"] = "offen"
+    log(z, "Angehalten")
+    speichern(projekt, z)
+
+
+def _sigterm(projekt: str) -> None:
+    """Runs in the main thread. The lock is kept until the end: a part thread that notices its
+    coder was stopped, too, must not write its old state over ours."""
+    cpu_instanz(False, {})
+    with _sperre:
+        anhalten(projekt)
+        os._exit(0)
+
+
 def main() -> int:
-    if len(sys.argv) != 3 or sys.argv[1] not in ("planen", "start", "weiter", "status"):
-        print(__doc__ or "werkstatt.py start|weiter|status <projekt>")
+    if len(sys.argv) != (4 if sys.argv[1:2] == ["version"] else 3) or sys.argv[1] not in ("planen", "start", "weiter", "aendern", "version", "status"):
+        print("werkstatt.py planen|start|weiter|aendern|status <projekt> · version <projekt> <nr>")
         return 2
     befehl, projekt = sys.argv[1], sys.argv[2]
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,40}", projekt):
         print("ungültiger Projektname"); return 2
     if befehl == "status":
         print(json.dumps(laden(projekt), ensure_ascii=False, indent=2)); return 0
-    z = laden(projekt) if befehl in ("weiter", "planen") else {}
+    signal.signal(signal.SIGTERM, lambda *_: _sigterm(projekt))
+    z = laden(projekt) if befehl != "start" else {}
     z.setdefault("projekt", projekt)
     z.setdefault("start", time.strftime("%Y-%m-%dT%H:%M:%S%z"))
     z.setdefault("budget", dict(BUDGET))
-    if befehl == "planen":
-        if not planen(projekt, z):
-            z["phase"] = "Planung gescheitert -- Protokoll ansehen"
-            melden(z, f"Werkstatt „{projekt}“: Planung gescheitert", "Claude konnte keine prüfbare Abnahme liefern -- Wunsch genauer fassen.", dringend=True)
-            speichern(projekt, z)
-            return 4
-        projekt_anlegen(projekt, json.loads((ABNAHME_WURZEL / projekt / "werkstatt.json").read_text()))
-        return teile_abarbeiten(projekt, z)
+    abnahme_zurueck(projekt, z)                        # planning was cut off, e.g. by a power failure
+    if befehl == "version":
+        return version_nehmen(projekt, z, int(sys.argv[3]))
+    if befehl == "aendern":
+        return aendern(projekt, z)
+    z.pop("grund", None)
+    if befehl == "planen" or (befehl == "weiter" and not z.get("teile")):
+        return neu_planen(projekt, z)
     if befehl == "start":
         optik_ergaenzen(projekt, z)
         plan = json.loads((ABNAHME_WURZEL / projekt / "werkstatt.json").read_text())
@@ -703,8 +975,9 @@ def main() -> int:
     else:
         for tz in z.get("teile", {}).values():
             if tz["stand"] == "wartet auf Review":
-                tz["stand"] = "offen"
                 z["claude_review_antworten"] = z.get("claude_review_antworten", 0) + 1
+            if tz["stand"] in ("wartet auf Review", "Fehler"):
+                tz["stand"] = "offen"
     return teile_abarbeiten(projekt, z)
 
 

@@ -3101,7 +3101,10 @@ class Handler(BaseHTTPRequestHandler):
         POST /werkstatt {name, wunsch}       -> new project: Claude plans, the local coder builds
         GET  /werkstatt/<name>               -> status, log, open review request
         POST /werkstatt/<name>/hinweis {text}-> the owner's hint for a stuck part, then continue
-        POST /werkstatt/<name>/weiter        -> continue without a new hint
+        POST /werkstatt/<name>/weiter        -> continue without a new hint, also after a stop
+        POST /werkstatt/<name>/aendern {text}-> work on an existing project (ADR-0230)
+        POST /werkstatt/<name>/version {nr}  -> take an earlier finished version again
+        POST /werkstatt/<name>/anhalten      -> stop the run; what is finished stays
         Runs as a transient unit "werkstatt-<name>" (scripts/agents/werkstatt.py); one at a time,
         the coder and the GPU are shared."""
         if not _is_admin(self.client_id):
@@ -3113,12 +3116,12 @@ class Handler(BaseHTTPRequestHandler):
                                capture_output=True, text=True)
             return r.stdout.split()[0].removeprefix("werkstatt-").removesuffix(".service") if r.stdout.strip() else ""
 
-        def starten(name: str, befehl: str):
+        def starten(name: str, befehl: str, *zusatz: str):
             if laeuft():
                 return self._error(409, "busy", t(f"Die Werkstatt arbeitet gerade an „{laeuft()}“", f"the workshop is busy with “{laeuft()}”"))
             subprocess.run(["systemctl", "reset-failed", f"werkstatt-{name}.service"], capture_output=True)
             r = subprocess.run(["systemd-run", f"--unit=werkstatt-{name}", "--collect", "-p", f"WorkingDirectory={REPO_ROOT}",
-                                "/usr/bin/python3", "-u", str(WERKSTATT_SKRIPT), befehl, name], capture_output=True, text=True)
+                                "/usr/bin/python3", "-u", str(WERKSTATT_SKRIPT), befehl, name, *zusatz], capture_output=True, text=True)
             if r.returncode:
                 return self._error(500, "start_failed", r.stderr.strip()[-300:])
             return self._json_response(202, {"name": name, "gestartet": befehl}, cache=False)
@@ -3130,6 +3133,8 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, ValueError):
                 z = {"projekt": name, "phase": "wartet auf Start"}
             z["laeuft"] = laeuft() == name
+            if not z["laeuft"] and re.match(r"läuft|Claude plant|Abnahme prüfen", z.get("phase", "")):
+                z["phase"] = "unterbrochen"            # e.g. a restart of the server in the middle
             anfragen = sorted(d.glob("review-*.md"), key=lambda f: f.stat().st_mtime)
             if anfragen and "wartet auf Review" in z.get("phase", ""):
                 z["review_anfrage"] = anfragen[-1].read_text()[:4000]
@@ -3137,14 +3142,15 @@ class Handler(BaseHTTPRequestHandler):
             z["ergebnis_url"] = f"/werkstatt-ergebnis/{name}/" if (erg / "index.html").exists() else ""
             z["zip_url"] = f"/werkstatt-ergebnis/{name}/{name}.zip" if (erg / f"{name}.zip").exists() else ""
             try:
-                z["wunsch"] = (d / "wunsch.md").read_text()[:2000]
+                z["wunsch"] = (d / "wunsch.md").read_text()[:8000]
             except OSError:
                 pass
             return z
 
         if route == "/werkstatt" and get:
             namen = sorted((p.name for p in WERKSTATT_ZUSTAND.glob("*") if p.is_dir()), reverse=True) if WERKSTATT_ZUSTAND.exists() else []
-            return self._json_response(200, {"projekte": [zustand(n) for n in namen], "laeuft": laeuft()}, cache=False)
+            projekte = sorted((zustand(n) for n in namen), key=lambda z: str(z.get("aktualisiert", "9")), reverse=True)   # last worked on first
+            return self._json_response(200, {"projekte": projekte, "laeuft": laeuft()}, cache=False)
         if route == "/werkstatt" and post:
             b = self._read_json()
             name, wunsch = str(b.get("name", "")).strip().lower(), str(b.get("wunsch", "")).strip()
@@ -3158,7 +3164,7 @@ class Handler(BaseHTTPRequestHandler):
             d.mkdir(parents=True)
             (d / "wunsch.md").write_text(wunsch + "\n")
             return starten(name, "planen")
-        m = re.fullmatch(r"/werkstatt/([a-z0-9][a-z0-9-]{1,40})(?:/(hinweis|weiter))?", route)
+        m = re.fullmatch(r"/werkstatt/([a-z0-9][a-z0-9-]{1,40})(?:/(hinweis|weiter|aendern|version|anhalten))?", route)
         if not m:
             return self._error(404, "not_found", t("unbekannter Werkstatt-Endpunkt", "unknown workshop endpoint"))
         name, aktion = m.group(1), m.group(2)
@@ -3178,6 +3184,25 @@ class Handler(BaseHTTPRequestHandler):
             return starten(name, "weiter")
         if aktion == "weiter" and post:
             return starten(name, "weiter")
+        if aktion == "aendern" and post:
+            text = str(self._read_json().get("text", "")).strip()
+            if len(text) < 10 or len(text) > 4000:
+                return self._error(400, "bad_request", t("Bitte in 10 bis 4000 Zeichen beschreiben, was anders werden soll", "describe in 10 to 4000 characters what should change"))
+            if not laeuft():                           # a running change must not lose its text
+                (WERKSTATT_ZUSTAND / name / "aenderung.md").write_text(text + "\n")
+            return starten(name, "aendern")
+        if aktion == "version" and post:
+            nr = self._read_json().get("nr")
+            if not isinstance(nr, int) or nr not in [v.get("nr") for v in zustand(name).get("versionen", [])]:
+                return self._error(404, "not_found", t("Diese Fassung gibt es nicht", "there is no such version"))
+            return starten(name, "version", str(nr))
+        if aktion == "anhalten" and post:
+            if laeuft() != name:
+                return self._error(409, "not_running", t("Das Projekt läuft gerade nicht", "the project is not running"))
+            subprocess.run(["systemctl", "stop", f"werkstatt-{name}.service"], capture_output=True)
+            # Normally werkstatt.py removes its CPU model by itself; after a hard end it would keep all cores busy.
+            subprocess.run(["docker", "rm", "-f", "ollama-werkstatt-cpu"], capture_output=True)
+            return self._json_response(200, zustand(name), cache=False)
         return self._error(405, "method", t("Methode nicht erlaubt", "method not allowed"))
 
     def _handle_logo(self, route: str):

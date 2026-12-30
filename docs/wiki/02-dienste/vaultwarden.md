@@ -179,4 +179,3 @@ Argon2id-Hash (offener Punkt, `docs/TODO.md`).
 - `docs/architecture/VAULTWARDEN_INVESTIGATION.md` — Sprint-023-Untersuchung
 - [Jellyfin](jellyfin.md) — ebenfalls neu in Sprint 022
 - ADR-0058 (Sprint-022-Infrastruktur), ADR-0059 (Sprint-023-Fix)
-- [Service-Übersicht](../01-systemueberblick/service-uebersicht.md)

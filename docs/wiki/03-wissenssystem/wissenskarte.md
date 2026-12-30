@@ -109,5 +109,5 @@ vergessene verschwinden automatisch beim nächsten Lauf.
 
 ## Zugehörige Entscheidung
 
-[ADR-0122](../../DECISIONS.md) -- Semantische Wissenskarte als Dashboard-Kachel;
-[ADR-0127](../../DECISIONS.md) -- Liste statt Punktwolke, Privat-Schalter.
+ADR-0122 -- Semantische Wissenskarte als Dashboard-Kachel;
+ADR-0127 -- Liste statt Punktwolke, Privat-Schalter.

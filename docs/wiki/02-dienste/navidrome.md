@@ -44,7 +44,7 @@ Ein Titel spielt im Browser oder in der App tatsächlich ab.
 ## Typische Fehler
 
 - **Seite lädt nicht:** Dienst prüfen, siehe
-  [Systemübersicht](../01-systemueberblick/systemuebersicht.md) und
+  Systemübersicht und
   `docs/architecture/NAVIDROME.md` (technische Referenz).
 - **Ein Titel fehlt:** Ältere, im iTunes Store vor ca. 2009 gekaufte
   Titel können kopiergeschützt (DRM) sein und lassen sich technisch
@@ -167,4 +167,3 @@ Playlists aus iTunes nicht automatisch übernommen (s. o.).
 - `docs/media/TESTMIGRATION_REPORT.md` — Prüfergebnisse der
   Testmigration
 - ADR-0057 (Sprint 021, Grundsatzentscheidung Immich/Navidrome)
-- [Service-Übersicht](../01-systemueberblick/service-uebersicht.md)

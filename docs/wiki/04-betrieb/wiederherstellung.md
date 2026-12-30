@@ -58,7 +58,7 @@ siehe `docs/architecture/DISASTER-RECOVERY.md`.** Die Kurzfassung:
    die gesicherten `.env`- und Schlüsseldateien zurückkopieren, damit der
    Installer keine neuen Passwörter erzeugt.
 3. Alle Dienst-Gruppen starten, in dieser Reihenfolge (siehe
-   [Docker](../01-systemueberblick/docker.md)):
+   Docker):
    ```
    docker compose -f compose/ki/ollama.yml -p ki up -d
    docker compose -f compose/smarthome/homeassistant.yml -p smarthome up -d
@@ -98,7 +98,7 @@ siehe `docs/architecture/DISASTER-RECOVERY.md`.** Die Kurzfassung:
    und, falls Sprachsteuerung/Kommandozentrum genutzt werden sollen,
    die Claude-Code-CLI installieren und anmelden
    (`docs/architecture/DISASTER-RECOVERY.md`, Phase 7).
-7. Mit [Systemübersicht](../01-systemueberblick/systemuebersicht.md)
+7. Mit Systemübersicht
    prüfen, ob wieder alles läuft, oder direkt `mnemo doctor` ausführen.
 
 ---
@@ -107,7 +107,7 @@ siehe `docs/architecture/DISASTER-RECOVERY.md`.** Die Kurzfassung:
 
 - Einzelne Datei: `git diff -- <pfad>` zeigt keine Abweichung mehr.
 - Ganzer Server: `docker ps` zeigt alle sieben Programme mit Status `Up`
-  (siehe [Systemübersicht](../01-systemueberblick/systemuebersicht.md)),
+  (siehe Systemübersicht),
   und Home Assistant bzw. Open WebUI lassen sich im Browser öffnen.
 
 ---
@@ -142,6 +142,5 @@ einem bestimmten früheren Commit zurückgehen.
 ## Weiterführende Artikel
 
 - [Backups](backups.md) — was überhaupt wiederherstellbar ist
-- [Docker](../01-systemueberblick/docker.md)
 - [Wissensobjekte](../03-wissenssystem/wissensobjekte.md) — der
   Namenszusammenstoß-Fall, der Anlass für den ersten Abschnitt oben war

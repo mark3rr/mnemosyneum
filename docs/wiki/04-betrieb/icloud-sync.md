@@ -135,5 +135,4 @@ sich nichts.
 
 - [Backups](backups.md) — was sonst gesichert wird
 - [Immich](../02-dienste/immich.md) — Fotos ansehen
-- [Job API](../01-systemueberblick/job-api.md) — API-Schlüssel und die anderen Seiten
 - ADR-0092 (Technik und Entscheidungen)

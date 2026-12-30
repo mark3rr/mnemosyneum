@@ -149,5 +149,3 @@ Keine ACLs je Benutzer: beide Dienste brauchen ohnehin fast alle Themen.
 
 - [Zigbee2MQTT](zigbee2mqtt.md) — der Hauptnutzer dieses Brokers
 - [Home Assistant](home-assistant.md) — der zweite Nutzer
-- [Netzwerk](../01-systemueberblick/netzwerk.md)
-- [Service-Übersicht](../01-systemueberblick/service-uebersicht.md)

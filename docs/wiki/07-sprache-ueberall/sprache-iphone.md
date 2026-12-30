@@ -30,7 +30,7 @@ Frage per Mikrofon an Mnemosyneum stellen.
 - Du kennst die Adresse des Servers (IP oder Name), z. B. `192.168.178.10`
   oder — seit Sprint 025 empfohlen, funktioniert automatisch ohne
   Einrichtung dank Bonjour — `mnemo-chat.local` (siehe
-  [Reverse Proxy](../01-systemueberblick/reverse-proxy.md) für die
+  Reverse Proxy für die
   Namen aller Dienste). Beides erreicht denselben Server; das
   Zertifikat-Vertrauen unten muss nur einmalig eingerichtet werden,
   unabhängig davon, welche Adresse du verwendest.

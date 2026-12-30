@@ -25,7 +25,7 @@ geprüft.
 - Unterwegs: die VPN-Verbindung nach Hause (siehe
   [VPN-Zugriff](../04-betrieb/vpn-zugriff.md))
 - Dein API-Schlüssel (derselbe wie auf den Seiten Jobs/Wissen/Backup,
-  liegt in Vaultwarden; siehe [Job API](../01-systemueberblick/job-api.md))
+  liegt in Vaultwarden; siehe Job API)
 
 ---
 
@@ -136,7 +136,6 @@ eine Nachricht für dein Gerät unterwegs ist.
 
 ## Weiterführende Informationen
 
-- [Job API](../01-systemueberblick/job-api.md) – Schlüssel, Seiten und Schnittstellen
 - [Backups](../04-betrieb/backups.md) – Backup-Jobs einrichten
 - [VPN-Zugriff](../04-betrieb/vpn-zugriff.md) – unterwegs verbinden
 - Technischer Hintergrund: ADR-0105 in `docs/DECISIONS.md`

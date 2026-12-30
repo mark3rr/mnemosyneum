@@ -20,7 +20,7 @@ mehr, wenn du eine Mnemosyneum-Adresse aufrufst.
   Mnemosyneum-Server.
 - Du kennst eine Adresse des Servers, z. B. `https://mnemo-chat.local/`
   oder `https://192.168.178.10/` — siehe
-  [Reverse Proxy](../01-systemueberblick/reverse-proxy.md) für alle
+  Reverse Proxy für alle
   Adressen.
 - Du hast Administratorrechte auf dem Mac (für den Schlüsselbund-Schritt
   unten nötig).
@@ -98,7 +98,7 @@ in Safari ohne Sicherheitswarnung, mit geschlossenem Schloss-Symbol.
 - **`.../downloads/root.crt` liefert eine Fehlerseite statt der
   Zertifikatsdatei:** Der Mnemosyneum-Proxy (`mnemo-proxy`) läuft
   nicht oder wurde gerade erst neu gestartet — siehe
-  [Docker](../01-systemueberblick/docker.md).
+  Docker.
 - **Das Zertifikat ändert sich nach ein paar Stunden erneut:** Normal —
   nur das kurzlebige, tatsächlich verwendete Zertifikat wird laufend
   erneuert, das einmal vertraute **Root**-Zertifikat bleibt davon
@@ -133,4 +133,3 @@ erforderlich). Für Firefox: Zertifikate anzeigen → Zertifizierungsstellen
   Hintergrund, Fingerabdruck, Fehlerbilder
 - [Zertifikat auf iPhone/iPad installieren](zertifikat-iphone-ipad.md)
 - [Zertifikat auf Windows installieren](zertifikat-windows.md)
-- [Reverse Proxy](../01-systemueberblick/reverse-proxy.md)

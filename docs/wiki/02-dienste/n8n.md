@@ -58,7 +58,7 @@ von `Knowledge-Pipeline-Controller` erscheint als neuer Eintrag unter
 
 ## Typische Fehler
 
-- **Seite lädt nicht:** siehe [Systemübersicht](../01-systemueberblick/systemuebersicht.md).
+- **Seite lädt nicht:** siehe Systemübersicht.
 - **Ein Workflow-Lauf schlägt fehl ("Error"):** Auf den fehlgeschlagenen
   Eintrag unter "Executions" klicken — der rot markierte Schritt zeigt
   die genaue Fehlermeldung. Häufigster Grund: eine neu angelegte
@@ -183,5 +183,3 @@ direkte Klartext-Zugang auf Port 5678 ist geschlossen (nur noch
 - [Curatoren](../03-wissenssystem/curatoren.md) — was n8n hier eigentlich
   automatisiert
 - [Wissensquellen hinzufügen](../03-wissenssystem/wissensquellen-hinzufuegen.md)
-- [Glossar](../05-referenz/glossar.md) — Begriff "Workflow"
-- [Service-Übersicht](../01-systemueberblick/service-uebersicht.md)

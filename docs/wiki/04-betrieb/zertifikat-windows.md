@@ -19,7 +19,7 @@ Sicherheitswarnung mehr, wenn du eine Mnemosyneum-Adresse aufrufst.
   Mnemosyneum-Server.
 - Du kennst eine Adresse des Servers, z. B. `https://mnemo-chat.local/`
   oder `https://192.168.178.10/` — siehe
-  [Reverse Proxy](../01-systemueberblick/reverse-proxy.md) für alle
+  Reverse Proxy für alle
   Adressen.
 - Administratorrechte auf dem PC (für die Installation in den
   **lokalen Computer**-Zertifikatspeicher unten — empfohlen, damit
@@ -37,7 +37,7 @@ Hintergrund: [TLS/HTTPS und Zertifikate](tls-zertifikate.md).
 nicht immer automatisch auf wie iPhone/Mac (kein natives Bonjour) —
 funktioniert es bei dir nicht, verwende ersatzweise die IP-Adresse
 (`https://192.168.178.10/` usw., siehe
-[Reverse Proxy](../01-systemueberblick/reverse-proxy.md)). Das
+Reverse Proxy). Das
 Zertifikat-Vertrauen selbst ist davon unabhängig und funktioniert für
 beide Adressformen gleich.
 
@@ -147,13 +147,13 @@ in der Adressleiste.
   nicht erst öffnen ("Server nicht gefunden"):** Windows löst
   `.local`-mDNS-Namen nicht immer ohne Weiteres auf — verwende
   stattdessen die IP-Adresse (`https://192.168.178.10/`, siehe
-  [Reverse Proxy](../01-systemueberblick/reverse-proxy.md)). Das
+  Reverse Proxy). Das
   betrifft nur die Namensauflösung, nicht das Zertifikat-Vertrauen
   selbst.
 - **`.../downloads/root.crt` liefert eine Fehlerseite statt der
   Zertifikatsdatei:** Der Mnemosyneum-Proxy (`mnemo-proxy`) läuft
   nicht oder wurde gerade erst neu gestartet — siehe
-  [Docker](../01-systemueberblick/docker.md).
+  Docker.
 - **Der berechnete Fingerabdruck stimmt nicht überein:** Siehe den
   Hinweis unter „Fingerabdruck prüfen" oben zum Unterschied zwischen
   Datei-Hash und Zertifikats-Fingerabdruck, bevor du von einem echten
@@ -178,4 +178,3 @@ Löschen.
   Hintergrund, Fingerabdruck, Fehlerbilder
 - [Zertifikat auf iPhone/iPad installieren](zertifikat-iphone-ipad.md)
 - [Zertifikat auf macOS installieren](zertifikat-macos.md)
-- [Reverse Proxy](../01-systemueberblick/reverse-proxy.md)

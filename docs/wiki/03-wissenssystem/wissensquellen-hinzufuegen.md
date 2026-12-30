@@ -91,7 +91,7 @@ verarbeitet.
 URL eintragen, Thema wählen (oder direkt auf der Seite neu anlegen),
 **Hinzufügen** -- erledigt alle Schritte unten (Seite abrufen, als
 Markdown speichern, registrieren, Pipeline anstoßen) automatisch im
-Hintergrund. Gleicher API-Schlüssel wie die [Job API](../01-systemueberblick/job-api.md),
+Hintergrund. Gleicher API-Schlüssel wie die Job API,
 dort auch die technischen Details zu diesem Endpunkt.
 
 ### Podcasts, Audio, Videos und Recherche (Seite „Wissen“, ADR-0102)
@@ -218,7 +218,7 @@ der Inhalt urheberrechtlich geschützt und nicht frei lizenziert ist.
 Ganze Chat-Exporte (ZIP) lassen sich über
 <https://mnemo-knowledge.local/import> hochladen -- Projekte werden
 Themen zugeordnet, fehlende Themen neu angelegt, jeder Chat wird eine
-Wissensquelle. Details: [Job API](../01-systemueberblick/job-api.md),
+Wissensquelle. Details: Job API,
 Abschnitt „Chat-Export importieren".
 
 ---

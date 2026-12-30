@@ -76,7 +76,7 @@ verarbeitet wird.
 - **Deine Messwerte** (Apple Health, Strava) stehen nicht in der
   Wissensbasis. Der Chat holt sie bei Gesundheitsfragen direkt von der
   Seite Gesundheit, ebenfalls nur für dein Konto, siehe
-  [Gesundheit](../09-integrationen/gesundheit-strava-apple-health.md).
+  Gesundheit.
 - **Prüfen:** `python3 scripts/privat-check.py` meldet `0 Fehler`, wenn
   alles richtig abgeschirmt ist, auch dass nichts Privates in Git steht.
 
@@ -151,5 +151,3 @@ sie gibt es keine Versionsgeschichte, gelöscht ist gelöscht. Sichere sie
 - [Curatoren](curatoren.md) — wer das Wissensobjekt erzeugt
 - [Qdrant](../02-dienste/qdrant.md) — wo es durchsuchbar gemacht wird
 - [Backups](../04-betrieb/backups.md) — wie Wissensobjekte gesichert sind
-- [Glossar](../05-referenz/glossar.md) — Begriffe "Wissensobjekt",
-  "Sammlung", "Chunk"

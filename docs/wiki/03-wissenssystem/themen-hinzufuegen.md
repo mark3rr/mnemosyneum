@@ -105,4 +105,3 @@ dann die Datei unter `knowledge/topics/` löschen.
 - [Wissensquellen hinzufügen](wissensquellen-hinzufuegen.md) — wo ein
   Thema referenziert wird
 - [Qdrant](../02-dienste/qdrant.md) — was eine "Sammlung" ist
-- [Glossar](../05-referenz/glossar.md) — Begriffe "Thema", "Sammlung"

@@ -20,7 +20,7 @@ Sicherheitswarnung mehr, wenn du eine Mnemosyneum-Adresse (z. B.
   Mnemosyneum-Server.
 - Du kennst eine Adresse des Servers, z. B. `https://mnemo-chat.local/`
   oder `https://192.168.178.10/` — siehe
-  [Reverse Proxy](../01-systemueberblick/reverse-proxy.md) für alle
+  Reverse Proxy für alle
   Adressen.
 - Dieser Schritt ist **einmal pro Gerät** nötig, nicht pro Dienst — ist
   das Zertifikat einmal vertraut, funktionieren alle
@@ -96,7 +96,7 @@ Adressleiste.
 - **`.../downloads/root.crt` liefert eine Fehlerseite statt der
   Zertifikatsdatei:** Der Mnemosyneum-Proxy (`mnemo-proxy`) läuft
   nicht oder wurde gerade erst neu gestartet — siehe
-  [Docker](../01-systemueberblick/docker.md). Sobald der Proxy wieder
+  Docker. Sobald der Proxy wieder
   läuft, funktioniert dieselbe Adresse wieder ohne weiteres Zutun.
 - **Kein "Profil geladen"-Eintrag in den Einstellungen:** Safari hat
   die Datei evtl. nur angezeigt statt zum Download angeboten — prüfe,
@@ -128,4 +128,3 @@ wieder an.
 - [Zertifikat auf macOS installieren](zertifikat-macos.md)
 - [Sprache auf dem iPhone und iPad](../07-sprache-ueberall/sprache-iphone.md) —
   was du **nach** diesem Schritt mit Mikrofon/Sprache machen kannst
-- [Reverse Proxy](../01-systemueberblick/reverse-proxy.md)

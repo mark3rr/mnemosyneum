@@ -147,4 +147,3 @@ rückgängig zu machende Ergebnis ist immer ein Wissensobjekt (siehe
 - [Wissensquellen hinzufügen](wissensquellen-hinzufuegen.md)
 - [Wissensobjekte](wissensobjekte.md) — das Ergebnis der Curator-Arbeit
 - [n8n](../02-dienste/n8n.md) — wo die Pipeline tatsächlich läuft
-- [Glossar](../05-referenz/glossar.md) — Begriffe "Curator", "Pipeline"

@@ -142,11 +142,11 @@ etwa einer Minute (je nach Frage und Modell) eine Antwort.
   Brücke und ComfyUI prüfen: `systemctl status mnemo-bild-bridge`,
   `docker ps | grep comfyui`.
 - **Seite lädt nicht:** Das Programm läuft nicht oder der Server ist
-  nicht erreichbar — siehe [Systemübersicht](../01-systemueberblick/systemuebersicht.md).
+  nicht erreichbar — siehe Systemübersicht.
 - **Antwort dauert sehr lange oder bleibt aus:** Große Modelle brauchen
   Rechenleistung; wenn mehrere Anfragen gleichzeitig laufen, staut sich
   das. Bei dauerhaftem Hängen: Seite neu laden, notfalls
-  `docker restart openwebui` (siehe [Docker](../01-systemueberblick/docker.md)).
+  `docker restart openwebui` (siehe Docker).
 - **Passwort vergessen:** Es gibt aktuell keine "Passwort vergessen"-Mail
   (kein externer Mailversand, bewusst lokal). Ein neues Konto anlegen ist
   der einfachste Weg; das alte bleibt bestehen, stört aber nicht.
@@ -265,5 +265,3 @@ Kein Docker-Healthcheck (s. o.) — offener Punkt, siehe `docs/TODO.md`.
   dieselbe Wissensbasis, aber über das Terminal statt den Browser
 - [Sprache in Open WebUI](../07-sprache-ueberall/sprache-open-webui.md) —
   per Mikrofon fragen statt zu tippen
-- [Service-Übersicht](../01-systemueberblick/service-uebersicht.md)
-- [Glossar](../05-referenz/glossar.md) — Begriff "Modell"

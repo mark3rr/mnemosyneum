@@ -147,5 +147,3 @@ Kein TLS (nur im LAN erreichbar). Kein Docker-Healthcheck.
 - [MQTT/Mosquitto](mqtt.md) — die Nachrichtenvermittlung dahinter
 - [Home Assistant](home-assistant.md) — wo die Geräte tatsächlich
   gesteuert werden
-- [Glossar](../05-referenz/glossar.md) — Begriff "Zigbee"
-- [Service-Übersicht](../01-systemueberblick/service-uebersicht.md)

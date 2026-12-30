@@ -71,7 +71,7 @@ Zugang zum Server.
    Wartungsaufgabe mit Konsolenzugang, kein Routine-Schritt — siehe
    `docs/TODO.md`.
 7. **Prüfen, ob alles noch funktioniert**, siehe
-   [Systemübersicht](../01-systemueberblick/systemuebersicht.md).
+   Systemübersicht.
 
 ---
 
@@ -87,7 +87,7 @@ Chat-Oberfläche sowie Home Assistant lassen sich wie gewohnt öffnen.
 
 - **Ein Programm startet nach dem Update nicht mehr:** in den
   Protokollen nachsehen (`docker logs <name>`, siehe
-  [Docker](../01-systemueberblick/docker.md)) — bei unklarer
+  Docker) — bei unklarer
   Fehlermeldung lieber innehalten und nicht raten, sondern die
   Entwicklerdokumentation (`developer-kit/`) oder eine Entwicklerin/einen
   Entwickler hinzuziehen.
@@ -115,7 +115,5 @@ Unsicherheit: nicht selbst experimentieren, sondern zuerst sichern (siehe
 
 ## Weiterführende Artikel
 
-- [Systemübersicht](../01-systemueberblick/systemuebersicht.md)
-- [Docker](../01-systemueberblick/docker.md)
 - [Wiederherstellung](wiederherstellung.md) — falls ein Update
   schiefgeht

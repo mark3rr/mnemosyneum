@@ -46,7 +46,7 @@ NAS-Bestand, nicht nur eine leere Seite.
 ## Typische Fehler
 
 - **Seite lädt nicht:** Dienst prüfen, siehe
-  [Systemübersicht](../01-systemueberblick/systemuebersicht.md) und
+  Systemübersicht und
   `docs/architecture/IMMICH.md` (technische Referenz).
 - **Ein Foto steht an der falschen Stelle in der Timeline (z. B. ganz
   oben, obwohl es alt ist):** Bekannter Fall bei Fotos ohne
@@ -179,4 +179,3 @@ Punkt, siehe `docs/TODO.md`.
 - `docs/media/TESTMIGRATION_REPORT.md` — Prüfergebnisse der
   Testmigration
 - ADR-0057 (Sprint 021, Grundsatzentscheidung Immich/Navidrome)
-- [Service-Übersicht](../01-systemueberblick/service-uebersicht.md)

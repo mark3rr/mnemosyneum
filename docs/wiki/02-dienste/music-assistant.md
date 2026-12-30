@@ -204,7 +204,7 @@ Release-Notes lesen und das neue Image mit Trivy prüfen, dann
 ## Wartungsaufgaben
 
 - Einmal im Jahr: Token von Home Assistant erneuern (siehe API-Keys).
-- Der [Sicherheitscheck](../04-betrieb/sicherheitschecks.md) prüft das
+- Der Sicherheitscheck prüft das
   Image automatisch mit Trivy.
 
 ## Troubleshooting

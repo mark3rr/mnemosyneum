@@ -271,6 +271,5 @@ Nach einem DSL-Neuverbinden (neue IP) baut sich der Tunnel binnen etwa
 ## Weiterführende Artikel
 
 - [Sprache über Home Assistant](sprache-home-assistant.md) – dieselbe Wissensbasis per Assist
-- [Amazon Alexa (Integrations-Anleitung)](../09-integrationen/amazon-alexa.md) – Hintergrund, alter Weg über AWS Lambda
 - [Sprachdialog mit der Wissensbasis (Terminal)](../06-mnemo/sprachdialog.md)
 - Architekturentscheidung: ADR-0114 in `docs/DECISIONS.md`

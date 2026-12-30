@@ -69,7 +69,7 @@ jederzeit erneut abrufen.
 - **`mnemo doctor` meldet ein Problem und du bist unsicher, ob du
   trotzdem starten sollst:** im Zweifel lieber erst das gemeldete
   Problem klären (z. B. ein nicht laufendes Programm neu starten, siehe
-  [Docker](../01-systemueberblick/docker.md)), dann erneut versuchen.
+  Docker), dann erneut versuchen.
 
 ---
 

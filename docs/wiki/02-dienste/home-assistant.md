@@ -48,7 +48,7 @@ aus.
 
 ## Typische Fehler
 
-- **Seite lädt nicht:** siehe [Systemübersicht](../01-systemueberblick/systemuebersicht.md).
+- **Seite lädt nicht:** siehe Systemübersicht.
 - **Ein Gerät reagiert nicht, obwohl es in Home Assistant als "online"
   angezeigt wird:** meist ein Funkproblem (Gerät zu weit weg, Akku leer)
   statt eines Software-Problems — zuerst das Gerät selbst prüfen.
@@ -85,7 +85,7 @@ per MQTT mit Zigbee2MQTT und darüber mit den Zigbee-Geräten.
 Läuft im Docker-Host-Netzwerk (nicht in einer Bridge), da es für
 Geräteerkennung (mDNS/SSDP) direkten Netzwerkzugriff braucht — gleicher
 Grund wie bei Mosquitto/Zigbee2MQTT. Volle Architektur:
-[Netzwerk](../01-systemueberblick/netzwerk.md).
+Netzwerk.
 
 ### Steckbrief
 
@@ -329,11 +329,7 @@ Siehe „Typische Fehler" oben.
 
 ## Weiterführende Artikel
 
-- [Systemübersicht](../01-systemueberblick/systemuebersicht.md)
 - [Backups](../04-betrieb/backups.md) — was von Home Assistant gesichert
   ist
 - [MQTT/Mosquitto](mqtt.md), [Zigbee2MQTT](zigbee2mqtt.md)
 - [Music Assistant](music-assistant.md) — Lautsprecher als Media Player, Musik aus Navidrome
-- [Glossar](../05-referenz/glossar.md) — Begriffe "Zigbee", "Bridge",
-  "MQTT"
-- [Service-Übersicht](../01-systemueberblick/service-uebersicht.md)

@@ -52,7 +52,7 @@ Fehlermeldung oder eines Verbindungsabbruchs.
 ## Typische Fehler
 
 - **`curl` liefert nichts:** Qdrant läuft nicht — siehe
-  [Systemübersicht](../01-systemueberblick/systemuebersicht.md).
+  Systemübersicht.
 - **Eine Suche im Chat findet ein Wissensobjekt nicht, das eigentlich
   vorhanden sein sollte:** Mögliche Ursachen: das Wissensobjekt wurde noch
   nicht in Qdrant einsortiert (der reguläre Weg dafür ist die
@@ -176,5 +176,3 @@ Keine eigene Anmeldung; Schutz allein über die lokale Bindung an
   in Qdrant landet
 - [Themen hinzufügen](../03-wissenssystem/themen-hinzufuegen.md) — wie
   die Sammlung bestimmt wird
-- [Glossar](../05-referenz/glossar.md) — Begriffe "Sammlung", "Embedding"
-- [Service-Übersicht](../01-systemueberblick/service-uebersicht.md)

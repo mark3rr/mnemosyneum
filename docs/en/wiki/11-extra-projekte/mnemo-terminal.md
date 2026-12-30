@@ -5,7 +5,7 @@
 An M5 Cardputer (ESP32-S3 with keyboard and small display) as a typed and spoken
 terminal for Mnemosyneum: ask questions, see the server status, read the shopping
 list and **suggest** new items. **Extra project** (see
-[Extra projects – overview](../../../wiki/11-extra-projekte/uebersicht.md)), **actively in development**.
+Extra projects – overview), **actively in development**.
 
 ---
 
@@ -239,6 +239,5 @@ protection is the device-bound key anyway (and the encrypted relay on the go).
 
 - [Using the Mnemo-Terminal](mnemo-terminal-bedienung.md): all keys on the Cardputer ADV
 - [Build and customise your own Mnemo-Terminal](mnemo-terminal-eigenes.md): for your own device, also without a Mnemosyneum server
-- [Extra projects – overview](../../../wiki/11-extra-projekte/uebersicht.md)
 - [Mnemo-Band](mnemo-band.md): same principle on the wrist
 - [Ollama](../02-dienste/ollama.md): the language model behind the answers

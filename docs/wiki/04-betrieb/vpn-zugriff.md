@@ -479,7 +479,7 @@ aus diesem Fix enthält (siehe oben).
   VPN-Profil noch das alte, ohne die DNS-Einstellung (siehe
   „Kurznamen über VPN" oben, Profil neu erzeugen) -- oder eine der
   beiden Pi-hole-Instanzen ist down (beide sind redundant, prüfen über
-  [Pi-hole](../01-systemueberblick/pihole-dns.md)).
+  Pi-hole).
 - **Ältere `mnemo-*.fritz.box`-Namen funktionieren über VPN, ein
   gerade erst neu hinzugekommener Name aber nicht, in einem bestimmten
   Netz (z. B. eduroam):** kein defektes Profil -- siehe „Volles
@@ -511,7 +511,7 @@ aus diesem Fix enthält (siehe oben).
   WireGuard zwar ebenfalls an, aber die hier dokumentierte
   IPsec-Verbindung ist deshalb bewusst die primär genutzte Methode.
 - **Google zeigt „Bist du ein Mensch?"-Captchas über VPN:** nicht
-  VPN-spezifisch, siehe [Pi-hole](../01-systemueberblick/pihole-dns.md),
+  VPN-spezifisch, siehe Pi-hole,
   Abschnitt „Typische Fehler" (iCloud Private Relay bzw.
   Verbindungshilfe/Connectivity Assist).
 - **`/vpn-profil/`-Seite lädt nicht / Zertifikatswarnung:** dieselbe
@@ -545,7 +545,7 @@ blockiert wird als WireGuard. Sobald die VPN-Verbindung aktiv ist,
 verhält sich das Handy netzwerktechnisch so, als wäre es im Heimnetz --
 alle LAN-only erreichbaren Dienste (Vaultwarden, MediaWiki, die
 eigenständigen Heimnetz-Geräte, siehe
-[Extra-Projekte](../11-extra-projekte/uebersicht.md)) werden dadurch
+Extra-Projekte) werden dadurch
 ohne Portfreigabe ins öffentliche Internet erreichbar.
 
 Ein Konfigurationsprofil (`.mobileconfig`) ist technisch nichts anderes
@@ -558,7 +558,7 @@ Eingabe nicht verfügbar sind.
 Die Weboberfläche unter `/vpn-profil/` (Variante A oben) baut exakt
 dieselbe XML-Struktur wie das Terminal-Skript (Variante B) -- nur
 eben per clientseitigem JavaScript. Es ist eine eigenständige
-statische Seite (nicht Teil der [Job API](../01-systemueberblick/job-api.md)),
+statische Seite (nicht Teil der Job API),
 die auf dem Archive-Datenträger liegt und von `mnemo-proxy` unter
 `/vpn-profil/*` ausgeliefert wird (siehe
 `services/system/proxy/Caddyfile`). Beide Varianten erzeugen bewusst
@@ -574,7 +574,7 @@ FRITZ!Box kennt aber nur ihre eigenen, automatisch aus Gerätenamen
 abgeleiteten Adressen (z. B. `mnemosyneum.fritz.box`) -- die acht
 `mnemo-*`-Kurznamen wurden nie bei ihr registriert, sondern immer nur
 per mDNS im LAN bekanntgegeben (siehe „Kurznamen über VPN" oben). Das
-Profil trägt deshalb explizit beide [Pi-hole](../01-systemueberblick/pihole-dns.md)-Instanzen
+Profil trägt deshalb explizit beide Pi-hole-Instanzen
 als DNS-Server ein, die zusätzlich zum normalen Werbe-Blocking auch
 die acht `mnemo-*.fritz.box`-Namen auf Mnemosyneums LAN-IP auflösen --
 ein lokaler DNS-Eintrag, unabhängig von und zusätzlich zur
@@ -591,6 +591,3 @@ vorher lief jede DNS-Anfrage über VPN am Pi-hole komplett vorbei.
   Sicherheitswarnung laden
 - [Vaultwarden](../02-dienste/vaultwarden.md) — der Hauptgrund, warum
   dieser VPN-Zugang eingerichtet wurde
-- [Pi-hole](../01-systemueberblick/pihole-dns.md) — insbesondere
-  „Typische Fehler" für Themen, die bei mobilem Zugriff oft verwechselt
-  werden (Private Relay, Connectivity Assist)

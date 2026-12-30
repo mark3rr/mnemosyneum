@@ -354,9 +354,4 @@ gefährdet. Richte dafür eine verschlüsselte Kopie außer Haus ein.
 
 - [Wiederherstellung](wiederherstellung.md) — wie du aus dem Vorhandenen
   wieder einen laufenden Server bekommst
-- [Storage](../01-systemueberblick/storage.md) — die gesicherten
-  Datenpools im Detail
-- [Docker](../01-systemueberblick/docker.md)
-- [Glossar](../05-referenz/glossar.md) — Begriff "Repository"
 - `docs/media/BACKUP_STRATEGY.md`, `docs/architecture/DISASTER-RECOVERY.md`
-- [Service-Übersicht](../01-systemueberblick/service-uebersicht.md)

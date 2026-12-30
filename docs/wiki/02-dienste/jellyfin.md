@@ -195,4 +195,3 @@ ohne Inhalt.
 - ADR-0058 (Sprint-022-Infrastruktur), ADR-0059 (Sprint-023-Medienmigration)
 - `docs/architecture/SPRINT-022-ABSCHLUSSBERICHT.md`,
   `docs/architecture/SPRINT-023-ABSCHLUSSBERICHT.md`
-- [Service-Übersicht](../01-systemueberblick/service-uebersicht.md)

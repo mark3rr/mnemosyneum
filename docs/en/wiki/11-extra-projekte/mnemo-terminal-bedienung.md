@@ -249,4 +249,3 @@ Everything on the page SETUP can be changed there again. Only the reset by USB i
 
 - [Handbook for the Mnemo-Terminal](https://github.com/Mark3rr/mnemosyneum/blob/main/apps/mnemo-terminal/docs/handbook.en.md): everything in one place, with pictures
 - [Mnemo-Terminal](mnemo-terminal.md): setup, remote access and technology
-- [Extra projects – overview](../../../wiki/11-extra-projekte/uebersicht.md)

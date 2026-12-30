@@ -215,5 +215,3 @@ und den Proxy-Schlüssel (s. o.).
 
 - [Open WebUI](open-webui.md) — wo du die Modelle tatsächlich benutzt
 - [n8n](n8n.md) — nutzt Ollama auch automatisiert, ohne Chat-Fenster
-- [Service-Übersicht](../01-systemueberblick/service-uebersicht.md)
-- [Glossar](../05-referenz/glossar.md) — Begriffe "Modell", "GPU"

@@ -33,7 +33,7 @@ neuen Stimme zusätzlich Zugang zum Server.
 Mnemosyneum spricht Antworten mit **Piper** vor — einer lokalen,
 quelloffenen Sprachausgabe (Text-zu-Sprache), die komplett auf dem
 eigenen Server läuft, ohne Internetverbindung und ohne Cloud-Dienst
-(siehe [Glossar](../05-referenz/glossar.md) für "lokal" vs. "Cloud").
+(siehe Glossar für "lokal" vs. "Cloud").
 Dieselbe Piper-Stimmenauswahl gilt an zwei Stellen:
 
 - beim [Sprachdialog im Terminal](../06-mnemo/sprachdialog.md)

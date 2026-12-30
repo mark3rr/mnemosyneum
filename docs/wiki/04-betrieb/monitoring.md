@@ -32,7 +32,7 @@ kein Prometheus, keine Alarme). Darüber hinaus:
 1. **Docker-Healthchecks** — `docker ps` zeigt je Container
    `healthy`/`unhealthy`, sofern ein Healthcheck definiert ist (die
    meisten, aber nicht alle Dienste haben einen, siehe
-   [Service-Übersicht](../01-systemueberblick/service-uebersicht.md)).
+   Service-Übersicht).
 2. **Logs** — `docker logs <containername>` je Dienst einzeln.
 3. **Systemd-Timer-Status** — `systemctl list-timers` für die
    Hintergrundaufgaben (Snapshots, TLS-Warmup).
@@ -102,8 +102,5 @@ Regel fällt erst auf, wenn jemand prüft oder ihn nutzt.
 
 ## Weiterführende Artikel
 
-- [Service-Übersicht](../01-systemueberblick/service-uebersicht.md) —
-  Status aller Dienste auf einen Blick
-- [Docker](../01-systemueberblick/docker.md) — `docker ps`/`docker logs`
 - `docs/TODO.md` — falls Monitoring künftig priorisiert wird, steht der
   Stand hier

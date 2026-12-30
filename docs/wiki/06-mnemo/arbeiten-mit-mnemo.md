@@ -18,7 +18,7 @@ Kapitels gelesen zu haben.
 ## Voraussetzungen
 
 Zugang zum Server per SSH oder Termius. Grundlagen zu `mnemo` selbst
-stehen in [Das Mnemosyneum Command Center](../01-systemueberblick/mnemo-command-center.md).
+stehen in Das Mnemosyneum Command Center.
 
 ---
 
@@ -129,7 +129,6 @@ Artikel beschreiben jeweils, was rückgängig gemacht werden kann.
 
 ## Weiterführende Artikel
 
-- [Das Mnemosyneum Command Center](../01-systemueberblick/mnemo-command-center.md)
 - [Sprint erstellen](sprint-erstellen.md)
 - [Task erstellen](task-erstellen.md)
 - [Status überwachen](status-ueberwachen.md)

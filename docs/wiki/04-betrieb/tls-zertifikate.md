@@ -79,7 +79,7 @@ Betriebssystem.
 ## Die HTTPS-Adressen
 
 Seit Sprint 025 hat jeder Dienst zusätzlich einen eigenen Namen
-(empfohlen, siehe [Reverse Proxy](../01-systemueberblick/reverse-proxy.md));
+(empfohlen, siehe Reverse Proxy);
 alle brauchen dasselbe einmalige Zertifikat-Vertrauen (Abschnitt
 unten), egal ob per Name oder per IP:Port aufgerufen.
 
@@ -243,7 +243,7 @@ dieser Server keine öffentliche Internet-Domain hat.
 ### Architektur und Einordnung
 
 Zwei-stufige lokale PKI (Root- + Intermediate-CA), von
-[Reverse Proxy](../01-systemueberblick/reverse-proxy.md) (Caddy)
+Reverse Proxy (Caddy)
 selbst verwaltet, On-Demand-Ausstellung je Hostname. Volle Architektur:
 `docs/architecture/TLS_ARCHITECTURE.md`.
 
@@ -251,7 +251,7 @@ selbst verwaltet, On-Demand-Ausstellung je Hostname. Volle Architektur:
 
 | Feld | Wert |
 |---|---|
-| URL | Betrifft alle Proxy-Adressen (IP:Port und `mnemo-*.local`), siehe [Reverse Proxy](../01-systemueberblick/reverse-proxy.md) |
+| URL | Betrifft alle Proxy-Adressen (IP:Port und `mnemo-*.local`), siehe Reverse Proxy |
 | Ports | `:443`, `:2443`, `:4443`, `:5443`, `:6443`, `:7443` sowie acht `mnemo-*.local`-Hostnamen auf `:443` (seit Sprint 025) |
 | Compose-Datei | `compose/system/proxy.yml` (Teil des Proxy-Containers, kein eigener Dienst) |
 | Containername | `mnemo-proxy` (kein eigener Container für TLS) |
@@ -287,7 +287,7 @@ Ist selbst dieses Thema — siehe oben und
 
 ### Abhängigkeiten
 
-[Reverse Proxy](../01-systemueberblick/reverse-proxy.md) (derselbe
+Reverse Proxy (derselbe
 Container).
 
 ### Healthcheck
@@ -330,7 +330,6 @@ für einen künftigen Sprint mit Offline-Testaufbau.
 - `docs/architecture/TLS_ARCHITECTURE.md` — vollständige technische
   Dokumentation (Zertifikate, Speicherorte, Erneuerung, Sicherheit,
   Troubleshooting)
-- [Reverse Proxy](../01-systemueberblick/reverse-proxy.md)
 - [Zertifikat auf iPhone/iPad installieren](zertifikat-iphone-ipad.md)
 - [Zertifikat auf macOS installieren](zertifikat-macos.md)
 - [Zertifikat auf Windows installieren](zertifikat-windows.md)
@@ -339,4 +338,3 @@ für einen künftigen Sprint mit Offline-Testaufbau.
   kannst
 - [Wiederherstellung](wiederherstellung.md)
 - ADR-0042, ADR-0060, ADR-0064, ADR-0070
-- [Service-Übersicht](../01-systemueberblick/service-uebersicht.md)

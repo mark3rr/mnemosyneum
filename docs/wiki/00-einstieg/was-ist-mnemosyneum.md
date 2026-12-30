@@ -80,7 +80,5 @@ Entfällt — dieser Artikel beschreibt nur die Idee, er verändert nichts.
 ## Weiterführende Artikel
 
 - [Projektübersicht](projektuebersicht.md) — welche Teile es konkret gibt
-- [Systemübersicht](../01-systemueberblick/systemuebersicht.md) — welche
-  Programme dafür laufen
 - [Wissensobjekte](../03-wissenssystem/wissensobjekte.md) — wie
   gespeichertes Wissen konkret aussieht

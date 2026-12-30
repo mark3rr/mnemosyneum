@@ -5,7 +5,7 @@
 An M5StickC on a wrist strap as a small Mnemosyneum companion: clock, server
 health, shopping list and focus timer in the Mnemosyneum look (black ground,
 violet and cyan). **Extra project** (see the German
-[overview](../../../wiki/11-extra-projekte/uebersicht.md)), **in active
+overview), **in active
 development**.
 
 ---

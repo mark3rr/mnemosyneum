@@ -180,9 +180,24 @@ Wenn du dieses Wiki zum ersten Mal aufschlägst: lies zuerst
   Sprach-Satellit zum Selbstbauen: Einrichtungs-WLAN, eigenes Weckwort, Antworten auch unterwegs
 - [Sprache über Alexa](07-sprache-ueberall/sprache-alexa.md) —
   mit allen Echo-Geräten direkt mit der Wissensbasis sprechen (eigener Skill, Alexa-Brücke)
+- [Mnemo-Terminal](11-extra-projekte/mnemo-terminal.md) —
+  Fragen tippen oder sprechen, auch unterwegs nur mit Internet, ohne VPN
 - [Sprache im Terminal](07-sprache-ueberall/sprache-terminal.md) —
 - [Alexa und Home Assistant](07-sprache-ueberall/alexa-home-assistant.md) — Lampen in beiden steuern (Matterbridge)
   Einordnung neben den anderen Wegen
+
+### 11 – Extra-Projekte
+
+- [Mnemo-Band (Begleiter am Handgelenk)](11-extra-projekte/mnemo-band.md) —
+  M5StickC mit Uhr, Server-Zustand, Einkaufsliste und Fokus-Timer, aktiv in
+  Entwicklung
+- [Mnemo-Terminal (Cardputer)](11-extra-projekte/mnemo-terminal.md) —
+  M5 Cardputer zum Tippen/Sprechen; unterwegs über Webspace-Relais oder
+  Portfreigabe+DynDNS (beide Wege), aktiv in Entwicklung
+- [Mnemo-Terminal bedienen](11-extra-projekte/mnemo-terminal-bedienung.md) — alle Tasten und Tastenkombinationen am Cardputer ADV
+- [Mnemo-Terminal selbst bauen und anpassen](11-extra-projekte/mnemo-terminal-eigenes.md) — eigener Server oder getrennte Dienste, eigener Name, Logo und Startton
+
+---
 
 ## Wie dieses Wiki aufgebaut ist
 

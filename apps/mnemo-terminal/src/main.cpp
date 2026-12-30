@@ -33,6 +33,7 @@
 #include <vector>
 
 #include "logo.h"
+#include "icons.h"
 #if __has_include("site.h")
 #include "site.h"                      // addresses built in, optional
 #else
@@ -42,11 +43,17 @@ static const char *STATS_URL = "", *API_HOME = "", *API_AWAY = "", MNEMO_ROOT_CA
 #include "gcm_stream.h"
 #include "ima_adpcm.h"
 #include "flat_json.h"
+#include "battery.h"
+#include "lift.h"
+#include "alarm_time.h"
+#include "rss.h"
 #include "mbedtls/gcm.h"
 #include "mbedtls/aes.h"
 #include "mbedtls/base64.h"
 #include "mbedtls/pkcs5.h"
 #include "esp_system.h"
+#include "esp_sleep.h"
+#include "driver/gpio.h"
 
 // --- configuration -----------------------------------------------------------
 
@@ -67,13 +74,13 @@ static bool serverSet();                     // a Mnemosyneum server is used, to
 static String deviceName;                    // "" = Mnemosyneum
 static String showName() { return deviceName.length() ? deviceName : String("Mnemosyneum"); }
 static String callName() { return deviceName.length() ? deviceName : String("Mnemo"); }
-static const char *TZ_INFO = "CET-1CEST,M3.5.0,M10.5.0/3";
+static String timeZone = "CET-1CEST,M3.5.0,M10.5.0/3";
 
 static const uint32_t STATS_EVERY_MS = 15000;    // only while the STATUS page is open
 static const uint32_t LIST_EVERY_MS = 120000;
 static const uint32_t PAGE_SETTLE_MS = 1200;     // no request while paging through with Tab
 static const uint32_t DIM_AFTER_MS = 45000;
-static const uint32_t OFF_AFTER_MS = 180000;
+static const uint32_t OFF_AFTER_MS = 90000;
 // An iPhone hides its hotspot soon after the last device has left, and the owner would have to
 // open it by hand again. So the radio stays on for a while in the dark there.
 static const uint32_t PHONE_KEEP_MS = OFF_AFTER_MS + 30 * 60 * 1000;
@@ -88,8 +95,9 @@ static const uint32_t C_BG = 0x000000, C_FG = 0xFFFFFF, C_MUTED = 0xC9D3F2, C_LI
 
 // --- state -------------------------------------------------------------------
 
-enum Page { P_STATUS, P_FRAGEN, P_LISTE, P_SETUP, P_TASTEN, P_COUNT };
-static const char *PAGE_NAMES[P_COUNT] = {"STATUS", "FRAGEN", "EINKAUF", "SETUP", "TASTEN"};
+enum Page { P_STATUS, P_FRAGEN, P_LISTE, P_KALENDER, P_NOTIZEN, P_TODO, P_WECKER, P_PODCAST, P_SETUP, P_TASTEN, P_COUNT };
+static const char *PAGE_NAMES[P_COUNT] = {"STATUS", "FRAGEN", "EINKAUF", "KALENDER", "NOTIZEN", "LISTEN", "WECKER", "PODCAST", "SETUP", "TASTEN"};
+static const size_t NOTE_CHARS = 1000;         // characters of a note
 
 // No parent at construction: M5Cardputer.Display is not set up yet during static
 // initialisation (that crashed 1.0.0); the display is passed when pushing.
@@ -106,6 +114,7 @@ static int prefNet = 0;
 static int page = P_STATUS;
 static String input;                 // text being typed on the current page
 static int scroll = 0;               // first visible line of long content
+static int cursor = 0;               // selected row on the pages with a list
 static int setupCursor = 0;          // selected network in the SETUP list
 static int setupTop = 0;             // first visible row of the list
 static int setupMode = 0;            // 0 = list, 1 = network name, 2 = its password,
@@ -134,6 +143,8 @@ struct Stats {
 } stats;
 
 static std::vector<String> listItems;
+static std::vector<String> listTicked, listAdded;   // proposed, waiting for the yes in the iPhone app
+static String listName = "Einkaufen";               // as the server calls it
 static uint32_t listFetchedMs = 0;
 static String listNote;              // last message on the list page
 static String answer;                // last answer from Mnemo
@@ -145,6 +156,15 @@ static String speakerNote;           // shown under the answer: what the speaker
 // 16-bit colour for the canvas. color888() here was cut to 16 bits and gave wrong colours.
 static uint16_t col(uint32_t rgb) { return canvas.color565(rgb >> 16, (rgb >> 8) & 0xFF, rgb & 0xFF); }
 
+// Not getLocalTime(&t, 0): it gives up when the millisecond changes during the call, and the clock
+// then blinked now and again.
+static bool clockTime(struct tm &t)
+{
+    time_t now = time(nullptr);
+    localtime_r(&now, &t);
+    return t.tm_year > 2016 - 1900;
+}
+
 // --- device password -----------------------------------------------------------
 // Optional. Set on the SETUP page (key s), over USB or with the setup file. The device then
 // locks at start, after the screen went dark and with Fn + L. Only a salted hash is stored.
@@ -153,6 +173,15 @@ static uint16_t col(uint32_t rgb) { return canvas.color565(rgb >> 16, (rgb >> 8)
 static const size_t LOCK_MIN_LEN = 4;
 static bool lockOn = false;                  // a password is set
 static bool locked = false;
+static bool lockDark = false;                // also lock when the screen goes dark, not only at start and with Fn+L
+static bool liftOn = true;                   // picking the device up wakes the screen
+static bool putDownOn = false;               // putting it down switches the screen off
+static bool napOn = true;                    // light sleep in the dark
+static bool podAuto = true;                  // the newest episodes of the subscriptions are loaded without asking
+static PutDown putDown;
+static bool layDown = false;                 // it was just put down: dark now
+static uint32_t liftedMs = 0;                // woken that way, no key pressed yet
+static const uint32_t LIFT_SHOW_MS = 20000;  // then dark again
 static String lockNote;
 static uint32_t lockWaitUntil = 0;           // no input before this time
 
@@ -242,6 +271,7 @@ static int wifiGood = -1;            // network that worked last ...
 static uint32_t wifiGoodMs = 0;      // ... and when
 static bool wifiPhone = false;       // that network was an iPhone hotspot
 static bool radioKept = false;       // dark, but still connected to the hotspot
+static uint32_t timeSyncMs = 0;      // last time the clock was set from the network
 
 // Away from home the name of the home server gets no answer from the DNS, a direct attempt
 // then hangs for up to 17 s. So as soon as Wi-Fi is connected, a small task on the other core
@@ -300,7 +330,8 @@ static bool wifiStep()               // true when connected
             for (int i = 0; i < n; i++) if (nets[i].ssid == WiFi.SSID()) wifiGood = i;
             IPAddress ip = WiFi.localIP();       // iPhones always use 172.20.10.x
             wifiPhone = ip[0] == 172 && ip[1] == 20 && ip[2] == 10;
-            configTzTime(TZ_INFO, "pool.ntp.org");
+            configTzTime(timeZone.c_str(), "pool.ntp.org");
+            timeSyncMs = millis();
             startProbe();
         }
         wifiGoodMs = millis();
@@ -359,6 +390,10 @@ static bool notDelivered(int code)
 }
 
 static bool relayConfigured();
+static void roomForRequest();                // a podcast that is being loaded gives its connection up
+static bool podBusy();
+static void playerYield();                   // a podcast that is playing makes room for speech or an alarm
+static bool playerActive();
 
 // One HTTPS request; returns the HTTP status (negative = connection error).
 static int requestOnce(const String &url, const char *method, const String &body, String &out, uint32_t timeoutMs, bool withKey);
@@ -385,6 +420,7 @@ static int request(const String &url, const char *method, const String &body, St
 static int requestOnce(const String &url, const char *method, const String &body, String &out, uint32_t timeoutMs, bool withKey)
 {
     if (!wifiUp()) return -100;
+    roomForRequest();
     WiFiClientSecure client;
     client.setCACert(rootCa.c_str());
     HTTPClient http;
@@ -588,7 +624,7 @@ public:
 };
 
 // --- HTTP over a raw connection ----------------------------------------------------
-struct RawAnswer { int code = 0; long length = -1; bool chunked = false, close = false, keep = false; String frage, antwort; };   // keep: not private, see STORED
+struct RawAnswer { int code = 0; long length = -1; bool chunked = false, close = false, keep = false; String frage, antwort, location; };   // keep: not private, see STORED
 
 static bool readLine(WiFiClient &c, String &line, uint32_t maxMs = 12000)
 {
@@ -621,6 +657,7 @@ static bool readHead(WiFiClient &c, RawAnswer &a)   // status and the headers of
         if (name == "content-length") a.length = v.toInt();
         else if (name == "transfer-encoding") a.chunked = v.indexOf("chunked") >= 0;
         else if (name == "connection") { v.toLowerCase(); a.close = v == "close"; }
+        else if (name == "location") a.location = v;
         else if (name == "x-frage") a.frage = v;
         else if (name == "x-antwort") a.antwort = v;
         else if (name == "x-privat") a.keep = v == "0";
@@ -676,13 +713,13 @@ static bool readBody(WiFiClient &c, const RawAnswer &a, Print &out)
 
 // The body while it is still arriving, without ever waiting: for sound that is played meanwhile.
 class BodyStream {
-    WiFiClientSecure &c;
+    WiFiClient &c;
     enum { SIZE, DATA, BREAK, ENDED, BROKEN } state;
     const bool chunked;
     size_t left = 0;                                     // of the current chunk
     String line;
 public:
-    BodyStream(WiFiClientSecure &link, const RawAnswer &a) : c(link), state(a.chunked ? SIZE : DATA), chunked(a.chunked) {}
+    BodyStream(WiFiClient &link, const RawAnswer &a) : c(link), state(a.chunked ? SIZE : DATA), chunked(a.chunked) {}
     bool over() const { return state == ENDED || state == BROKEN; }
     bool broken() const { return state == BROKEN; }
     void giveUp() { state = BROKEN; }
@@ -744,6 +781,7 @@ public:
     {
         c.stop();
         if (!wifiUp()) return CODE_NO_WIFI;
+        roomForRequest();
         c.setCACert(RELAY_ROOT_CA);
         c.setTimeout(10000);                             // milliseconds; for connecting and writing
         return c.connect(host.c_str(), 443) ? 0 : HTTPC_ERROR_CONNECTION_REFUSED;
@@ -920,6 +958,7 @@ static int rawPost(const String &base, const String &path, const char *type, Fil
     String host = rest.substring(0, rest.indexOf('/'));
     int colon = host.indexOf(':');
     size_t size = file ? file->size() : text.length();
+    roomForRequest();
     c.setCACert(rootCa.c_str());
     c.setTimeout(6000);                                  // milliseconds
     if (!c.connect(host.substring(0, colon).c_str(), colon < 0 ? 443 : host.substring(colon + 1).toInt())) return HTTPC_ERROR_CONNECTION_REFUSED;
@@ -1143,11 +1182,13 @@ static String timerLeft(const TimerEntry &t)
     return b;
 }
 
+#include "alarms.h"
+
 // A timer that is missing in an answer was stopped, unless it is just running out.
 static void takeTimers(JsonArray list)
 {
     std::vector<TimerEntry> now;
-    for (auto &t : timers) if (timerLeftMs(t) < 2000) now.push_back(t);
+    for (auto &t : timers) if (timerLeftMs(t) < 2000 || t.id.startsWith("lokal")) now.push_back(t);
     for (JsonVariant v : list) {
         TimerEntry t{v["id"] | "", v["text"] | "", (uint32_t)millis() + (uint32_t)(v["in_s"] | 0) * 1000};
         bool known = std::find(rung.begin(), rung.end(), t.id) != rung.end();
@@ -1237,6 +1278,10 @@ static void fetchList()
         String s = v.as<String>();
         if (printable(s)) listItems.push_back(s);
     }
+    if (d["liste"].is<const char *>()) listName = d["liste"].as<String>();
+    listTicked.clear();
+    listAdded.clear();
+    for (JsonVariant w : d["wartet"].as<JsonArray>()) (w["aktion"] == "abhaken" ? listTicked : listAdded).push_back(w["titel"] | "");
     listNote = "";
 }
 
@@ -1289,10 +1334,20 @@ static void ask(const String &question)
     else answer = complete ? r["antwort"].as<String>() : String("Antwort kam unvollständig an");
 }
 
+static bool podPlaying = false;              // keeps the processor fast enough, see screenLight()
+static bool podSlow = false;                 // it has enough time left to run slower
 static int speakerVolume() { return 255 * volumeLevel / LEVEL_MAX; }
 
 static void screenLight()
 {
+    // Dark: slow is enough, Wi-Fi needs at least 80. A podcast needs more, but not all of it.
+    setCpuFrequencyMhz(podBusy() && !podPlaying ? 240 : podPlaying ? (brightness || !podSlow ? 240 : 160) : brightness ? 240 : 80);
+    static bool panelOff = false;
+    if (panelOff != !brightness) {               // the panel itself also needs power while dark
+        panelOff = !brightness;
+        if (panelOff) M5.Display.sleep();
+        else { M5.Display.wakeup(); delay(10); }
+    }
     static const uint8_t LIGHT[LEVEL_MAX + 1] = {0, 12, 25, 45, 70, 95, 125, 160, 190, 220, 255};
     int full = LIGHT[screenLevel];
     M5.Display.setBrightness(brightness == 2 ? full : brightness == 1 ? min(30, full / 2) : 0);
@@ -1429,6 +1484,16 @@ static int deleteKept()
     return count;
 }
 
+#include "crash.h"
+
+// Starts the card anew after it stopped answering, a little slower. All files have to be closed.
+static void cardAgain()
+{
+    SD.end();
+    delay(100);
+    sdOk = SD.begin(SD_CS, sdSpi, 16000000);
+}
+
 static void sdSetup()
 {
     sdSpi.begin(40, 39, 14, SD_CS);
@@ -1436,6 +1501,10 @@ static void sdSetup()
     if (sdOk) {
         SD.mkdir("/aufnahmen");
         SD.mkdir("/antworten");
+        SD.mkdir("/notizen");
+        SD.mkdir("/notizen/offen");
+        SD.mkdir("/podcasts");
+        SD.mkdir("/listen");
         dropOpen();
     }
 }
@@ -1636,6 +1705,7 @@ static void micService()                     // every loop until the microphone 
 
 static void voiceStart()
 {
+    playerYield();
     if (!sdOk) { answer = "SD-Karte fehlt"; return; }
     if (!micSince) micStart();
     recQueued = recWritten = 0;
@@ -1656,6 +1726,7 @@ static void voiceStart()
 
 static bool speakerOn()
 {
+    playerYield();
     // Restart the speaker before each playback: the microphone shares the audio
     // chip and switching modes silenced the speaker after the second answer.
     bool cold = !chipReference;
@@ -1730,7 +1801,7 @@ static void speakerTest()
 // Two soft notes for a new notice.
 static void hintTone()
 {
-    if (!volumeLevel) return;
+    if (!volumeLevel || playerActive()) return;
     static int16_t note[2][2048];                // 128 ms each
     if (!speakerOn()) return;
     for (int n = 0; n < 2; n++) {
@@ -1778,7 +1849,7 @@ static const char READING[] = "spricht ...  Taste = Stopp";
 // key without Fn ends the reading (then false).
 static bool readingKeys(const char *footer)
 {
-    if (timerDue()) return false;            // the alarm goes first
+    if (somethingDue()) return false;        // the alarm goes first
     M5Cardputer.update();
     if (!M5Cardputer.Keyboard.isChange() || !M5Cardputer.Keyboard.isPressed()) {
         if (levelUntil && (int32_t)(levelUntil - millis()) <= 0) { levelUntil = 0; draw(); busy(footer); }
@@ -1814,7 +1885,7 @@ static void readingStop()
 
 // playRaw() only queues a pointer, so a block must stay untouched until it was played: one buffer
 // plays, one waits in the queue, the third is filled from the card.
-static int16_t play[3][2048];
+static int16_t play[3][2304];                 // two MP3 frames fit, too
 static uint8_t packed[1024];                 // one compressed block
 
 // Plays a 16 kHz mono WAV from the card, block by block, through the speaker.
@@ -1842,14 +1913,10 @@ static void playWavFile(const String &path)
     speakerNote = !complete ? "Ton gestoppt" : volumeLevel ? "Ton gespielt" : "Ton aus, Fn+= lauter";
 }
 
-// The alarm of the next timer: loud, until a key is pressed, at most two minutes. The beeps swell
-// and fade within 10 ms, so the speaker does not click.
-static void ringTimer()
+// Rings loudly until a key is pressed, at most two minutes. The beeps swell and fade within 10 ms, so
+// the speaker does not click. True if the space bar asked for five more minutes.
+static bool ring(const String &title, const String &text, bool canSnooze)
 {
-    const TimerEntry t = timers[0];
-    timers.erase(timers.begin());
-    rung.push_back(t.id);
-    if (rung.size() > 20) rung.erase(rung.begin());
     brightness = 2;
     screenLight();
     hintNewsUntil = 0;
@@ -1872,11 +1939,11 @@ static void ringTimer()
             canvas.fillSprite(col(light ? C_CYAN : C_BG));
             canvas.setTextColor(col(light ? C_BG : C_CYAN));
             canvas.setFont(&fonts::efontJA_24);
-            canvas.drawCenterString("Zeit ist um", 120, 8);
-            auto what = wrap(locked ? String("") : t.text, 230);  // others may see a locked device
+            canvas.drawCenterString(title, 120, 8);
+            auto what = wrap(locked ? String("") : text, 230);  // others may see a locked device
             for (size_t i = 0; i < what.size() && i < 2; i++) canvas.drawCenterString(what[i], 120, 44 + 28 * i);
             canvas.setFont(&fonts::efontJA_12);
-            canvas.drawCenterString("Taste = aus", 120, 112);
+            canvas.drawCenterString(canSnooze ? "Leertaste = 5 Minuten   sonst aus" : "Taste = aus", 120, 112);
             canvas.pushSprite(&M5.Display, 0, 0);
         }
         if (sound) M5.Speaker.playRaw(play[PATTERN[n % sizeof PATTERN]], LEN, VOICE_RATE, false, 1, 0, false);
@@ -1887,6 +1954,7 @@ static void ringTimer()
             pressed = M5Cardputer.Keyboard.isChange() && M5Cardputer.Keyboard.isPressed();
         } while (!pressed && (sound ? M5.Speaker.isPlaying(0) >= 2 : millis() - block < 128));
     }
+    bool snooze = pressed && canSnooze && M5Cardputer.Keyboard.keysState().space;
     if (sound) {
         if (pressed) readingStop();
         speakerOff();
@@ -1894,6 +1962,29 @@ static void ringTimer()
     // The key only ends the alarm: Esc must not start a recording.
     for (uint32_t r0 = millis(); M5Cardputer.Keyboard.isPressed() && millis() - r0 < 3000; delay(5)) M5Cardputer.update();
     lastKeyMs = millis();
+    return snooze;
+}
+
+static void ringDue()                        // timers of the server, timers and alarms set here
+{
+    while (timerDue()) {
+        const TimerEntry t = timers[0];
+        timers.erase(timers.begin());
+        rung.push_back(t.id);
+        if (rung.size() > 20) rung.erase(rung.begin());
+        const bool again = t.id.startsWith("lokal-w");
+        if (ring("Zeit ist um", t.text, again)) localTimer(t.text, 5 * 60000, true);
+    }
+    int i = alarmDue();
+    if (i < 0) return;
+    AlarmEntry &a = alarms[i];
+    const String text = a.text.length() ? a.text : String("Wecker");
+    char title[16];
+    snprintf(title, sizeof title, "%02d:%02d Uhr", a.minute / 60, a.minute % 60);
+    if (a.days) a.next = alarmNext(a, time(nullptr));
+    else a.on = false;
+    saveAlarms();
+    if (ring(title, text, true)) localTimer(text, 5 * 60000, true);
 }
 
 // Position of the first sample in the head of a WAV, 0 if it is not there yet.
@@ -2100,6 +2191,7 @@ static const char *hostOf(const String &url, String &host)      // "https://name
 
 static WiFiClient *serviceConnect(const Service &s, const String &host)
 {
+    roomForRequest();
     const bool tls = s.url.startsWith("https://");
     int colon = host.indexOf(':');
     const String name = colon < 0 ? host : host.substring(0, colon);
@@ -2399,30 +2491,82 @@ static void saveNetworks()
 }
 
 // --- drawing -----------------------------------------------------------------
+static bool calendarSet();
+
+static Battery battery;
+
+// Not while the speaker or the microphone works: both pull the voltage down.
+static void batteryStep()
+{
+    static uint32_t last = 0;
+    uint32_t now = millis();
+    if ((last && now - last < Battery::EVERY_MS) || talking) return;
+    last = now;
+    int v[16];
+    for (int &one : v) one = M5Cardputer.Power.getBatteryVoltage();
+    battery.add(now, Battery::average(v, 16), Serial.isPlugged(), brightness * 2 + (WiFi.status() == WL_CONNECTED));
+}
+
+// 19x10 pixels: outline with the level inside, a bolt while charging.
+static void drawBattery(int x, int y)
+{
+    int level = battery.level();
+    bool charging = battery.charging();
+    uint32_t c = level < 0 ? C_MUTED : charging ? C_CYAN : level < 10 ? C_CRIT : level < 25 ? C_WARN : C_CYAN;
+    canvas.drawRoundRect(x, y, 17, 10, 2, col(level >= 0 && level < 25 && !charging ? c : C_MUTED));
+    canvas.fillRect(x + 17, y + 3, 2, 4, col(level >= 0 && level < 25 && !charging ? c : C_MUTED));
+    if (level > 0 && !battery.unsure()) canvas.fillRect(x + 2, y + 2, max(1, (level * 13 + 50) / 100), 6, col(c));
+    if (!charging) return;
+    static const uint8_t bolt[8] = {0x04, 0x0C, 0x18, 0x3E, 0x0C, 0x18, 0x10, 0x00};
+    for (int pass = 0; pass < 2; pass++)         // first a dark edge, then the bolt
+        for (int r = 0; r < 7; r++)
+            for (int k = 0; k < 7; k++) {
+                if (!(bolt[r] >> (6 - k) & 1)) continue;
+                if (pass) canvas.drawPixel(x + 5 + k, y + 1 + r, col(C_FG));
+                else canvas.fillRect(x + 4 + k, y + 1 + r, 3, 1, col(C_BG));
+            }
+}
+
+static int podPercent();
+static bool pageThere(int i)                 // pages that need a server are left out without one
+{
+    return i == P_LISTE ? serverSet() : i == P_KALENDER ? calendarSet() : true;
+}
 
 static void drawHeader()
 {
     canvas.fillRect(0, 0, 240, 17, col(C_BG));
     canvas.setFont(&fonts::efontJA_10);
-    int x = 4;
+    // A symbol for every page, the open one with its name.
+    int x = 3;
     for (int i = 0; i < P_COUNT && !locked; i++) {
-        if (i == P_LISTE && !serverSet()) continue;
-        canvas.setTextColor(col(i == page ? C_VIOLET : C_MUTED));
-        canvas.drawString(PAGE_NAMES[i], x, 3);
-        if (i == page) canvas.fillRect(x, 14, canvas.textWidth(PAGE_NAMES[i]), 2, col(C_VIOLET));
-        x += canvas.textWidth(PAGE_NAMES[i]) + 6;
+        if (!pageThere(i)) continue;
+        const bool open = i == page;
+        const uint16_t c = col(open ? C_VIOLET : i == P_PODCAST && podPlaying ? C_CYAN : C_MUTED);
+        for (int row = 0; row < 11; row++)
+            for (int k = 0; k < 11; k++) if (PAGE_ICONS[i][row] >> (10 - k) & 1) canvas.drawPixel(x + k, 2 + row, c);
+        int w = 11;
+        if (open) {
+            canvas.setTextColor(c);
+            canvas.drawString(PAGE_NAMES[i], x + 14, 3);
+            w = 14 + canvas.textWidth(PAGE_NAMES[i]);
+            canvas.fillRect(x, 14, w, 2, c);
+        }
+        if (i == P_PODCAST && !open && podBusy()) {              // how far the episode is that loads in the background
+            canvas.drawFastHLine(x, 15, 11, col(C_LINE));
+            canvas.drawFastHLine(x, 15, max(1, 11 * podPercent() / 100), col(C_CYAN));
+        }
+        x += w + (hintCount ? 2 : 3);
     }
     struct tm t;
-    char b[24];
-    int bat = M5Cardputer.Power.getBatteryLevel();
-    const char *percent = hintCount && bat > 99 ? "" : "%";       // room for the number of notices
+    char b[24] = "";
     // In its last hour the next timer takes the place of the clock.
     bool timer = timers.size() && timerLeftMs(timers[0]) < 3600000;
-    if (timer) snprintf(b, sizeof b, "%s %d%s", timerLeft(timers[0]).c_str(), bat, percent);
-    else if (getLocalTime(&t, 0)) snprintf(b, sizeof b, "%02d:%02d %d%s", t.tm_hour, t.tm_min, bat, percent);
-    else snprintf(b, sizeof b, "%d%%", bat);
-    canvas.setTextColor(col(bat >= 0 && bat < 15 ? C_CRIT : timer ? C_CYAN : C_FG));
-    canvas.drawRightString(b, 236, 3);
+    if (timer) snprintf(b, sizeof b, "%s", timerLeft(timers[0]).c_str());
+    else if (clockTime(t)) snprintf(b, sizeof b, "%02d:%02d", t.tm_hour, t.tm_min);
+    canvas.setTextColor(col(timer ? C_CYAN : C_FG));
+    canvas.drawRightString(b, 214, 3);
+    drawBattery(218, 3);
     if (hintCount) {
         canvas.fillRoundRect(180, 2, 9, 12, 3, col(C_CYAN));
         canvas.setTextColor(col(C_BG));
@@ -2484,7 +2628,7 @@ static void drawStatus()
     canvas.setTextColor(col(C_FG));
     char b[48];
     static const char *wd[] = {"So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"};
-    if (getLocalTime(&t, 0)) {
+    if (clockTime(t)) {
         snprintf(b, sizeof b, "%02d:%02d", t.tm_hour, t.tm_min);
         canvas.drawString(b, 8, 24);
         canvas.setFont(&fonts::efontJA_12);
@@ -2563,6 +2707,76 @@ static void drawLines(const std::vector<String> &lines, int top, int bottom, uin
     }
 }
 
+// Lines with a colour each, scrolled like drawLines().
+static void drawColoured(const std::vector<std::pair<String, uint32_t>> &lines, int top, int bottom)
+{
+    int rows = (bottom - top) / 14, maxScroll = max(0, (int)lines.size() - rows);
+    scroll = constrain(scroll, 0, maxScroll);
+    for (int r = 0; r < rows && scroll + r < (int)lines.size(); r++) {
+        canvas.setTextColor(col(lines[scroll + r].second));
+        canvas.drawString(lines[scroll + r].first, 6, top + r * 14);
+    }
+    if (maxScroll > 0) {
+        int h = bottom - top, bh = max(8, h * rows / (int)lines.size());
+        canvas.fillRect(236, top + (h - bh) * scroll / maxScroll, 2, bh, col(C_VIOLET));
+    }
+}
+
+struct Row { String left, right; uint32_t color; };
+
+static void drawRows(const std::vector<Row> &rows, int top, int most)      // a list with a cursor
+{
+    canvas.setFont(&fonts::efontJA_12);
+    const int n = rows.size();
+    cursor = constrain(cursor, 0, max(0, n - 1));
+    static int first = 0;
+    first = constrain(first, max(0, cursor - most + 1), cursor);
+    first = min(first, max(0, n - most));
+    for (int r = 0; r < most && first + r < n; r++) {
+        const Row &row = rows[first + r];
+        const int y = top + r * 15;
+        if (first + r == cursor) canvas.fillRect(0, y - 1, 233, 15, col(C_LINE));
+        const int w = row.right.length() ? canvas.textWidth(row.right) + 8 : 0;
+        String left = row.left;
+        if (canvas.textWidth(left) > 224 - w) {
+            while (left.length() && canvas.textWidth(left + "..") > 224 - w) left = cutText(left, left.length() - 1);
+            left += "..";
+        }
+        canvas.setTextColor(col(row.color));
+        canvas.drawString(left, 6, y);
+        if (w) canvas.drawRightString(row.right, 230, y);
+    }
+    if (n > most) {
+        int h = most * 15, bh = max(8, h * most / n);
+        canvas.fillRect(236, top + (h - bh) * first / (n - most), 2, bh, col(C_VIOLET));
+    }
+}
+
+static void drawHelp(std::initializer_list<const char *> lines)
+{
+    canvas.setFont(&fonts::efontJA_12);
+    canvas.setTextColor(col(C_MUTED));
+    int y = 24;
+    for (const char *l : lines) { canvas.drawString(l, 6, y); y += 16; }
+}
+
+static void drawNote(const String &text)
+{
+    canvas.setFont(&fonts::efontJA_12);
+    canvas.setTextColor(col(C_CYAN));
+    canvas.drawString(wrap(text, 230)[0], 6, 101);
+}
+
+static void drawLogo(int percent);
+#include "web.h"
+#include "notes.h"
+#include "cloud_lists.h"
+#include "todo.h"
+#include "alarm_page.h"
+static void liftStep();
+static void putDownStep();
+#include "podcast.h"
+
 static void drawFragen()
 {
     canvas.setFont(&fonts::efontJA_12);
@@ -2600,83 +2814,98 @@ static void drawFragen()
     drawInput(talking ? (micLive ? "Sprich jetzt ..." : "Moment ...") : "Frage eingeben");
 }
 
+#include "calendar.h"
+
+static bool has(const std::vector<String> &list, const String &s) { return std::find(list.begin(), list.end(), s) != list.end(); }
+
+// Enter on an entry: proposes that it was bought. Without a network this waits on the card.
+static void tickListe()
+{
+    if (cursor >= (int)listItems.size()) return;
+    const String title = listItems[cursor];
+    if (has(listTicked, title) || cloudWaiting(listName, title)) { listNote = "Wartet auf dein Ja in der App"; return; }
+    if (!sdOk) { listNote = "SD-Karte fehlt"; return; }
+    listNote = "";
+    cloudChange(listName, title, true);
+}
+
 static void drawListe()
 {
     canvas.setFont(&fonts::efontJA_12);
-    std::vector<String> lines;
-    for (auto &s : listItems) lines.push_back("- " + s);
-    if (lines.empty()) lines.push_back(listFetchedMs ? String("Die Liste ist leer.") : waitText("lade Liste ..."));
-    drawLines(lines, 22, listNote.length() ? 100 : 114, C_FG);
+    std::vector<Row> rows;
+    for (auto &s : listItems) {
+        const bool ticked = has(listTicked, s) || cloudWaiting(listName, s);
+        rows.push_back({String(ticked ? "[x] " : "[ ] ") + plainText(s), ticked ? "wartet" : "", ticked ? C_WARN : C_FG});
+    }
+    for (auto &s : listAdded) rows.push_back({"[ ] " + plainText(s), "wartet", C_WARN});
+    if (rows.empty()) drawHelp({listFetchedMs ? "Die Liste ist leer." : waitText("lade Liste ...").c_str()});
+    else drawRows(rows, 22, listNote.length() ? 5 : 6);
     if (listNote.length()) {
-        canvas.setTextColor(col(listNote.startsWith("Vorschlag") ? C_CYAN : C_WARN));
-        canvas.drawString(listNote, 6, 101);
+        canvas.setTextColor(col(listNote.startsWith("Vorschlag") || listNote.startsWith("Gesendet") ? C_CYAN : C_WARN));
+        canvas.drawString(wrap(listNote, 230)[0], 6, 101);
     }
-    drawInput("Artikel vorschlagen");
+    drawInput(rows.empty() ? "Artikel vorschlagen" : "Neuer Artikel   Enter hakt ab");
 }
 
-static void drawSetup()
+enum SetupRow { S_WIFI, S_PASSWORD, S_LOCKDARK, S_LIFT, S_PUTDOWN, S_NAP, S_PODAUTO, S_BATTERY, S_SERVICE, S_CLEAR, S_VERSION, S_MEMORY, S_CRASH };
+static bool setupNets = false;               // the page shows the saved networks
+
+static String batteryText()
 {
-    canvas.setFont(&fonts::efontJA_12);
     char b[64];
-    canvas.setTextColor(col(C_MUTED));
-    canvas.drawString("WLAN", 6, 22);
-    bool up = WiFi.status() == WL_CONNECTED;
-    canvas.setTextColor(col(up ? C_CYAN : C_WARN));
-    String w = up ? WiFi.SSID() + "  " + WiFi.localIP().toString()
-                  : (nets.size() ? String("nicht verbunden") : String("nicht eingerichtet"));
-    canvas.drawString(w, 68, 22);
-    canvas.setTextColor(col(C_MUTED));
-    canvas.drawString(ownServices() ? "Dienste" : "Schlüssel", 6, 36);
-    canvas.setTextColor(col(key.length() || ownServices() ? C_CYAN : C_WARN));
-    canvas.drawString(ownServices() ? "eigene" : key.length() ? "gesetzt" : "fehlt (USB)", 68, 36);
-    canvas.setTextColor(col(C_MUTED));
-    snprintf(b, sizeof b, "Version %s", MNEMO_VERSION);
-    canvas.drawRightString(b, 234, 36);
-    canvas.drawString("Passwort", 6, 50);
-    canvas.setTextColor(col(lockOn ? C_CYAN : C_WARN));
-    canvas.drawString(lockOn ? "an, Taste s zum Ändern" : "aus, offen für alle! Taste s", 68, 50);
-    canvas.setTextColor(col(C_MUTED));
-    canvas.drawString("SD-Karte", 6, 64);
-    canvas.setTextColor(col(sdOk ? C_FG : C_WARN));
-    canvas.drawString(sdOk ? "Taste x leert Antworten" : "fehlt", 68, 64);
-
-    // Saved networks, three rows at a time; '*' marks the preferred one.
-    const int rows = 3;
-    if (setupCursor >= (int)nets.size()) setupCursor = nets.size() ? nets.size() - 1 : 0;
-    if (setupTop > setupCursor) setupTop = setupCursor;
-    for (int r = 0; r < rows; r++) {
-        int i = setupTop + r;
-        if (i >= (int)nets.size()) break;
-        int y = 79 + r * 12;
-        bool sel = i == setupCursor;
-        canvas.setTextColor(col(sel ? C_CYAN : C_FG));
-        String line = String(sel ? "> " : "  ") + (i == prefNet ? "* " : "  ") + nets[i].ssid;
-        canvas.drawString(line, 4, y);
-    }
-    if (!nets.size()) {
-        canvas.setTextColor(col(C_MUTED));
-        canvas.drawString("Noch kein WLAN. n = neues anlegen", 6, 82);
-    }
-
-    if (setupMode == 0) {
-        canvas.drawFastHLine(0, 116, 240, col(C_LINE));
-        canvas.setTextColor(col(C_MUTED));
-        canvas.setFont(&fonts::efontJA_10);
-        if (setupNote.length()) canvas.setTextColor(col(C_CYAN));
-        canvas.drawString(setupNote.length() ? setupNote : String("WLAN: Enter ändern  n neu  d weg  p Vorzug"), 4, 120);
-    } else {
-        static const char *prompts[] = {"", "Netzname", "WLAN-Passwort", "bisheriges Passwort", "neues Passwort, leer = aus", "alle Antworten löschen? ja"};
-        drawInput(prompts[setupMode], setupMode == 2 || setupMode == 3);
-    }
+    int level = battery.level(), mv = battery.millivolts();
+    if (level < 0) return "unbekannt";
+    if (battery.unsure()) return "voll oder Schalter OFF";
+    snprintf(b, sizeof b, "%d %%, %d,%02d V%s", level, mv / 1000, mv % 1000 / 10, battery.charging() ? ", lädt" : "");
+    return b;
 }
 
-// All keys that work on more than one page; the ones for Wi-Fi and password are on SETUP itself.
+static void drawSetup()                      // every option with its state; Enter changes the selected one
+{
+    static const char *prompts[] = {"", "Netzname", "WLAN-Passwort", "bisheriges Passwort", "neues Passwort, leer = aus", "alle Antworten löschen? ja"};
+    std::vector<Row> rows;
+    const char *hint;
+    if (setupNets) {
+        for (size_t i = 0; i < nets.size(); i++)
+            rows.push_back({nets[i].ssid, WiFi.status() == WL_CONNECTED && WiFi.SSID() == nets[i].ssid ? "verbunden" : (int)i == prefNet ? "bevorzugt" : "", (int)i == prefNet ? C_CYAN : C_FG});
+        if (rows.empty()) drawHelp({"Noch kein WLAN.", "n = neues anlegen"});
+        else { drawRows(rows, 22, 5); setupCursor = cursor; }
+        hint = "Enter ändern  n neu  d weg  p Vorzug  Esc";
+    } else {
+        const bool up = WiFi.status() == WL_CONNECTED, sensor = M5.Imu.isEnabled();
+        auto option = [&](const char *name, bool on, bool there = true) { rows.push_back({name, !there ? "nicht da" : on ? "an" : "aus", !there ? C_MUTED : on ? C_CYAN : C_FG}); };
+        rows.push_back({"WLAN", up ? cutText(WiFi.SSID(), 22) : nets.size() ? String("nicht verbunden") : String("nicht eingerichtet"), up ? C_CYAN : C_WARN});
+        rows.push_back({"Passwort", lockOn ? "an" : "aus, offen für alle!", lockOn ? C_CYAN : C_WARN});
+        option("Sperren, wenn es dunkel wird", lockDark && lockOn);
+        option("Anheben macht hell", liftOn, sensor);
+        option("Ablegen macht dunkel", putDownOn, sensor);
+        option("Stromsparschlaf", napOn);
+        option("Podcasts von selbst laden", podAuto);
+        rows.push_back({"Akku", batteryText(), battery.level() < 0 || battery.unsure() || (battery.level() < 25 && !battery.charging()) ? C_WARN : C_FG});
+        rows.push_back({ownServices() ? "Dienste" : "Schlüssel", ownServices() ? "eigene" : key.length() ? "gesetzt" : "fehlt", key.length() || ownServices() ? C_CYAN : C_WARN});
+        rows.push_back({"Gespeicherte Antworten", sdOk ? "löschen" : "SD-Karte fehlt", sdOk ? C_FG : C_WARN});
+        rows.push_back({"Version", MNEMO_VERSION, C_FG});
+        rows.push_back({"Speicher frei", String((int)(ESP.getFreeHeap() / 1024)) + " KB, tiefster " + String((int)(ESP.getMinFreeHeap() / 1024)), C_FG});
+        if (crashText.length()) rows.push_back({"Neustart: " + crashText, "", C_WARN});
+        drawRows(rows, 22, 6);
+        static const char *hints[] = {"Enter = Netze anzeigen", "Enter = setzen oder ändern, sperren mit Fn+L", "Enter = an/aus. Aus: nur beim Start und mit Fn+L", "Enter = an/aus",
+                                      "Enter = an/aus", "Enter = an/aus", "Enter = an/aus. Hält die 3 neuesten Folgen bereit", "", "", "Enter = alle löschen", "", "", "Steht auch in absturz.txt auf der Karte"};
+        hint = hints[cursor];
+    }
+    if (setupMode) { drawInput(prompts[setupMode], setupMode == 2 || setupMode == 3); return; }
+    canvas.drawFastHLine(0, 116, 240, col(C_LINE));
+    canvas.setFont(&fonts::efontJA_10);
+    canvas.setTextColor(col(setupNote.length() ? C_CYAN : C_MUTED));
+    canvas.drawString(setupNote.length() ? setupNote : String(hint), 4, 120);
+}
+
 static void drawTasten()
 {
     static const char *KEYS[][2] = {
-        {"Tab", "nächste Seite"}, {"Fn+Tab", "vorige Seite"}, {"Esc halten", "auf FRAGEN: sprechen"},
+        {"Tab", "nächste Seite"}, {"Fn+Tab", "vorige Seite"}, {"Fn+1 bis 0", "direkt zur Seite"}, {"; und .", "in Listen auf und ab"}, {"Fn+E", "auf LISTEN: ändern"}, {"Esc halten", "auf FRAGEN: sprechen"},
         {"Fn+; Fn+.", "blättern, STATUS: mehr"},
         {"Fn+- Fn+=", "leiser, lauter"}, {"Fn+, Fn+/", "dunkler, heller"}, {"jede Taste", "stoppt das Vorlesen"}, {"Fn+L", "sperren"},
+        {"auf SETUP", "Enter schaltet um"},
         {"Fn+M", "Meldungen öffnen"}, {"Fn+T", "Ton-Test gegen Knacken"}, {"Fn+R", "Neustart"}, {"Enter", "Eingabe absenden"}, {"Del", "Zeichen löschen"},
         {"Projekt", "github.com/Mark3rr/"}, {"", "mnemosyneum"}};
     canvas.setFont(&fonts::efontJA_12);
@@ -2788,6 +3017,11 @@ static void draw()
     case P_STATUS: drawStatus(); break;
     case P_FRAGEN: drawFragen(); break;
     case P_LISTE: drawListe(); break;
+    case P_KALENDER: drawKalender(); break;
+    case P_NOTIZEN: drawNotizen(); break;
+    case P_TODO: drawTodo(); break;
+    case P_WECKER: drawWecker(); break;
+    case P_PODCAST: drawPodcast(); break;
     case P_SETUP: drawSetup(); break;
     case P_TASTEN: drawTasten(); break;
     }
@@ -2836,15 +3070,22 @@ static void submit()
         }
         askedForTimer();
         lastKeyMs = millis();                       // waiting for an answer is not idling
+    } else if (page == P_NOTIZEN && text.length()) {
+        submitNote(text);
+    } else if (page == P_TODO && text.length()) {
+        submitTodo(text);
+    } else if (page == P_WECKER && text.length()) {
+        submitAlarm(text);
+    } else if (page == P_PODCAST && text.length()) {
+        searchPodcast(text);
     } else if (page == P_LISTE && text.length()) {
         busy("sende Vorschlag ...");
         proposeItem(text);
+        const String said = listNote;
         fetchList();
+        listNote = said;                            // the list has its own messages
     } else if (page == P_SETUP) {
-        if (setupMode == 0) {                       // Enter on the list: edit the selected one
-            if (nets.size()) { editIndex = setupCursor; editName = ""; setupMode = 1; }
-            else { editIndex = -1; editName = ""; setupMode = 1; }
-        } else if (setupMode == 1) {                // name stage
+        if (setupMode == 1) {                       // name stage
             if (!text.length() && editIndex < 0) { setupMode = 0; return; }
             editName = text.length() ? text : nets[editIndex].ssid;
             setupMode = 2;
@@ -2879,10 +3120,205 @@ static void submit()
     }
 }
 
+static bool listPage() { return page == P_SETUP || page == P_LISTE || page == P_KALENDER || page == P_NOTIZEN || page == P_TODO || page == P_WECKER || page == P_PODCAST; }
+
+static void openPage(int to)
+{
+    page = to;
+    pageSinceMs = millis();
+    input = "";
+    scroll = 0;
+    cursor = 0;
+    setupMode = 0;
+    noteText = noteNote = alarmNote = podNote = todoNote = todoName = cloudName = "";
+    notesDelMs = podDelMs = todoDelMs = 0;
+    todoEdit = -1;
+    setupNets = false;
+    if (page == P_TODO) readTodoLists();
+    if (page == P_LISTE) loadClouds();
+    if (page == P_NOTIZEN && !notesRead) readNotes();
+    if (page == P_PODCAST && !podRead) readPodcasts();
+}
+
+static void setLockDark(bool on) { lockDark = on; prefs.putBool("lockdark", on); }
+static void setLift(bool on) { liftOn = on; prefs.putBool("lift", on); }
+static void setPutDown(bool on) { putDownOn = on; putDown.restart(); prefs.putBool("putdown", on); }
+
+static void setupEnter(int row)              // changes the option of this row
+{
+    auto said = [](const char *what, bool on) { setupNote = String(what) + (on ? ": an" : ": aus"); };
+    const bool sensor = M5.Imu.isEnabled();
+    if (row == S_WIFI) { setupNets = true; cursor = 0; }
+    else if (row == S_PASSWORD) setupMode = lockOn ? 3 : 4;
+    else if (row == S_LOCKDARK) {
+        if (!lockOn) { setupNote = "Erst ein Passwort setzen"; return; }
+        setLockDark(!lockDark);
+        said("Sperren, wenn es dunkel wird", lockDark);
+    } else if ((row == S_LIFT || row == S_PUTDOWN) && !sensor) setupNote = "Kein Bewegungssensor";
+    else if (row == S_LIFT) { setLift(!liftOn); said("Anheben macht hell", liftOn); }
+    else if (row == S_PUTDOWN) { setPutDown(!putDownOn); said("Ablegen macht dunkel", putDownOn); }
+    else if (row == S_NAP) { napOn = !napOn; prefs.putBool("nap", napOn); said("Stromsparschlaf", napOn); }
+    else if (row == S_PODAUTO) { podAuto = !podAuto; prefs.putBool("podauto", podAuto); said("Podcasts von selbst laden", podAuto); }
+    else if (row == S_CLEAR && sdOk) setupMode = 5;
+}
+
+static bool setupKeys(const Keyboard_Class::KeysState &k, char c)
+{
+    if (setupMode) return false;                              // something is being typed
+    if (c == ';' || c == '.') { cursor = max(0, cursor + (c == '.' ? 1 : -1)); return true; }
+    if (k.fn) return false;
+    if (setupNets) {
+        const int n = nets.size();
+        setupCursor = cursor;
+        if (c == '`' || c == '~') { setupNets = false; cursor = S_WIFI; }
+        else if (k.enter || c == 'n') { editIndex = k.enter && n ? setupCursor : -1; editName = ""; setupMode = 1; }
+        else if (c == 'd' && n) {
+            nets.erase(nets.begin() + setupCursor);
+            if (prefNet > setupCursor || prefNet >= n - 1) prefNet = max(0, prefNet - 1);
+            saveNetworks();
+        } else if (c == 'p' && n) { prefNet = setupCursor; saveNetworks(); }
+        return true;
+    }
+    static const struct { char key; int row; } SHORT[] = {{'s', S_PASSWORD}, {'l', S_LOCKDARK}, {'a', S_LIFT}, {'b', S_PUTDOWN}, {'x', S_CLEAR}};
+    for (auto &q : SHORT) if (c == q.key) { cursor = q.row; setupEnter(cursor); return true; }       // the keys of 1.1
+    if (k.enter) setupEnter(cursor);
+    else if (c == 'n') { setupNets = true; cursor = 0; editIndex = -1; editName = ""; setupMode = 1; }
+    return true;
+}
+
+// On the new pages the arrow keys work without Fn as long as nothing is typed. True = done with it.
+static bool listKeys(const Keyboard_Class::KeysState &k)
+{
+    const char c = k.word.size() == 1 ? k.word[0] : 0;
+    if (page == P_SETUP) return setupKeys(k, c);
+    if (page == P_PODCAST && podView == V_PLAYING && !input.length() && !k.fn) return playerKeys(k);
+    if (page == P_TODO && k.fn && (c == 'e' || c == 'E')) { editTodo(); return true; }
+    if (input.length()) {                                     // Esc drops what was typed
+        if (c != '`' && c != '~') return false;
+        input = "";
+        todoEdit = -1;
+        return true;
+    }
+    if (c == ';' || c == '.') {
+        int step = c == '.' ? 1 : -1;
+        if (page == P_KALENDER || noteText.length()) scroll += step;
+        else cursor = max(0, cursor + step);
+        return true;
+    }
+    if (k.fn) return false;
+    if (page == P_KALENDER) { if (k.enter) calendarMs = 0; return true; }
+    const bool command = k.enter || k.del || c == '`' || c == '~' || (page == P_PODCAST && podView != V_SHOWS);
+    if (!command) { noteText = ""; return false; }            // text
+    if (page == P_LISTE) { if (k.enter) tickListe(); }
+    else if (page == P_WECKER) keyWecker(c, k.enter, k.del);
+    else if (page == P_NOTIZEN) keyNotizen(c, k.enter, k.del);
+    else if (page == P_TODO) keyTodo(c, k.enter, k.del);
+    else keyPodcast(c, k.enter, k.del);
+    return true;
+}
+
+
+static bool podShown() { return page == P_PODCAST && (podView == V_LOADING || podView == V_PLAYING); }     // somebody watches the bar
+
+static void putDownStep()                    // while the screen is on
+{
+    static uint32_t last = 0;
+    uint32_t now = millis();
+    if (!putDownOn || !brightness || talking || podShown() || !M5.Imu.isEnabled()) { putDown.restart(); return; }
+    if (now - last < Lift::EVERY_MS) return;
+    last = now;
+    float x, y, z;
+    if (M5.Imu.getAccel(&x, &y, &z) && putDown.add(now, x, y, z)) layDown = true;
+}
+
+// Only while the screen is dimmed or dark: the ADV has a motion sensor, the first Cardputer has none.
+static void liftStep()
+{
+    static Lift lift;
+    static uint32_t last = 0;
+    uint32_t now = millis();
+    if (!liftOn || brightness == 2 || talking || !M5.Imu.isEnabled()) { lift.restart(); return; }
+    if (now - last < Lift::EVERY_MS) return;
+    last = now;
+    float x, y, z;
+    if (!M5.Imu.getAccel(&x, &y, &z) || !lift.add(now, x, y, z)) return;
+    if (brightness == 0) liftedMs = now ? now : 1;
+    lastKeyMs = now;
+    brightness = 2;
+    screenLight();
+}
+
+// The gyroscope takes most of the sensor's current and is not needed here.
+static void gyroOff()
+{
+    if (M5.Imu.getType() != m5::imu_bmi270) return;
+    for (uint8_t at : {0x68, 0x69})
+        if (M5.In_I2C.readRegister8(at, 0x00, 400000) == 0x24) M5.In_I2C.writeRegister8(at, 0x7D, 0x0C, 400000);
+}
+
+// An alarm is close and the clock was not set for a while: switch the radio on for a moment, because
+// the clock drifts while the processor sleeps. True while that is going on.
+static bool clockCheck()
+{
+    static uint32_t since = 0;
+    static time_t done = 0;
+    if (since) {
+        if ((!wifiStep() || millis() - timeSyncMs < 6000) && millis() - since < 25000) return true;
+        since = 0;
+        wifiReset();
+        WiFi.mode(WIFI_OFF);
+        return false;
+    }
+    time_t next = nextAlarm(), now = time(nullptr);
+    if (!next || next == done || next - now > 600 || next - now < 40 || !nets.size() || millis() - timeSyncMs < 3600000) return false;
+    done = next;
+    since = max((uint32_t)1, (uint32_t)millis());
+    return true;
+}
+
+// Light sleep for a moment while the screen is dark and the radio off. A key, the motion sensor (asked
+// ten times a second), a timer or an alarm ends it. False = not now, the caller waits instead.
+static bool nap()
+{
+    if (!napOn || brightness || podPlaying || radioKept || talking || micSince || micPowered || WiFi.getMode() != WIFI_OFF || probesRunning ||
+        Serial.isPlugged() || clockCheck()) return false;
+    const bool adv = M5.getBoard() == m5::board_t::board_M5CardputerADV;
+    static const gpio_num_t KEYS = GPIO_NUM_11;                       // the ADV's keyboard chip pulls it low
+    uint32_t ms = !adv ? 40 : liftOn && M5.Imu.isEnabled() ? 100 : 500;     // the first Cardputer's keys have to be asked
+    esp_sleep_enable_timer_wakeup(ms * 1000ULL);
+    if (adv) {
+        // The wake-up needs the level, and with it the interrupt of the keyboard library would fire
+        // without end while the line is low: the device hung and the watchdog restarted it (1.1.0 to 1.2.0).
+        gpio_intr_disable(KEYS);
+        gpio_wakeup_enable(KEYS, GPIO_INTR_LOW_LEVEL);
+        esp_sleep_enable_gpio_wakeup();
+    }
+    strlcpy(crashNote.step, "Schlaf", sizeof crashNote.step);
+    esp_light_sleep_start();
+    strlcpy(crashNote.step, "dunkel", sizeof crashNote.step);
+    if (!adv) return true;
+    gpio_wakeup_disable(KEYS);
+    gpio_set_intr_type(KEYS, GPIO_INTR_ANYEDGE);                      // as the keyboard library set it
+    gpio_intr_enable(KEYS);
+    if (digitalRead(KEYS) == LOW) {
+        // The library waits for an edge that was slept through. Emptying the chip gives the next one;
+        // the key itself only wakes the screen anyway.
+        for (int i = 0; i < 10 && M5.In_I2C.readRegister8(0x34, 0x04, 400000); i++) { }
+        M5.In_I2C.writeRegister8(0x34, 0x02, 0x01, 400000);
+        lastKeyMs = millis();
+        liftedMs = 0;
+        brightness = 2;
+        screenLight();
+    }
+    return true;
+}
+
 static void handleKeys()
 {
     if (!M5Cardputer.Keyboard.isChange() || !M5Cardputer.Keyboard.isPressed()) return;
     lastKeyMs = millis();
+    liftedMs = 0;
+    putDown.restart();
     if (brightness < 2) {   // first key only wakes the screen
         brightness = 2;
         screenLight();
@@ -2908,30 +3344,29 @@ static void handleKeys()
         return;
     }
     if (k.tab) {
-        do page = (page + (k.fn ? P_COUNT - 1 : 1)) % P_COUNT;   // Fn + Tab = back
-        while (page == P_LISTE && !serverSet());          // the shopping list is on the server
-        pageSinceMs = millis();
-        input = "";
-        scroll = 0;
-        setupMode = 0;
+        int to = page;
+        do to = (to + (k.fn ? P_COUNT - 1 : 1)) % P_COUNT;       // Fn + Tab = back
+        while (!pageThere(to));
+        openPage(to);
         // Pages draw cached data at once; the loop refreshes them after drawing.
         // The list page shows the cached list at once; the loop refreshes it later.
         return;
     }
+    if (!locked && k.space && !k.fn && !input.length() && !setupMode && playerActive()) { playerToggle(); return; }    // on every page
+    if (!locked && listPage() && listKeys(k)) return;
+    if (k.fn && k.word.size() == 1 && k.word[0] >= '0' && k.word[0] <= '9') {     // Fn + number: straight to a page
+        int to = k.word[0] == '0' ? 9 : k.word[0] - '1';
+        if (to < P_COUNT && pageThere(to)) openPage(to);
+        return;
+    }
     if (k.fn) {   // the page TASTEN lists them, see drawTasten()
         for (char c : k.word) {
-            if (page == P_SETUP && setupMode == 0) {
-                if (c == ';' && setupCursor > 0) setupCursor--;
-                if (c == '.' && setupCursor + 1 < (int)nets.size()) setupCursor++;
-                if (setupCursor < setupTop) setupTop = setupCursor;
-                if (setupCursor >= setupTop + 3) setupTop = setupCursor - 2;
-            }
             if (c == ';') scroll--;
             if (c == '.') scroll++;
             if (c == 'r' || c == 'R') { busy("Neustart ..."); delay(300); ESP.restart(); }
             if (c == 't' || c == 'T') speakerTest();
             if (c == 'l' || c == 'L') {
-                if (!lockOn) { page = P_SETUP; pageSinceMs = millis(); input = ""; setupMode = 4; }   // set one first
+                if (!lockOn) { openPage(P_SETUP); cursor = S_PASSWORD; setupMode = 4; }   // set one first
                 lockNow();
             }
         }
@@ -2939,32 +3374,16 @@ static void handleKeys()
     }
     if (!locked && (page == P_TASTEN || (page == P_STATUS && !k.enter))) return;     // nothing to type here
     if (k.del) {
-        if (input.length()) input.remove(input.length() - 1);
+        if (input.length()) input = cutText(input, input.length() - 1);
         else if (page == P_SETUP && setupMode) setupMode = 0;   // empty + Del cancels an edit
-        return;
-    }
-    if (!locked && page == P_SETUP && setupMode == 0 && k.word.size() == 1) {   // list keys
-        char c = k.word[0];
-        int n = nets.size();
-        if (c == 'n') { editIndex = -1; editName = ""; setupMode = 1; }
-        else if (c == 'd' && n) {
-            nets.erase(nets.begin() + setupCursor);
-            if (prefNet >= n - 1) prefNet = 0;
-            if (setupCursor >= n - 1 && setupCursor > 0) setupCursor--;
-            saveNetworks();
-        } else if (c == 'p' && n) {
-            prefNet = setupCursor;
-            saveNetworks();
-        } else if (c == 's') setupMode = lockOn ? 3 : 4;
-        else if (c == 'x' && sdOk) setupMode = 5;
         return;
     }
     if (k.enter) { submit(); return; }
     for (char c : k.word) {
         if (!locked && page == P_FRAGEN && (c == '`' || c == '~')) continue;   // the talk key is not text
-        if (input.length() < 300) input += c;
+        if (input.length() < (page == P_NOTIZEN ? NOTE_CHARS : 300)) input += c;
     }
-    if (k.space && input.length() < 300 && !k.word.size()) input += ' ';
+    if (k.space && input.length() < (page == P_NOTIZEN ? NOTE_CHARS : 300) && !k.word.size()) input += ' ';
 }
 
 // --- configuration commands ------------------------------------------------------
@@ -3019,8 +3438,9 @@ static String showSettings()
     return "Version " + String(MNEMO_VERSION) + "\nName: " + showName() +
            (deviceName.length() ? ", basiert auf Mnemosyneum, https://github.com/Mark3rr/mnemosyneum" : "") + "\nServer: " + (apiHome.length() ? apiHome : String("nicht eingestellt")) +
            (key.length() ? ", mit Schlüssel" : ", ohne Schlüssel") + "\nRelais: " + (relayConfigured() ? "eingestellt" : "nicht eingestellt") +
-           "\nEigenes Zertifikat: " + (rootCa.length() ? "ja" : "nein") + one("KI", ai) + one("Erkennung", hearing) + one("Stimme", speech) +
-           "\nWLANs: " + String((int)nets.size());
+           "\nEigenes Zertifikat: " + (rootCa.length() ? "ja" : "nein") + one("KI", ai) + one("Erkennung", hearing) + one("Stimme", speech) + one("Kalender", calendar) +
+           "\nWLANs: " + String((int)nets.size()) + "\nSpeicher: frei " + String((int)(ESP.getFreeHeap() / 1024)) + " KB, am Stück " + String((int)(ESP.getMaxAllocHeap() / 1024)) +
+           " KB, tiefster Stand " + String((int)(ESP.getMinFreeHeap() / 1024)) + " KB" + (crashText.length() ? "\nLetzter Neustart: " + crashText : String(""));
 }
 
 static String handleCommand(const String &line)
@@ -3094,6 +3514,43 @@ static String handleCommand(const String &line)
     else if (cmd == "terminal-stimme-name") { speechVoice = v; prefs.putString("svoice", v); }
     else if (cmd == "terminal-ki-anweisung") { aiPrompt = v; prefs.putString("aprompt", v); }
     else if (cmd == "terminal-sprache") { askLanguage = v; prefs.putString("lang", v); }
+    else if (cmd == "terminal-sperre") {
+        if (v != "start" && v != "dunkel") return cmd + ": start oder dunkel erwartet";
+        setLockDark(v == "dunkel");
+    }
+    else if (setService(cmd, v, "terminal-kalender", calendar, "c")) { if (serviceBad.length()) return cmd + ": " + serviceBad; }
+    else if (cmd == "terminal-kalender-namen") { calendar.model = v; prefs.putString("cmodel", v); }
+    else if (cmd == "terminal-schlaf") {
+        if (v != "an" && v != "aus") return cmd + ": an oder aus erwartet";
+        napOn = v == "an";
+        prefs.putBool("nap", napOn);
+    }
+    else if (cmd == "terminal-podcasts-laden") {
+        if (v != "an" && v != "aus") return cmd + ": an oder aus erwartet";
+        podAuto = v == "an";
+        prefs.putBool("podauto", podAuto);
+    }
+    else if (cmd == "terminal-zeitzone") {
+        if (!v.length()) return cmd + ": zum Beispiel CET-1CEST,M3.5.0,M10.5.0/3";
+        timeZone = v;
+        prefs.putString("tz", v);
+        setenv("TZ", v.c_str(), 1);
+        tzset();
+        for (auto &a : alarms) a.next = 0;
+    }
+    else if (cmd == "terminal-land") {
+        if (v.length() != 2) return cmd + ": zwei Buchstaben erwartet, zum Beispiel DE";
+        podCountry = v;
+        prefs.putString("land", v);
+    }
+    else if (cmd == "terminal-ablegen") {
+        if (v != "an" && v != "aus") return cmd + ": an oder aus erwartet";
+        setPutDown(v == "an");
+    }
+    else if (cmd == "terminal-anheben") {
+        if (v != "an" && v != "aus") return cmd + ": an oder aus erwartet";
+        setLift(v == "an");
+    }
     else if (cmd == "terminal-passwort") { if (!lockSet(v)) return cmd + ": mindestens " + String((int)LOCK_MIN_LEN) + " Zeichen"; }
     else return cmd + ": unbekannt";
     return cmd + (v.length() ? " gespeichert" : " entfernt");
@@ -3181,6 +3638,9 @@ static void drawSplash(uint32_t ms)
 
 // --- main --- ----------------------------------------------------------------------
 
+// The check of a certificate needs up to 6 KB of stack, on top of the pages and the player.
+SET_LOOP_TASK_STACK_SIZE(12 * 1024);
+
 void setup()
 {
     auto cfg = M5.config();
@@ -3227,6 +3687,17 @@ void setup()
     aiPrompt = prefs.getString("aprompt", "");
     askLanguage = prefs.getString("lang", "");
     deviceName = prefs.getString("name", "");
+    lockDark = prefs.getBool("lockdark", false);
+    liftOn = prefs.getBool("lift", true);
+    putDownOn = prefs.getBool("putdown", false);
+    napOn = prefs.getBool("nap", true);
+    podAuto = prefs.getBool("podauto", true);
+    timeZone = prefs.getString("tz", timeZone);
+    podCountry = prefs.getString("land", podCountry);
+    loadService(calendar, "c");
+    loadAlarms();
+    setenv("TZ", timeZone.c_str(), 1);           // the clock may still run from before a restart
+    tzset();
     relayUrl = prefs.getString("rurl", "");
     relayToken = prefs.getString("rtoken", "");
     prefs.remove("rssid");                       // remembered routes of 1.0.40 to 1.0.44
@@ -3236,25 +3707,62 @@ void setup()
 
     if (!nets.size()) page = P_SETUP;
     sdSetup();
+    crashCheck();
     lockOn = prefs.getBytesLength("pw") == 48;
     if (!lockOn) importSetupFile();              // otherwise after unlocking
+    loadCalendar();
+    loadJobs();
+    gyroOff();
     loadLogo();
     wifiStep();                                  // connects while the logo is shown
     drawSplash(2500);
+    batteryStep();
     lockNow();
     if (locked) lockPenalty(prefs.getInt("pwfail", 0));
     draw();
     lastKeyMs = millis();
 }
 
+// Lets the loader work, in the dark too. False = nothing to do at the moment.
+static bool podWork(bool online)
+{
+    static uint32_t lostMs = 0;                  // dark and without a network since then
+    if (brightness > 0) {
+        podRestMs = lostMs = 0;
+        if (online) podStep();
+        return online && podBusy() && podLoad && podLoad->connected();
+    }
+    if (podRestMs) {                             // tried in vain: sleeps and tries again in half an hour
+        if ((int32_t)(millis() - podRestMs) < 0) return false;
+        podRestMs = 0;
+    }
+    if (wifiStep() && !(podJobs[0].e.byItself && wifiPhone)) {
+        lostMs = 0;
+        podStep();
+        if (podBusy()) return true;
+    } else {
+        if (!lostMs) lostMs = max((uint32_t)1, (uint32_t)millis());
+        if (millis() - lostMs < 60000) return false;
+        podRestMs = max((uint32_t)1, (uint32_t)millis() + 30 * 60 * 1000);
+    }
+    lostMs = 0;                                  // done, or a break
+    if (brightness || radioKept) return false;
+    podLetGo();
+    wifiReset();
+    WiFi.mode(WIFI_OFF);
+    screenLight();                               // the slow clock
+    return false;
+}
+
 void loop()
 {
-    static uint32_t lastDraw = 0;
+    static uint32_t lastDraw = 0, noted = 0;
+    if (millis() - noted > 1000) { noted = millis(); crashStep(brightness ? PAGE_NAMES[page] : "dunkel"); }
     M5Cardputer.update();
     {   // push to talk: hold the Esc key (the ` key, top left) on the question page.
         // Fn stays free for scrolling.
         static bool talkDone = false;            // one recording per key press
-        bool micWanted = sdOk && page == P_FRAGEN && brightness > 0 && !locked;
+        bool micWanted = sdOk && page == P_FRAGEN && brightness > 0 && !locked && !playerActive();
         if (micWanted && !micSince) micStart();
         if (!micWanted && !talking && (micSince || micPowered)) micStop();   // saves power
         micService();
@@ -3274,23 +3782,30 @@ void loop()
             }
         }
     }
+    batteryStep();
     handleKeys();
     handleSerial();
-    if (timerDue() && !talking) ringTimer();
+    liftStep();
+    putDownStep();
+    if (!talking && somethingDue()) ringDue();
 
     uint32_t now = millis();
     // Dim, then switch the backlight off; Wi-Fi off too while dark, on a phone hotspot later.
     if (brightness == 2 && now - lastKeyMs > DIM_AFTER_MS) { brightness = 1; screenLight(); }
-    if (brightness == 1 && now - lastKeyMs > OFF_AFTER_MS) {
+    if ((brightness == 1 && now - lastKeyMs > OFF_AFTER_MS) || (brightness && liftedMs && now - liftedMs > LIFT_SHOW_MS) || (brightness && layDown)) {
         brightness = 0;
+        layDown = false;
+        liftedMs = 0;
         screenLight();
         hintsMs = 0;                             // ask at once after waking
         hintsOpen = false;
         radioKept = wifiPhone && wifiGood >= 0;
-        if (!radioKept) { wifiReset(); WiFi.mode(WIFI_OFF); }
-        lockNow();
+        if (!radioKept && (!podBusy() || podPlaying)) { wifiReset(); WiFi.mode(WIFI_OFF); }
+        if (setupMode >= 2) { setupMode = 0; input = ""; }           // no half typed password left on the screen
+        if (lockDark) lockNow();
     }
     if (brightness > 0) radioKept = false;
+    else layDown = false;
     if (radioKept && now - lastKeyMs > PHONE_KEEP_MS) {
         radioKept = false;
         wifiReset();
@@ -3309,9 +3824,22 @@ void loop()
     // The home server may be back, or was too slow for the first probe.
     if (online && !talking && relayConfigured() && directNo != probeNo && millis() - probeMs > PROBE_AGAIN_MS) startProbe();
     if (online && !locked && millis() - pageSinceMs > PAGE_SETTLE_MS) {
-        if (page == P_STATUS && serverSet() && (!stats.fetchedMs || millis() - stats.fetchedMs > STATS_EVERY_MS)) fetchStats();
+        if (page == P_STATUS && serverSet() && (!stats.fetchedMs || millis() - stats.fetchedMs > (podBusy() ? 4 * STATS_EVERY_MS : STATS_EVERY_MS))) fetchStats();
         // Once per visit, then at an interval.
         if (page == P_LISTE && (listFetchedMs <= pageSinceMs || millis() - listFetchedMs > LIST_EVERY_MS)) fetchList();
+        if (page == P_KALENDER && !input.length() && (!calendarMs || millis() - calendarMs > CALENDAR_EVERY_MS)) fetchCalendar();
+        if (page == P_NOTIZEN && serverSet() && key.length() && !input.length() && notesWaiting() &&
+            (!notesTryMs || millis() - notesTryMs > 10 * 60 * 1000)) sendNote();
+        if (page == P_LISTE && key.length() && !input.length() && cloudQueue.size() && (!cloudTryMs || millis() - cloudTryMs > 5 * 60 * 1000)) {
+            const String sent = cloudQueue[0];
+            listNote = sendCloudChange();
+            JsonDocument d;                      // keeps its tick until the list is fetched again
+            if (listNote.startsWith("Gesendet") && !deserializeJson(d, sent) && d["liste"] == listName) listTicked.push_back(d["titel"] | "");
+        }
+        if (page == P_TODO && serverSet() && key.length() && !input.length()) {
+            if (cloudQueue.size() && (!cloudTryMs || millis() - cloudTryMs > 5 * 60 * 1000)) todoNote = sendCloudChange();
+            else if (!cloudMs || millis() - cloudMs > CLOUD_EVERY_MS) fetchClouds();
+        }
         // Not while something is typed or said: a question to the server blocks the keyboard.
         bool soon = hintsSoon && (!hintsFailed || millis() - hintsMs > 4000);
         if (key.length() && !talking && (soon || (!input.length() && setupMode == 0 && millis() - lastKeyMs > 3000 &&
@@ -3321,5 +3849,8 @@ void loop()
             hintTone();
         }
     }
-    delay(brightness > 0 ? 10 : 50);
+    playerStep();
+    if (brightness == 0 && !podBusy() && !playerActive() && podSyncDue()) podSync(false);
+    if (podBusy() && !podPlaying && !talking && podWork(online)) { delay(1); return; }
+    if (brightness > 0 || !nap()) delay(brightness > 0 ? 10 : 50);
 }

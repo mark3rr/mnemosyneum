@@ -58,6 +58,18 @@ webspace, which the server checks by itself.
 
 ---
 
+## Mnemo-Terminal: the pocket device
+
+<p align="center"><img src="apps/mnemo-terminal/docs/bilder/uebersicht.png" alt="Nine pages of the Mnemo-Terminal: status, questions, calendar, notes, lists, alarm clock, podcast and setup" width="640"></p>
+
+Ready-made firmware for the **M5Stack Cardputer ADV**: ask and talk, calendar, notes, to-do lists, alarm clock and podcasts. It works with
+your Mnemosyneum server, with services of your own or without any server. The device's interface is German.
+
+**[Download and get started](apps/mnemo-terminal/README.md)** · [Handbook](apps/mnemo-terminal/docs/handbook.en.md) ·
+[Technical notes](apps/mnemo-terminal/docs/technical.en.md)
+
+---
+
 ## Installation
 
 Start with a fresh **Debian 12 or 13** machine (x86-64) and internet access.

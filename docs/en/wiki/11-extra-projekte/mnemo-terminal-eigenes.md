@@ -17,7 +17,7 @@ start sound.
 ## Requirements
 
 - An **M5Stack Cardputer ADV** and a **microSD card** (FAT32).
-- A computer with **Python** and [PlatformIO](https://platformio.org/install/cli), once, to build the firmware.
+- A computer with **Python** and [PlatformIO](https://platformio.org/install/cli), only if you want to build the firmware yourself.
 - **Wi-Fi with 2.4 GHz**. The device cannot use 5 GHz.
 - One of the two options:
 
@@ -27,14 +27,21 @@ start sound.
 | Type questions | yes | yes |
 | Speak questions | yes | yes, with a speech recognition |
 | Answers read aloud | yes | yes, with a voice |
-| Server status, shopping list, notices, timers | yes | no |
+| Alarms, timers, local lists, notes on the card, podcasts | yes | yes, even without any service |
+| Calendar | yes | yes, straight from Home Assistant |
+| Server status, shopping list, notices, iCloud lists | yes | no |
 | Away from home | over the relay | yes, if the services can be reached on the internet |
 
 ---
 
 ## Step by step
 
-### 1. Build the firmware
+### 1. Download or build the firmware
+
+**Download it ready-made (from 1.1.0 on):** the [folder firmware](https://github.com/Mark3rr/mnemosyneum/tree/main/apps/mnemo-terminal/firmware) holds one file for the M5Launcher and one with `-usb` in
+its name for installing over USB. They contain no addresses, keys or names.
+
+**Or build it yourself:**
 
 ```
 git clone https://github.com/Mark3rr/mnemosyneum.git
@@ -49,7 +56,10 @@ The result is `.pio/build/cardputer/firmware.bin`. Your addresses and keys are n
 **With the M5Launcher** (the SD card can hold several programs): copy `firmware.bin` to the card and select it in the
 Launcher.
 
-**Directly over USB** (replaces the program on the device): connect the terminal and run `pio run -t upload`.
+**Directly over USB with the ready-made file** (replaces everything on the device, the launcher too):
+`esptool --chip esp32s3 write-flash 0x0 mnemo-terminal-1.2.1-usb.bin`
+
+**Directly over USB when building it yourself** (replaces the program on the device): connect the terminal and run `pio run -t upload`.
 
 ### 3. Write the setup file
 
@@ -177,5 +187,6 @@ yet with real services and not on the device. The start sound from the card is c
 
 ## Further reading
 
+- [Handbook for the Mnemo-Terminal](https://github.com/Mark3rr/mnemosyneum/blob/main/apps/mnemo-terminal/docs/handbook.en.md): all pages, keys and settings
 - [Mnemo-Terminal](mnemo-terminal.md): ways from outside, relay and technology
 - [Using the Mnemo-Terminal](mnemo-terminal-bedienung.md): all keys on the Cardputer ADV

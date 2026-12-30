@@ -34,5 +34,28 @@
 #terminal-stimme-modell tts-1
 #terminal-stimme-name alloy
 
+# --- Calendar straight from Home Assistant / Kalender direkt aus Home Assistant ---
+# Not needed with a Mnemosyneum server. / Mit Mnemosyneum-Server nicht nötig.
+#terminal-kalender http://homeassistant.local:8123
+#terminal-kalender-schluessel LONG-LIVED-TOKEN
+#terminal-kalender-namen calendar.family,calendar.work
+
+# --- Podcast search: country / Podcast-Suche: Land ---
+#terminal-land DE
+
+# --- Time zone, preset is Central Europe / Zeitzone, voreingestellt ist Mitteleuropa ---
+#terminal-zeitzone GMT0BST,M3.5.0/1,M10.5.0
+
 # --- Lock / Sperre (at least 4 characters / mindestens 4 Zeichen) ---
 #terminal-passwort 1234
+# start = lock only at start and with Fn+L, dunkel = also when the screen is dark
+# start = nur beim Start und mit Fn+L sperren, dunkel = auch bei dunklem Display
+#terminal-sperre dunkel
+
+# --- Picking it up wakes the screen, light sleep / Anheben weckt, Leichtschlaf (an / aus) ---
+#terminal-anheben aus
+# Putting it down switches the screen off / Ablegen schaltet das Display aus
+#terminal-ablegen an
+#terminal-schlaf aus
+# Fetch the 3 newest podcast episodes / Die 3 neuesten Podcast-Folgen von selbst laden (an / aus)
+#terminal-podcasts-laden aus

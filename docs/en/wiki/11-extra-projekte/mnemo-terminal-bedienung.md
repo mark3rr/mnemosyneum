@@ -19,7 +19,7 @@ up Wi-Fi and a password, and lock the device.
 
 ## Requirements
 
-- A [Mnemo-Terminal](mnemo-terminal.md) that is set up (keys as of firmware 1.0.62).
+- A [Mnemo-Terminal](mnemo-terminal.md) that is set up (keys as of firmware 1.2.1).
   The page SETUP shows the version running on the Cardputer ADV. What differs in 1.0.45 is
   listed under "Common problems".
 - For spoken questions on the Cardputer ADV: a microSD card in the slot.
@@ -30,8 +30,11 @@ up Wi-Fi and a password, and lock the device.
 
 | Key on the Cardputer ADV | What it does |
 |---|---|
-| **Tab** | next page: STATUS, FRAGEN (ask), EINKAUF (shopping), SETUP, TASTEN (keys) |
+| **Tab** | next page: STATUS, FRAGEN (ask), EINKAUF (shopping), KALENDER (calendar), NOTIZEN (notes), LISTEN (lists), WECKER (alarm clock), PODCAST, SETUP, TASTEN (keys) |
 | **Fn + Tab** | previous page (from firmware 1.0.51 on) |
+| **Fn + 1** to **Fn + 9**, **Fn + 0** | straight to the first to tenth page (from firmware 1.1.0 on) |
+| **;** and **.** | up and down on KALENDER, NOTIZEN, LISTEN, WECKER and PODCAST while nothing is typed (from firmware 1.1.0 on) |
+| **Fn + E** | on LISTEN: change an entry or rename a list (from firmware 1.1.0 on) |
 | **Enter** | send the input; on STATUS: refresh now |
 | **Del** | delete the last character |
 | **hold Esc** (top left) | on FRAGEN: speak, releasing sends |
@@ -100,6 +103,43 @@ After that, open "Personal Hotspot" in the iPhone settings once.
 way 2 with two and so on. Then press the digit of the way that does not click. The Cardputer ADV
 remembers it.
 
+**Calendar on the Mnemo-Terminal (Cardputer ADV):** from firmware 1.1.0 on, the page KALENDER shows the events of the next 14
+days, read only. Enter loads again. The last state is kept on the SD card and is there without a network, too.
+
+**Create a note on the Mnemo-Terminal (Cardputer ADV):** from firmware 1.1.0 on, just type on the page NOTIZEN, Enter saves it on
+the SD card. With a network it goes to the iPhone app as a proposal. After your yes the Mac creates it in Apple Notes (iCloud) in the
+folder "Mnemo".
+
+**To-do lists on the Mnemo-Terminal (Cardputer ADV):** from firmware 1.1.0 on, type a name on the page LISTEN and press Enter: a new
+list. Inside the list, typing and Enter adds an entry, Enter ticks it, Fn + E changes it, Del twice deletes it, Esc goes back. The lists
+are text files in `/listen` on the SD card and need no network.
+
+**iCloud lists on the Mnemo-Terminal (Cardputer ADV):** lists of Apple Reminders that you shared in the iPhone app appear in cyan on the
+page LISTEN. Adding and ticking are proposals that you confirm in the iPhone app. Lists that the Mac syncs by itself are read only on the
+terminal. You can allow ticking there list by list, see [Mnemo-Terminal](mnemo-terminal.md). Changing and deleting only works in Apple Reminders.
+
+**Set an alarm on the Mnemo-Terminal (Cardputer ADV) without a server:** from firmware 1.1.0 on, type `7:30`, `7:30 mo-fr Get up` or
+`+10 Tea` (timer in 10 minutes) on the page WECKER, Enter. When it rings, the space bar gives 5 more minutes, any other key ends it.
+
+**Listen to a podcast on the Mnemo-Terminal (Cardputer ADV):** from firmware 1.1.0 on, type the name on the page PODCAST, Enter searches,
+Enter again subscribes. Enter downloads an episode and then plays it, l only downloads it. From firmware 1.2.1 on both go on in the background, on
+every page and with a dark display. Space bar = pause, comma and slash jump, t = sleep timer, Del ends. MP3 only.
+
+**Fetch new podcast episodes automatically on the Mnemo-Terminal (Cardputer ADV):** from firmware 1.2.0 on it keeps the 3 newest episodes of every
+subscription on the SD card, never over an iPhone hotspot. Switch it off on SETUP, line "Podcasts von selbst laden".
+
+**Headphones on the Mnemo-Terminal (Cardputer ADV):** headphones with a 3.5 mm plug work, the speaker then switches off. USB-C and Bluetooth headphones do
+not work directly: the USB-C port does not supply power, and the chip only has Bluetooth LE.
+
+**Switch options of the Mnemo-Terminal (Cardputer ADV) on and off:** from firmware 1.2.0 on SETUP shows every option with "an" (on) or "aus" (off). Select
+with ; and ., Enter switches.
+
+**Picking up wakes the Mnemo-Terminal (Cardputer ADV):** from firmware 1.0.68 on. Without a key press it goes dark again after 20 seconds.
+Switch it on and off on SETUP, line "Anheben macht hell".
+
+**Putting the Mnemo-Terminal (Cardputer ADV) down switches the display off:** from firmware 1.1.1 on, switch on "Ablegen macht dunkel" on SETUP. When it lies
+still for 1 to 2.5 seconds after being put down, it goes dark. A key press after that keeps it on.
+
 **Shopping list on the Cardputer ADV:** press Tab until EINKAUF. Typing an item and Enter creates
 a proposal. It reaches the list only when you confirm it in the iPhone app.
 
@@ -132,7 +172,7 @@ afterwards.
 not while locked and not with a dark display. Missed ones follow after waking or unlocking.
 
 **Set up Wi-Fi on the Cardputer ADV:** press Tab until SETUP. The key n adds a network: name, Enter,
-password, Enter. Fn + ; and Fn + . select a saved network, Enter edits it, d deletes it, p makes it
+password, Enter. Enter on the line WLAN shows the saved networks: ; and . select one, Enter edits it, d deletes it, p makes it
 the preferred one. Del with empty input cancels.
 
 **Delete stored answers on the Mnemo-Terminal (Cardputer ADV):** from firmware 1.0.58 on, press x on SETUP, type "ja"
@@ -141,7 +181,8 @@ kept at all, the device then shows "privat, nicht gespeichert" (private, not sto
 
 **Set a password on the Cardputer ADV:** press Tab until SETUP, press s (shown in the line
 "Passwort"), type a new password of at least 4 characters, Enter. The terminal then locks at
-start, after three minutes without input and with Fn + L.
+start and with Fn + L. From firmware 1.0.68 on it locks with a dark display only if you switch that on with the line "Sperren, wenn es dunkel wird" on SETUP,
+before that always after three minutes.
 
 **Change or switch off the password on the Cardputer ADV:** on SETUP press s, enter the current
 password first, then the new one. An empty new password switches the lock off.
@@ -170,8 +211,8 @@ On the Cardputer ADV the page SETUP shows the connected Wi-Fi, the version and, 
 
 ## Common problems
 
-**The display of the Cardputer ADV is dark:** it dims after 45 seconds and switches off after three
-minutes to save the battery. Any key wakes it, that first key press is not taken as input.
+**The display of the Cardputer ADV is dark:** it dims after 45 seconds and switches off after 90
+seconds (before firmware 1.0.68: three minutes) to save the battery. Any key wakes it, that first key press is not taken as input.
 
 **Speaking on the Cardputer ADV does not work:** it works only on the page FRAGEN, with an SD card in
 the slot and while the device is unlocked.
@@ -189,7 +230,12 @@ comes with firmware 1.0.51. Before that, SETUP is the last page and Fn + Tab mov
 **What has been tested on the Mnemo-Terminal (Cardputer ADV):** 1.0.54 is confirmed (2026-12-28): the firmware
 runs on the device, including typed read-aloud requests. The other changes since 1.0.48 (notices, more status
 values, Fn + Tab, no click on leaving the page) have individually been tested in the simulator only, and so have 1.0.55 to 1.0.60
-(keeping the hotspot, too). The start sound of 1.0.62 is confirmed on the device.
+(keeping the hotspot, too). The start sound of 1.0.62 and the charging display of 1.0.66 are confirmed on the device. With 1.2.1,
+SETUP and podcasts (downloading, listening in the background) are confirmed on the device, too. Calendar, notes, lists and alarm clock were mostly tested in
+the simulator.
+
+**The Mnemo-Terminal (Cardputer ADV) restarts by itself:** firmware 1.1.0 to 1.2.0 could hang when a key woke it from sleep. Fixed from 1.2.1 on. After a
+crash the reason is at the bottom of SETUP and in `/absturz.txt` on the SD card.
 
 ---
 
@@ -201,5 +247,6 @@ Everything on the page SETUP can be changed there again. Only the reset by USB i
 
 ## Further reading
 
+- [Handbook for the Mnemo-Terminal](https://github.com/Mark3rr/mnemosyneum/blob/main/apps/mnemo-terminal/docs/handbook.en.md): everything in one place, with pictures
 - [Mnemo-Terminal](mnemo-terminal.md): setup, remote access and technology
-- [Extra projects – overview](uebersicht.md)
+- [Extra projects – overview](../../../wiki/11-extra-projekte/uebersicht.md)

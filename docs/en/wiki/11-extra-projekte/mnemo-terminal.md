@@ -5,7 +5,7 @@
 An M5 Cardputer (ESP32-S3 with keyboard and small display) as a typed and spoken
 terminal for Mnemosyneum: ask questions, see the server status, read the shopping
 list and **suggest** new items. **Extra project** (see
-[Extra projects – overview](uebersicht.md)), **actively in development**.
+[Extra projects – overview](../../../wiki/11-extra-projekte/uebersicht.md)), **actively in development**.
 
 ---
 
@@ -35,6 +35,11 @@ After this article you know what the terminal can do, how to use it at home and
 3. **Server status:** CPU, RAM, services, night shift (like the dashboard).
 4. **Shopping list:** read the open items and **suggest** new ones — the
    suggestion appears in the iPhone app and is confirmed there as usual.
+
+5. **Calendar, notes, lists, alarm clock, podcasts** (from firmware 1.1.0 on): see
+   [Using the Mnemo-Terminal](mnemo-terminal-bedienung.md) and the
+   [handbook with pictures](https://github.com/Mark3rr/mnemosyneum/blob/main/apps/mnemo-terminal/docs/handbook.en.md).
+   Calendar, handing over notes and iCloud lists need a server with ADR-0229.
 
 ---
 
@@ -160,6 +165,13 @@ with scope `terminal` — only `/v1/terminal/*`, otherwise 403 (ADR-0207):
 - `POST /v1/terminal/sprache` (WAV) — voice recording; transcription + answer.
 - `GET /v1/terminal/einkaufen` — read the shopping list.
 - `POST /v1/terminal/einkaufen` {titel} — **suggest** an item.
+- `GET /v1/terminal/termine` — events of the next days from Home Assistant (ADR-0229). Calendars and period:
+  `config/mnemo/terminal-kalender.json`, without the file `calendar.familie` and 14 days.
+- `POST /v1/terminal/notiz` {id, text} — **suggest** a note; after the yes in the app the Mac creates it in Apple Notes.
+- `GET /v1/terminal/listen` — open entries of the shared reminder lists.
+- `POST /v1/terminal/liste` {id, liste, titel, aktion} — **suggest** an entry or a tick. Lists that the Mac syncs by itself are
+  read only. You can allow ticking there one by one in `config/mnemo/terminal-listen.json`:
+  `{"abhaken_ohne_ja": ["Einkaufen"]}`. The Mac then applies the tick without asking.
 - `GET /api/stats` — server status (like the dashboard, no key).
 
 ### Remote access (summary)
@@ -200,13 +212,13 @@ Two ways, both documented and usable:
 
 The terminal firmware's source is in the project under
 [`apps/mnemo-terminal`](https://github.com/Mark3rr/mnemosyneum/tree/main/apps/mnemo-terminal)
-(source **1.0.64**, tested in the simulator; 1.0.64 runs on the device with its own server; separate services have not been tried there yet). It is built
+(source and ready firmware **1.2.1**, runs on the device with its own server; separate services have not been tried there yet). It is built
 with PlatformIO. Server, services, keys and name are only entered on the device, see
 [Build and customise your own Mnemo-Terminal](mnemo-terminal-eigenes.md). Address and root certificate can be built in
 with `src/site.h` (template `src/site.example.h`), that file is **not** in Git.
 
 The terminal can **optionally require a password**: when one is set, it locks on
-start and after three idle minutes.
+start and with Fn + L, if you want also when the display is dark (SETUP, "Sperren, wenn es dunkel wird").
 
 1. Press **Tab** until the page **SETUP** appears.
 2. Press **s** (shown in the line "Passwort", up to 1.0.45 at the bottom as "Sperre").
@@ -227,6 +239,6 @@ protection is the device-bound key anyway (and the encrypted relay on the go).
 
 - [Using the Mnemo-Terminal](mnemo-terminal-bedienung.md): all keys on the Cardputer ADV
 - [Build and customise your own Mnemo-Terminal](mnemo-terminal-eigenes.md): for your own device, also without a Mnemosyneum server
-- [Extra projects – overview](uebersicht.md)
+- [Extra projects – overview](../../../wiki/11-extra-projekte/uebersicht.md)
 - [Mnemo-Band](mnemo-band.md): same principle on the wrist
 - [Ollama](../02-dienste/ollama.md): the language model behind the answers

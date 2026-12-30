@@ -58,6 +58,18 @@ Relais auf dem eigenen Webspace, das der Server selbst abfragt.
 
 ---
 
+## Mnemo-Terminal: das Taschengerät
+
+<p align="center"><img src="apps/mnemo-terminal/docs/bilder/uebersicht.png" alt="Neun Seiten des Mnemo-Terminals: Status, Fragen, Kalender, Notizen, Listen, Wecker, Podcast und Einrichtung" width="640"></p>
+
+Fertige Firmware für den **M5Stack Cardputer ADV**: fragen und sprechen, Kalender, Notizen, Todo-Listen, Wecker und Podcasts. Sie läuft
+mit deinem Mnemosyneum-Server, mit eigenen Diensten oder ganz ohne Server.
+
+**[Herunterladen und loslegen](apps/mnemo-terminal/README.de.md)** · [Handbuch](apps/mnemo-terminal/docs/handbuch.de.md) ·
+[Technik](apps/mnemo-terminal/docs/technik.de.md)
+
+---
+
 ## Installation
 
 Du brauchst einen frisch installierten Rechner mit **Debian 12 oder 13**

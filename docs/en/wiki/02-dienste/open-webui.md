@@ -140,6 +140,9 @@ about a minute (depending on question and model).
   knowledge. If an answer has no sources at the end, it came from the model's
   general knowledge – double-check when in doubt. See also
   [Knowledge objects](../03-wissenssystem/wissensobjekte.md).
+- **The chat suddenly does not know your knowledge base, never names sources:** the Mnemosyneum filter is off.
+  Open WebUI switches it off by itself when it cannot be loaded. Run `scripts/openwebui_seed_config.py` on the
+  server, which switches it on again. A [notification](mitteilungen.md) ("Wartung", maintenance) tells you as well.
 - **The answer says it found nothing in the knowledge base:** not an error –
   the knowledge base doesn't contain anything matching (yet). Add a new
   knowledge source if needed (see

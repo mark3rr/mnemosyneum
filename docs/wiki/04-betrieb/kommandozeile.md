@@ -16,8 +16,9 @@ Du öffnest eine Kommandozeile (CLI) deines Servers im Dashboard, führst Befehl
 ## Voraussetzungen
 
 - Du bist Verwalter.
-- Das Dashboard hat ein **Passwort**: [Datenschutz](datenschutz.md) → „Passwort fürs Dashboard“. Ohne Passwort bleibt die
-  Kommandozeile zu, denn hier hat man **vollen Zugriff auf den Server**.
+- Das Dashboard hat ein **Passwort**. Du denkst es dir selbst aus: im Dashboard **Mehr → Datenschutz → Passwort fürs Dashboard**,
+  zweimal eingeben, **Passwort setzen**. Ohne Passwort bleibt die Kommandozeile zu, denn hier hat man **vollen Zugriff auf den
+  Server**.
 
 ---
 
@@ -37,6 +38,19 @@ Sie lässt sich zur Seite schieben. **Strg** gilt für die nächste Taste: Strg,
 **Handy gesperrt oder Verbindung weg?** Die Seite verbindet sich von selbst wieder, und alles ist, wie es war. Auch lange
 Befehle laufen auf dem Server weiter.
 
+### Claude neu anmelden
+
+Die Claude-Anmeldung des Servers läuft nach einigen Wochen ab. Dann stehen Aufträge, Projektwerkstatt und die Fernsteuerung
+still. Drei Tage vorher kommt eine [Mitteilung](../02-dienste/mitteilungen.md) („Wartung“).
+
+1. Den Schnellbefehl **„Claude anmelden“** antippen.
+2. Den Link antippen, der erscheint, und dich dort anmelden.
+3. Zeigt die Seite einen Code: kopieren, hier **„Einfügen“** antippen, Enter.
+4. **„Systemprüfung“** antippen. Dort steht „Claude ist angemeldet bis …“.
+
+Gibt es oben das Fenster **„Claude“**, öffne es danach einmal. Steht dort noch eine Fehlermeldung, drücke Enter und öffne es
+noch einmal: Die Sitzung startet dann neu.
+
 ---
 
 ## Erfolgskontrolle
@@ -48,6 +62,10 @@ Nach **„Systemprüfung“** endet die Ausgabe mit „Ergebnis: keine Probleme 
 ## Typische Fehler
 
 - **„Lege zuerst ein Passwort fürs Dashboard fest“:** siehe Voraussetzungen.
+- **Passwort vergessen:** Auf der Anmeldeseite des Dashboards (nach **Mehr → Abmelden**) **„Passwort vergessen?“** antippen und
+  mit dem API-Schlüssel für Verwalter ein neues setzen. Alle Browser müssen sich danach neu anmelden.
+- **Die Seite fragt nach dem „API-Schlüssel für Verwalter“:** Das ist nicht das Passwort, sondern der Schlüssel, den auch die
+  anderen Verwalter-Seiten benutzen.
 - **Es fragt wieder nach dem Passwort:** 30 Minuten nach der letzten Eingabe, spätestens nach 12 Stunden und nach einem
   Neustart des Dienstes sperrt sich die Kommandozeile. Deine Befehle laufen trotzdem weiter.
 - **Ältere Ausgabe fehlt:** nach oben wischen oder **„Seite ↑“** antippen. Mit `q` geht es zurück zur Eingabe.

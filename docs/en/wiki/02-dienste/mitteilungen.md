@@ -55,6 +55,10 @@ um" (time is up) or the name of the service.
 **Quiet hours:** while they are on, messages wait and arrive afterwards. With **Also at night**
 a service still comes through. For the alarms this is preset.
 
+**Maintenance** (Wartung) reports what would otherwise fail silently: the Claude sign-in runs out in three days or has run
+out, or the chat has lost your knowledge base. The message names the command that fixes it. You can enter it on the
+[command line](../04-betrieb/kommandozeile.md).
+
 **Morning briefing and workflows** have recipients of their own. You set them on their own
 pages, and the quiet hours do not apply to them.
 

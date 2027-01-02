@@ -16,8 +16,9 @@ You open a command line (CLI) of your server in the dashboard, run commands and 
 ## Requirements
 
 - You are an administrator.
-- The dashboard has a **password**: [Privacy](datenschutz.md) → "Password for the dashboard". Without a password the command
-  line stays closed, because it gives **full access to the server**.
+- The dashboard has a **password**. You choose it yourself: on the dashboard **More → Privacy → Password for the dashboard**,
+  enter it twice, **Set password**. Without a password the command line stays closed, because it gives **full access to the
+  server**.
 
 ---
 
@@ -36,6 +37,19 @@ be moved sideways. **Ctrl** applies to the next key: Ctrl, then `c`. **A−** an
 **Phone locked or connection lost?** The page reconnects by itself and everything is as it was. Long commands keep running
 on the server, too.
 
+### Signing in to Claude again
+
+The server's Claude sign-in runs out after some weeks. Then tasks, the project workshop and remote control stand still. Three
+days before, a [notification](../02-dienste/mitteilungen.md) arrives ("Wartung", maintenance).
+
+1. Tap the quick command **"Sign in to Claude"**.
+2. Tap the link that appears and sign in there.
+3. If the page shows a code: copy it, tap **"Paste"** here, press Enter.
+4. Tap **"System check"**. It says "Claude ist angemeldet bis …" (signed in until).
+
+If there is a window **"Claude"** at the top, open it once afterwards. If it still shows an error, press Enter and open it
+again: the session then starts anew.
+
 ---
 
 ## Verification
@@ -47,6 +61,9 @@ After **"System check"** the output ends with "Ergebnis: keine Probleme gefunden
 ## Common problems
 
 - **"Set a password for the dashboard first":** see the requirements.
+- **Password forgotten:** on the dashboard's sign-in page (after **More → Sign out**) tap **"Forgot the password?"** and set a new
+  one with the administrator API key. All browsers have to sign in again afterwards.
+- **The page asks for the "Administrator API key":** that is not the password but the key the other administrator pages use, too.
 - **It asks for the password again:** the command line locks 30 minutes after the last input, after 12 hours at the latest,
   and when the service restarts. Your commands keep running.
 - **Older output is missing:** swipe up or tap **"Page ↑"**. `q` takes you back to the input.

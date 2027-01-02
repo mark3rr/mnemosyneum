@@ -156,6 +156,10 @@ etwa einer Minute (je nach Frage und Modell) eine Antwort.
   Wissen. Fehlt am Ende der Antwort eine Quellenangabe, kam sie aus dem
   allgemeinen Modellwissen, nicht aus der Wissensbasis — im Zweifel
   gegenprüfen. Siehe auch [Wissensobjekte](../03-wissenssystem/wissensobjekte.md).
+- **Der Chat kennt deine Wissensbasis plötzlich nicht mehr, nennt nie Quellen oder siezt dich:** Der
+  Mnemosyneum-Filter ist aus. Open WebUI schaltet ihn selbst ab, wenn er sich nicht laden lässt. Am Server
+  `scripts/openwebui_seed_config.py` ausführen, das schaltet ihn wieder ein. Du bekommst dazu auch eine
+  [Mitteilung](mitteilungen.md) („Wartung“).
 - **Die Antwort sagt, sie habe dazu nichts in der Wissensbasis
   gefunden:** kein Fehler — die Wissensbasis enthält (noch) nichts
   Passendes zu deiner Frage. Ergänze bei Bedarf eine neue Wissensquelle

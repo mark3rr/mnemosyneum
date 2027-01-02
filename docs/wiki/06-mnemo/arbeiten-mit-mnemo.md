@@ -17,7 +17,7 @@ Kapitels gelesen zu haben.
 
 ## Voraussetzungen
 
-Zugang zum Server per SSH oder Termius. Grundlagen zu `mnemo` selbst
+Zugang zum Server: die [Kommandozeile im Dashboard](../04-betrieb/kommandozeile.md), SSH oder Termius. Grundlagen zu `mnemo` selbst
 stehen in Das Mnemosyneum Command Center.
 
 ---
@@ -94,7 +94,8 @@ Audiodatei) gibt es außerdem
 **Den Systemzustand prüfen.** Neben `mnemo status` und `mnemo doctor`
 gibt es seit Sprint 013 `mnemo interfaces` — eine Übersicht, ob Open
 WebUI, die Ask-API, der Sprachdienst und die Home-Assistant-Anbindung
-gerade erreichbar sind. `mnemo update` holt neue Programmänderungen
+gerade erreichbar sind. `mnemo doctor` prüft auch, ob und wie lange Claude noch
+angemeldet ist. `mnemo update` holt neue Programmänderungen
 (`git pull`) und startet die dafür nötigen Hintergrunddienste neu —
 bricht aber ab, statt etwas zu überschreiben, wenn noch eigene,
 nicht gesicherte Änderungen vorhanden sind. `mnemo bausteine` zeigt und
@@ -115,6 +116,9 @@ ich mit `mnemo status <id>` und `mnemo report <id>`, was passiert ist."
 - **Nach dem Start sofort wieder nachsehen wollen und nichts finden:**
   Ein Auftrag braucht Zeit — `mnemo status <id>` zeigt "RUNNING", solange
   er noch arbeitet; das ist normal, kein Fehler.
+- **Ein Auftrag bricht nach wenigen Sekunden ab, oder `mnemo` zeigt nur `[exited]`:** Meist ist
+  die Claude-Anmeldung abgelaufen. `mnemo doctor` sagt es, `claude auth login` behebt es, siehe
+  [Claude neu anmelden](../04-betrieb/kommandozeile.md#claude-neu-anmelden).
 - **Die Auftrags-ID nicht aufgeschrieben:** `mnemo queue` zeigt alle
   bisherigen Aufträge samt ID erneut an, falls du sie verloren hast.
 

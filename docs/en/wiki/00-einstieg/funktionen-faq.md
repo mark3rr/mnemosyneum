@@ -49,6 +49,15 @@ kept. See [Privacy](../04-betrieb/datenschutz.md).
 Yes, on the page **Privacy** under "Password for the dashboard". Every browser then asks for it, apps
 and devices do not. See [Privacy](../04-betrieb/datenschutz.md).
 
+**Can I enter commands on the server without an SSH app such as Termius?**
+Yes, with the tile **Command line** on the dashboard, on a computer and on the phone. It needs the dashboard password. See
+[Command line in the dashboard](../04-betrieb/kommandozeile.md).
+
+**Can the Mnemosyneum speak a text or read to me?**
+Yes, in the chat, on the Mnemo-Terminal and through Home Assistant. "Sag: Guten Morgen" speaks exactly this text, in other
+languages, too. "Lies mir die Einkaufsliste vor" reads out the shopping list. See
+[Voice in Open WebUI](../07-sprache-ueberall/sprache-open-webui.md).
+
 **I lost the Mnemo-Terminal. What now?**
 Open the tile **Mnemo-Terminal** on the dashboard and tap **Lock terminal**. It gets no more
 answers from that moment on.
@@ -96,6 +105,10 @@ Yes, that is its core: it searches your stored knowledge and answers from it
 **Can Mnemosyneum control my home?**
 Yes, through [Home Assistant](../02-dienste/home-assistant.md) — lights,
 devices, scenes; it also answers questions about weather and time.
+
+**Can I dim or colour the light by voice?**
+Yes: "Stelle das Licht im Bad auf 50 Prozent", "heller" (brighter), "dunkler" (darker), "auf warmweiß" (warm white) or "auf
+lila" (purple). See [Voice via Home Assistant](../07-sprache-ueberall/sprache-home-assistant.md).
 
 **Does Mnemosyneum need the cloud or an account?**
 No. Everything runs locally on your own server ("local first") — CAD, slicer,

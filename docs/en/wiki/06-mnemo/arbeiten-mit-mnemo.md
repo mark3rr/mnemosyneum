@@ -76,7 +76,8 @@ also [`mnemo voice <file.wav>`](sprachdialog.md).
 
 **Checking the system state.** Besides `mnemo status` and `mnemo doctor` there's
 `mnemo interfaces` – an overview of whether Open WebUI, the Ask API, the speech service and
-the Home Assistant connection are reachable right now. `mnemo update` fetches new program
+the Home Assistant connection are reachable right now. `mnemo doctor` also checks whether and
+for how long Claude is still signed in. `mnemo update` fetches new program
 changes (`git pull`) and restarts the background services that need it – but aborts instead
 of overwriting anything if there are your own unsaved changes. `mnemo bausteine` shows and
 changes the installed building blocks.
@@ -95,6 +96,9 @@ what happened."
 
 - **Wanting to check right after starting and finding nothing:** a job needs time –
   `mnemo status <id>` shows "RUNNING" while it's working; that's normal, not an error.
+- **A job ends after a few seconds, or `mnemo` only shows `[exited]`:** usually the Claude
+  sign-in has run out. `mnemo doctor` says so, `claude auth login` fixes it, see
+  [Signing in to Claude again](../04-betrieb/kommandozeile.md#signing-in-to-claude-again).
 - **Didn't write down the job ID:** `mnemo queue` shows all previous jobs with their IDs
   again.
 

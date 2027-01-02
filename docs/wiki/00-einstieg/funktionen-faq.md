@@ -49,6 +49,14 @@ gespeichert wird. Siehe [Datenschutz](../04-betrieb/datenschutz.md).
 Ja, auf der Seite **Datenschutz** unter „Passwort fürs Dashboard“. Danach fragt jeder Browser danach,
 Apps und Geräte nicht. Siehe [Datenschutz](../04-betrieb/datenschutz.md).
 
+**Kann ich Befehle am Server eingeben, ohne SSH-App wie Termius?**
+Ja, mit der Kachel **Kommandozeile** im Dashboard, am Computer und am Handy. Sie braucht das Passwort fürs Dashboard.
+Siehe [Kommandozeile im Dashboard](../04-betrieb/kommandozeile.md).
+
+**Kann mir das Mnemosyneum einen Text vorsprechen oder vorlesen?**
+Ja, im Chat, am Mnemo-Terminal und über Home Assistant. „Sag: Guten Morgen“ spricht genau diesen Text, auch in anderen Sprachen.
+„Lies mir die Einkaufsliste vor“ liest vor. Siehe [Sprache in Open WebUI](../07-sprache-ueberall/sprache-open-webui.md).
+
 **Ich habe das Mnemo-Terminal verloren. Was tun?**
 Im Dashboard die Kachel **Mnemo-Terminal** öffnen und **Terminal sperren** antippen. Es
 bekommt dann sofort keine Antworten mehr.
@@ -96,6 +104,10 @@ daraus (RAG) — nicht aus allgemeiner Vermutung. Siehe
 **Kann das Mnemosyneum mein Zuhause steuern?**
 Ja, über [Home Assistant](../02-dienste/home-assistant.md) — Licht, Geräte,
 Szenen; es beantwortet auch Fragen nach Wetter und Uhrzeit.
+
+**Kann ich das Licht per Sprache dimmen oder färben?**
+Ja: „Stelle das Licht im Bad auf 50 Prozent“, „heller“, „dunkler“, „auf warmweiß“ oder „auf lila“. Siehe
+[Sprache über Home Assistant](../07-sprache-ueberall/sprache-home-assistant.md).
 
 **Braucht das Mnemosyneum die Cloud oder ein Konto?**
 Nein. Alles läuft lokal auf deinem eigenen Server („Local First") — CAD,

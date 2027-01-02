@@ -57,6 +57,10 @@ darin nur „Die Zeit ist um“ oder der Name des Dienstes.
 **Ruhezeit:** Ist sie an, warten Mitteilungen und kommen danach. Mit **Auch nachts** kommt
 ein Dienst trotzdem durch. Bei den Alarmen ist das voreingestellt.
 
+**Wartung** meldet, was sonst still ausfällt: Die Claude-Anmeldung läuft in drei Tagen ab oder ist abgelaufen, oder der Chat
+hat deine Wissensbasis verloren. In der Mitteilung steht gleich der Befehl, der es behebt. Du kannst ihn in der
+[Kommandozeile](../04-betrieb/kommandozeile.md) eingeben.
+
 **Morgenbriefing und Workflows** haben eigene Empfänger. Du stellst sie auf ihren eigenen
 Seiten ein, die Ruhezeit gilt für sie nicht.
 

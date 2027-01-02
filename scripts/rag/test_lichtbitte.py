@@ -20,7 +20,7 @@ sys.modules["mnemo_komponente"] = paket
 from mnemo_komponente import licht  # noqa: E402
 from mnemo_komponente.lichtbitte import lichtbitte  # noqa: E402
 
-RAEUME = ["Wohnzimmer", "Küche", "Schlafzimmer", "Werkstatt", "Badezimmer"]
+RAEUME = ["Wohnzimmer", "Küche", "Schlafzimmer", "Werkstatt", "Badezimmer", "Bad"]
 LAMPEN = ["Stehlampe1", "Stehlampe2", "Kleine Lampe", "WohnzimmerDecke", "Küche"]
 
 
@@ -28,8 +28,8 @@ def bitte(satz):
     return lichtbitte(satz, RAEUME, LAMPEN)
 
 
-def lampe(name, raum, kann, an=False, da=True, kelvin=None, govee=False):
-    return {"id": "light." + name.lower(), "name": name, "raum": raum, "an": an, "da": da, "govee": govee, "kann": set(kann), "min": 2000, "max": 6500, "kelvin": kelvin}
+def lampe(name, raum, kann, an=False, da=True, kelvin=None, govee=False, hell=0):
+    return {"id": "light." + name.lower(), "name": name, "raum": raum, "an": an, "da": da, "govee": govee, "kann": set(kann), "min": 2000, "max": 6500, "kelvin": kelvin, "hell": hell}
 
 
 class SatzTest(unittest.TestCase):
@@ -49,10 +49,24 @@ class SatzTest(unittest.TestCase):
         self.assertEqual((bitte("Mach das Licht etwas wärmer")["waermer"], bitte("Mach das Licht kälter")["waermer"]), (1, -1))
         self.assertTrue(bitte("Alle Lichter auf blau")["alle"])
 
+    def test_helligkeit(self):
+        """Home Assistant took these for a shutter or the volume (2027-01-02)."""
+        for satz, prozent in (("Stelle das Licht im Badezimmer auf 50 Prozent", 50), ("Licht im Bad auf 30%", 30), ("Dimme das Licht im Bad auf 20 Prozent", 20),
+                              ("Mach das Licht im Bad ganz hell", 100), ("Stell das Badlicht auf maximum", 100), ("Mach das Licht ganz dunkel", 5)):
+            with self.subTest(satz):
+                self.assertEqual((bitte(satz)["prozent"], "heller" in bitte(satz)), (prozent, False))
+        for satz, stufe in (("Mach das Licht im Badezimmer heller", 1), ("Mach das Licht im Bad etwas dunkler", -1), ("Dimme das Licht im Bad", -1), ("Mach das Wohnzimmer heller", 1),
+                            ("Kannst du das Licht dimmen?", -1)):
+            with self.subTest(satz):
+                self.assertEqual(bitte(satz)["heller"], stufe)
+        self.assertEqual([bitte(s)["raum"] for s in ("Mach das Licht im Bad rot", "Badezimmerlicht blau", "Mach das Licht beim Badminton rot")], ["Bad", "Badezimmer", ""])
+
     def test_anderes_bleibt_anderes(self):
-        for satz in ("Schalte das Licht aus", "Mach das Licht im Bad an", "Licht auf 50 Prozent", "Warum ist der Himmel blau?", "Welche Farbe hat das Licht der Sonne?",
+        for satz in ("Schalte das Licht aus", "Mach das Licht im Bad an", "Warum ist der Himmel blau?", "Welche Farbe hat das Licht der Sonne?",
                      "Mach die rote Lampe an", "Mach es wärmer im Badezimmer", "Stelle die Heizung wärmer", "Ist das Licht im Wohnzimmer blau?", "Was bedeutet warmweiß?",
-                     "Kannst du mir erklären, warum das Licht blau ist?", "Wie warm ist es im Schlafzimmer?", "Mir ist kalt"):
+                     "Kannst du mir erklären, warum das Licht blau ist?", "Wie warm ist es im Schlafzimmer?", "Mir ist kalt",
+                     "Stelle die Lautstärke im Wohnzimmer auf 30 Prozent", "Rollladen im Bad auf 50 Prozent", "Mach den Bildschirm im Wohnzimmer dunkler", "Mach die Musik lauter",
+                     "Warum wird es draußen dunkler?", "Wie viel Prozent der Lampen sind an?", "Schalte das Licht im Bad aus"):
             with self.subTest(satz):
                 self.assertIsNone(bitte(satz))
 
@@ -67,6 +81,18 @@ class LampenTest(unittest.TestCase):
         self.assertEqual(self.auftrag("Schalte das Licht auf warmweiß", lampen), ([("light.decke", {"color_temp_kelvin": 2700})], "Okay, Wohnzimmer: warmweiß."))
         lampen[0]["an"] = False                                     # dark room: all of them come on
         self.assertEqual(len(self.auftrag("Schalte das Licht auf warmweiß", lampen)[0]), 2)
+
+    def test_heller_und_dunkler(self):
+        bad = [lampe("Hue", "Badezimmer", ["brightness"], an=True, hell=40), lampe("Govee", "Badezimmer", ["color_temp", "rgb"], an=True, hell=90), lampe("Aus", "Badezimmer", ["rgb"])]
+        self.assertEqual(self.auftrag("Stelle das Licht im Badezimmer auf 50 Prozent", bad)[0], [("light.hue", {"brightness_pct": 50}), ("light.govee", {"brightness_pct": 50})])
+        self.assertEqual(self.auftrag("Mach das Licht im Badezimmer heller", bad), ([("light.hue", {"brightness_pct": 65}), ("light.govee", {"brightness_pct": 100})], "Okay, Badezimmer: heller, jetzt 65 Prozent."))
+        bad[0]["hell"] = 10
+        self.assertEqual(self.auftrag("Mach das Licht im Badezimmer dunkler", bad)[0][0][1], {"brightness_pct": 5})      # never off by itself
+        aus = [lampe("Hue", "Badezimmer", ["brightness"])]
+        self.assertEqual(self.auftrag("Dimme das Licht im Badezimmer", aus), ([], "Badezimmer: Da ist gerade kein Licht an."))
+        self.assertEqual(self.auftrag("Mach das Licht im Badezimmer heller", aus)[0], [("light.hue", {"brightness_pct": 50})])
+        self.assertEqual(self.auftrag("Mach das Licht im Badezimmer auf 20 Prozent", [lampe("Dose", "Badezimmer", ["onoff"])])[1], "Dose kann nur an und aus.")
+        self.assertEqual(self.auftrag("Mach das Licht im Badezimmer lila, 30 Prozent", bad), ([("light.govee", {"brightness_pct": 30, "rgb_color": [150, 0, 255]})], "Okay, Badezimmer: lila, 30 Prozent."))
 
     def test_ehrliche_antworten(self):
         weiss, dimmbar = lampe("Lampe A", "Küche", ["color_temp"]), lampe("Lampe B", "Küche", ["brightness"])

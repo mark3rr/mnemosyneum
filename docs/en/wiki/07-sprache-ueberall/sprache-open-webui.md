@@ -39,6 +39,19 @@ aloud instead of typing and reading.
 6. Click the speaker icon next to the answer to have it read aloud (local speech output via
    Piper – the same voice `mnemo voice` uses).
 
+### Having a text spoken or read aloud
+
+As on the [Mnemo-Terminal](../11-extra-projekte/mnemo-terminal-bedienung.md): the text comes **word for word** in the
+chosen voice, in other languages, too, and is played **by itself**.
+
+| You write or say | It speaks |
+|---|---|
+| "Sag: Dobro jutro, kako si?" or "Sprich: Das Essen ist fertig" | exactly this text |
+| "Lies das noch mal vor" (read that again) | the last answer |
+| "Lies mir die Einkaufsliste vor", "Lies mir das Rezept … vor", "Lies mir den Artikel über … vor" | the shopping list, a recipe or an article, only with the owner's account |
+
+"Sag mir, wie …" (tell me how …) stays an ordinary question and silent. To stop: tap the speaker icon.
+
 ---
 
 ## Verification
@@ -50,6 +63,9 @@ and you can have it read aloud by clicking the speaker icon.
 
 ## Common problems
 
+- **"Sag: …" is answered instead of spoken:** the Mnemosyneum filter is off; then the chat does not know your knowledge
+  base either. Run `scripts/openwebui_seed_config.py` on the server. A [notification](../02-dienste/mitteilungen.md)
+  ("Wartung", maintenance) tells you about it as well.
 - **The microphone icon doesn't react, no permission pop-up appears, or you see "Permission
   denied when accessing media devices":** you're probably connected via `http://` instead of
   `https://` – browsers then silently refuse microphone access, and Open WebUI shows **exactly

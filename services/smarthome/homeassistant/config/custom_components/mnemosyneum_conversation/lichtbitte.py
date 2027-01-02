@@ -1,10 +1,12 @@
 """What a sentence wants from the light (ADR-0228): "Schalte das Licht auf warmweiß", "Mach die
-Werkstatt blau", "Etwas wärmer im Schlafzimmer".
+Werkstatt blau", "Etwas wärmer im Schlafzimmer", "Stelle das Licht im Bad auf 50 Prozent", "heller".
 
 Home Assistant's own German sentences know "Stelle ... auf warmweiß", but neither "schalte" nor
 "mach", no turquoise or pink, and without a room only a "sorry". So these wishes are read here.
+"Stelle das Licht ... auf 50 Prozent" it takes for the position of a shutter, "heller" for the
+volume, and then nothing happens (2027-01-02).
 Pure text, no Home Assistant: tested by scripts/rag/test_lichtbitte.py. licht.py carries them out.
-Switching on and off, and plain percentages, stay with the built-in agent.
+Switching on and off stays with the built-in agent.
 """
 from __future__ import annotations
 
@@ -28,6 +30,11 @@ _FARBE = re.compile(r"\b(" + "|".join(FARBEN) + r")\b", re.I)
 _REINWEISS = re.compile(r"\bwei(?:ß|ss)\b", re.I)
 _KELVIN = re.compile(r"\b([1-9][0-9]{3}|10000)\s?(?:k|kelvin)\b", re.I)
 _PROZENT = re.compile(r"\b(100|[1-9]?[0-9])\s?(?:%|prozent)", re.I)
+_GANZ_HELL = re.compile(r"\b(?:ganz|volle?r?|maximale?r?|höchste[rn]?) ?(?:hell|helligkeit|licht)\b|\bmaximal\b|\bmaximum\b", re.I)
+_GANZ_DUNKEL = re.compile(r"\b(?:ganz dunkel|minimale?r? helligkeit|niedrigste[rn]? helligkeit)\b|\bminimal\b|\bminimum\b", re.I)
+_HELLER = re.compile(r"\b(heller|dunkler|dimm(?:e|en|st)?|abdunkeln|aufhellen)\b", re.I)
+# These get brighter and darker, too, but are no lamps.
+_ANZEIGE = re.compile(r"fernseher|\btv\b|bildschirm|display|monitor|\bring\b", re.I)
 _WAERMER = re.compile(r"\b(wärmer|waermer|kälter|kaelter|kühler)(?:es|em)?\b", re.I)
 
 _ANREDE = re.compile(r"^\W*(?:(?:hey|hallo|nemo|mnemo|nabu|okay|bitte|kannst du|könntest du|kannst du mir)\W+)+", re.I)
@@ -40,7 +47,8 @@ _UEBERALL = re.compile(r"\büberall\b|\balle(?:n|s)?\s+(?:licht|lampe|leuchte|r�
 
 
 def lichtbitte(text: str, raeume: list[str], lampen: list[str] = ()) -> dict | None:
-    """{"kelvin" | "farbe" | "waermer", "wort", "prozent", "raum", "lampe", "alle"} or None.
+    """{"kelvin" | "farbe" | "waermer" | "heller", "wort", "prozent", "raum", "lampe", "alle"} or None.
+    Without one of the first four it is about the brightness alone ("prozent").
 
     ``raum`` and ``lampe`` are spelled as in the given lists, "" if none was named."""
     satz = _ANREDE.sub("", text.strip())
@@ -65,13 +73,25 @@ def lichtbitte(text: str, raeume: list[str], lampen: list[str] = ()) -> dict | N
         return {**wunsch, "farbe": FARBEN[m[1].lower()], "wort": m[1].lower().replace("ue", "ü")}
     if _REINWEISS.search(satz):
         return {**wunsch, "kelvin": 4000, "wort": "weiß"}
+    if _ANZEIGE.search(satz):
+        return None
+    if m := _HELLER.search(satz):
+        if wunsch["prozent"] is None:                  # "dimme auf 30 Prozent" is a number, not a step
+            hoch = m[1].lower() in ("heller", "aufhellen")
+            return {**wunsch, "heller": 1 if hoch else -1, "wort": "heller" if hoch else "dunkler"}
+    elif wunsch["prozent"] is None and (_GANZ_HELL.search(satz) or _GANZ_DUNKEL.search(satz)):
+        wunsch["prozent"] = 100 if _GANZ_HELL.search(satz) else 5
+    # A bare percentage in a room could be the shutter, the heating or the volume.
+    if wunsch["prozent"] is not None and (_LICHT.search(satz) or lampe):
+        return {**wunsch, "wort": f"{wunsch['prozent']} Prozent"}
     return None
 
 
 def raum_im_satz(satz: str, raeume: list[str]) -> str:
-    """The room that is named, also inside a word ("Wohnzimmerlicht"); the longest name wins."""
+    """The room that is named, also inside a word ("Wohnzimmerlicht"); the longest name wins.
+    A short one ("Bad") only counts on its own or as in "Badlicht", not in "Badminton"."""
     klein = satz.lower()
-    return max((r for r in raeume if r and r.lower() in klein), key=len, default="")
+    return max((r for r in raeume if r and (r.lower() in klein if len(r) > 3 else re.search(rf"\b{re.escape(r.lower())}(?:\b|licht|lampe|leuchte|beleuchtung)", klein))), key=len, default="")
 
 
 def _lampe_im_satz(satz: str, lampen: list[str]) -> str:

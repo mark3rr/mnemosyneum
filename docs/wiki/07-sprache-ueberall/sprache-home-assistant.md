@@ -95,16 +95,18 @@ Beispiele:
 | „Schalte das Licht auf warmweiß“ | Mnemosyneum stellt die Lampen ein, siehe unten |
 | „Was ist das Mnemosyneum?“ | Wissensbasis |
 
-### Farben und Weißtöne
+### Farben, Weißtöne und Helligkeit
 
 - **Weißtöne:** Kerzenlicht, warmweiß, neutralweiß, kaltweiß, Tageslicht oder eine Zahl („auf 3000 Kelvin“). „Gemütlich“ gilt
   als warmweiß.
 - **Farben:** rot, orange, gelb, gold, grün, türkis, blau, lila, violett, rosa, pink und magenta, dazu hellblau, dunkelblau,
   hellgrün und dunkelgrün.
 - **Schrittweise:** „Mach das Licht wärmer“ oder „kälter“. Eine Helligkeit darf dabeistehen: „Licht auf blau, 40 Prozent“.
+- **Helligkeit:** „Stelle das Licht im Bad auf 50 Prozent“, „heller“, „dunkler“, „Dimme das Licht“, „ganz hell“ oder „ganz dunkel“.
+  Ein Schritt sind 25 Prozent. „Dunkler“ schaltet nie ganz aus.
 
 Nennst du einen Raum oder eine Lampe, gilt der Wunsch dort, sonst im Raum des Sprachgeräts. Weiß das Mnemosyneum den Raum
-nicht, fragt es nach. Leuchtet im Raum schon etwas, ändern sich nur diese Lampen, sonst gehen sie an. Kann eine Lampe keine
+nicht, fragt es nach. Andere Namen für einen Raum (Badezimmer = „Bad“) trägst du in Home Assistant beim Bereich als Alias ein. Leuchtet im Raum schon etwas, ändern sich nur diese Lampen, sonst gehen sie an. Kann eine Lampe keine
 Farben oder antwortet sie nicht, sagt es das.
 
 ### Eigene Sprachbefehle (Kommando ausführen)

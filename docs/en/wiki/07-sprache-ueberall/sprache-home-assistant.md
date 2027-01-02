@@ -90,7 +90,7 @@ Examples:
 | "Schalte das Licht auf warmweiß" (warm white) | Mnemosyneum sets the lamps, see below |
 | "Was ist das Mnemosyneum?" | knowledge base |
 
-### Colours and shades of white
+### Colours, shades of white and brightness
 
 The sentences are German:
 
@@ -99,6 +99,9 @@ The sentences are German:
 - **Colours:** rot, orange, gelb, gold, grün, türkis, blau, lila, violett, rosa, pink and magenta, also hellblau, dunkelblau,
   hellgrün and dunkelgrün.
 - **Step by step:** "Mach das Licht wärmer" (warmer) or "kälter" (colder). A brightness may be added: "Licht auf blau, 40 Prozent".
+- **Brightness:** "Stelle das Licht im Bad auf 50 Prozent", "heller" (brighter), "dunkler" (darker), "Dimme das Licht" (dim), "ganz hell"
+  (full) or "ganz dunkel" (lowest). One step is 25 percent. "Dunkler" never switches off completely. Other names of a room
+  (Badezimmer = "Bad") are entered in Home Assistant at the area as an alias.
 
 If you name a room or a lamp, the wish counts there, otherwise in the room of the voice device. If Mnemosyneum does not know the
 room, it asks. If something is lit in the room, only those lamps change, otherwise they are switched on. If a lamp cannot show

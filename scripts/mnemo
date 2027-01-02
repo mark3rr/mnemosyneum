@@ -693,6 +693,30 @@ cmd_doctor() {
   else
     echo "  WARN  aktiver Agent '$agent_id' (Befehl '$cmd') nicht in PATH gefunden"
   fi
+  # Installed is not signed in: on 2026-12-31 the sign-in ran out, every task failed after two
+  # seconds, and this check still said OK (ADR-0231).
+  if [ "$agent_id" = "claude" ] && command -v claude >/dev/null 2>&1; then
+    local anmeldung
+    anmeldung="$(timeout 20 claude auth status 2>/dev/null | python3 -c '
+import json, sys
+from datetime import datetime, timezone
+try:
+    d = json.load(sys.stdin)
+except ValueError:
+    print("unklar"); sys.exit()
+ende = d.get("loginExpiresAt")
+ende = datetime.fromisoformat(ende.replace("Z", "+00:00")) if ende else None
+if not d.get("loggedIn") or (ende and ende < datetime.now(timezone.utc)):
+    print("weg")
+else:
+    print("ok bis " + ende.astimezone().strftime("%d.%m.%Y %H:%M") if ende else "ok")')" || anmeldung="unklar"
+    case "$anmeldung" in
+      ok*) echo "  OK    Claude ist angemeldet${anmeldung#ok}" ;;
+      weg) echo "  FEHLER Claude ist abgemeldet -- Aufträge und Projektwerkstatt stehen still. Lösung: claude auth login"
+           problems=$((problems+1)) ;;
+      *)   echo "  WARN  Claude-Anmeldung ließ sich nicht prüfen (claude auth status)" ;;
+    esac
+  fi
 
   echo ""
   echo "-- systemd (Hintergrundausführung) --"

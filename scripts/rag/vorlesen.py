@@ -47,6 +47,7 @@ try:
     vorlesebitte = _weiche().vorlesebitte
     musikbitte = _baustein("musikbitte").musikbitte
     schnittbitte = _baustein("musikbitte").schnittbitte
+    lichtbitte = _baustein("lichtbitte").lichtbitte        # "Badlicht lila" names no room and no device word
 except (OSError, AttributeError):          # installation without the Home Assistant component
     def vorlesebitte(text):
         return None
@@ -57,13 +58,16 @@ except (OSError, AttributeError):          # installation without the Home Assis
     def schnittbitte(text):
         return False
 
+    def lichtbitte(text, raeume):
+        return None
+
 
 def ist_fuers_haus(text: str, bereiche: list[str]) -> bool:
     """Does the house (or its weather) answer this? The same decision as in Home Assistant's
     agent; without that component everything goes there, as before. A bare "Weiter" stays
     here: at the terminal it means the conversation, not the music (ADR-0223)."""
     musik = musikbitte(text, bereiche)
-    if (musik and musik["ausdruecklich"]) or schnittbitte(text):
+    if (musik and musik["ausdruecklich"]) or schnittbitte(text) or lichtbitte(text, bereiche):
         return True
     try:
         weiche = _weiche()

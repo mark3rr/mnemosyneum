@@ -5,6 +5,7 @@
 # Everything that leaves the server is replaced: no push, speaker, bot or Mac.
 # =============================================================================
 import json
+import sqlite3
 import sys
 import tempfile
 import time
@@ -172,6 +173,34 @@ class MitteilungenTest(unittest.TestCase):
         for geheim in ("1234567", "push.example", '222'):
             self.assertNotIn(geheim, roh)
         self.assertEqual([g["titel"] for g in m.uebersicht()["geraete"]], ["iPhone", "iPad"])
+
+
+class WartungTest(unittest.TestCase):
+    """What breaks silently is reported once, and again only when it happens anew (ADR-0231)."""
+
+    def ereignisse(self, tage=None, aktiv=None, seen=()):
+        with tempfile.TemporaryDirectory() as ordner:
+            login, db = Path(ordner) / "login.json", Path(ordner) / "chat.db"
+            if tage is not None:
+                login.write_text(json.dumps({"claudeAiOauth": {"refreshTokenExpiresAt": (self.jetzt + tage * 86400) * 1000}}))
+            if aktiv is not None:
+                with sqlite3.connect(db) as c:
+                    c.execute("create table function (id text, is_active int, updated_at int)")
+                    c.execute("insert into function values (?, ?, 7)", (push_notify.CHAT_FILTER, aktiv))
+            with mock.patch.object(push_notify, "CLAUDE_LOGIN_FILE", login), mock.patch.object(push_notify, "CHAT_DB", db):
+                return push_notify._wartung_events(dict(seen))
+
+    jetzt = time.time()
+
+    def test_nur_wenn_etwas_ist(self):
+        self.assertEqual(self.ereignisse(), [])                       # neither Claude nor Open WebUI on this server
+        self.assertEqual(self.ereignisse(tage=20, aktiv=1), [])
+        self.assertEqual([k for k, _ in self.ereignisse(tage=2, aktiv=0)], ["wartung:claude", "wartung:chat"])
+        self.assertEqual([k for k, _ in self.ereignisse(tage=-1)], ["wartung:claude-weg"])
+
+    def test_einmal(self):
+        erste = self.ereignisse(tage=2, aktiv=0)
+        self.assertEqual(self.ereignisse(tage=2, aktiv=0, seen=[(k, e["mark"]) for k, e in erste]), [])
 
 
 if __name__ == "__main__":

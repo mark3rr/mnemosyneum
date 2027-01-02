@@ -45,6 +45,19 @@ lesen.
    vorlesen zu lassen (lokale Sprachausgabe über Piper — dieselbe
    Stimme, die auch bei `mnemo voice` verwendet wird).
 
+### Einen Text sprechen oder vorlesen lassen
+
+Wie am [Mnemo-Terminal](../11-extra-projekte/mnemo-terminal-bedienung.md): Der Text kommt **wörtlich** in der
+gewählten Stimme, auch in anderen Sprachen, und wird **von selbst** abgespielt.
+
+| Du schreibst oder sagst | Es spricht |
+|---|---|
+| „Sag: Dobro jutro, kako si?“ oder „Sprich: Das Essen ist fertig“ | genau diesen Text |
+| „Lies das noch mal vor“ | die letzte Antwort |
+| „Lies mir die Einkaufsliste vor“, „Lies mir das Rezept … vor“, „Lies mir den Artikel über … vor“ | Liste, Rezept oder Artikel, nur mit dem Konto des Besitzers |
+
+„Sag mir, wie …“ bleibt eine gewöhnliche Frage und stumm. Anhalten: auf das Lautsprecher-Symbol tippen.
+
 ---
 
 ## Erfolgskontrolle
@@ -76,6 +89,9 @@ auf das Lautsprecher-Symbol vorlesen lassen.
 - **Die erkannte Frage ist falsch:** Spracherkennung ist nicht perfekt,
   besonders bei undeutlicher Aussprache oder Hintergrundgeräuschen —
   einfach erneut versuchen.
+- **„Sag: …“ wird beantwortet statt gesprochen:** Der Mnemosyneum-Filter ist aus, der Chat kennt dann auch deine
+  Wissensbasis nicht. Am Server `scripts/openwebui_seed_config.py` ausführen. Darüber kommt auch eine
+  [Mitteilung](../02-dienste/mitteilungen.md) („Wartung“).
 - **Kein Lautsprecher-Symbol bei der Antwort:** Die Sprachausgabe ist
   serverseitig eingerichtet (siehe
   [Sicherheitshinweis unten](#rückgängig-machen)); melde dich beim

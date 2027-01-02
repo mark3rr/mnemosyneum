@@ -38,8 +38,14 @@ from zoneinfo import ZoneInfo
 
 import requests
 
-sys.path.append(str(Path(__file__).resolve().parents[1]))
-import mnemo_name  # noqa: E402  -- ADR-0226: freely chosen name of this installation
+# The Open WebUI container has this file alone (as rag_core.py) and the repository under /daten/mnemo.
+sys.path += [str(Path(__file__).resolve().parents[1]), "/daten/mnemo/scripts"]
+try:
+    import mnemo_name  # ADR-0226: freely chosen name of this installation
+except ImportError:                                # a nicer name must never cost the chat its knowledge (2026-12-30)
+    class mnemo_name:  # type: ignore  # noqa: N801 -- stands in for the module
+        anzeige = staticmethod(lambda: "Mnemosyneum")
+        ersetzen = staticmethod(lambda text: text)
 
 # Optional external answer model (local stays the default, fallback in
 # answer()/answer_stream()). Defensive import: depending on whether this module is

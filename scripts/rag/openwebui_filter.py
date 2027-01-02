@@ -2,11 +2,13 @@
 title: Mnemosyneum Retrieval (RAG)
 description: Grounds every answer in the Mnemosyneum knowledge base (Qdrant/Ollama) before the model sees the question -- automatic, no manual context pasting (ADR-0037, Sprint 011).
 """
+import importlib.util
 import json
 import re
 import sys
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
 sys.path.insert(0, "/app/backend/data")
 import rag_core as core  # bind-mounted read-only, see compose/ki/ollama.yml
@@ -38,6 +40,38 @@ HEALTH_DAILY = {
     "resp_rate": ("Atemfrequenz (/min)", 1), "vo2max": ("VO2max", 1), "distance_km": ("Distanz (km)", 1),
     "intake_kcal": ("Aufgenommene kcal", 0), "protein_g": ("Protein (g)", 0),
 }
+# --- "Sag: …" and "Lies mir … vor" as on the Mnemo-Terminal (ADR-0215, ADR-0231) ---
+# One rule for all ways in: the same file that the terminal and Home Assistant use, read through
+# the repository mount of the container (compose/ki/ollama.yml). Missing = the chat works as before.
+_WEICHE = Path("/daten/mnemo/services/smarthome/homeassistant/config/custom_components/mnemosyneum_conversation/weiche.py")
+
+
+def _vorlesebitte(text: str) -> Optional[tuple]:
+    try:
+        spec = importlib.util.spec_from_file_location("mnemo_weiche", _WEICHE)
+        modul = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(modul)
+        return modul.vorlesebitte(text)
+    except Exception:  # noqa: BLE001 -- without the rule it is an ordinary question
+        return None
+
+
+# Presses the page's own "read aloud" button once the answer is there: same voice, same stop
+# button, and the page has already unlocked sound with the tap on "send" (iPhone). Only in the
+# tab the owner looks at, otherwise every open one would speak. It must return at once: the page
+# waits for it and then puts back the message as it was before, that is, empty.
+VORLESEN_JS = """
+const id = %s;
+if (window.__mnemoVorgelesen === id || document.visibilityState !== 'visible') return;
+window.__mnemoVorgelesen = id;
+let versuche = 600;
+const warten = setInterval(() => {
+  const knopf = document.getElementById('speak-button-' + id);
+  if (!knopf && --versuche > 0) return;
+  clearInterval(warten);
+  if (knopf) setTimeout(() => document.getElementById('speak-button-' + id)?.click(), 250);
+}, 150);
+"""
 # SVG graphics (ADR-0143, ADR-0152): logos and illustrations go through the tool
 # "SVG-Grafik" (image model + vectorizer, scripts/rag/openwebui_svg_tool.py) --
 # hand-written SVG code from the language model looked poor next to the picture
@@ -149,6 +183,9 @@ class Filter:
         health_api_url: str = Field(default="http://host.docker.internal:5070/v1/health/summary",
                                     description="Gesundheits-Zusammenfassung der Job API")
         health_api_key: str = Field(default="", description="Job-API-Schluessel des Eigentuemers (leer = aus)")
+        ask_api_url: str = Field(default="http://host.docker.internal:5060/v1/ask",
+                                 description="Ask-API zum Vorlesen von Rezepten, Einkaufsliste und Artikeln")
+        ask_api_key: str = Field(default="", description="Ask-API-Schluessel des Chats (leer = nur nachsprechen)")
         # Weather without a place in the question = at home. Set by the seed
         # from Home Assistant's home location; empty = ask for a place.
         web_enabled: bool = Field(default=True, description="Web-Suche (SearXNG), wenn die Wissensbasis nichts hat -- ADR-0210; private/Gesundheitsfragen ausgenommen")
@@ -163,6 +200,8 @@ class Filter:
         # appended deterministically to the finished answer, instead of hoping
         # that the model copies it from the system prompt.
         self._footers: dict[str, str] = {}
+        # Message id -> text that is the answer word for word (stream() below).
+        self._woertlich: dict[str, str] = {}
 
     @staticmethod
     def _chat_key(body: dict, user: Optional[dict]) -> str:
@@ -196,7 +235,71 @@ class Filter:
             return (self.valves.home_name or "Zuhause", self.valves.home_lat, self.valves.home_lon)
         return None
 
-    async def inlet(self, body: dict, __user__: Optional[dict] = None, __event_emitter__=None) -> dict:
+    # --- Word for word (ADR-0231) -------------------------------------------------
+    def _vorzulesen(self, frage: str, messages: list, user: Optional[dict]) -> Optional[str]:
+        """The exact text to speak, or None for an ordinary question."""
+        bitte = _vorlesebitte(frage)
+        if not bitte:
+            return None
+        art, inhalt = bitte
+        if art == "text":
+            return inhalt
+        if art == "letzte":
+            letzte = next((_nur_text(m.get("content")) for m in reversed(messages) if m.get("role") == "assistant"), "")
+            return letzte.split("**Quellen:**")[0].strip(" \n-") or "Es gibt noch keine Antwort, die ich wiederholen kann."
+        # Recipes, the shopping list, articles: the Ask API reads them out, for the owner only.
+        if not (self.valves.ask_api_key and self._may_see_private(user)):
+            return None
+        try:
+            req = urllib.request.Request(self.valves.ask_api_url, data=json.dumps({"question": frage}).encode(),
+                                         headers={"X-Mnemo-Api-Key": self.valves.ask_api_key, "Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                return str(json.load(resp).get("answer") or "").strip() or None
+        except Exception as exc:  # noqa: BLE001 -- then the chat answers as usual
+            print(f"[mnemosyneum_rag] Vorlesen nicht möglich: {exc}", file=sys.stderr)
+            return None
+
+    async def _woertlich_antworten(self, body: dict, text: str, user: Optional[dict], message_id: str, emitter) -> dict:
+        """The model would rephrase, translate or refuse. It only gets one token to make the page
+        open an answer; stream() puts the text in its place."""
+        if len(self._woertlich) > 50:                         # answers that were stopped before they began
+            self._woertlich.clear()
+        self._woertlich[message_id] = text
+        sprachmodus = bool((body.get("features") or {}).get("voice"))     # the call view speaks by itself
+        immer = bool((((user or {}).get("settings") or {}).get("ui") or {}).get("responseAutoPlayback"))
+        if emitter and not sprachmodus and not immer:
+            try:
+                await emitter({"type": "execute", "data": {"code": VORLESEN_JS % json.dumps(message_id)}})
+            except Exception:  # noqa: BLE001 -- the text still appears
+                pass
+        body["messages"] = [{"role": "user", "content": "Antworte nur mit: ok"}]
+        body["max_tokens"] = 1
+        body["think"] = False
+        body["features"] = {}
+        for feld in ("tools", "tool_ids", "files"):
+            body.pop(feld, None)
+        return body
+
+    def stream(self, event: dict, __message_id__: Optional[str] = None) -> dict:
+        """Puts the text in place of whatever the model says."""
+        text = self._woertlich.get(__message_id__ or "")
+        if text is None:
+            return event
+        for c in event.get("choices") or []:
+            ende, delta = bool(c.get("finish_reason")), c.get("delta") or {}
+            delta.pop("reasoning_content", None)
+            if ende or delta.get("content"):
+                delta["content"], text = text, ""
+            c["delta"] = delta
+            if ende:
+                c["finish_reason"] = "stop"
+                self._woertlich.pop(__message_id__, None)
+            else:
+                self._woertlich[__message_id__] = text
+        return event
+
+    async def inlet(self, body: dict, __user__: Optional[dict] = None, __event_emitter__=None,
+                    __message_id__: Optional[str] = None) -> dict:
         messages = body.get("messages", [])
         letzte = next((m.get("content") for m in reversed(messages) if m.get("role") == "user"), None)
         # With an attached picture the content is a LIST of parts ({"type": "text"},
@@ -210,6 +313,12 @@ class Filter:
         last_user_msg = _nur_text(letzte)
         if not last_user_msg:
             return body
+        # Before everything else: a word in the text ("Wetter", "Puls") must not look like a question.
+        # Without a streamed answer stream() would never run, so then it stays an ordinary question.
+        if __message_id__ and body.get("stream") and not mit_bild:
+            text = self._vorzulesen(last_user_msg, messages, __user__)
+            if text:
+                return await self._woertlich_antworten(body, text, __user__, __message_id__, __event_emitter__)
 
         # Sprint 019 (ADR-0055): this Filter is the one global, always-on
         # (is_global=1 in webui.db's function table) system-message

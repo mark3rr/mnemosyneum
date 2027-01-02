@@ -197,6 +197,13 @@ try:
 except (OSError, json.JSONDecodeError, AttributeError):
     FILTER_VALVE_SEEDS["health_api_key"] = ""
 
+# Reading recipes, the shopping list and articles aloud (ADR-0231): the chat's own Ask API
+# client, which sees no private knowledge. No entry = the chat only repeats given texts.
+try:
+    FILTER_VALVE_SEEDS["ask_api_key"] = json.loads((REPO_ROOT / "config" / "mnemo" / "api-clients.json").read_text()).get("mcpo", {}).get("key", "")
+except (OSError, json.JSONDecodeError, AttributeError):
+    FILTER_VALVE_SEEDS["ask_api_key"] = ""
+
 # Weather without a place in the question = at home: Home Assistant's home
 # location (Settings -> System -> General). Coordinates stay in the local
 # webui.db; Open-Meteo only receives them with a weather question.

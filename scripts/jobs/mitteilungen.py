@@ -100,6 +100,7 @@ DIENSTE = (
            vorgabe=("terminal",), wege=("terminal",), terminal_live=True),
     Dienst("backup", "wichtig", ("Backup", "Backup"), ("Ein Backup ist fehlgeschlagen", "A backup failed"),
            vorgabe=("push", "terminal"), terminal_live=True),
+    Dienst("wartung", "wichtig", ("Wartung", "Maintenance"), ("Claude-Anmeldung läuft ab, Chat ohne Wissensbasis", "Claude sign-in runs out, chat without knowledge base")),
     Dienst("sicherheit", "wichtig", ("Sicherheitscheck", "Security check"), ("Neue dringende Sicherheitslücken", "New urgent vulnerabilities"),
            nur_wenn="scripts/sicherheit/sicherheitscheck.py"),
     # No iMessage: the Mac would have to deliver the message that the Mac is not running.

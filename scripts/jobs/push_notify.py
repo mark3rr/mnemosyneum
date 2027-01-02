@@ -36,6 +36,7 @@ import base64
 import hashlib
 import json
 import os
+import sqlite3
 import struct
 import sys
 import threading
@@ -60,6 +61,12 @@ JOBS_DIR = REPO_ROOT / "generated" / "mnemo-jobs"
 BACKUP_STATE_FILE = REPO_ROOT / "generated" / "backup" / "state.json"
 ERINNERUNGEN_FILE = REPO_ROOT / "config" / "mnemo" / "erinnerungen" / "listen.json"
 VORSCHLAEGE_FILE = REPO_ROOT / "config" / "mnemo" / "vorschlaege.json"
+# ADR-0231: what breaks silently. On 2026-12-30 Open WebUI switched the knowledge filter off by
+# itself, on 2026-12-31 the Claude sign-in ran out; both were noticed only days later, by accident.
+CLAUDE_LOGIN_FILE = Path.home() / ".claude" / ".credentials.json"
+CHAT_DB = REPO_ROOT / "services" / "ki" / "openwebui" / "data" / "webui.db"
+CHAT_FILTER = "mnemosyneum_rag"
+LOGIN_WARNT_TAGE = 3
 
 # "sub" claim in the VAPID token: contact for the push service. Apple requires
 # a mailto: or https: address; deliberately not a real email address.
@@ -326,6 +333,28 @@ def _vorschlag_events(seen: dict) -> list[tuple[str, dict]]:
             for v in offen if seen.get(f"vorschlag:{v['id']}") != "offen"]
 
 
+def _wartung_events(seen: dict) -> list[tuple[str, dict]]:
+    """The Claude sign-in runs out soon, or the chat lost its knowledge base."""
+    out = []
+    login = (_read_json(CLAUDE_LOGIN_FILE, {}) or {}).get("claudeAiOauth") or {}
+    ablauf = (login.get("refreshTokenExpiresAt") or 0) / 1000
+    if ablauf and ablauf - time.time() < LOGIN_WARNT_TAGE * 86400:
+        wann = time.strftime("%d.%m. um %H:%M Uhr", time.localtime(ablauf))
+        vorbei = ablauf < time.time()
+        out.append(("wartung:claude" + ("-weg" if vorbei else ""), {"mark": str(int(ablauf)),
+                    "titel": "Claude ist abgemeldet" if vorbei else "Claude-Anmeldung läuft bald ab",
+                    "text": ("Abgelaufen am " if vorbei else "Gültig bis ") + wann + ". Am Server im Terminal eingeben: claude auth login"}))
+    try:
+        with sqlite3.connect(f"file:{CHAT_DB}?mode=ro", uri=True, timeout=2) as db:
+            filter_an = db.execute("SELECT is_active, updated_at FROM function WHERE id = ?", (CHAT_FILTER,)).fetchone()
+    except sqlite3.Error:                              # no Open WebUI here, or it is just writing
+        filter_an = None
+    if filter_an and not filter_an[0]:
+        out.append(("wartung:chat", {"mark": str(filter_an[1]), "titel": "Der Chat kennt deine Wissensbasis gerade nicht",
+                    "text": "Open WebUI hat den Mnemosyneum-Filter abgeschaltet. Am Server: scripts/openwebui_seed_config.py"}))
+    return [(k, e) for k, e in out if seen.get(k) != e["mark"]]
+
+
 def check_once(notify: bool = True) -> list[str]:
     """Find new events, report and remember them. notify=False: only remember (first run)."""
     from mitteilungen import senden   # here, because mitteilungen.py imports this module
@@ -333,12 +362,14 @@ def check_once(notify: bool = True) -> list[str]:
     first_run = state is None
     seen = (state or {}).get("seen", {})
     sent = []
-    for key, ev in _job_events(seen) + _backup_events(seen) + _erinnerung_events(seen) + _vorschlag_events(seen):
+    for key, ev in _job_events(seen) + _backup_events(seen) + _erinnerung_events(seen) + _vorschlag_events(seen) + _wartung_events(seen):
         if notify and not first_run:
             if key.startswith("erinnerung:"):
                 was = "Hinzufügen" if ev["aktion"] == "hinzufuegen" else "Abhaken"
                 senden("erinnerungen", f"Vorschlag für „{ev['liste']}“"[:80],
                        f"{was}: {ev['titel']} -- in der App mit Ja bestätigen.", url="/", tag=key)
+            elif key.startswith("wartung:"):
+                senden("wartung", ev["titel"], ev["text"], url="/", tag=key, urgency="high")
             elif key.startswith("vorschlag:"):
                 senden("vorschlaege", "Vorschlag aus dem Chat", ev["text"], url="/", tag=key)
             elif key.startswith("job:"):

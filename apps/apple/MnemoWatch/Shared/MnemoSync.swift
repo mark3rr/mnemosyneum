@@ -57,7 +57,12 @@ final class MnemoSync: NSObject, WCSessionDelegate, ObservableObject {
         let s = WCSession.default
         guard WCSession.isSupported(), s.activationState == .activated else { return melden("Uhr-Verbindung startet …") }
         guard s.isPaired else { return melden("Keine Apple Watch gekoppelt") }
-        guard s.isWatchAppInstalled else { return melden("Mnemo ist auf der Uhr nicht installiert") }
+        // iOS only knows a watch app that came with this iPhone app. One put on the watch directly from
+        // Xcode runs there, but counts as missing here, and nothing can be sent to it (2027-01-02).
+        guard s.isWatchAppInstalled else {
+            return melden(mnemoT("Das iPhone erkennt Mnemo auf der Uhr nicht. Öffne Mnemo auf der Uhr und tippe auf „Erneut senden“. Hilft das nicht, installiere Mnemo in der Watch-App des iPhones neu.",
+                                 "The iPhone does not recognise Mnemo on the watch. Open Mnemo on the watch and tap “Send again”. If that does not help, install Mnemo again in the Watch app of the iPhone."))
+        }
         guard !Einstellungen.token.isEmpty else { return melden("Erst Token eintragen") }
         var kontext: [String: Any] = ["ts": Date().timeIntervalSince1970]
         for k in Self.schluessel { kontext[k] = UserDefaults.standard.string(forKey: k) ?? "" }

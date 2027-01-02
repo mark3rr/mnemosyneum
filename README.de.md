@@ -42,7 +42,7 @@ kommt, und teste die Änderungen im Alltag auf meinem Heimserver.
 | Sprachen | Nachinstallierbare Sprachpakete, je mit eigener Stimme und Sprachassistent |
 | Websites | Webflyer-Agent: kleine Website aus einem Flyer (Produkte, Karte, Impressum, Datenschutz), geschützter Testmodus, Veröffentlichen auf den Webspace, WYSIWYG-Editor |
 | Sicherheit & Datenschutz | Vaultwarden (Passwörter), lokale TLS-Zertifizierungsstelle (Caddy), Daten Dritter strikt abgekapselt, nicht zerstörender Scan des eigenen Netzes |
-| Apps & Werkzeuge | Dashboard (Dienstesuche, Kachelgruppen, Live-Auslastung, Mitteilungen je Dienst und Gerät), [Mnemo-Terminal](docs/wiki/11-extra-projekte/mnemo-terminal.md) (Taschengerät: Fragen tippen oder sprechen, unterwegs mit Internet ohne VPN), native Apps für iPhone/Watch/Mac ([MCP-Status mit Lesezugriff](docs/wiki/04-betrieb/mac-mcp.md)), Projektwerkstatt, Chat-Import, Backup-Manager, iCloud-Sync, CSR-Editor, [OctoPrint-Theme](apps/octoprint-theme/dist/octoprint-mnemosyneum-theme.zip) |
+| Apps & Werkzeuge | Dashboard (Dienstesuche, Kachelgruppen, Live-Auslastung, Mitteilungen je Dienst und Gerät, [Kommandozeile](docs/wiki/04-betrieb/kommandozeile.md)), [Mnemo-Terminal](docs/wiki/11-extra-projekte/mnemo-terminal.md) (Taschengerät: Fragen tippen oder sprechen, unterwegs mit Internet ohne VPN), native Apps für iPhone/Watch/Mac ([MCP-Status mit Lesezugriff](docs/wiki/04-betrieb/mac-mcp.md)), Projektwerkstatt, Chat-Import, Backup-Manager, iCloud-Sync, CSR-Editor, [OctoPrint-Theme](apps/octoprint-theme/dist/octoprint-mnemosyneum-theme.zip) |
 | Dokumentation | MediaWiki, automatisch aus `docs/wiki/` veröffentlicht (deutsch & englisch) |
 
 ## So hängt alles zusammen

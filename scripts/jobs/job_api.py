@@ -98,6 +98,7 @@ import gedaechtnis  # ADR-0219: the terminal remembers earlier conversations
 import zeit_erinnerungen  # ADR-0218: "Erinnere mich um 18 Uhr an …"
 import vorlesefluss  # ADR-0207: the voice starts with the first sentence
 import anmeldung  # ADR-0222: password for the dashboard in the browser
+import kommandozeile  # ADR-0232: a shell of this server in the dashboard
 import datenschutz  # ADR-0221: every privacy setting in one place
 import terminal_seiten  # ADR-0229: calendar, notes and lists on the Mnemo-Terminal
 import terminal_zustand  # ADR-0217: lock and last contact of the Mnemo-Terminal
@@ -705,7 +706,7 @@ _rate_windows: dict[tuple[str, str], deque] = defaultdict(deque)
 # --- Rate limit and request log ----------------------------------------------
 # Minimum per minute for the cheap buckets. The client's own limit (usually 10) is
 # meant for expensive jobs; the phone alone polls four notices every 30 s.
-_BUCKET_MINDESTENS = {"notification": 30, "owner_action": 30, "voice": 40, "speech": 40, "settings": 60, "music_upload": 120, "sound": 180, "games": 300}
+_BUCKET_MINDESTENS = {"notification": 30, "owner_action": 30, "voice": 40, "speech": 40, "settings": 60, "music_upload": 120, "sound": 180, "games": 300, "keys": 1500}
 
 
 def _extllm_anwenden() -> bool:
@@ -746,6 +747,9 @@ def _rate_bucket(method: str, route: str) -> str:
     # the Apple voice in the middle of an answer (ADR-0192).
     if route == "/tts":
         return "speech"
+    # Fast typing is several requests a second (ADR-0232); guessing the password is slowed down elsewhere.
+    if route in ("/cli/eingabe", "/cli/groesse"):
+        return "keys"
     # Recording a few sentences in a row takes three requests each (ADR-0212).
     if route == "/stimmen" or route.startswith("/stimme"):
         return "voice"
@@ -1868,6 +1872,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._handle_terminal(route)
         if route == "/datenschutz":
             return self._handle_datenschutz()
+        if route == "/cli" or route.startswith("/cli/"):                              # ADR-0232
+            return self._handle_cli(route)
         if route in ("/anmeldung/passwort", "/anmeldung/beenden"):
             return self._handle_anmeldung_verwalten(route)
         if route == "/geraete/terminal":
@@ -4489,6 +4495,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json_response(200, {"sitzungen": anmeldung.liste(self._sitzung())}, cache=False)
             if self.headers.get("X-Mnemo-Api-Key") == anmeldung.MARKE and anmeldung.gesetzt():
                 anmeldung.pruefen(b.get("alt"), self._absender())
+            kommandozeile.schliessen()                 # opened with the old password
             if b.get("neu") == "":
                 anmeldung.entfernen()
                 return self._mit_cookie({"ok": True, "weiter": "/"}, "", False)
@@ -4498,6 +4505,54 @@ class Handler(BaseHTTPRequestHandler):
         except anmeldung.AnmeldeFehler as exc:
             return self._error(exc.code, "anmeldung", str(exc))
         except (ValueError, TypeError, AttributeError):
+            return self._error(400, "invalid_request", t("Ungültige Anfrage", "invalid request"))
+
+    def _handle_cli(self, route: str):
+        """ADR-0232 -- command line in the dashboard, administrators only:
+        GET  /cli                                 what is there, when it was last opened
+        POST /cli/auf {passwort}                  the dashboard password opens it -> {zugang}
+        POST /cli/zu                              lock it again
+        GET  /cli/strom?kennung=&fenster=&spalten=&zeilen=   what the shell shows, as a stream of bytes
+        POST /cli/eingabe {kennung, text}         keys
+        POST /cli/groesse {kennung, spalten, zeilen}
+        All but the first two need the header X-Mnemo-Cli with the "zugang". Nothing typed or shown is logged."""
+        if not _is_admin(self.client_id):
+            return self._error(403, "forbidden", t("nur für Verwalter", "administrators only"))
+        token = self.headers.get("X-Mnemo-Cli")
+        try:
+            if route == "/cli" and self.command == "GET":
+                return self._json_response(200, kommandozeile.stand(), cache=False)
+            if route == "/cli/strom" and self.command == "GET":
+                q = {k: w[-1] for k, w in parse_qs(urlparse(self.path).query).items()}
+                v = kommandozeile.verbinden(token, q.get("kennung", ""), q.get("fenster", ""), q.get("spalten"), q.get("zeilen"))
+                try:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/octet-stream")
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    self.close_connection = True
+                    kommandozeile.uebertragen(v, lambda b: (self.wfile.write(b), self.wfile.flush()), self.connection)
+                except OSError:                        # the page went away while we were writing
+                    pass
+                finally:
+                    kommandozeile.trennen(v)
+                return None
+            if self.command != "POST" or route not in ("/cli/auf", "/cli/zu", "/cli/eingabe", "/cli/groesse"):
+                return self._error(404, "not_found", t("unbekannter Endpunkt", "unknown endpoint"))
+            b = self._read_json()
+            if route == "/cli/auf":
+                zugang = kommandozeile.oeffnen(b.get("passwort"), self._absender(), anmeldung.geraetename(self.headers.get("User-Agent")))
+                return self._json_response(200, {"zugang": zugang}, cache=False)
+            if route == "/cli/zu":
+                kommandozeile.schliessen(token or "-")
+            elif route == "/cli/eingabe":
+                kommandozeile.eingeben(token, b.get("kennung"), b.get("text") or "")
+            else:
+                kommandozeile.groesse(token, b.get("kennung"), b.get("spalten"), b.get("zeilen"))
+            return self._json_response(200, {"ok": True}, cache=False)
+        except (kommandozeile.CliFehler, anmeldung.AnmeldeFehler) as exc:
+            return self._error(exc.code, "cli", str(exc))
+        except (ValueError, TypeError, AttributeError, OSError):
             return self._error(400, "invalid_request", t("Ungültige Anfrage", "invalid request"))
 
     def _handle_datenschutz(self):

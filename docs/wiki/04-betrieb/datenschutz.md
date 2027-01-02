@@ -28,7 +28,8 @@ Nach diesem Artikel kennst du alle Datenschutz-Schalter und weißt, was sie bewi
 **Passwort fürs Dashboard:** Ohne Passwort kann jeder in deinem Netz die Seiten öffnen. So schützt du sie:
 
 1. Gib unter **Passwort fürs Dashboard** zweimal ein Passwort mit mindestens 8 Zeichen ein.
-2. Tippe auf **Passwort setzen**. Dieser Browser bleibt angemeldet, jeder andere fragt ab jetzt danach.
+2. Tippe auf **Passwort setzen**. Dieser Browser bleibt angemeldet, jeder andere fragt ab jetzt danach. Erst mit Passwort öffnet
+   sich auch die [Kommandozeile](kommandozeile.md).
 3. Melde dich auf deinen anderen Geräten einmal an. **Auf diesem Gerät angemeldet bleiben** gilt 90 Tage nach der
    letzten Nutzung. Ohne den Haken sperrt sich die Seite nach 15 Minuten Pause von selbst.
 

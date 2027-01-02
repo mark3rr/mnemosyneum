@@ -31,7 +31,7 @@
     { name: "Zuhause", kacheln: ["Home Assistant", "Kameras", "OctoPrint", "Weckwort aufnehmen"] },
     { name: "Persönlich", kacheln: ["Gesundheit", "Karte", "Vaultwarden", "Erinnerungen", "Mitteilungen", "Alarme", "Morgenbriefing"] },
     { name: "Sicherheit & Netz", kacheln: ["Datenschutz", "Netzwerk-Scan", "Sicherheit", "Mnemo-Terminal", "CSR-Editor", "Pi-hole 1", "Pi-hole 2"] },
-    { name: "System", kacheln: ["Container", "Backup", "OpenMediaVault", "Nachtschicht", "Workflows", "Sprint/Task starten", "n8n", "Sprachen", "Mac-Agent"] },
+    { name: "System", kacheln: ["Container", "Kommandozeile", "Backup", "OpenMediaVault", "Nachtschicht", "Workflows", "Sprint/Task starten", "n8n", "Sprachen", "Mac-Agent"] },
   ];
 
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }

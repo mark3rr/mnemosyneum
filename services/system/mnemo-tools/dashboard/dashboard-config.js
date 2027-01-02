@@ -450,6 +450,19 @@ window.DASHBOARD_CONFIG = {
       port: "https://mnemosyneum.fritz.box:1443/netzscan",
     },
     {
+      // ADR-0232: a shell of this server in the browser, instead of an SSH app. Opens only with
+      // the dashboard password.
+      name: "Kommandozeile",
+      app: "/cli.html",
+      description: "Befehle am Server · CLI statt SSH-App",
+      description_en: "Commands on the server · CLI instead of an SSH app",
+      name_en: "Command line",
+      icon: "⌨️",
+      local: "https://mnemosyneum.local:1443/cli.html",
+      vpn: "https://mnemosyneum.fritz.box:1443/cli.html",
+      port: "https://mnemosyneum.fritz.box:1443/cli.html",
+    },
+    {
       // ADR-0175: project workshop -- Claude plans once, the local coder builds part by
       // part against acceptance tests; page from the Job API (/werkstatt), behind the key.
       name: "Projektwerkstatt",

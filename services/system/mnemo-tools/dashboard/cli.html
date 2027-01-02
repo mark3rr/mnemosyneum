@@ -1,0 +1,240 @@
+<!doctype html>
+<!--
+  Kommandozeile (ADR-0232), served as /cli.html by the dashboard: a shell of this server, so
+  the owner needs no SSH app. Full access, therefore the dashboard password opens it once
+  more; the opening lives in this tab only (sessionStorage) and ends 30 minutes after the last use.
+
+  API (administrator key plus header X-Mnemo-Cli), see job_api._handle_cli:
+    GET /v1/cli, POST /v1/cli/auf, /zu, GET /v1/cli/strom (bytes), POST /v1/cli/eingabe, /groesse
+  The shell runs in tmux on the server: when the connection is lost, this page reconnects and
+  everything is as it was. Display: xterm.js in /cli/ (local copy).
+-->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#060912">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="base-uri 'none'; connect-src 'self'">
+<title data-en="Command line · Mnemosyneum">Kommandozeile · Mnemosyneum</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/cli/xterm.css">
+<script src="/mnemo-i18n.js"></script>
+<script src="/cli/xterm.js"></script>
+<script src="/cli/addon-fit.js"></script>
+<script src="/cli/addon-web-links.js"></script>
+<style>
+  :root { color-scheme:dark; --bg:#060912; --field:#0a1221; --line:#283853; --ink:#f2f5ff; --muted:#a5b3cf; --cyan:#67e4ff; --hot:#ffae82; }
+  * { box-sizing:border-box }
+  [hidden] { display:none !important }
+  html,body { margin:0; height:100%; overflow:hidden; overscroll-behavior:none }
+  body { color:var(--ink); background:var(--bg); font:15px/1.5 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif }
+  /* --hoehe follows the visible part of the screen: above the keyboard of a phone. */
+  #rahmen { position:fixed; inset:0 0 auto 0; height:var(--hoehe,100dvh); display:flex; flex-direction:column;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left) }
+  header { display:flex; align-items:center; gap:6px; padding:6px 10px; border-bottom:1px solid var(--line) }
+  header .frei { flex:1 }
+  button,input { font:inherit; color:inherit; background:var(--field); border:1px solid var(--line); border-radius:10px; min-height:44px }
+  button { padding:6px 13px; font-size:.9rem; font-weight:600; cursor:pointer; white-space:nowrap; touch-action:manipulation }
+  button:disabled { opacity:.5 }
+  .ghost { background:transparent; border-color:transparent; color:var(--muted); min-width:44px; padding:6px 9px }
+  .icon { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; vertical-align:middle }
+  .an { color:#052034; background:var(--cyan); border-color:transparent }
+  a { color:var(--cyan) } p { margin:0; color:var(--muted) } h1 { margin:0 0 6px; font-size:1.5rem; letter-spacing:-.02em }
+  #schirm { flex:1; min-height:0; padding:6px 4px 0 8px; position:relative } #schirm .xterm { height:100% }
+  #tasten,#befehle { display:flex; gap:6px; padding:6px 8px; overflow-x:auto; border-top:1px solid var(--line); scrollbar-width:none }
+  #tasten { padding-bottom:calc(6px + var(--unten,env(safe-area-inset-bottom))) }
+  #tasten button,#befehle button { min-width:44px; padding:6px 11px; flex:none }
+  #hinweis { position:absolute; left:12px; right:12px; bottom:12px; padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:#131e33; display:flex; gap:12px; align-items:center; justify-content:space-between }
+  .karte { width:min(460px,calc(100% - 32px)); margin:8vh auto 0; padding:20px; border:1px solid var(--line); border-radius:16px; background:linear-gradient(133deg,#131e33,#0d1526) }
+  .karte form { display:flex; gap:10px; flex-wrap:wrap; margin-top:16px } .karte input { flex:1; min-width:180px; padding:9px 12px; font-size:16px }
+  .err { color:var(--hot); margin-top:10px } .note { font-size:.84rem; margin-top:12px }
+  :focus-visible { outline:2px solid var(--cyan); outline-offset:2px }
+</style>
+</head>
+<body>
+<div id="rahmen">
+  <header>
+    <a class="ghost" href="/" aria-label="Zum Dashboard" data-en-aria-label="To the dashboard" style="display:inline-flex;align-items:center;min-height:44px"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+    <span id="reiter" style="display:flex;gap:6px" hidden></span>
+    <span class="frei"></span>
+    <button id="kleiner" class="ghost" aria-label="Schrift kleiner" data-en-aria-label="Smaller text" hidden>A−</button>
+    <button id="groesser" class="ghost" aria-label="Schrift größer" data-en-aria-label="Larger text" hidden>A+</button>
+    <button id="sperren" class="ghost" aria-label="Kommandozeile sperren" data-en-aria-label="Lock the command line" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
+  </header>
+
+  <!-- Locked: one question at a time -->
+  <section id="tor" class="karte" hidden>
+    <h1 data-en="Command line">Kommandozeile</h1>
+    <p id="torText"></p>
+    <form id="schluesselForm" hidden><input type="password" id="apiKey" autocomplete="off" aria-label="API-Schlüssel für Verwalter" placeholder="API-Schlüssel für Verwalter" data-en-placeholder="Administrator API key"><button class="an" data-en="Continue">Weiter</button></form>
+    <form id="passwortForm" hidden>
+      <!-- A name for the password manager, so Face ID can fill the field in -->
+      <input type="text" name="username" autocomplete="username" value="dashboard" hidden>
+      <input type="password" id="passwort" name="password" autocomplete="current-password" required aria-label="Passwort fürs Dashboard" placeholder="Passwort fürs Dashboard" data-en-placeholder="Dashboard password">
+      <button class="an" id="auf" data-en="Open">Öffnen</button>
+    </form>
+    <p id="torFehler" class="err" role="alert" hidden></p>
+    <p id="zuletzt" class="note" hidden></p>
+  </section>
+
+  <main id="schirm" hidden><div id="hinweis" role="status" hidden><span></span><button class="an"></button></div></main>
+  <nav id="befehle" aria-label="Schnellbefehle" data-en-aria-label="Quick commands" hidden></nav>
+  <nav id="tasten" aria-label="Zusatztasten" data-en-aria-label="Extra keys" hidden></nav>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id), T = window.mnemoT || (de => de);
+  const merken = (k, v) => { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch { /* storage off */ } };
+  const lesen = (lager, k) => { try { return lager().getItem(k) || ""; } catch { return ""; } };
+  let key = lesen(() => localStorage, "mnemoJobApiKey"), zugang = lesen(() => sessionStorage, "mnemoCli"), fenster = lesen(() => sessionStorage, "mnemoCliFenster") || "server";
+  let term = null, fit = null, verbindung = null, strg = false;
+
+  async function api(pfad, body, extra = {}) {
+    let r;
+    try {
+      r = await fetch("/v1/cli" + pfad, {method:body ? "POST" : "GET", mode:"same-origin", cache:"no-store", redirect:"error", ...extra,
+        headers:{"X-Mnemo-Api-Key":key, "X-Mnemo-Cli":zugang, ...(body && {"Content-Type":"application/json"})}, body:body && JSON.stringify(body)});
+    } catch (e) { throw e.name === "AbortError" ? e : Object.assign(new Error(T("Der Server ist nicht erreichbar.", "The server cannot be reached.")), {netz:true}); }
+    if (r.ok) return pfad.startsWith("/strom") ? r : r.json();
+    const d = await r.json().catch(() => null);
+    throw Object.assign(new Error(d?.error?.message || "HTTP " + r.status), {code:r.status});
+  }
+
+  // --- Locked ---------------------------------------------------------------
+  async function tor(fehler = "") {
+    trennen(); zugang = ""; merken("mnemoCli");
+    for (const id of ["schirm", "tasten", "befehle", "reiter", "kleiner", "groesser", "sperren"]) $(id).hidden = true;
+    $("tor").hidden = false; $("torFehler").hidden = !fehler; $("torFehler").textContent = fehler;
+    let s = null;
+    try { s = key && await api(""); }
+    catch (e) { if (e.code !== 401 && e.code !== 403) { $("torText").textContent = e.message; $("passwortForm").hidden = $("schluesselForm").hidden = true; setTimeout(() => $("tor").hidden || tor(), 5000); return; } }
+    $("schluesselForm").hidden = !!s; $("passwortForm").hidden = !s?.passwort_gesetzt;
+    if (!s) { $("torText").textContent = T("Nur für Verwalter.", "Administrators only."); return; }
+    $("torText").textContent = s.passwort_gesetzt ? T("Voller Zugriff auf den Server. Bitte das Passwort fürs Dashboard eingeben.", "Full access to the server. Please enter the dashboard password.")
+      : T("Hier hat man vollen Zugriff auf den Server. Lege deshalb zuerst ein Passwort fürs Dashboard fest: ", "This is full access to the server. So set a dashboard password first: ");
+    if (!s.passwort_gesetzt) { const a = document.createElement("a"); a.href = "/datenschutz.html"; a.textContent = T("Datenschutz öffnen", "Open privacy"); $("torText").append(a); }
+    $("zuletzt").hidden = !s.zuletzt;
+    if (s.zuletzt) $("zuletzt").textContent = T("Zuletzt geöffnet: ", "Last opened: ") + new Date(s.zuletzt.zeit * 1000).toLocaleString(window.mnemoLang === "en" ? "en-GB" : "de-DE", {dateStyle:"medium", timeStyle:"short"}) + ", " + s.zuletzt.geraet;
+    if (s.passwort_gesetzt && matchMedia("(pointer:fine)").matches) $("passwort").focus();
+  }
+  $("schluesselForm").onsubmit = e => { e.preventDefault(); key = $("apiKey").value.trim(); tor(); };
+  $("passwortForm").onsubmit = async e => {
+    e.preventDefault(); $("auf").disabled = true;
+    try { zugang = (await api("/auf", {passwort:$("passwort").value})).zugang; merken("mnemoCli", zugang); $("passwort").value = ""; start(); }
+    catch (f) { $("torFehler").textContent = f.message; $("torFehler").hidden = false; }
+    $("auf").disabled = false;
+  };
+  $("sperren").onclick = () => { api("/zu", {}).catch(() => {}).finally(() => tor()); };
+
+  // --- Connection -------------------------------------------------------------
+  // One stream down (what the shell shows), short requests up (keys, in order, collected while one is on its way).
+  function trennen() { if (verbindung) { verbindung.zu = true; verbindung.stopp.abort(); verbindung = null; } }
+
+  async function verbinden() {
+    trennen();
+    const v = verbindung = {kennung:[...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, "0")).join(""), stopp:new AbortController(), text:"", sendet:false, zu:false};
+    hinweis(); fit.fit();
+    try {
+      const r = await api(`/strom?kennung=${v.kennung}&fenster=${fenster}&spalten=${term.cols}&zeilen=${term.rows}`, null, {signal:v.stopp.signal});
+      if (v.zu) return;
+      term.reset(); v.da = true; senden(v);
+      for (const leser = r.body.getReader();;) { const {done, value} = await leser.read(); if (done || v.zu) break; term.write(value); }
+      if (!v.zu) ende(v, false);
+    } catch (e) { if (!v.zu) e.code === 401 ? tor(e.message) : ende(v, e.netz || v.da, e.message); }
+  }
+  // Lost (phone locked, other network): come back by itself. Ended by the shell ("exit"): ask.
+  async function ende(v, verloren, text) {
+    if (verbindung === v) verbindung = null;
+    if (!verloren && v.da) try { await api(""); } catch { verloren = true; }
+    if (verbindung) return;
+    if (verloren) { hinweis(T("Verbindung unterbrochen …", "Connection lost …")); setTimeout(() => { if (!verbindung && !$("schirm").hidden && !document.hidden) verbinden(); }, 1500); }
+    else hinweis(text || T("Die Sitzung ist beendet.", "The session has ended."), T("Neu öffnen", "Open again"), verbinden);
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && zugang && !verbindung && !$("schirm").hidden) verbinden(); });
+  function hinweis(text = "", knopf = "", tun = null) {
+    const h = $("hinweis"); h.hidden = !text; h.firstElementChild.textContent = text;
+    const b = h.lastElementChild; b.hidden = !knopf; b.textContent = knopf; b.onclick = tun;
+  }
+  async function senden(v) {
+    if (v.sendet || !v.da) return;
+    v.sendet = true;
+    try { while (v.text && !v.zu) { const text = v.text.slice(0, 16000); v.text = v.text.slice(text.length); await api("/eingabe", {kennung:v.kennung, text}); } }
+    catch (e) { if (e.code === 401) tor(e.message); }
+    v.sendet = false;
+  }
+  function tippen(text) {
+    if (strg && /^[a-z@[\\\]^_ ]$/i.test(text)) text = String.fromCharCode(text.toUpperCase().charCodeAt(0) & 31);
+    strgSetzen(false);
+    if (verbindung) { verbindung.text += text; senden(verbindung); }
+  }
+
+  // --- Screen -------------------------------------------------------------------
+  function start() {
+    $("tor").hidden = true;
+    for (const id of ["schirm", "tasten", "reiter", "kleiner", "groesser", "sperren"]) $(id).hidden = false;
+    $("befehle").hidden = fenster !== "server";
+    if (!term) {
+      term = new Terminal({cursorBlink:true, scrollback:5000, fontSize:+lesen(() => localStorage, "mnemoCliSchrift") || (innerWidth < 600 ? 12 : 14),
+        fontFamily:'ui-monospace,"SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace', macOptionIsMeta:false,
+        theme:{background:"#060912", foreground:"#e6ecff", cursor:"#67e4ff", selectionBackground:"#2a4a6b"}});
+      fit = new FitAddon.FitAddon(); term.loadAddon(fit);
+      term.loadAddon(new WebLinksAddon.WebLinksAddon((e, url) => window.open(url, "_blank", "noopener")));
+      term.open($("schirm")); term.onData(tippen);
+      let warten; term.onResize(() => { clearTimeout(warten); warten = setTimeout(() => { if (verbindung?.da) api("/groesse", {kennung:verbindung.kennung, spalten:term.cols, zeilen:term.rows}).catch(() => {}); }, 120); });
+      new ResizeObserver(() => $("schirm").hidden || fit.fit()).observe($("schirm"));
+    }
+    verbinden();
+    if (matchMedia("(pointer:fine)").matches) term.focus();
+  }
+  // Keep everything above the on-screen keyboard.
+  function hoehe() {
+    const s = window.visualViewport; if (!s) return;
+    document.documentElement.style.setProperty("--hoehe", s.height + "px"); window.scrollTo(0, 0);
+    document.documentElement.style.setProperty("--unten", s.height < innerHeight - 80 ? "0px" : "env(safe-area-inset-bottom)");
+  }
+  visualViewport?.addEventListener("resize", hoehe); visualViewport?.addEventListener("scroll", hoehe); hoehe();
+  const schrift = d => { const g = Math.min(24, Math.max(8, term.options.fontSize + d)); term.options.fontSize = g; fit.fit(); try { localStorage.setItem("mnemoCliSchrift", g); } catch { /* storage off */ } };
+  $("kleiner").onclick = () => schrift(-1); $("groesser").onclick = () => schrift(1);
+
+  // --- Buttons --------------------------------------------------------------------
+  // mousedown is stopped, so a tap does not take the focus away and the phone's keyboard stays open.
+  function knopf(wohin, text, name, tun) {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = text; if (name) b.setAttribute("aria-label", name);
+    b.onmousedown = e => e.preventDefault(); b.onclick = () => tun(b); $(wohin).append(b); return b;
+  }
+  for (const [text, name, folge] of [["Esc", "", "\x1b"], ["Tab", "", "\t"]]) knopf("tasten", text, name, () => tippen(folge));
+  const strgKnopf = knopf("tasten", T("Strg", "Ctrl"), "", () => strgSetzen(!strg));
+  function strgSetzen(an) { strg = an; strgKnopf.classList.toggle("an", an); strgKnopf.setAttribute("aria-pressed", an); }
+  knopf("tasten", "^C", T("Abbrechen", "Cancel"), () => tippen("\x03"));
+  for (const [text, name, folge] of [["↑", T("Hoch", "Up"), "\x1b[A"], ["↓", T("Runter", "Down"), "\x1b[B"], ["←", T("Links", "Left"), "\x1b[D"], ["→", T("Rechts", "Right"), "\x1b[C"]]) knopf("tasten", text, name, () => tippen(folge));
+  knopf("tasten", T("Einfügen", "Paste"), "", async () => {
+    let text = ""; try { text = await navigator.clipboard.readText(); } catch { text = prompt(T("Text hier einfügen:", "Paste the text here:")) || ""; }
+    if (text) term.paste(text);
+  });
+  for (const z of ["/", "-", "|", "~", "*"]) knopf("tasten", z, "", () => tippen(z));
+  knopf("tasten", T("Seite ↑", "Page ↑"), "", () => tippen("\x1b[5~")); knopf("tasten", T("Seite ↓", "Page ↓"), "", () => tippen("\x1b[6~"));
+  for (const [de, en, befehl] of [["Systemprüfung", "System check", "mnemo doctor"], ["Status", "Status", "mnemo status"], ["Claude anmelden", "Sign in to Claude", "claude auth login"],
+    ["Auslastung", "Load", "top"], ["Speicherplatz", "Disk space", "df -h -x tmpfs -x overlay"]]) knopf("befehle", T(de, en), befehl, () => tippen(befehl + "\r"));
+
+  // --- Windows ----------------------------------------------------------------------
+  function reiter(namen) {
+    if (!namen.includes(fenster)) fenster = "server";
+    for (const n of namen) {
+      const b = knopf("reiter", n === "claude" ? "Claude" : "Server", "", () => { if (n === fenster && verbindung) return; fenster = n; merken("mnemoCliFenster", n); zeichnen(); start(); });
+      b.dataset.name = n;
+    }
+    const zeichnen = () => $("reiter").querySelectorAll("button").forEach(b => { b.classList.toggle("an", b.dataset.name === fenster); b.setAttribute("aria-pressed", b.dataset.name === fenster); });
+    zeichnen();
+  }
+  (async () => {
+    let s = null; try { s = key && await api(""); } catch { /* tor() explains */ }
+    reiter(s?.fenster || ["server"]);
+    zugang && s?.passwort_gesetzt ? start() : tor();
+  })();
+})();
+</script>
+</body>
+</html>

@@ -27,7 +27,8 @@ After this article you know every privacy switch and what it does.
 **Password for the dashboard:** without a password anybody in your network can open the pages. To protect them:
 
 1. Enter a password of at least 8 characters twice under **Password for the dashboard**.
-2. Tap **Set password**. This browser stays signed in, every other one asks for it from now on.
+2. Tap **Set password**. This browser stays signed in, every other one asks for it from now on. Only with a password does the
+   [command line](kommandozeile.md) open, too.
 3. Sign in once on your other devices. **Stay signed in on this device** lasts 90 days after the last use. Without the
    tick the page locks itself after 15 minutes without a touch.
 

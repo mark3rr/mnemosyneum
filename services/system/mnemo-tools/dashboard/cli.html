@@ -69,8 +69,8 @@
     <p id="torText"></p>
     <form id="schluesselForm" hidden><input type="password" id="apiKey" autocomplete="off" aria-label="API-Schlüssel für Verwalter" placeholder="API-Schlüssel für Verwalter" data-en-placeholder="Administrator API key"><button class="an" data-en="Continue">Weiter</button></form>
     <form id="passwortForm" hidden>
-      <!-- A name for the password manager, so Face ID can fill the field in -->
-      <input type="text" name="username" autocomplete="username" value="dashboard" hidden>
+      <!-- The same name as on the sign-in page, so the password manager (Face ID) finds the password -->
+      <input type="text" name="username" autocomplete="username" value="mnemosyneum" hidden>
       <input type="password" id="passwort" name="password" autocomplete="current-password" required aria-label="Passwort fürs Dashboard" placeholder="Passwort fürs Dashboard" data-en-placeholder="Dashboard password">
       <button class="an" id="auf" data-en="Open">Öffnen</button>
     </form>

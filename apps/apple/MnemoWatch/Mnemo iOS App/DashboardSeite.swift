@@ -126,10 +126,44 @@ final class SeitenModell: NSObject, ObservableObject {
         let geraet = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
         guard await DashboardSitzung.anmelden(web.configuration.websiteDataStore.httpCookieStore,
                                               schluessel: Wissenskarte.schluessel, geraet: geraet, neu: neu) else { return false }
+        angemeldet()
+        return true
+    }
+
+    private func angemeldet() {
         let c = web.configuration.userContentController
         c.removeAllUserScripts()
         c.addUserScript(DashboardSitzung.skript)
-        return true
+    }
+
+    /// Without the administrator key: the password kept behind Face ID, or typed once now.
+    private func mitPasswort() async -> Bool {
+        let speicher = web.configuration.websiteDataStore.httpCookieStore
+        let geraet = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+        var hinweis = mnemoT("Gib dein Dashboard-Passwort einmal ein. Danach genügt Face ID.", "Enter your dashboard password once. After that Face ID is enough.")
+        if DashboardPasswort.vorhanden, let p = await DashboardPasswort.lesen(AppSperre.shared.kontext) {
+            guard let f = await DashboardSitzung.anmelden(speicher, passwort: p, geraet: geraet) else { angemeldet(); return true }
+            if f.falsch { DashboardPasswort.vergessen() }                 // it was changed
+            hinweis = f.text
+        }
+        while let p = await passwortFragen(hinweis) {
+            guard let f = await DashboardSitzung.anmelden(speicher, passwort: p, geraet: geraet) else {
+                DashboardPasswort.merken(p); angemeldet(); return true
+            }
+            hinweis = f.text
+        }
+        return false
+    }
+
+    private func passwortFragen(_ text: String) async -> String? {
+        guard let vc = oberster else { return nil }
+        return await withCheckedContinuation { weiter in
+            let a = UIAlertController(title: mnemoT("Am Dashboard anmelden", "Sign in to the dashboard"), message: text, preferredStyle: .alert)
+            a.addTextField { $0.isSecureTextEntry = true; $0.textContentType = .password }
+            a.addAction(UIAlertAction(title: mnemoT("Abbrechen", "Cancel"), style: .cancel) { _ in weiter.resume(returning: nil) })
+            a.addAction(UIAlertAction(title: mnemoT("Anmelden", "Sign in"), style: .default) { [weak a] _ in weiter.resume(returning: a?.textFields?.first?.text ?? "") })
+            vc.present(a, animated: true)
+        }
     }
 
     /// The server did not accept the session after all (ended on the privacy page, new password):
@@ -137,7 +171,12 @@ final class SeitenModell: NSObject, ObservableObject {
     /// signing in fails, the password form is shown.
     private func erneutAnmelden(_ seite: URL) {
         versucht = true; laedt = true
-        Task { web.load(URLRequest(url: await anmelden(neu: true) ? DashboardSitzung.ziel(seite) ?? start : seite)) }
+        Task {
+            var drin = !Wissenskarte.schluessel.isEmpty
+            if drin { drin = await anmelden(neu: true) }
+            if !drin { drin = await mitPasswort() }
+            web.load(URLRequest(url: drin ? DashboardSitzung.ziel(seite) ?? start : seite))
+        }
     }
 
     private func melden(_ e: Error) {
@@ -169,7 +208,7 @@ extension SeitenModell: WKNavigationDelegate {
         }
         // A new tab goes through createWebViewWith; frames inside a page are its own business.
         guard let ziel = action.targetFrame, ziel.isMainFrame else { return decisionHandler(.allow) }
-        if DashboardSitzung.istAnmeldeseite(url), !versucht, !Wissenskarte.schluessel.isEmpty {
+        if DashboardSitzung.istAnmeldeseite(url), !versucht {
             decisionHandler(.cancel)
             return erneutAnmelden(url)
         }

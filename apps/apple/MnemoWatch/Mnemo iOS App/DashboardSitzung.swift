@@ -6,6 +6,8 @@
 // from native code and gets a session cookie. The pages only see the word
 // "sitzung", which is worth nothing without that cookie; the key itself never
 // reaches a page (before, Wissenskarte.swift put it into localStorage).
+// Without that key the owner types the dashboard password once; AppSperre.swift
+// keeps it behind Face ID, and it does not reach a page either.
 //
 // Also here: which addresses belong to the dashboard. No UIKit, so
 // Tests/DashboardSitzungTests.swift runs on the Mac.
@@ -60,12 +62,27 @@ enum DashboardSitzung {
     @MainActor
     static func anmelden(_ speicher: WKHTTPCookieStore, schluessel: String, geraet: String = "iPhone", neu: Bool = false,
                          session: URLSession = MnemoTrust.session) async -> Bool {
-        guard let basis, !schluessel.isEmpty else { return false }
+        guard let basis else { return false }
         if !neu, let da = await speicher.allCookies().first(where: { $0.name == cookie && $0.domain == basis.host }),
            await gilt(da.value, basis, session) { return true }
-        guard let frisch = await holen(schluessel, geraet, basis, session) else { return false }
+        guard !schluessel.isEmpty, case .ok(let frisch) = await holen(schluessel: schluessel, passwort: nil, geraet, basis, session) else { return false }
         await speicher.setCookie(frisch)
         return true
+    }
+
+    private enum Ergebnis { case ok(HTTPCookie), falsch, fehler(String) }
+
+    /// With the dashboard password. nil = signed in, otherwise what to tell, and whether it was wrong.
+    @MainActor
+    static func anmelden(_ speicher: WKHTTPCookieStore, passwort: String, geraet: String = "iPhone",
+                         session: URLSession = MnemoTrust.session) async -> (text: String, falsch: Bool)? {
+        let keine = mnemoT("Server nicht erreichbar.", "Server unreachable.")
+        guard let basis else { return (keine, false) }
+        switch await holen(schluessel: nil, passwort: passwort, geraet, basis, session) {
+        case .ok(let c): await speicher.setCookie(c); return nil
+        case .falsch: return (mnemoT("Das Passwort stimmt nicht.", "Wrong password."), true)
+        case .fehler(let t): return (t.isEmpty ? keine : t, false)
+        }
     }
 
     /// Asks like a page would, with word and cookie. GET /v1/anmeldung cannot tell: without
@@ -79,19 +96,27 @@ enum DashboardSitzung {
         return (antwort as? HTTPURLResponse)?.statusCode == 200
     }
 
-    private static func holen(_ schluessel: String, _ geraet: String, _ basis: URL, _ session: URLSession) async -> HTTPCookie? {
-        guard let url = URL(string: "/v1/anmeldung", relativeTo: basis)?.absoluteURL else { return nil }
+    private static func holen(schluessel: String?, passwort: String?, _ geraet: String, _ basis: URL, _ session: URLSession) async -> Ergebnis {
+        guard let url = URL(string: "/v1/anmeldung", relativeTo: basis)?.absoluteURL else { return .fehler("") }
         var r = anfrage(url)
         r.httpMethod = "POST"
-        r.setValue(schluessel, forHTTPHeaderField: "X-Mnemo-Api-Key")
+        if let schluessel { r.setValue(schluessel, forHTTPHeaderField: "X-Mnemo-Api-Key") }
         r.setValue("1", forHTTPHeaderField: "X-Mnemo-Anmeldung")
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         // The server names the device in its list of sessions after this.
         r.setValue("Mnemo-App (\(geraet))", forHTTPHeaderField: "User-Agent")
-        r.httpBody = Data(#"{"bleiben":true}"#.utf8)
-        guard let (_, antwort) = try? await session.data(for: r), let h = antwort as? HTTPURLResponse,
-              h.statusCode == 200, let kopf = h.value(forHTTPHeaderField: "Set-Cookie") else { return nil }
-        return HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": kopf], for: url).first { $0.name == cookie }
+        var koerper: [String: Any] = ["bleiben": true]
+        if let passwort { koerper["passwort"] = passwort }
+        r.httpBody = try? JSONSerialization.data(withJSONObject: koerper)
+        guard let (daten, antwort) = try? await session.data(for: r), let h = antwort as? HTTPURLResponse else { return .fehler("") }
+        if h.statusCode == 401 { return .falsch }
+        guard h.statusCode == 200, let kopf = h.value(forHTTPHeaderField: "Set-Cookie"),
+              let c = HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": kopf], for: url).first(where: { $0.name == cookie }) else {
+            // Too many attempts: the server says how long to wait.
+            let e = (try? JSONSerialization.jsonObject(with: daten) as? [String: Any])?["error"] as? [String: Any]
+            return .fehler(e?["message"] as? String ?? "")
+        }
+        return .ok(c)
     }
 
     private static func anfrage(_ url: URL) -> URLRequest {

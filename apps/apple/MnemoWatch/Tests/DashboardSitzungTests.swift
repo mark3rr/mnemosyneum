@@ -3,6 +3,7 @@
 import Foundation
 
 enum Einstellungen { static var stats = "https://server.test:1443/api/stats" }
+func mnemoT(_ de: String, _ en: String?) -> String { de }
 enum MnemoTrust { static let session = URLSession.shared }
 
 @main enum Tests {

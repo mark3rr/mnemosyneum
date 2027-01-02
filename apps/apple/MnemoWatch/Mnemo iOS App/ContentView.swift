@@ -1019,6 +1019,7 @@ struct EinstellungenView: View {
     @AppStorage(Anzeige.netz) private var zeigeNetz = true
     @AppStorage(Anzeige.verlauf) private var zeigeVerlauf = true
     @AppStorage(Anzeige.gpu2) private var zeigeGPU2 = true
+    @AppStorage(AppSperre.schalter) private var faceID = true
     @ObservedObject private var sync = MnemoSync.shared
     @ObservedObject private var ankunft = Ankunft.shared   // Geofence (Ankunft.swift)
     @State private var basis = Einstellungen.basis
@@ -1040,6 +1041,14 @@ struct EinstellungenView: View {
                 }
                 .font(.system(size: 13))
                 .foregroundStyle(M.fg)
+            }
+            Abschnitt(titel: "Sicherheit")
+            Panel {
+                VStack(alignment: .leading, spacing: 8) {
+                    Toggle("Face ID beim Öffnen", isOn: $faceID).font(.system(size: 13)).foregroundStyle(M.fg).tint(M.cyan)
+                    Text("Fragt bei jedem Öffnen der App. Das Dashboard-Passwort tippst du einmal ein, danach liegt es hinter Face ID im Schlüsselbund dieses iPhones.")
+                        .font(.system(size: 12)).foregroundStyle(M.muted)
+                }
             }
             Abschnitt(titel: "Home Assistant")
             Panel {

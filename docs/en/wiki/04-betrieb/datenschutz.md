@@ -34,11 +34,17 @@ After this article you know every privacy switch and what it does.
 
 Sign out under **More → Sign out**. End foreign or forgotten browsers under **Signed-in browsers**. After wrong
 attempts the waiting time grows. The iPhone app, the watch, the Mnemo-Terminal and voice devices have their own keys.
-Only the dashboard window of the Mac app asks for the password once, like a browser. The iPhone app signs itself in as
-soon as its new version is installed.
+Only the dashboard window of the Mac app asks for the password once, like a browser. The iPhone app signs itself in,
+see below.
 Fritzing and the small tools of the dashboard are protected as well. Services such as Immich or Home Assistant have
 their own login. The load figures and the names of the tiles stay open, because the terminal and the apps read them
 without a key.
+
+**iPhone app with Face ID** (version of 2 January 2027 or newer): the app opens only after Face ID, or the device code instead, and locks as soon as you
+leave it. If the administrator key is entered under **More → Connections**, it signs in to the dashboard with it. Otherwise it asks for the
+dashboard password **once** and keeps it behind Face ID in the key chain of this iPhone. If you change the password, it asks again.
+Messages, the knowledge map and arrival alerts always need the administrator key. You can switch the lock off under **More → Connections →
+Face ID beim Öffnen** (Face ID when opening).
 
 **Who may see private knowledge?** Private is knowledge marked "privat" (see
 [Knowledge objects](../03-wissenssystem/wissensobjekte.md)). **Every device can do everything**: house, weather,

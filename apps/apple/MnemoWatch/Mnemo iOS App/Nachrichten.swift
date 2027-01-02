@@ -230,25 +230,13 @@ final class NachrichtenModell: ObservableObject {
     @Published var nachrichten: [NachrichtEintrag] = []
     @Published var fehler: String?
 
+    /// True if Face ID was accepted for the whole app already (AppSperre.swift).
+    static var schonBestaetigt: @MainActor () -> Bool = { false }
+
     /// Face ID / Touch ID with the device passcode as fallback, then a server session.
     func entsperren() async {
         fehler = nil
-        let kontext = LAContext()
-        var grund: NSError?
-        guard kontext.canEvaluatePolicy(.deviceOwnerAuthentication, error: &grund) else {
-            fehler = mnemoT("Keine Gerätesperre eingerichtet – Nachrichten bleiben gesperrt.",
-                            "No device lock set up – messages stay locked."); return
-        }
-        do {
-            let ok = try await kontext.evaluatePolicy(.deviceOwnerAuthentication,
-                                                      localizedReason: mnemoT("Nachrichten öffnen", "Open messages"))
-            guard ok else { return }
-        } catch let e as LAError where [.userCancel, .systemCancel, .appCancel].contains(e.code) {
-            return                                              // cancelled: stay locked
-        } catch {
-            // iOS gave up, for example when its Face ID window did not open within 5 seconds.
-            fehler = mnemoT("Nicht entsperrt. Bitte noch einmal versuchen.", "Not unlocked. Please try again."); return
-        }
+        if !Self.schonBestaetigt() { guard await bestaetigen() else { return } }
         do {
             token = try await NachrichtenClient.sitzungOeffnen()
             await laden()
@@ -259,6 +247,25 @@ final class NachrichtenModell: ObservableObject {
                             "No administrator key – add it under Settings → Connections.")
         } catch {
             fehler = mnemoT("Server nicht erreichbar.", "Server unreachable.")
+        }
+    }
+
+    private func bestaetigen() async -> Bool {
+        let kontext = LAContext()
+        var grund: NSError?
+        guard kontext.canEvaluatePolicy(.deviceOwnerAuthentication, error: &grund) else {
+            fehler = mnemoT("Keine Gerätesperre eingerichtet – Nachrichten bleiben gesperrt.",
+                            "No device lock set up – messages stay locked."); return false
+        }
+        do {
+            let ok = try await kontext.evaluatePolicy(.deviceOwnerAuthentication,
+                                                      localizedReason: mnemoT("Nachrichten öffnen", "Open messages"))
+            return ok
+        } catch let e as LAError where [.userCancel, .systemCancel, .appCancel].contains(e.code) {
+            return false                                        // cancelled: stay locked
+        } catch {
+            // iOS gave up, for example when its Face ID window did not open within 5 seconds.
+            fehler = mnemoT("Nicht entsperrt. Bitte noch einmal versuchen.", "Not unlocked. Please try again."); return false
         }
     }
 

@@ -46,8 +46,8 @@ On the dashboard page **Privacy**: who may see private knowledge, what leaves th
 kept. See [Privacy](../04-betrieb/datenschutz.md).
 
 **Can I protect the dashboard with a password?**
-Yes, on the page **Privacy** under "Password for the dashboard". Every browser then asks for it, apps
-and devices do not. See [Privacy](../04-betrieb/datenschutz.md).
+Yes, on the page **Privacy** under "Password for the dashboard". Every browser then asks for it,
+devices do not. The iPhone app opens with Face ID. See [Privacy](../04-betrieb/datenschutz.md).
 
 **Can I enter commands on the server without an SSH app such as Termius?**
 Yes, with the tile **Command line** on the dashboard, on a computer and on the phone. It needs the dashboard password. See

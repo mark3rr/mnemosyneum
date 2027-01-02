@@ -47,7 +47,7 @@ gespeichert wird. Siehe [Datenschutz](../04-betrieb/datenschutz.md).
 
 **Kann ich das Dashboard mit einem Passwort schützen?**
 Ja, auf der Seite **Datenschutz** unter „Passwort fürs Dashboard“. Danach fragt jeder Browser danach,
-Apps und Geräte nicht. Siehe [Datenschutz](../04-betrieb/datenschutz.md).
+Geräte nicht. Die iPhone-App öffnet sich mit Face ID. Siehe [Datenschutz](../04-betrieb/datenschutz.md).
 
 **Kann ich Befehle am Server eingeben, ohne SSH-App wie Termius?**
 Ja, mit der Kachel **Kommandozeile** im Dashboard, am Computer und am Handy. Sie braucht das Passwort fürs Dashboard.

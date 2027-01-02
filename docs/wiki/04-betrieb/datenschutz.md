@@ -36,9 +36,15 @@ Nach diesem Artikel kennst du alle Datenschutz-Schalter und weißt, was sie bewi
 Abmelden kannst du unter **Mehr → Abmelden**. Fremde oder vergessene Browser beendest du unter **Angemeldete
 Browser**. Nach falschen Versuchen wird die Wartezeit immer länger. iPhone-App, Uhr, Mnemo-Terminal und Sprachgeräte haben
 eigene Schlüssel. Nur das Dashboard-Fenster der Mac-App fragt wie ein Browser einmal nach dem Passwort. Die iPhone-App
-meldet sich selbst an, sobald ihre neue Fassung installiert ist. Geschützt sind auch Fritzing und die kleinen Werkzeuge des Dashboards. Dienste wie
+meldet sich selbst an, siehe unten. Geschützt sind auch Fritzing und die kleinen Werkzeuge des Dashboards. Dienste wie
 Immich oder Home Assistant haben ihre eigene Anmeldung. Offen bleiben die Auslastungswerte und die Namen der Kacheln,
 weil Terminal und Apps sie ohne Schlüssel lesen.
+
+**iPhone-App mit Face ID** (Fassung vom 2. Januar 2027 oder neuer): Die App öffnet sich erst nach Face ID, ersatzweise mit dem Gerätecode, und sperrt
+sich, sobald du sie verlässt. Ist unter **Mehr → Verbindungen** der Verwalterschlüssel eingetragen, meldet sie sich damit am Dashboard an.
+Sonst fragt sie **einmal** nach dem Dashboard-Passwort und legt es hinter Face ID in den Schlüsselbund dieses iPhones. Änderst du das
+Passwort, fragt sie noch einmal. Nachrichten, Wissenskarte und Ankunftsmeldungen brauchen immer den Verwalterschlüssel. Abschalten
+kannst du die Sperre unter **Mehr → Verbindungen → Face ID beim Öffnen**.
 
 **Wer darf Privates sehen?** Privat ist Wissen mit der Kennzeichnung „privat“ (siehe
 [Wissensobjekte](../03-wissenssystem/wissensobjekte.md)). **Alle Geräte können alles**: Haus, Wetter, Timer und allgemeines Wissen.

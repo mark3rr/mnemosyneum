@@ -79,7 +79,7 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_UIRequiresFullScreen: YES
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Mnemo spricht mit deinem Mnemosyneum-Server und Home Assistant im Heimnetz."
-        INFOPLIST_KEY_NSFaceIDUsageDescription: "Mnemo öffnet deine Nachrichten erst nach Face ID."
+        INFOPLIST_KEY_NSFaceIDUsageDescription: "Mnemo öffnet sich erst nach Face ID und meldet dich damit am Dashboard an."
         INFOPLIST_KEY_NSRemindersFullAccessUsageDescription: "Mnemo liest nur die Erinnerungslisten, die du freigibst, und ändert sie nur nach deinem Ja."
         # Dashboard pages in the app (DashboardSeite.swift): stimme.html records, and the file
         # chooser of a page offers the camera. Without these texts iOS ends the app there.
